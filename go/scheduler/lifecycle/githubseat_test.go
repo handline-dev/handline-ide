@@ -112,7 +112,7 @@ func TestASeatRunsGitAsItsPersonsGitHub(t *testing.T) {
 		!slices.Equal(helpers(env), []string{"", "!gh auth git-credential"}) {
 		t.Fatalf("a member connected: %v", env)
 	}
-	c, err := r.l.Confinement("ann", "", fakeDriver{vendor: "claude"}, nil)
+	c, err := r.l.Confinement("ann", "", fakeDriver{vendor: "claude"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestAPersonsSeatRunsGitAsThatPersonAndATempAsItsAgentsOwner(t *testing.T) {
 		if env["GH_CONFIG_DIR"] != github.Dir(r.l.Home, c.person) || env["GIT_AUTHOR_EMAIL"] != "42+"+c.login+"@users.noreply.github.com" {
 			t.Fatalf("%s's seat %s: GH_CONFIG_DIR=%q GIT_AUTHOR_EMAIL=%q", c.person, c.seat, env["GH_CONFIG_DIR"], env["GIT_AUTHOR_EMAIL"])
 		}
-		conf, err := r.l.Confinement(c.seat, "", fakeDriver{vendor: "claude"}, nil)
+		conf, err := r.l.Confinement(c.seat, "", fakeDriver{vendor: "claude"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -236,7 +236,7 @@ func TestASeatOnARunnerRunsGitAsItsPersonsGitHubThere(t *testing.T) {
 	if env := build("kims"); env["GH_CONFIG_DIR"] != "" || len(helpers(env)) != 0 {
 		t.Fatalf("on the member's own runner: %v", env)
 	}
-	c, err := r.l.Confinement("ann", "", fakeDriver{vendor: "claude"}, nil)
+	c, err := r.l.Confinement("ann", "", fakeDriver{vendor: "claude"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -305,15 +305,11 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 			return nil, confined, err
 		}
 	}
-	granted, err := access.ForLaunch(l.Q, agent, resuming)
-	if err != nil {
-		return nil, confined, err
-	}
 	rules, err := access.RulesForLaunch(l.Q, l.Home, agent)
 	if err != nil {
 		return nil, confined, err
 	}
-	confined, err = l.Confinement(agent, cwd, drv, granted)
+	confined, err = l.Confinement(agent, cwd, drv)
 	if err != nil {
 		return nil, confined, err
 	}
@@ -347,7 +343,7 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 	}
 	var trusted []string
 	if len(b.mode) > 0 && b.chosen == team.DefaultMode {
-		trusted = l.TrustedEnvironment(cwd, confined.Lifted)
+		trusted = l.TrustedEnvironment(cwd)
 	}
 	landPush := ""
 	if team.Lands(l.held(agent).LandBy, agent) {
@@ -378,10 +374,10 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 		NoWrite: confined.NoWrite, NoWriteDirs: confined.NoWriteDirs, DenyWrite: confined.DenyWrite,
 		MemoryDir: b.memoryDir, Trusted: trusted, Chrome: team.Chrome(b.cfg),
 		SandboxOff:  !sandboxed,
-		ReadAllow:   append([]string{filepath.Join(l.Home, "attachments")}, granted...),
+		ReadAllow:   []string{filepath.Join(l.Home, "attachments")},
 		AlwaysAllow: rules,
 		LandPush:    landPush,
-		AllowWrite:  allowWrite, AllowDomains: allowDomains, CacheDir: cacheDir, AddDirs: l.addDirs(site, agent, granted),
+		AllowWrite:  allowWrite, AllowDomains: allowDomains, CacheDir: cacheDir, AddDirs: l.Roster.OtherDesks(agent),
 		WeakerNetwork: allowed.Cert, Excluded: allowed.Commands,
 		LeanPrompt: leanPrompt,
 	})

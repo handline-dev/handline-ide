@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/access"
 )
 
@@ -26,6 +27,10 @@ func TestCodexPermissionCardKeepsAllowAndDenyForRepeatCommands(t *testing.T) {
 			t.Fatalf("%v", result)
 		}
 	}
+}
+
+func asOwner() *rpc.Conn {
+	return &rpc.Conn{Caller: rpc.Caller{Role: "owner", Kind: "person", Info: map[string]any{"kind": "person", "name": "ron"}}}
 }
 
 // askCmd calls permission.ask for a Bash command, and waits until it is the open prompt.
@@ -103,6 +108,6 @@ func TestOnlyASafeExactBashCommandIsOffered(t *testing.T) {
 		t.Error("a * in the command would be a wildcard in its rule")
 	}
 	if _, ok := e.exactRule("Read", map[string]any{"command": "npm test"}); ok {
-		t.Error("only Bash: a read has its own grant")
+		t.Error("only Bash has a rule")
 	}
 }

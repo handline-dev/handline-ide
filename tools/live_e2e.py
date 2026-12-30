@@ -563,8 +563,8 @@ def account_of(home: Path, agent: str) -> str:
 
 
 def chat_life(r: Run, home: Path, root: Path, move_to: str) -> None:
-    """Chat mode lifecycle: an idle close and the wake that resumes it, background work that ends and wakes the agent by itself, a folder
-    added between turns, a handoff to a fresh session, and (with move_to) an account move in the middle of the conversation."""
+    """Chat mode lifecycle: an idle close and the wake that resumes it, background work that ends and wakes the agent by itself,
+    a handoff to a fresh session, and (with move_to) an account move in the middle of the conversation."""
     d, a = r.d, r.agent
     d.set_agent(a, session_mode="chat", mode="auto")
     t = time.time()
@@ -605,22 +605,6 @@ def chat_life(r: Run, home: Path, root: Path, move_to: str) -> None:
               "note": f"{stops} turn ends from the send to its BG-OVER: the turn that started it, then the one its end began"})
     r.s.wait(time.time() - 1, agent_changed(a, "idle"), time.time() + MODEL_S)
     time.sleep(3)
-
-    folder = root / "given"
-    folder.mkdir(exist_ok=True)
-    (folder / "secret.txt").write_text("MANGO\n")
-    before = session_ids(home, a)
-    t = time.time()
-    got = d.write("access.grant", {"agent": a, "path": str(folder), "scope": "always"})
-    r.record({"step": "folder: given now, between turns", "paced_by": "daemon", "result": "pass" if got.get("applies_from") == "now" else "FAIL",
-              "seconds": round(time.time() - t, 2), "note": str(got.get("applies_from"))})
-    r.s.wait(t, agent_changed(a, "idle"), time.time() + MODEL_S)
-    pong(r, a, f"Read the file {folder}/secret.txt and reply with its content alone.", "MANGO", "folder")
-    after = session_ids(home, a)
-    r.record({"step": "folder: the same conversation, resumed with it", "paced_by": "daemon",
-              "result": "pass" if before and len(after) > len(before) and after[-1] == before[-1] else "FAIL", "seconds": None,
-              "note": f"sessions {before[-1:]} -> {after[-1:]}"})
-    r.s.wait(time.time() - 1, agent_changed(a, "idle"), time.time() + MODEL_S)
 
     if move_to:
         d.write("account.add", {"account": move_to})

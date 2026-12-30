@@ -77,37 +77,6 @@ func TestInboxMarkReadReadsAReportButNeverADecision(t *testing.T) {
 	}
 }
 
-func TestAStandingAnswerIsAddedOnce(t *testing.T) {
-	t.Parallel()
-	r := newRig(t)
-	s := r.server("")
-	folder := t.TempDir()
-	add := `{"folder":"` + folder + `","request_id":"r1"}`
-	if res := r.result(r.one(s, "answer.add", add)); res["accepted"] != true {
-		t.Fatal(res)
-	}
-	if res := r.result(r.one(s, "answer.add", add)); res["replayed"] != true {
-		t.Fatalf("a retry repeats nothing: %v", res)
-	}
-	if r.count("SELECT COUNT(*) FROM cursors WHERE name LIKE 'intent:%'") != 0 {
-		t.Fatal("no intent is left behind")
-	}
-}
-
-// This daemon answers no dialog: a dialog rule is not saved.
-func TestADialogRuleIsRefusedAsUnsupportedAndNoneIsKept(t *testing.T) {
-	t.Parallel()
-	r := newRig(t)
-	s := r.server("")
-	d := r.errData(r.one(s, "answer.add", `{"vendor":"claude","title":"Trust this folder?","label":"Yes","request_id":"r1"}`))
-	if d["code"] != "refused" || d["gate"] != "unsupported" {
-		t.Fatalf("%v", d)
-	}
-	if r.count("SELECT COUNT(*) FROM cursors WHERE name LIKE 'intent:%'") != 0 {
-		t.Fatal("a refusal leaves no intent behind")
-	}
-}
-
 func TestProgressGetIsAnAgentsOwn(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

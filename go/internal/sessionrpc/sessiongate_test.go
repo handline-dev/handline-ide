@@ -8,7 +8,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 )
 
-// Starting, waking, restarting, compacting, parking and stopping an agent's session, opening its terminal and reading or stopping its
+// Starting, waking, restarting, compacting and stopping an agent's session, opening its terminal and reading or stopping its
 // background jobs act, for a member, on their own seat of another person's agent, and on the agent itself once they own it.
 func TestAMemberRunsOnlyTheirOwnSeatsSession(t *testing.T) {
 	r, _, _ := jobsRig(t, nil)
@@ -25,7 +25,6 @@ func TestAMemberRunsOnlyTheirOwnSeatsSession(t *testing.T) {
 		{"session.start", map[string]any{}},
 		{"session.restart", map[string]any{}},
 		{"session.compact", map[string]any{}},
-		{"session.park", map[string]any{}},
 		{"session.stop", map[string]any{"mode": "close"}},
 		{"agent.jobs", map[string]any{}},
 		{"agent.job.stop", map[string]any{"job": "j1"}},

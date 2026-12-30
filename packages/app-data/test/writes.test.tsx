@@ -149,7 +149,7 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   [
     'access.rule_remove',
     { agent: 'a', rule: 'Bash(npm test)', request_id: 'r' },
-    [[['d', D, 'access', 'a'], { grants: [], rules: [{ rule: 'Bash(npm test)', at: 't' }] }]],
+    [[['d', D, 'access', 'a'], { rules: [{ rule: 'Bash(npm test)', at: 't' }] }]],
     true,
   ],
   ['chat.seen', { agent: 'a', up_to: 3 }, unreadSeed, true],

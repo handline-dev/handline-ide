@@ -18,8 +18,8 @@ import (
 func TestAlwaysIsOfferedOnlyToAnOwner(t *testing.T) {
 	t.Parallel()
 	for name, detail := range map[string]string{
-		"rule":  `{"source":"hook","tool":"Bash","command":"npm test","rule":"Bash(npm test)","offer_rule":true,"agent":"x"}`,
-		"grant": `{"source":"hook","tool":"Read","grant":["/agents"]}`,
+		"rule":    `{"source":"hook","tool":"Bash","command":"npm test","rule":"Bash(npm test)","offer_rule":true,"agent":"x"}`,
+		"capture": `{"source":"capture","offer_always":true,"app":{"name":"Safari"}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -62,7 +62,7 @@ func TestAlwaysIsOfferedOnlyToAnOwner(t *testing.T) {
 						t.Errorf("%s offers %s %v, want %v", from, who, keys, want)
 						return
 					}
-					if label := options[0].(map[string]any)["label"]; label == "Allow once" != (who == "p1" && name == "rule") {
+					if label := options[0].(map[string]any)["label"]; label == "Allow once" != (who == "p1") {
 						t.Errorf("%s: the first choice says %v to %s", from, label, who)
 					}
 				}

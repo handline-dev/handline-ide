@@ -35,7 +35,7 @@ func TestAReadSentBehindAWriteThatMayWakeASessionIsAnsweredFirst(t *testing.T) {
 	for _, name := range []string{"task.new", "task.edit", "task.queue", "task.draft", "task.handoff", "task.turn.pop", "task.ok", "task.redo",
 		"task.reopen", "task.done", "task.release", "task.wait", "task.merge", "task.discard", "task.comment.add",
 		"task.comment.edit", "task.comment.delete", "session.start", "session.stop", "session.restart", "session.compact",
-		"agent.move", "agent.move_now", "agent.move_cancel", "agent.switch_now", "chat.cancel", "access.grant", "lease.release",
+		"agent.move", "agent.move_now", "agent.move_cancel", "agent.switch_now", "chat.cancel", "lease.release",
 		"proposal.withdraw"} {
 		t.Run(name, func(t *testing.T) {
 			s := d.newServer("local")

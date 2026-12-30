@@ -94,7 +94,7 @@ const (
 )
 
 // slow are the methods that start, wake or stop a session (or the daemon), or wait for git or another machine, before they answer.
-var slow = set("session.start", "session.restart", "chats.continue", "session.stop", "session.park", "agent.move", "agent.switch_now",
+var slow = set("session.start", "session.restart", "chats.continue", "session.stop", "agent.move", "agent.switch_now",
 	"say", "folder.clone", "node.promote", "device.update", "setting.set", "screen.need")
 
 // held are the methods that wait up to outcome.Limit for their outcome before they answer. The rest are Quick.

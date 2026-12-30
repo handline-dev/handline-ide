@@ -22,7 +22,7 @@ func TestAKeptRuleIsInEveryLaunchOfTheAgentAndItsTempsUntilRemoved(t *testing.T)
 	srv.DB = teamtest.DB(t, home) // the roster's rows too, for a temp of the agent
 	srv.Names = srv.DB
 	var events []map[string]any
-	Register(srv, home, func(topic, typ string, data map[string]any) error { events = append(events, data); return nil }, nil)
+	Register(srv, home, func(topic, typ string, data map[string]any) error { events = append(events, data); return nil })
 	a := teamtest.Key(t, home, "a")
 	now := time.Unix(1000, 0)
 	for _, r := range []string{"Bash(npm test)", "Bash(go test ./...)", "Bash(npm test)"} {

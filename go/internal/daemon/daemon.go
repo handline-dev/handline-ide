@@ -586,15 +586,10 @@ func (d *Daemon) askCapture(ctx context.Context, agent, key string, a screen.Ask
 func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 	return []func(*rpc.Server){
 		func(s *rpc.Server) {
-			typing := d.typing()
-			if d.cfg.Session != nil {
-				session := d.cfg.Session()
-				typing.Controls, typing.State = session.Controls, session.State // a Chat session takes a folder by being resumed with it
-			}
 			access.Register(s, d.cfg.Home, func(topic, typ string, data map[string]any) error {
 				_, err := d.hub.Append(stream.Entry{Topic: topic, Type: typ, Data: data})
 				return err
-			}, typing.AddDir)
+			})
 		},
 		func(s *rpc.Server) {
 			adminwrites.Register(s, d.adminEnv())

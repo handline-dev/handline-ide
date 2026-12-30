@@ -82,7 +82,7 @@ export function taskCall({ tasks, method, p, person, agent, script, callerNode, 
       case 'access.list':
         if (typeof p.agent !== 'string' || !p.agent) throw invalidParams("agent is an agent's key", 'agent');
         if (!tasks.isAgent(p.agent)) throw new Failure('not_found', `no agent ${p.agent}`, { what: 'agent' });
-        return { grants: [], rules: tasks.allowRules.get(p.agent) ?? [] };
+        return { rules: tasks.allowRules.get(p.agent) ?? [] };
       case 'access.rule_remove': {
         if (typeof p.agent !== 'string' || typeof p.rule !== 'string') throw invalidParams('agent and rule are strings', 'rule');
         const left = (tasks.allowRules.get(p.agent) ?? []).filter((r) => r.rule !== p.rule);

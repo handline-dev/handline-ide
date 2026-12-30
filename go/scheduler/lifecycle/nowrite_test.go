@@ -49,7 +49,7 @@ func TestASessionMayNotWriteGitsSettingsNorTheHomesTrustedFiles(t *testing.T) {
 	settings := []string{"config", "config.worktree", "commondir", "gitdir"}
 	homeFiles, homeDirs := homeDenied(r.l.Home)
 
-	c, err := r.l.Confinement("ann", linked, drv, nil)
+	c, err := r.l.Confinement("ann", linked, drv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,13 +63,13 @@ func TestASessionMayNotWriteGitsSettingsNorTheHomesTrustedFiles(t *testing.T) {
 	}
 	gitWorksWithout(t, repo, linked, c)
 
-	c, err = r.l.Confinement("ann", repo, drv, nil)
+	c, err = r.l.Confinement("ann", repo, drv)
 	wantFiles, wantDirs = slices.Concat(under(common, refs...), under(common, settings...), homeFiles), slices.Concat(under(common, "hooks", "info"), homeDirs)
 	if err != nil || !slices.Equal(c.NoWrite, wantFiles) || !slices.Equal(c.NoWriteDirs, wantDirs) {
 		t.Fatalf("a plain checkout: %v\nfiles %v\n want %v\n dirs %v\n want %v", err, c.NoWrite, wantFiles, c.NoWriteDirs, wantDirs)
 	}
 
-	c, err = r.l.Confinement("ann", t.TempDir(), drv, nil)
+	c, err = r.l.Confinement("ann", t.TempDir(), drv)
 	if err != nil || !slices.Equal(c.NoWrite, homeFiles) || !slices.Equal(c.NoWriteDirs, homeDirs) || c.mainRefs {
 		t.Fatalf("no checkout: %v\nfiles %v\n dirs %v", err, c.NoWrite, c.NoWriteDirs)
 	}

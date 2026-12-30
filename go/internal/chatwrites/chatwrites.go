@@ -41,7 +41,6 @@ func Register(s *rpc.Server, e *supervisor.Env, tell taskwrites.Teller, runs Run
 	s.Register("chat.seen_all", rpc.Method{Handler: w.seenAll})
 	s.Register("inbox.mark_read", rpc.Method{Handler: w.markRead})
 	w.registerMessages(s)
-	w.registerAnswers(s)
 	w.registerRequests(s)
 }
 

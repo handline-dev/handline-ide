@@ -15,9 +15,6 @@ export abstract class SessionControl {
   restartSession(agent: string, { fresh = false } = {}) {
     return this.call('session.restart', { agent, fresh });
   }
-  parkSession(agent: string) {
-    return this.call('session.park', { agent });
-  }
   stopSession(agent: string, mode: 'exit' | 'close' | 'kill') {
     return this.call('session.stop', { agent, mode });
   }

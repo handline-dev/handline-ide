@@ -395,18 +395,9 @@ export type NeedsYou = {
   detail?: string;
 };
 
-/** A path the founder let an agent read (x-access). */
-export type Grant = {
-  /** Absolute, as granted; a folder covers everything under it. */
-  path: string;
-  scope: "once" | "always";
-  at: Timestamp;
-};
-
-/** access.changed: an agent's grants and always-allowed rules after a change (x-access). */
+/** access.changed: an agent's always-allowed rules after a change (x-access). */
 export type AccessChanged = {
   agent: Who;
-  grants: Grant[];
   rules: AllowRule[];
 };
 
@@ -707,10 +698,6 @@ export interface AgentsMethods {
   agent: Who;
   request_id: RequestId;
 }; result: Accepted };
-  "session.park": { params: {
-  agent: Who;
-  request_id: RequestId;
-}; result: Accepted };
   "agent.jobs": { params: {
   agent: Who;
 }; result: {
@@ -861,21 +848,9 @@ export interface AgentsMethods {
   files?: string[];
   request_id: RequestId;
 }; result: Accepted };
-  "access.grant": { params: {
-  agent: Who;
-  /** An absolute path to a file or folder. */
-  path: string;
-  scope: "once" | "always";
-  request_id: RequestId;
-}; result: Accepted & {
-    grant: Grant;
-    /** now: the running session was given the path; next_session: from the next one. */
-    applies_from: "now" | "next_session";
-  } };
   "access.list": { params: {
   agent: Who;
 }; result: {
-    grants: Grant[];
     rules: AllowRule[];
   } };
   "access.rule_remove": { params: {
@@ -1009,7 +984,6 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "session.stop": { role: "agent", callers: null, write: true, since: 1 },
   "session.restart": { role: "agent", callers: null, write: true, since: 1 },
   "session.compact": { role: "agent", callers: null, write: true, since: 1 },
-  "session.park": { role: "agent", callers: null, write: true, since: 1 },
   "agent.jobs": { role: "member", callers: null, write: false, since: 1 },
   "agent.job.stop": { role: "member", callers: null, write: true, since: 1 },
   "agent.jobs.stop": { role: "member", callers: null, write: true, since: 1 },
@@ -1025,7 +999,6 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "agent.strip": { role: "member", callers: null, write: false, since: 1 },
   "progress.get": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "say": { role: "agent", callers: null, write: true, since: 1 },
-  "access.grant": { role: "owner", callers: null, write: true, since: 1 },
   "access.list": { role: "owner", callers: null, write: false, since: 1 },
   "access.rule_remove": { role: "owner", callers: null, write: true, since: 1 },
   "sandbox.always": { role: "member", callers: null, write: false, since: 1 },
@@ -1058,7 +1031,7 @@ export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.opti
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "agent.job.stop" | "agent.jobs.stop" | "agent.server.stop" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.rule_remove" | "sandbox.always_remove" | "agent.context.set" | "agent.memory.remove" | "schedule.adopt"]: { kind: WriteKind; label: string } | false } = {
+export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "agent.job.stop" | "agent.jobs.stop" | "agent.server.stop" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.rule_remove" | "sandbox.always_remove" | "agent.context.set" | "agent.memory.remove" | "schedule.adopt"]: { kind: WriteKind; label: string } | false } = {
   "agent.move": {"kind": "decided", "label": "move"},
   "agent.move_cancel": {"kind": "decided", "label": "cancel move"},
   "agent.move_now": {"kind": "decided", "label": "move now"},
@@ -1072,7 +1045,6 @@ export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "ag
   "session.stop": {"kind": "decided", "label": "stop"},
   "session.restart": {"kind": "decided", "label": "restart"},
   "session.compact": {"kind": "decided", "label": "compact"},
-  "session.park": {"kind": "decided", "label": "park"},
   "agent.job.stop": {"kind": "uncached", "label": "stop job"},
   "agent.jobs.stop": {"kind": "uncached", "label": "stop all jobs"},
   "agent.server.stop": {"kind": "uncached", "label": "stop server"},
@@ -1081,7 +1053,6 @@ export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "ag
   "input.take": {"kind": "decided", "label": "take control"},
   "input.release": {"kind": "decided", "label": "release"},
   "say": false,
-  "access.grant": {"kind": "decided", "label": "allow access"},
   "access.rule_remove": {"kind": "authored", "label": "remove always-allowed rule"},
   "sandbox.always_remove": {"kind": "authored", "label": "remove always-allowed sandbox entry"},
   "agent.context.set": {"kind": "decided", "label": "change an agent's role or standing context"},

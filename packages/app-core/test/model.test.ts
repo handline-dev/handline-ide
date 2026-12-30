@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AgentView, Prompt } from '@handline/client';
-import { promptChoices, whyOf, dotOf, offered, splitCancel, checkedKeys, queuedBehind, withSeats } from '#src/model.ts';
+import { whyOf, dotOf, offered, splitCancel, checkedKeys, queuedBehind, withSeats } from '#src/model.ts';
 
 const agent = (name: string, over: Partial<AgentView> = {}): AgentView =>
   ({
@@ -102,12 +102,11 @@ const card = (kind: string) =>
     options: [opt('1', 'Yes', 'yes'), opt('2', 'Yes, always', 'yes'), opt('3', 'No', 'no')],
   }) as unknown as Prompt;
 
-test('a card offers a permission yes and no only, a dialog its always options only when a rule can be kept, and a question everything', () => {
-  const keys = (p: Prompt, o: { rules: boolean }) => promptChoices(p, o).map((o) => o.key);
-  assert.deepEqual(keys(card('permission'), { rules: true }), ['1', '3']);
-  assert.deepEqual(keys(card('dialog'), { rules: true }), ['1', '2', '3']);
-  assert.deepEqual(keys(card('dialog'), { rules: false }), ['1', '3']);
-  assert.deepEqual(keys(card('question'), { rules: false }), ['1', '2', '3']);
+test('a card offers a permission yes and no only, and a dialog or a question everything', () => {
+  const keys = (p: Prompt) => offered(p).map((o) => o.key);
+  assert.deepEqual(keys(card('permission')), ['1', '3']);
+  assert.deepEqual(keys(card('dialog')), ['1', '2', '3']);
+  assert.deepEqual(keys(card('question')), ['1', '2', '3']);
 });
 
 test('a warning mark says why: the wall, else the state detail, else nothing', () => {

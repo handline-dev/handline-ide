@@ -1,4 +1,4 @@
-// The fake daemon's read-mostly admin surface: the stats windows, the usage outlook, the home settings, the standing answers, and the repos
+// The fake daemon's read-mostly admin surface: the stats windows, the usage outlook, the home settings, and the repos
 // and worktrees (worktrees.ts).
 import { FakeNodeLimits } from '#src/nodelimits.ts';
 import { loadOf, masterDevice, pairedDevices } from '#src/deviceload.ts';
@@ -31,7 +31,7 @@ type Accepted = (said: string) => unknown;
 
 /** The methods this answers. */
 const ADMIN =
-  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master|rename|notices|push_token)|daemon\.(pause|resume|slow)|task\.send_now)/;
+  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|devices?\.(list|revoke|update|make_master|rename|notices|push_token)|daemon\.(pause|resume|slow)|task\.send_now)/;
 
 export class FakeAdmin {
   readonly worktrees: FakeWorktrees;
@@ -69,7 +69,7 @@ export class FakeAdmin {
   /** daemon.pause on this machine (DaemonStatus.paused), null while new work runs. */
   paused: { since: Timestamp; until: null; machine: { id: string; name: string } } | null = null;
 
-  /** `on` false is a daemon that does not serve stats, settings or standing answers: it lists none of their methods. */
+  /** `on` false is a daemon that does not serve stats or settings: it lists none of their methods. */
   /** The agents whose workspace is on a node: the only ones its node.status blockers name. */
   private agentsOn: (node: string) => string[];
   /** node.status workspaces of a node. */
@@ -272,9 +272,6 @@ export class FakeAdmin {
           this.nodeUpdate,
           this.pairing,
         );
-      case 'answer.add':
-        this.add(p);
-        return accepted('Added.');
       case 'daemon.pause':
         this.paused = { since: this.now(), until: null, machine: { id: 'm-fake', name: 'mac' } };
         return accepted('Paused.');
@@ -434,12 +431,5 @@ export class FakeAdmin {
         values[key] = structuredClone(DEFAULTS[key as keyof typeof DEFAULTS]);
       } else values[key] = key === 'projects_folder' ? (value as string).replace(/(.)\/+$/, '$1') : value;
     }
-  }
-
-  /** answer.add: a folder, or a dialog rule's vendor, title and label; the fake keeps none. */
-  private add(p: Record<string, unknown>): void {
-    const given = (k: string) => typeof p[k] === 'string' && p[k].trim() !== '';
-    if (!given('folder') && !['vendor', 'title', 'label'].every(given))
-      throw badRequest('give a folder, or vendor, title and label', 'folder');
   }
 }

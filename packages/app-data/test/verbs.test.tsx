@@ -21,7 +21,7 @@ describe('the agent verb hooks, against the fake daemon', () => {
     const { store, daemon } = await connected();
     const v = probe(() => ({ run: useVerbRun(ARCH) }));
     await mount(store, v.node);
-    act(() => v.get().run(VERBS.park));
+    act(() => v.get().run(VERBS.close));
     await until(() => daemon.sessions.get(ARCH)!.state === 'parked', 'the daemon');
   });
 
@@ -29,8 +29,8 @@ describe('the agent verb hooks, against the fake daemon', () => {
     const { store, daemon } = await connected();
     const v = probe(() => ({ run: useVerbRun(ARCH) }));
     await mount(store, v.node);
-    daemon.knobs.refuse({ method: 'session.park', gate: 'state', reason: 'it is mid-turn' });
-    act(() => v.get().run(VERBS.park));
+    daemon.knobs.refuse({ method: 'session.stop', gate: 'state', reason: 'it is mid-turn' });
+    act(() => v.get().run(VERBS.close));
     await until(() => !!store.error?.includes('it is mid-turn'), 'the refusal');
   });
 

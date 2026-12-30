@@ -520,9 +520,7 @@ func optionsOf(kind string, answerable bool, detail map[string]any) []any {
 		}
 		if detail["source"] == "hook" || detail["source"] == "stream" { // asked through a call: allow or deny, nothing on a screen to escape from
 			out := []any{map[string]any{"key": "allow", "label": "Allow", "answer": "yes", "highlighted": false}}
-			if _, grants := detail["grant"]; grants { // a read of another agent's memory or transcripts (prompts.ReadGrant)
-				out = append(out, map[string]any{"key": "always", "label": "Allow always: every agent's memory and transcripts", "answer": "yes", "highlighted": false})
-			} else if rule, _ := detail["rule"].(string); rule != "" && detail["offer_rule"] == true { // asked before (prompts.AskPermission)
+			if rule, _ := detail["rule"].(string); rule != "" && detail["offer_rule"] == true { // asked before (prompts.AskPermission)
 				agent, _ := detail["agent"].(string)
 				out[0].(map[string]any)["label"] = "Allow once"
 				out = append(out, map[string]any{"key": "always", "label": "Always allow " + addr.Ref(agent) + " " + rule, "answer": "yes",

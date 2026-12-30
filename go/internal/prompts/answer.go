@@ -7,7 +7,7 @@ import (
 )
 
 // Choice is what Answer hands a waiting question: Yes allows it, otherwise it is denied, with Note as the reason. Always also keeps
-// the question's grant (Block.Grant). Answer is a question's answer: the picked labels or the typed text. By is who answered.
+// the question's rule or its capture's app. Answer is a question's answer: the picked labels or the typed text. By is who answered.
 type Choice struct {
 	Yes, Always      bool
 	Note, Answer, By string

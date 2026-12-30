@@ -62,7 +62,7 @@ type LaunchArgs struct {
 	SandboxOff               bool
 	// NoWriteDirs is folders neither its commands nor its file tools may write.
 	NoWriteDirs []string
-	// ReadAllow are files and folders the session may read with its file tools without asking: the attachments folder and the founder's grants.
+	// ReadAllow are files and folders the session may read with its file tools without asking: the attachments folder.
 	ReadAllow []string
 	// AlwaysAllow are the tool rules (Tool(content)) the founder always allows the agent: its session starts with them allowed.
 	AlwaysAllow []string

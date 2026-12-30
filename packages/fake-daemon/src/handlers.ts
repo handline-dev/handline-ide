@@ -94,10 +94,6 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const { actor, script, agent } = h;
     return script.restartSession(agent(), actor, { fresh: true });
   },
-  'session.park': (h) => {
-    const { actor, script, agent } = h;
-    return script.stopSession(agent(), 'close', actor);
-  },
   'agent.move': agentMove,
   'agent.move_cancel': (h) => {
     const { actor, script, agent } = h;

@@ -19,13 +19,13 @@ import (
 	"github.com/handline/handline/go/taskboard/rulesfold"
 )
 
-// SessionRPC is the env of the session methods over the lifecycle: session.start, wake, stop, restart, park and interrupt.
+// SessionRPC is the env of the session methods over the lifecycle: session.start, wake, stop, restart and interrupt.
 func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 	c := controls{p: p, lc: p.LC}
 	env := &sessionrpc.Env{DB: p.db, Home: cfg.Home, Controls: c, Move: c.forceMove, MoveRefusal: c.moveRefusal, SwitchNow: c.viaMover((*lifecycle.Mover).SwitchNow),
 		MoveNow: c.moveNow, CancelMove: c.cancelMove, Now: cfg.Now, Roster: p.LC.roster,
 		ForceStart: c.ForceStart, Unpass: c.Unpass, StartOwed: c.StartOwed, StartFailed: p.LC.Env.FailedSince, Launch: p.LC.prepareLaunch, InOwnPane: p.LC.Launch.InOwnPane, RefreshView: p.RefreshView,
-		State: p.agentState, Jobs: sessiontoken.New(cfg.Home)}
+		Jobs: sessiontoken.New(cfg.Home)}
 	if cfg.Nodes != nil {
 		env.Machine = cfg.Nodes.Project
 		env.LeadLogins.Runners = cfg.Nodes.LoggedIn
@@ -270,12 +270,6 @@ func (c controls) Restart(call sessionrpc.Call, agent string, fresh, force bool)
 
 func (c controls) Compact(call sessionrpc.Call, agent string) (bool, string, error) {
 	return c.lc.Manager.Compact(agent, c.status(agent), call.By)
-}
-
-// Park is a handoff, then the agent parked until the window rolls over. The handoff is the policy tick's, which
-// this daemon does not run yet.
-func (c controls) Park(_ sessionrpc.Call, agent string) (bool, string, error) {
-	return false, addr.Ref(agent) + ": parking is the policy tick's handoff, which this daemon does not run yet", nil
 }
 
 // viaMover is a call of the lifecycle's mover: the forced move for agent.move, the answer to a switch_offer for agent.switch_now.

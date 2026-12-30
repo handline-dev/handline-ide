@@ -58,7 +58,6 @@ func (c *controls) Close(_ Call, a string, f bool) (bool, string, error) { retur
 func (c *controls) Restart(_ Call, a string, f, g bool) (bool, string, error) {
 	return c.rec("restart", a, f, g)
 }
-func (c *controls) Park(_ Call, a string) (bool, string, error) { return c.rec("park", a) }
 func (c *controls) Compact(cl Call, a string) (bool, string, error) {
 	return c.rec("compact", a, cl.By)
 }
@@ -187,7 +186,7 @@ func TestARefusalNamesItsGateFromItsWords(t *testing.T) {
 	c := r.dial(false)
 	for said, gate := range map[string]string{r.ann + ": " + TypingElsewhere + "; not starting twice": "terminal_lock", r.ann + ": no room": "state"} {
 		r.ctl.ok, r.ctl.said = false, said
-		if g := refused(c.call("session.park", map[string]any{"agent": "ann", "request_id": rid(said[:6] + gate)})); g != gate {
+		if g := refused(c.call("session.compact", map[string]any{"agent": "ann", "request_id": rid(said[:6] + gate)})); g != gate {
 			t.Fatalf("%q: gate %q, want %q", said, g, gate)
 		}
 	}
@@ -291,7 +290,7 @@ func TestAnAgentActsAsItsOwnerOnAnotherPersonsAgent(t *testing.T) {
 		params map[string]any
 	}{
 		{"session.start", map[string]any{"repo": "/r"}}, {"session.restart", nil},
-		{"session.compact", nil}, {"session.park", nil}, {"session.stop", map[string]any{"mode": "close"}},
+		{"session.compact", nil}, {"session.stop", map[string]any{"mode": "close"}},
 	}
 	n := 0
 	call := func(c *conn, method string, extra map[string]any, agent string) map[string]any {

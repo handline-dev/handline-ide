@@ -20,15 +20,18 @@ func Register(s *rpc.Server, e *Env) {
 	s.Register("permission.ask", rpc.Method{Waits: true, Handler: e.permissionAsk})
 }
 
+// AlwaysKey is the choice that allows and keeps it allowed: the rule or the capture's app the question offers.
+const AlwaysKey = "always"
+
 // answerFor is what Answer takes for choice on this block: allow or deny, the two a permission question offers, and always when it
-// offers a grant or a rule; a question's option keys or text (questionChoice); bad_request for anything else.
+// offers a rule or a capture's app; a question's option keys or text (questionChoice); bad_request for anything else.
 func (e *Env) answerFor(b *Block, choice any) (Choice, error) {
 	if b.Waits() && b.Kind == "question" {
 		return e.questionChoice(b, choice)
 	}
 	c, _ := choice.(string)
 	offers := "allow, deny"
-	if b.Grant() != nil || e.hooks.rule(b.ID) != "" || e.hooks.keep(b.ID) != nil {
+	if e.hooks.rule(b.ID) != "" || e.hooks.keep(b.ID) != nil {
 		offers += ", " + AlwaysKey
 	}
 	if !b.Waits() || !slices.Contains(strings.Split(offers, ", "), c) {
@@ -79,8 +82,8 @@ func (e *Env) answer(c *rpc.Conn, params map[string]any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if pick.Always && !c.Caller.Allows("owner") { // it is a grant, and only the owner grants (access.grant)
-			return nil, rpc.Refused("only the owner can allow always: it keeps a grant or a rule for the agent's every session", "role", "")
+		if pick.Always && !c.Caller.Allows("owner") { // what is kept outlives this question, so only the owner keeps it
+			return nil, rpc.Refused("only the owner can allow always: it keeps a rule or an app for later sessions", "role", "")
 		}
 		if note, has := params["note"]; has {
 			text, ok := note.(string)

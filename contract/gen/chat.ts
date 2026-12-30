@@ -715,16 +715,6 @@ export interface ChatMethods {
   ids: RequestName[];
   request_id: RequestId;
 }; result: Accepted };
-  "answer.add": { params: {
-  /** A folder to trust; must exist. Give folder, or the three rule fields. */
-  folder?: string;
-  vendor?: string;
-  /** The dialog's title; a long command's truncated title is refused. */
-  title?: string;
-  /** The option label to choose. */
-  label?: string;
-  request_id: RequestId;
-}; result: Accepted };
 }
 
 export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
@@ -749,7 +739,6 @@ export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Ro
   "request.read": { role: "agent", callers: null, write: false, since: 1 },
   "request.withdraw": { role: "agent", callers: null, write: true, since: 1 },
   "inbox.mark_read": { role: "agent", callers: null, write: true, since: 1 },
-  "answer.add": { role: "owner", callers: null, write: true, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
@@ -767,7 +756,7 @@ export const CHAT_APP_CACHE: { [K in "chat.transcript" | "chat.page" | "chat.loc
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const CHAT_APP_WRITES: { [K in "chat.send" | "chat.send_now" | "chat.cancel" | "chat.seen" | "chat.seen_all" | "attachment.put" | "attachment.folder" | "attachment.discard" | "attachment.remove" | "request.withdraw" | "inbox.mark_read" | "answer.add"]: { kind: WriteKind; label: string } | false } = {
+export const CHAT_APP_WRITES: { [K in "chat.send" | "chat.send_now" | "chat.cancel" | "chat.seen" | "chat.seen_all" | "attachment.put" | "attachment.folder" | "attachment.discard" | "attachment.remove" | "request.withdraw" | "inbox.mark_read"]: { kind: WriteKind; label: string } | false } = {
   "chat.send": {"kind": "authored", "label": "send"},
   "chat.send_now": {"kind": "decided", "label": "send now"},
   "chat.cancel": {"kind": "decided", "label": "withdraw"},
@@ -779,5 +768,4 @@ export const CHAT_APP_WRITES: { [K in "chat.send" | "chat.send_now" | "chat.canc
   "attachment.remove": {"kind": "decided", "label": "delete the photo"},
   "request.withdraw": false,
   "inbox.mark_read": {"kind": "authored", "label": "mark read"},
-  "answer.add": {"kind": "decided", "label": "add standing answer"},
 };

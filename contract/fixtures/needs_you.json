@@ -272,47 +272,6 @@
      }
     }
    ]
-  },
-  {
-   "name": "answer.add.a_dialog_rule_is_unsupported",
-   "spec": "answer.add",
-   "about": "A daemon that answers no dialog refuses to save a dialog rule: refused, gate unsupported Needs --var dialogs_retired=1: a daemon that answers no dialog (the var only names that it is one). (the Python daemon keeps saving them until the cutover).",
-   "as": "founder",
-   "steps": [
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 1,
-      "method": "hello",
-      "params": {
-       "client": "conformance/1 {{dialogs_retired}}",
-       "protocol": 1,
-       "key": "{{founder_key}}"
-      }
-     },
-     "result": {}
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 2,
-      "method": "answer.add",
-      "params": {
-       "vendor": "claude",
-       "title": "Do you want to proceed?",
-       "label": "Yes",
-       "request_id": "conf-ny-1"
-      }
-     },
-     "error": {
-      "code": -32002,
-      "data": {
-       "code": "refused",
-       "gate": "unsupported"
-      }
-     }
-    }
-   ]
   }
  ]
 }

@@ -27,7 +27,7 @@ func TestASessionMayNotReadOrWriteAnotherPersonsFolders(t *testing.T) {
 	bobKey, _ := paths.AgentKeyIn(r.l.Q, "bob")
 	of := func(agent string) Confined {
 		t.Helper()
-		c, err := r.l.Confinement(agent, "", fakeDriver{vendor: "claude"}, nil)
+		c, err := r.l.Confinement(agent, "", fakeDriver{vendor: "claude"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -58,7 +58,7 @@ func TestASessionMayNotReadOrWriteAnotherPersonsFolders(t *testing.T) {
 func TestASessionMakesItsPersonsOwnFolder(t *testing.T) {
 	r := newLaunchRig(t)
 	owns(t, r, "p2", "ann")
-	if _, err := r.l.Confinement("ann", "", fakeDriver{vendor: "claude"}, nil); err != nil {
+	if _, err := r.l.Confinement("ann", "", fakeDriver{vendor: "claude"}); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(paths.PersonDir(r.l.Home, "p2")); err != nil || !info.IsDir() {

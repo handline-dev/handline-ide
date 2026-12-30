@@ -19,7 +19,7 @@ func TestAWorkspacesSandboxAlwaysListIsReadAndRemoved(t *testing.T) {
 	srv.DB = teamtest.DB(t, home)
 	srv.Names = srv.DB
 	var events []string
-	Register(srv, home, func(topic, typ string, data map[string]any) error { events = append(events, typ); return nil }, nil)
+	Register(srv, home, func(topic, typ string, data map[string]any) error { events = append(events, typ); return nil })
 	ws, err := WorkspaceOf(srv.DB, teamtest.Key(t, home, "a"))
 	if err != nil || ws == "" {
 		t.Fatalf("%q %v", ws, err)

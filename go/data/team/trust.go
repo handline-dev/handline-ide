@@ -3,7 +3,6 @@ package team
 import (
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
@@ -54,8 +53,6 @@ func (t *Trust) ListRoots() []string {
 	return out
 }
 
-func (t *Trust) save(rows []any) error { return t.Store.Put(trustNS, rootsFile, encodeIndent(rows)) }
-
 func expand(p string) string {
 	if p == "~" || strings.HasPrefix(p, "~/") {
 		return filepath.Join(paths.UserHome(), strings.TrimPrefix(p, "~"))
@@ -98,28 +95,4 @@ func (t *Trust) IsDeclared(path string) bool {
 		}
 	}
 	return false
-}
-
-// Enact is the founder adding a root directly.
-func (t *Trust) Enact(root, why string) (bool, string) {
-	res, ok := resolved(root)
-	if !ok {
-		res = expand(root)
-	}
-	if t.IsDeclared(res) {
-		return false, res + " is already inside a declared root"
-	}
-	why = strings.TrimSpace(why)
-	if why == "" {
-		why = "added by the owner"
-	}
-	row := newJobj()
-	row.set("root", res)
-	row.set("why", why)
-	row.set("added_by", protected.Human)
-	row.set("added_at", jsonInt(time.Now().Unix()))
-	if err := t.save(append(t.roots(), row)); err != nil {
-		return false, err.Error()
-	}
-	return true, res + " is now a declared root"
 }

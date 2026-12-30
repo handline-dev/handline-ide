@@ -247,7 +247,7 @@ test('force takes the input from another holder, who is told', async () => {
   b.close();
 });
 
-test('stop, restart and park pass the lifecycle gates, not the holder gate', async () => {
+test('stop and restart pass the lifecycle gates, not the holder gate', async () => {
   const { client: a, daemon, net } = setup({ client: 'web-a' });
   await a.start();
   await a.startSession(A);
@@ -255,9 +255,6 @@ test('stop, restart and park pass the lifecycle gates, not the holder gate', asy
   const b = second(daemon, net, { client: 'phone-b', reconnect: false });
   await b.start();
   await b.restartSession(A);
-  await b.parkSession(A);
-  assert.equal((await a.call('agent.get', { agent: A })).state, 'parked');
-  await b.startSession(A);
   await b.stopSession(A, 'exit');
   assert.equal((await a.call('agent.get', { agent: A })).session_open, false);
   a.close();

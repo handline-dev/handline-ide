@@ -19,10 +19,10 @@ export function refuseTyping(role: string, s: Session): void {
     throw refused({ gate: 'role', reason: `terminal ${s.handle} is a shell, which only the owner types into` });
 }
 
-/** Throws for anyone but the owner answering a prompt with always: it is a grant, and only the owner grants. */
+/** Throws for anyone but the owner answering a prompt with always: what is kept outlives the question, so only the owner keeps it. */
 export function refuseAlways(role: Role, choice: unknown): void {
   if (role !== 'owner' && choice === 'always')
-    throw refused({ gate: 'role', reason: "only the owner can allow always: it keeps a grant or a rule for the agent's every session" });
+    throw refused({ gate: 'role', reason: 'only the owner can allow always: it keeps a rule or an app for later sessions' });
 }
 
 /** A message as the wire carries it to a connection of this role: every prompt in it has only the choices the role can take. */

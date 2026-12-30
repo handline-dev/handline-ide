@@ -91,8 +91,8 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 
 - [core](gen/core.md): 42 methods
 - [accounts](gen/accounts.md): 16 methods
-- [agents](gen/agents.md): 43 methods
-- [chat](gen/chat.md): 22 methods
+- [agents](gen/agents.md): 41 methods
+- [chat](gen/chat.md): 21 methods
 - [chats](gen/chats.md): 4 methods
 - [devices](gen/devices.md): 43 methods
 - [office](gen/office.md): 7 methods
@@ -347,5 +347,5 @@ Format `text` sends plain text rows (frame notices). Format `styled` sends the s
 - **What.** How the apps drive and watch an agent that AgentView.structured marks. It has no terminal: everything below is a chat, session or prompt call.
 - **Watch.** chat.page draws the conversation and each message's receipt, and stays readable while its session is closed.
 - **Detail.** agent.get: terminal null, session_open true while its session is live, input_holders [].
-- **Controls.** session.start, restart, park, stop (exit and close are the same; kill is for a person) and interrupt (refused, gate state, when no turn runs); prompt.answer takes allow or deny (or always, where offered); chat.send, chat.send_now and chat.cancel as in Delivery.
+- **Controls.** session.start, restart,stop (exit and close are the same; kill is for a person) and interrupt (refused, gate state, when no turn runs); prompt.answer takes allow or deny (or always, where offered); chat.send, chat.send_now and chat.cancel as in Delivery.
 - **Never.** A client does not send input.take, input.release or terminal.attach for a structured agent, and shows no terminal tab, holder, key strip or Take control. terminal.attach with agent is not_found (terminal): it has no terminal.

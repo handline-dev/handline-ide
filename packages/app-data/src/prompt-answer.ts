@@ -1,8 +1,7 @@
 // The answer to a prompt the agent is stuck on, for the PC card and the phone's: what is picked or typed, the clicked option, the
 // decided write and its pending mark.
 import { useEffect, useState } from 'react';
-import { promptChoices, splitCancel } from '@handline/app-core/shared';
-import { useSelector } from '@handline/app-react';
+import { offered, splitCancel } from '@handline/app-core/shared';
 import type { CallParams, Prompt, PromptOption } from '@handline/client';
 import { useData } from '#src/data-context.ts';
 import { port } from '#src/port.ts';
@@ -53,7 +52,6 @@ export function usePromptAnswer(agent: string, p: Prompt, { told = false }: { to
   const { daemon } = useData();
   const answer = useWrite('prompt.answer', agent);
   const sent = usePending('prompt.answer').find((v) => v.agent === agent && v.prompt === p.id);
-  const rules = useSelector((s) => s.can('answer.add'));
   const [picked, setPicked] = useState<string[]>([]);
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState('');
@@ -64,7 +62,7 @@ export function usePromptAnswer(agent: string, p: Prompt, { told = false }: { to
     setText('');
   }, [p.id]);
 
-  const all = promptChoices(p, { rules });
+  const all = offered(p);
   const { cancel, opts } = splitCancel(p, all);
   const send = (choice: string | string[] | { text: string }) => {
     const sent = answer.mutateAsync(

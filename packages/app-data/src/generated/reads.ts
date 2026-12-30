@@ -136,7 +136,6 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
   ],
   "access.changed": [
     "agent",
-    "grants",
     "rules"
   ],
   "inbox.added": [

@@ -403,7 +403,7 @@
     "kind": "dialog"
    }
   },
-  "retired": "Dialog rules (answer.add with vendor, title and label) answered a dialog by matching its screen. A daemon that never answers a dialog and reads no screen refuses to save one (gate unsupported), and lists none. Trust roots are not rules and stay."
+  "retired": "Dialog rules answered a dialog by matching its screen. A daemon never answers a dialog and reads no screen, so it saves and lists none. Trust roots are not rules and stay."
  },
  "x-notifications": {
   "event": {
@@ -1302,7 +1302,7 @@
   "what": "How the apps drive and watch an agent that AgentView.structured marks. It has no terminal: everything below is a chat, session or prompt call.",
   "watch": "chat.page draws the conversation and each message's receipt, and stays readable while its session is closed.",
   "detail": "agent.get: terminal null, session_open true while its session is live, input_holders [].",
-  "controls": "session.start, restart, park, stop (exit and close are the same; kill is for a person) and interrupt (refused, gate state, when no turn runs); prompt.answer takes allow or deny (or always, where offered); chat.send, chat.send_now and chat.cancel as in Delivery.",
+  "controls": "session.start, restart,stop (exit and close are the same; kill is for a person) and interrupt (refused, gate state, when no turn runs); prompt.answer takes allow or deny (or always, where offered); chat.send, chat.send_now and chat.cancel as in Delivery.",
   "never": "A client does not send input.take, input.release or terminal.attach for a structured agent, and shows no terminal tab, holder, key strip or Take control. terminal.attach with agent is not_found (terminal): it has no terminal."
  },
  "x-attachments": {
@@ -7978,10 +7978,9 @@
   }
  ],
  "x-access": {
-  "what": "Which paths an agent's session may read with its file tools without asking, and how the founder adds to them.",
-  "readable": "The agent's worktree and extra worktrees, its agent folder, the scratch root, the attachments folder, and its grants. An upload always lands in attachments, so only a ref can be outside.",
+  "what": "Which paths an agent's session may read with its file tools without asking, and what the founder always allows it to run.",
+  "readable": "The agent's worktree and extra worktrees, its agent folder, the scratch root, the attachments folder. An upload always lands in attachments, so only a ref can be outside.",
   "check": "A ref is sent as it is. A read the session may not make asks in the session, and the prompt shows in chat.",
-  "grants": "access.grant, founder only. always is kept by the daemon and goes into each later session launch of the agent; once lasts one session: the running one when applies_from is now (the running session was given the path: a terminal one at once, a Chat one between turns by resuming its conversation with the folder), else the next. A second grant of a path replaces its scope. Each change is access.changed on the agents topic.",
   "rules": "Always allow on a hook permission card (prompt.answer always, on an option with `rule`), founder only, keeps the exact Bash command as the agent's rule, in the protected store: the running session applies it at once, and each fresh session of the agent and of its temps starts with it allowed. It is offered only when the agent was asked the same exact command before, and never for a command a rule could not hold to its own text (see permission.ask). access.list gives the rules; access.rule_remove takes one back from the agent's next fresh session. Each change is access.changed."
  }
 }

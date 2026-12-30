@@ -84,7 +84,7 @@
   "kit/paths/temps.go": {"reads": 1, "writes": 0},
   "protocol/rpc/server.go": {"reads": 1, "writes": 0},
   "protocol/rpc/write.go": {"reads": 2, "writes": 4},
-  "scheduler/access/access.go": {"reads": 3, "writes": 0},
+  "scheduler/access/access.go": {"reads": 2, "writes": 0},
   "scheduler/access/rules.go": {"reads": 1, "writes": 0},
   "scheduler/agentload/agentload.go": {"reads": 1, "writes": 0},
   "scheduler/leasestore/leasestore.go": {"reads": 3, "writes": 3},

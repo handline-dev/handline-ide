@@ -1,4 +1,4 @@
-// Package sessionrpc is the methods that drive an agent's session: session.start, stop, restart, park and interrupt (Esc on the
+// Package sessionrpc is the methods that drive an agent's session: session.start, stop, restart and interrupt (Esc on the
 // pane), and the input holder (typing.go) for a terminal agent. Each is validation, the verb's own state checks
 // and the request_id effect over the lifecycle's Controls: a success is recorded the moment the action returns, so a retry replays it. A
 // refusal names its gate: terminal_lock while the tick holds the agent's lock, state for any other reason. A method whose port is nil is
@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
-	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
@@ -38,7 +37,7 @@ type Call struct {
 	By     string // the caller's actor name
 }
 
-// Controls is the agent lifecycle's start, wake, close, restart and park as the session methods use them (the S3 lifecycle). Each returns whether it did,
+// Controls is the agent lifecycle's start, wake, close and restart as the session methods use them (the S3 lifecycle). Each returns whether it did,
 // and what it says; the words of a refusal are the verb's own.
 type Controls interface {
 	// Start gives an agent a worktree and starts it there. repo "" is the working directory; base is never "".
@@ -49,8 +48,6 @@ type Controls interface {
 	Close(c Call, agent string, fresh bool) (ok bool, said string, err error)
 	// Restart ends the agent's session and starts it again, fresh in a new conversation; a working agent is refused unless force.
 	Restart(c Call, agent string, fresh, force bool) (ok bool, said string, err error)
-	// Park records a handoff and parks the agent until the window rolls over.
-	Park(c Call, agent string) (ok bool, said string, err error)
 	// Compact asks for the handoff a full context runs: note, record, a fresh session. It answers before any of it.
 	Compact(c Call, agent string) (ok bool, said string, err error)
 }
@@ -77,8 +74,6 @@ type Env struct {
 	// Without Holds neither input.take nor input.release is served.
 	Holds *inputhold.Store
 	Term  *term.Term
-	// State is the one reading of what the agent's session is doing (compose's agentState); nil reads every session as busy.
-	State func(agent string) verdict.State
 	Wall  func(agent string) string
 	// Roster registers the agent of agent.create, and Emit tells the operations topic its progress; with Controls they serve agent.create.
 	Roster *team.Roster
@@ -148,7 +143,6 @@ func Register(s *rpc.Server, e *Env) {
 		s.Register("session.start", rpc.Method{Session: true, Waits: true, Handler: e.start})
 		s.Register("session.restart", rpc.Method{Session: true, Waits: true, Handler: e.restart})
 		s.Register("session.compact", rpc.Method{Session: true, Waits: true, Handler: e.compact})
-		s.Register("session.park", rpc.Method{Session: true, Handler: e.verb("session.park", e.Controls.Park)})
 		s.Register("session.stop", rpc.Method{Session: true, Waits: true, Handler: e.stop})
 	}
 	if e.Controls != nil && e.Roster != nil {
@@ -452,12 +446,6 @@ func (e *Env) startOutcome(c *rpc.Conn, agent string, before int64, failed func(
 }
 
 // verb is a session method that takes only the agent and answers with act's words.
-func (e *Env) verb(name string, act func(Call, string) (bool, string, error)) func(*rpc.Conn, map[string]any) (any, error) {
-	return func(c *rpc.Conn, params map[string]any) (any, error) {
-		return e.run(c, name, params, func(call Call, agent string) (map[string]any, error) { return done(act(call, agent)) })
-	}
-}
-
 // stop: close and exit both end the session by closing the CLI's stdin (the CLI exits when its input ends, so nothing is typed);
 // kill ends the process group at once, and is for a member or above.
 func (e *Env) stop(c *rpc.Conn, params map[string]any) (any, error) {

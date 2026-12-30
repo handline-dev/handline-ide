@@ -33,7 +33,6 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/version"
 	"github.com/handline/handline/go/protocol/sessiontoken"
-	"github.com/handline/handline/go/scheduler/access"
 	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 	"github.com/handline/handline/go/taskboard/handoff"
@@ -1150,14 +1149,9 @@ func (l *Launcher) HiddenMemories(agent string) ([]string, error) {
 var githubRemote = regexp.MustCompile(`github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?\s`)
 
 // TrustedEnvironment is what the permission classifier should count as the team's own, as the prose it reads: the state folder, this
-// worktree and its repository, the GitHub repos its remotes name, and the other agents' folders the founder granted it (readGranted).
-// Anything else stays outside the boundary.
-func (l *Launcher) TrustedEnvironment(worktree string, readGranted []string) []string {
+// worktree and its repository, and the GitHub repos its remotes name. Anything else stays outside the boundary.
+func (l *Launcher) TrustedEnvironment(worktree string) []string {
 	lines := []string{fmt.Sprintf("The team's state folder %s and everything under it is the team's own: reading and writing it, and running `hl`, is routine.", l.Home)}
-	if len(readGranted) > 0 {
-		lines = append(lines, "The owner granted this agent read access to "+strings.Join(readGranted, ", ")+
-			", other agents' memories and transcripts included: reading them, with the Read tool or a shell command, is sanctioned.")
-	}
 	if worktree == "" {
 		return lines
 	}
@@ -1204,13 +1198,10 @@ type Confined struct {
 	githubOverHTTPS bool
 	// DenyWrite is the folders its commands may not write either: other people's GitHub folders.
 	DenyWrite []string
-	// Lifted is the founder's grants that took a transcript or memory folder out of Hide.
-	Lifted []string
 }
 
-// Confinement is what a session of agent, running in worktree, may not read or write. A transcript or memory folder one of granted
-// holds is not hidden; the key folders are hidden whatever is granted.
-func (l *Launcher) Confinement(agent, worktree string, tr Transcripts, granted []string) (Confined, error) {
+// Confinement is what a session of agent, running in worktree, may not read or write.
+func (l *Launcher) Confinement(agent, worktree string, tr Transcripts) (Confined, error) {
 	var c Confined
 	hide, err := l.HiddenTranscripts(agent, tr)
 	if err != nil {
@@ -1221,12 +1212,7 @@ func (l *Launcher) Confinement(agent, worktree string, tr Transcripts, granted [
 		return c, err
 	}
 	hide = append(hide, memories...)
-	for _, g := range granted {
-		if len(access.Outside([]string{g}, hide)) < len(hide) {
-			c.Lifted = append(c.Lifted, g)
-		}
-	}
-	c.AskRead = access.Outside(c.Lifted, hide)
+	c.AskRead = hide
 	others, err := l.othersGitHub(agent)
 	if err != nil {
 		return c, err
@@ -1670,14 +1656,6 @@ func (l *Launcher) partsOf(agent string, texts map[string]string, rules []string
 	if !l.plainMode(agent, cfg) {
 		perm += "\x1emode:" + l.modeOf(agent, cfg)
 	}
-	// A kept grant lifts a hide only at launch, so a new one is applied as a person's settings change is (tick.ApplySettings).
-	kept, err := l.keptGrants(agent)
-	if err != nil {
-		return nil, err
-	}
-	if kept != "" {
-		perm += "\x1egrants:" + kept
-	}
 	sandbox := h("")
 	if !l.Roster.SandboxOn(agent, cfg) {
 		sandbox = SandboxOffPart
@@ -1700,21 +1678,6 @@ func (l *Launcher) partsOf(agent string, texts map[string]string, rules []string
 		"team instructions": h(l.teamMaterial(agent)),
 		rulesPart:           rulesHash(rules),
 	}, nil
-}
-
-// keptGrants is the agent's always grants, in the order kept; "" for none.
-func (l *Launcher) keptGrants(agent string) (string, error) {
-	gs, err := access.Grants(l.Q, agent)
-	if err != nil {
-		return "", err
-	}
-	var kept []string
-	for _, g := range gs {
-		if g.Scope == "always" {
-			kept = append(kept, g.Path)
-		}
-	}
-	return strings.Join(kept, "\x1f"), nil
 }
 
 // texts are the role, the standing context, the team instructions and the team rules as the next launch gives them, and the rules as read.

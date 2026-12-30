@@ -10,14 +10,12 @@ import (
 	agentpkg "github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/agentctl/term"
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/promptrows"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/access"
 )
 
 // HookWaitS is how long a permission question from the PermissionRequest hook waits for the founder. With no answer by then the hook
@@ -34,40 +32,6 @@ type Decision struct {
 	Rule  string // an always-allowed rule the running session applies from now (Tool(content)), "" for none
 	// Answer is a question's answer: the picked labels or the typed text.
 	Answer string
-}
-
-// keepGrants keeps each of grant as agent's always grant, all or none, as the founder's settings change: a kept grant lifts a hide only
-// at launch, so the session starts fresh with it at its next idle moment (tick.ApplySettings).
-func (e *Env) keepGrants(agent, by string, grant []string) error {
-	tx, err := e.DB.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	now := e.now().Unix()
-	for _, g := range grant {
-		if _, err := access.Put(tx, agent, g, "always", now); err != nil {
-			return err
-		}
-	}
-	if len(grant) > 0 {
-		if err := db.SetMeta(tx, db.SettingsByMeta(agent), by); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
-// Grant is the folders an "Allow always" of this hook question stores as grants; nil when it offers none.
-func (b *Block) Grant() []string {
-	list, _ := b.Detail["grant"].([]any)
-	var out []string
-	for _, g := range list {
-		if s, ok := g.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 // AskPermission raises agent's permission question as a prompt row and waits for the founder's answer: answered false when ctx ends or
@@ -107,8 +71,8 @@ func (q *question) setAsk(ask string, part int) {
 	}
 }
 
-// permissionQuestion is agent's ask to use tool as a prompt row from source: an Always allow is offered for a read of another agent's
-// files, and for the same exact Bash command asked before.
+// permissionQuestion is agent's ask to use tool as a prompt row from source: an Always allow is offered for the same exact Bash command
+// asked before.
 func (e *Env) permissionQuestion(agent, source, tool string, input map[string]any) (q question, err error) {
 	command, reason := hooks.ToolCommand(input)
 	title := ToolTitle(tool)
@@ -127,9 +91,7 @@ func (e *Env) permissionQuestion(agent, source, tool string, input map[string]an
 	if vendor == codex.Vendor {
 		return q, nil
 	}
-	if grant := e.ReadGrant(tool, input); grant != nil {
-		detail["grant"] = grant
-	} else if r, ok := e.exactRule(tool, input); ok {
+	if r, ok := e.exactRule(tool, input); ok {
 		// Offered only when this agent was asked the same rule before: a one-off question keeps Allow and Deny.
 		detail["rule"] = r.String()
 		if detail["offer_rule"], err = e.askedBefore(agent, r.String()); err != nil {
@@ -308,8 +270,6 @@ func (e *Env) answerHook(row *Block, c Choice) (bool, string) {
 				return false, row.Agent + ": the app was not kept - nothing sent: " + err.Error()
 			}
 			kept = true
-		} else if err := e.keepGrants(row.Agent, c.Who, row.Grant()); err != nil {
-			return false, row.Agent + ": the grant was not kept - nothing sent: " + err.Error()
 		}
 	}
 	ch := e.hooks.take(row.ID)
@@ -326,8 +286,6 @@ func (e *Env) answerHook(row *Block, c Choice) (bool, string) {
 		said = row.Agent + ": allowed always: " + rule
 	case kept:
 		said = row.Agent + ": allowed always, for every agent"
-	case c.Always:
-		said = row.Agent + ": allowed always, from its next session"
 	case c.Yes:
 		said = row.Agent + ": allowed"
 	}

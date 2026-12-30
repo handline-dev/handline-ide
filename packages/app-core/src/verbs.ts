@@ -1,12 +1,12 @@
 // The agent verbs of the bridge's AGENT_KEYS (tui.py): each one's words and the call it makes.
 
-export type VerbId = 'interrupt' | 'close' | 'restart' | 'restart_fresh' | 'park' | 'move' | 'clear_stall' | 'force_start';
+export type VerbId = 'interrupt' | 'close' | 'restart' | 'restart_fresh' | 'move' | 'clear_stall' | 'force_start';
 
 export interface Verb {
   id: VerbId;
   label: string;
   /** The daemon method behind it; a verb whose method the daemon does not list shows disabled. */
-  method: 'session.interrupt' | 'session.stop' | 'session.restart' | 'session.park' | 'agent.move' | 'agent.unstall' | 'agent.force_start';
+  method: 'session.interrupt' | 'session.stop' | 'session.restart' | 'agent.move' | 'agent.unstall' | 'agent.force_start';
   /** Shown while the write is in flight, in the state cell. */
   gerund: string;
   /** One sentence of consequence for the confirmation; absent when the verb asks nothing. */
@@ -50,7 +50,6 @@ export const VERBS: Record<VerbId, Verb> = Object.fromEntries([
     gerund: 'restarting…',
     ask: 'New session · context dropped',
   }),
-  V({ id: 'park', label: 'Park', method: 'session.park', gerund: 'parking…', ask: 'Wakes on the next task' }),
   V({ id: 'move', label: 'Move account', method: 'agent.move', gerund: 'moving…' }),
   V({
     id: 'force_start',

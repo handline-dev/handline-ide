@@ -37,13 +37,6 @@ export function offered(p: Prompt): PromptOption[] {
     : p.options;
 }
 
-/** What the card offers: a permission only yes and no; a dialog its options, minus the "always" ones when no rule can be kept. */
-export function promptChoices(p: Prompt, { rules }: { rules: boolean }): PromptOption[] {
-  if (p.kind === 'dialog' && !rules) return p.options.filter((o) => !isAlways(o));
-  if (p.kind === 'permission') return offered(p);
-  return p.options;
-}
-
 /** A question's Cancel (Esc) is its own button, never a checkbox or a numbered row: the choices without it, and it. */
 export function splitCancel(p: Prompt, choices: PromptOption[]): { cancel: PromptOption | undefined; opts: PromptOption[] } {
   const cancel = p.kind === 'question' ? choices.find((o) => o.key === 'esc') : undefined;

@@ -44,7 +44,7 @@ func (w *hookWaits) rule(id int64) string {
 	return w.rules[id]
 }
 
-// keep is what an Always allow of the waiting call on id keeps besides a rule or a grant, nil for nothing or no call.
+// keep is what an Always allow of the waiting call on id keeps besides a rule, nil for nothing or no call.
 func (w *hookWaits) keep(id int64) func() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()

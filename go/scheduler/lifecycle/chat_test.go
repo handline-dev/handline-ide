@@ -105,32 +105,6 @@ func TestAChatAgentsLaunchRunsUnderTheHolderWithItsPromptAsTheFirstMessage(t *te
 	}
 }
 
-// A Chat session works in its granted folders beside its own, as a terminal one does once /add-dir gave them; a terminal launch does not.
-func TestAChatLaunchAddsTheGrantedFolders(t *testing.T) {
-	r := newLaunchRig(t)
-	r.l.Ports.Vendors = chatVendors{fakeVendors{"claude"}}
-	dir, file := t.TempDir(), filepath.Join(t.TempDir(), "f")
-	os.WriteFile(file, nil, 0o600)
-	granted := []string{dir, file, "/missing"}
-	if err := r.l.Roster.SetKeys("ann", []yamlcompat.Pair{{Key: "session_mode", Val: "terminal"}}); err != nil {
-		t.Fatal(err)
-	}
-	if got := r.l.addDirs(r.site(), "ann", granted); slices.Contains(got, dir) {
-		t.Fatalf("a terminal launch: %v", got)
-	}
-	if err := r.l.Roster.SetKeys("ann", []yamlcompat.Pair{{Key: "session_mode", Val: "chat"}}); err != nil {
-		t.Fatal(err)
-	}
-	if got := r.l.addDirs(r.site(), "ann", granted); !slices.Contains(got, dir) || slices.Contains(got, file) || slices.Contains(got, "/missing") {
-		t.Fatalf("a Chat launch: %v", got)
-	}
-	site := r.site()
-	site.Node = "box"
-	if got := r.l.addDirs(site, "ann", granted); slices.Contains(got, dir) {
-		t.Fatalf("a runner's launch: %v", got)
-	}
-}
-
 // An agent that says nothing runs as its workspace says; its own setting wins.
 func TestAWorkspaceSetsTheMode(t *testing.T) {
 	r := newLaunchRig(t)

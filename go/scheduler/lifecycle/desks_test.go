@@ -166,7 +166,7 @@ func TestAnAgentGetsItsOwnDeskInEachOtherGitFolderOfItsWorkspace(t *testing.T) {
 	if strings.Contains(said, "no desk of its own") {
 		t.Fatalf("a plain folder is no failure: %q", said)
 	}
-	if got := r.l.addDirs(r.site(), "ann", nil); !slices.Equal(got, []string{desk, notes}) {
+	if got := r.l.Roster.OtherDesks("ann"); !slices.Equal(got, []string{desk, notes}) {
 		t.Fatalf("the desk in place of the shared checkout, the plain folder as it is: %v", got)
 	}
 	allow := r.l.SandboxAllowWrite("ann")

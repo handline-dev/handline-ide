@@ -238,8 +238,7 @@ func TestEachMethodHasItsDeadline(t *testing.T) {
 	for method, want := range map[string]time.Duration{
 		"hello": Quick, "progress.get": Quick, "tasks.list": Quick, "task.get": Quick, "chat.search": Quick, "settings.get": Quick,
 		"task.done": Quick, "task.new": Quick, "task.comment.add": Quick, "inbox.queue": Quick, "hook.record": Quick, "a.method.not.yet.known": Quick,
-		"session.start": Timeout, "session.restart": Timeout, "session.stop": Timeout, "session.park": Timeout,
-		"agent.move": Timeout, "agent.switch_now": Timeout, "say": Timeout, "folder.clone": Timeout,
+		"session.start": Timeout, "session.restart": Timeout, "session.stop": Timeout, "agent.move": Timeout, "agent.switch_now": Timeout, "say": Timeout, "folder.clone": Timeout,
 		"agent.create": Held, "agent.retire": Held, "agent.rename": Held, "agent.unstall": Held, "agent.force_start": Held, "chat.send": Held,
 		"chat.send_now": Held, "workspace.create": Held, "workspace.delete": Held, "proposal.decide": Held, "proposal.apply_now": Held,
 	} {

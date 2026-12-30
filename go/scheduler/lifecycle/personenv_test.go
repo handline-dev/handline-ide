@@ -57,7 +57,7 @@ func TestASessionLaunchedAfterASecretIsSetHasItButNotOneForRunsAndCannotReadItsF
 			t.Fatalf("a secret for runs only reached the session: %s=%q", runsOnly, v)
 		}
 	}
-	c, err := r.l.Confinement("ann", "", fakeDriver{vendor: "claude"}, nil)
+	c, err := r.l.Confinement("ann", "", fakeDriver{vendor: "claude"})
 	if err != nil {
 		t.Fatal(err)
 	}
