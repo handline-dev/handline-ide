@@ -1,6 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, KeyRound, Undo2 } from 'lucide-react-native';
+import { KeyRound } from 'lucide-react-native';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from 'react-native-reanimated';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { askerName, foldTurn, GROUP_LABEL, turnKey, waitingMark } from '@handline/app-core/requests';
@@ -18,8 +18,9 @@ import {
 } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { DeviceAsk, EndedRequest, RequestsDecision, RequestsViewRow } from '@handline/client';
-import { ActionRow } from '#src/chat/SwipeRow.tsx';
-import { laterKeyOf, pressUntil, showLaterMenu, usePutOff } from '#src/requests/later.ts';
+import { LaterSwipe } from '#src/requests/LaterSwipe.tsx';
+import { NeedRow } from '#src/requests/NeedRow.tsx';
+import { OfflineRow } from '#src/requests/OfflineRow.tsx';
 import { AllAnswered } from '#src/requests/AllAnswered.tsx';
 import { MacDecidedRow, macKey, MacRow, useMacAsks } from '#src/requests/MacAsk.tsx';
 import { ShareDecidedRow, ShareRow, useSharesDecided, useSharesWaiting, type ShareAsk } from '#src/requests/ShareAsk.tsx';
@@ -182,7 +183,10 @@ function rowOf(item: Listed) {
   if (item === 'later') return <Heading word="Later" />;
   if (item === 'decidedHead') return <Heading word="Decided" />;
   if (item === 'allAnswered') return <AllAnswered />;
-  if ('off' in item) return <Row p={item.off} off={item.at} />;
+  if ('off' in item) {
+    const device = item.off.offline_device;
+    return device ? <OfflineRow p={item.off} device={device} off={item.at} /> : <Row p={item.off} off={item.at} />;
+  }
   if ('group' in item) return <Row p={item.group.rows[0]} group={item.group} />;
   if ('mac' in item) return <MacRow a={item.mac} />;
   if ('macDecided' in item) return <MacDecidedRow a={item.macDecided} />;
@@ -191,6 +195,7 @@ function rowOf(item: Listed) {
   if ('open' in item || 'ended' in item) return null;
   if (!('row' in item)) return <DecidedRow d={item.decided} />;
   if (item.row.login_need) return <LoginRow p={item.row} need={item.row.login_need} />;
+  if (item.row.offline_device) return <OfflineRow p={item.row} device={item.row.offline_device} />;
   return <Row p={item.row} />;
 }
 
@@ -238,17 +243,15 @@ function Row({ p, group, off }: { p: RequestsViewRow; group?: { kind: string; ro
   const mark = waitingMark(p);
   const asker = askerName(p, { proposal: p.proposal, nameOf });
   const who = p.proposal?.requested_by ?? p.agent;
-  const put = usePutOff();
-  const key = group ? null : laterKeyOf(p);
   const open = () => {
     if (group) nav.navigate('Group', { kind: group.kind });
     else if (p.source === 'proposal' || p.source === 'prompt' || p.task === null) nav.navigate('Item', { row: turnKey(p) });
     else nav.navigate('Task', { task: p.task });
   };
-  const body = (
+  const body = (menu?: () => void) => (
     <Pressable
       accessibilityRole="button"
-      onLongPress={key ? () => showLaterMenu({ off: !!off, put: (until) => put([key], until) }) : undefined}
+      onLongPress={menu}
       delayLongPress={400}
       accessibilityLabel={`${mark === YOUR_TURN ? '' : `${mark}, `}${title}, ${asker}`}
       onPress={open}
@@ -286,59 +289,39 @@ function Row({ p, group, off }: { p: RequestsViewRow; group?: { kind: string; ro
       </View>
     </Pressable>
   );
-  if (!key) return body;
-  return off ? (
-    <ActionRow word="Now" icon={Undo2} ground={theme.muted} onAct={() => put([key], new Date(0).toISOString())}>
+  return (
+    <LaterSwipe p={group ? undefined : p} off={off}>
       {body}
-    </ActionRow>
-  ) : (
-    <ActionRow word="Later" icon={Clock} ground={theme.muted} onAct={() => put([key], pressUntil())}>
-      {body}
-    </ActionRow>
+    </LaterSwipe>
   );
 }
 
 /** A login agents wait for on a device. Its sheet opens from the row or its button: there is no page in between. */
 function LoginRow({ p, need }: { p: RequestsViewRow; need: LoginNeed }) {
   const nav = useNavigation();
-  const theme = useTheme();
   const { missing, accounts, running, failed, offline } = useLoginNeed(need);
   const only = need.accounts.length === 1 ? accounts.at(0)?.label : undefined;
   return (
-    <Pressable
-      accessible={false}
+    <NeedRow
+      icon={KeyRound}
+      title={missing}
+      line={[only, agentsWait(p.agents?.length ?? 0)].filter(Boolean).join(' · ')}
+      failed={failed}
       disabled={!!running || !!offline}
       onPress={() => nav.navigate('Login', { need })}
-      style={({ pressed }) => [requestLayout.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
     >
-      <View style={[s.key, { backgroundColor: theme.raised }]}>
-        <KeyRound size={18} color={theme.ink} />
-      </View>
-      <View style={requestLayout.words}>
-        <Txt kind="head">{missing}</Txt>
-        <Txt kind="sub" tone="muted">
-          {[only, agentsWait(p.agents?.length ?? 0)].filter(Boolean).join(' · ')}
-        </Txt>
-        {failed && (
-          <Txt kind="sub" tone="block">
-            {failed}
+      {running ? (
+        <View style={s.running}>
+          <ActivityIndicator size="small" />
+          <Txt tone="muted" style={s.fill}>
+            Logging in
           </Txt>
-        )}
-        <View style={s.act}>
-          {running ? (
-            <View style={s.running}>
-              <ActivityIndicator size="small" />
-              <Txt tone="muted" style={s.fill}>
-                Logging in
-              </Txt>
-              <CancelLogin account={running} />
-            </View>
-          ) : (
-            <LoginButton need={need} />
-          )}
+          <CancelLogin account={running} />
         </View>
-      </View>
-    </Pressable>
+      ) : (
+        <LoginButton need={need} />
+      )}
+    </NeedRow>
   );
 }
 
@@ -366,8 +349,6 @@ const s = StyleSheet.create({
   more: { paddingVertical: 16 },
   heading: { paddingHorizontal: SIDE, paddingTop: 20, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   pictures: { paddingTop: 6 },
-  key: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  act: { paddingTop: 8, gap: 6 },
   running: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 50 },
   fill: { flex: 1 },
 });

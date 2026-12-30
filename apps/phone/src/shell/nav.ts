@@ -1,7 +1,7 @@
 // The screens of the app and what each takes, with the links that open one from outside.
 import { createNavigationContainerRef, type LinkingOptions, type NavigatorScreenParams } from '@react-navigation/native';
 import { Linking } from 'react-native';
-import type { LoginNeed } from '@handline/app-data';
+import type { LoginNeed, Waits } from '@handline/app-data';
 import type { Part } from '#src/agent/AgentPart.tsx';
 import { inviteLinkOf, isPairingLink } from '#src/pairingLink.ts';
 import type { SettingsScreens } from '#src/settings/SettingsStack.tsx';
@@ -58,6 +58,8 @@ export type Screens = {
   Attach: { box: string };
   /** The login a device misses. */
   Login: { need: LoginNeed };
+  /** Where tasks that wait on one offline device go. */
+  TakeOver: { tasks: Waits };
 };
 
 declare global {

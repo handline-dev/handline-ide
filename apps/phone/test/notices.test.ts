@@ -18,3 +18,7 @@ it('opens a new Mac approval at its Requests item', () => {
   expect(screenOf({ cluster: 'team', kind: 'device_ask', id: 'ask-id' })).toEqual(['Item', { row: 'device_ask:ask-id' }]);
   expect(screenOf({ cluster: 'team', kind: 'device_ask', id: '' })).toBeNull();
 });
+
+it('opens a device gone offline on Requests', () => {
+  expect(screenOf({ cluster: 'team', kind: 'offline_device', id: 'n-air@1' })).toEqual(['Tabs', { screen: 'RequestsTab' }]);
+});

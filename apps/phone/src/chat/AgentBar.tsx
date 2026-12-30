@@ -19,7 +19,7 @@ import {
   useWrite,
 } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
-import { hasChoices } from '#src/task/RunOn.tsx';
+import { TakeOverPill } from '#src/task/TakeOver.tsx';
 import { Pill } from '#src/ui/Pill.tsx';
 import { SIDE, useTheme, wash } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -51,7 +51,7 @@ export function useAgentBar(agent: string) {
   const { at, loginOn } = useAgentPlace(agent);
   const heldTask = a?.status?.reason === 'paused' ? (a.status.tasks[0] ?? null) : null;
   const pausedTitle = useTask(heldTask ?? 0, { enabled: heldTask !== null }).data?.title ?? null;
-  if (!a) return { a, bar: null, spare: null, runOn: undefined, dismiss: () => undefined, dismissTaskMove: () => undefined };
+  if (!a) return { a, bar: null, spare: null, at: null, dismiss: () => undefined, dismissTaskMove: () => undefined };
   const spare = a.limit_wait ? (switchRows(accounts ?? [], a.limit_wait, now).find((r) => !r.current) ?? null) : null;
   const context: BarContext = {
     name: a.name,
@@ -74,7 +74,7 @@ export function useAgentBar(agent: string) {
     a,
     bar: agentBarOf(a, context),
     spare,
-    runOn: at?.runOn,
+    at,
     dismiss: () => setDismissed(a.move_failed?.at ?? ''),
     dismissTaskMove: () => setDismissedTask(moved?.kind === 'failed' ? moved.action : null),
   };
@@ -116,7 +116,7 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
   const sendNow = useWrite('task.send_now');
   const accounts = useAccounts().data?.accounts;
   const unstalling = usePending('agent.unstall').some((w) => w.agent === agent);
-  const { a, spare, runOn, dismiss, dismissTaskMove } = state;
+  const { a, spare, at, dismiss, dismissTaskMove } = state;
   const login = a?.needs_login;
   if (!a) return null;
   if (action === 'retry') return <Pill primary label="Restart" busy={unstalling} onPress={() => void unstall().catch(() => undefined)} />;
@@ -160,10 +160,7 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
         onPress={() => moveCancel.mutate({ agent, request_id: uuid() })}
       />
     );
-  if (action === 'take_over' && a.task && runOn && hasChoices(runOn)) {
-    const task = a.task.id;
-    return <Pill primary label="Take over" busy={runOn.moving} onPress={() => nav.navigate('RunOn', { task })} />;
-  }
+  if (action === 'take_over' && at && a.task) return <TakeOverPill task={a.task.id} place={at.place} runOn={at.runOn} />;
   if (action === 'dismiss_task_move') return <Pill label="Dismiss" onPress={dismissTaskMove} />;
   if (action === 'dismiss_move') return <Pill label="Dismiss" onPress={dismiss} />;
   if (action === 'run_one' && bar.task !== null) {

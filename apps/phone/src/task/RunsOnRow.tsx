@@ -1,10 +1,11 @@
-// The machine a task runs on, and what holds it there: offline, no login, a move under way or one that failed. The row opens Run on.
+// The machine a task runs on, and what holds it there: offline, no login, a move under way or one that failed. The row opens the sheet that moves it.
 import { useNavigation } from '@react-navigation/native';
 import { ChevronRight, Server } from 'lucide-react-native';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useTaskPlace } from '@handline/app-data';
 import type { TaskDetail } from '@handline/client';
 import { hasChoices } from '#src/task/RunOn.tsx';
+import { TakeOverPill, useMoveSheet } from '#src/task/TakeOver.tsx';
 import { Pill } from '#src/ui/Pill.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -12,13 +13,13 @@ import { Txt } from '#src/ui/Txt.tsx';
 export function RunsOnRow({ t }: { t: TaskDetail }) {
   const theme = useTheme();
   const nav = useNavigation();
+  const openMove = useMoveSheet();
   const at = useTaskPlace(t);
   if (!at) return null;
   const { place, runOn } = at;
   const { line } = place;
   const opens = place.canMove && !runOn.moving && hasChoices(runOn);
   const need = place.state?.kind === 'login' ? place.state.need : null;
-  const takeOver = line?.action === 'take_over' && hasChoices(runOn);
   const row = (
     <View style={s.row}>
       <Server size={16} color={theme.muted} style={line && s.top} />
@@ -43,19 +44,18 @@ export function RunsOnRow({ t }: { t: TaskDetail }) {
       {opens && !line && <ChevronRight size={16} color={theme.muted} />}
     </View>
   );
-  const pick = () => nav.navigate('RunOn', { task: t.id });
   return (
     <View style={s.row}>
       <View style={s.fill}>
         {opens ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Runs on ${place.device}`} onPress={pick}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Runs on ${place.device}`} onPress={() => openMove(t.id, place)}>
             {row}
           </Pressable>
         ) : (
           row
         )}
       </View>
-      {takeOver && <Pill primary label="Take over" busy={runOn.moving} onPress={pick} />}
+      {line?.action === 'take_over' && <TakeOverPill task={t.id} place={place} runOn={runOn} />}
       {need && <Pill primary label="Log in" onPress={() => nav.navigate('Login', { need })} />}
     </View>
   );

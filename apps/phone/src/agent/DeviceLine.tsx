@@ -1,9 +1,9 @@
-// The device the agent's task runs on, as the last line of its Runs on group: a press opens Run on, which moves the task.
-import { useNavigation } from '@react-navigation/native';
+// The device the agent's task runs on, as the last line of its Runs on group: a press opens the sheet that moves the task.
 import { ChevronsUpDown } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import type { useAgentPlace } from '@handline/app-data';
 import { Line } from '#src/settings/Group.tsx';
+import { useMoveSheet } from '#src/task/TakeOver.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -15,7 +15,7 @@ export const movesElsewhere = ({ place, runOn }: At): boolean =>
 
 export function DeviceLine({ task, at: { place, runOn } }: { task: number; at: At }) {
   const theme = useTheme();
-  const nav = useNavigation();
+  const openMove = useMoveSheet();
   const opens = place.canMove && !runOn.moving;
   return (
     <Line
@@ -29,7 +29,7 @@ export function DeviceLine({ task, at: { place, runOn } }: { task: number; at: A
           {opens && <ChevronsUpDown size={16} color={theme.muted} />}
         </View>
       }
-      onPress={opens ? () => nav.navigate('RunOn', { task }) : undefined}
+      onPress={opens ? () => openMove(task, place) : undefined}
       last
     />
   );

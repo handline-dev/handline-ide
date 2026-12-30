@@ -45,17 +45,8 @@ export function RunOn({ route }: StaticScreenProps<{ task: number }>) {
   return (
     <View style={[s.sheet, { backgroundColor: theme.bg, maxHeight: height * 0.85 }]}>
       <SheetHead title="Run on" close={close} closeRight />
-      {/* A view of its own: the native sheet moves and resizes a scroll view that is its direct child. */}
-      <View style={s.list} collapsable={false}>
-        <ScrollView alwaysBounceVertical={false}>
-          {choices.map((c) => (
-            <Choice key={c.to} choice={c} on={c === picked} pick={() => setPressed(c.to)} />
-          ))}
-          {choices.length === 0 && <Txt tone="muted">No device can take it now</Txt>}
-        </ScrollView>
-      </View>
-      {/* Nothing more can be copied from a device that is offline, so the line would be false there. */}
-      {at && at.place.held?.kind !== 'offline' && (
+      <ChoiceList choices={choices} picked={picked?.to} pick={setPressed} />
+      {at && (
         // eslint-disable-next-line handline/copy -- the agreed words
         <Txt kind="sub" tone="muted">{`Edits not committed stay on ${at.place.device}.`}</Txt>
       )}
@@ -65,6 +56,21 @@ export function RunOn({ route }: StaticScreenProps<{ task: number }>) {
     </View>
   );
 }
+
+type List = { choices: Choices['shared']; picked: string | undefined; pick: (to: string) => void };
+
+/** The devices, a check on the one picked; it scrolls when they are many. */
+export const ChoiceList = ({ choices, picked, pick }: List) => (
+  // A view of its own: the native sheet moves and resizes a scroll view that is its direct child.
+  <View style={s.list} collapsable={false}>
+    <ScrollView alwaysBounceVertical={false}>
+      {choices.map((c) => (
+        <Choice key={c.to} choice={c} on={c.to === picked} pick={() => pick(c.to)} />
+      ))}
+      {choices.length === 0 && <Txt tone="muted">No device can take it now</Txt>}
+    </ScrollView>
+  </View>
+);
 
 function Choice({ choice, on, pick }: { choice: Choices['shared'][number]; on: boolean; pick: () => void }) {
   const theme = useTheme();
@@ -95,7 +101,17 @@ function Choice({ choice, on, pick }: { choice: Choices['shared'][number]; on: b
 }
 
 /** A small word after a device's name, kept whole where the name is cut. */
-function Mark({ icon: Icon, size, word, tone = 'muted' }: { icon?: LucideIcon; size?: number; word: string; tone?: 'muted' | 'wait' }) {
+export function Mark({
+  icon: Icon,
+  size,
+  word,
+  tone = 'muted',
+}: {
+  icon?: LucideIcon;
+  size?: number;
+  word: string;
+  tone?: 'muted' | 'wait';
+}) {
   const theme = useTheme();
   return (
     <View style={s.mark}>
