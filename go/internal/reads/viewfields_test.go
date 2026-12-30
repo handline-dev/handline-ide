@@ -269,6 +269,27 @@ func TestAnAgentsMachineFollowsItsWorkspaceAfterAMove(t *testing.T) {
 	}
 }
 
+func TestAnAgentsMachineFollowsItsSessionThenTask(t *testing.T) {
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	run(t, e, "UPDATE workspaces SET machine = 'workspace' WHERE id = (SELECT workspace FROM agents WHERE 'a' || id = ?)", bob)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(1, 'work', ?, 'p1', 1, 'task')", bob)
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, node, terminal, current_task) VALUES(?, 'RUNNING', 1, 'session', '%1', 1)", bob)
+	check := func(want string) {
+		t.Helper()
+		rows, err := e.AgentRows(nil)
+		if err != nil || rows[bob]["node"] != want {
+			t.Fatalf("node: %v, want %s: %v", rows[bob]["node"], want, err)
+		}
+	}
+	check("session")
+	run(t, e, "UPDATE agent_state SET terminal = NULL WHERE agent = ?", bob)
+	check("task")
+	run(t, e, "UPDATE tasks SET done_evidence = 'done', done_at = 2 WHERE id = 1")
+	check("workspace")
+}
+
 // A roster that cannot be read is an error: an empty list would tell the agents topic that every agent left.
 func TestAgentRowsOfAnUnreadableRosterIsAnError(t *testing.T) {
 	t.Parallel()

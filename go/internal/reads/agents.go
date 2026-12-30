@@ -177,7 +177,7 @@ func (e *Env) listRow(n string, stored map[string]json.RawMessage, x *viewCtx, s
 	if err := e.withLastAction(v, n, actions.KindAgentStart, actions.KindContinueChat); err != nil { // how its start ended, kept after the window that began it is closed
 		return nil, err
 	}
-	v["node"] = nil // the machine its last session opened on (package placement), nil before its first session
+	v["node"] = nil // its session or task's machine, else the workspace or last session; nil before its first session
 	if node := x.nodes[n]; node != "" {
 		v["node"] = node
 	}

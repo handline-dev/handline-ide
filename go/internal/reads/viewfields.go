@@ -173,10 +173,12 @@ func (e *Env) viewCtx() (*viewCtx, error) {
 	for _, s := range states {
 		x.states[s.Agent] = s
 	}
-	// An agent's machine is where its workspace is, so a move shows at once; its own session's machine (agent_state.node) says it
-	// only for an agent with no workspace or one on the master. An agent that never ran has none.
-	nodes, nodeErr := query(e.DB, `SELECT s.agent, COALESCE(w.machine, s.node) AS node FROM agent_state s
-		LEFT JOIN agents a ON s.agent = 'a' || a.id LEFT JOIN workspaces w ON w.id = a.workspace WHERE COALESCE(s.node, '') != ''`)
+	// An open session's machine comes first, then its open task's placement, workspace and last session. One that never ran has none.
+	nodes, nodeErr := query(e.DB, `SELECT s.agent, COALESCE(CASE WHEN COALESCE(s.terminal, '') != '' THEN NULLIF(s.node, '') END,
+		NULLIF(t.device, ''), NULLIF(w.machine, ''), s.node) AS node FROM agent_state s
+		LEFT JOIN agents a ON s.agent = 'a' || a.id LEFT JOIN workspaces w ON w.id = a.workspace
+		LEFT JOIN tasks t ON t.id = s.current_task AND t.done_evidence IS NULL AND t.discarded_by IS NULL
+		WHERE COALESCE(s.node, '') != ''`)
 	for _, r := range nodes {
 		x.nodes[r.str("agent")] = r.str("node")
 	}

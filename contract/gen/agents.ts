@@ -599,7 +599,7 @@ export interface AgentsMethods {
     agents: (AgentView & {
       /** The folder of its workspace it works in, a path workspaces.list gives in folders; null when its workspace has none. */
       folder: string | null;
-      /** The machine its last session opened on, a node id node.status lists; null before its first session. Its next session starts on its workspace's machine (workspaces.list machine). */
+      /** The machine its open session runs on, else its open task's device, workspace machine or last session's machine, in that order; null before its first session. A node id node.status lists. */
       node: NodeRef | null;
       /** The newer of the agent's start (kind agent_start: a start that failed after agent.create was accepted says why here) and its last takeover of a chat (kind continue_chat) that is not dismissed. */
       last_action?: LastAction;

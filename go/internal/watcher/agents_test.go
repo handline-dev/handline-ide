@@ -34,6 +34,30 @@ func hire(t *testing.T, d *sql.DB, names ...string) {
 
 func view(state string) string { return `{"name":"bob","state":"` + state + `"}` }
 
+func TestAgentChangedCarriesSessionDevice(t *testing.T) {
+	d, log := rig(t)
+	hire(t, d, "bob")
+	exec(t, d, "UPDATE workspaces SET machine = 'workspace' WHERE id = 1")
+	exec(t, d, "INSERT INTO agent_view(agent, view, updated) VALUES('a1', ?, 0)", view("running"))
+	exec(t, d, "INSERT INTO agent_state(agent, state, updated, node, terminal) VALUES('a1', 'RUNNING', 1, 'workspace', '%1')")
+	agents := agentsOn(t, d)
+	if err := agents.Scan(d, log.Append); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, d, "UPDATE agent_state SET node = 'session' WHERE agent = 'a1'")
+	if err := agents.Scan(d, log.Append); err != nil {
+		t.Fatal(err)
+	}
+	events, err := log.Since(0, []string{"agents"}, "", 100)
+	if err != nil || len(events) != 1 {
+		t.Fatalf("events: %v %v", events, err)
+	}
+	var row map[string]any
+	if err := json.Unmarshal(events[0].Data, &row); err != nil || events[0].Type != "agent.changed" || row["node"] != "session" {
+		t.Fatalf("event: %s %v", events[0].Data, err)
+	}
+}
+
 func TestAnAgentViewThatChangesOrGoesIsToldOnceEach(t *testing.T) {
 	d, l := rig(t)
 	hire(t, d, "bob", "amy")

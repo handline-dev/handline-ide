@@ -2309,7 +2309,7 @@
                 "type": "null"
                }
               ],
-              "description": "The machine its last session opened on, a node id node.status lists; null before its first session. Its next session starts on its workspace's machine (workspaces.list machine)."
+              "description": "The machine its open session runs on, else its open task's device, workspace machine or last session's machine, in that order; null before its first session. A node id node.status lists."
              },
              "last_action": {
               "$ref": "#/components/schemas/LastAction",
