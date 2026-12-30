@@ -145,17 +145,36 @@ func (r *Registry) loginReported(node, acct, folder string, failureID int64, fai
 }
 
 // keepFolderReads keeps what b says of its folders: what each is cloned from, and how many of its branches are only there.
-func (r *Registry) keepFolderReads(node string, b runner.Beat) {
-	if b.Origins != nil {
-		if err := team.KeepOrigins(r.DB, node, b.Origins); err != nil {
-			r.log("nodes: %s: its folders' origins not kept: %v", node, err)
+func (r *Registry) keepFolderReads(c *rpc.Conn, node string, b runner.Beat) error {
+	return r.onCurrentLink(c, node, func(q db.Q) error {
+		if b.Origins != nil {
+			if err := team.KeepOrigins(q, node, b.Origins); err != nil {
+				return err
+			}
 		}
-	}
-	if b.Unpushed != nil {
-		if err := team.KeepUnpushed(r.DB, node, b.Unpushed); err != nil {
-			r.log("nodes: %s: its folders' unpushed branches not kept: %v", node, err)
+		if b.Unpushed != nil {
+			return team.KeepUnpushed(q, node, b.Unpushed)
 		}
+		return nil
+	})
+}
+
+func (r *Registry) onCurrentLink(c *rpc.Conn, node string, write func(db.Q) error) error {
+	tx, err := r.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
 	}
+	defer func() { _ = tx.Rollback() }()
+	r.mu.Lock()
+	current := r.links[node] == c.Root()
+	r.mu.Unlock()
+	if !current {
+		return rpc.Refused("node.heartbeat is a runner's own call, on its link", "node", "")
+	}
+	if err := write(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // keep makes now node's newest heartbeat, and adds its CPU to node's hour and its minute (Devices) when it carries a reading; r.mu is held.
@@ -630,16 +649,19 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		opening[a] = true
 	}
 	r.mu.Unlock()
+	if r.afterBeatKeep != nil {
+		r.afterBeatKeep(c)
+	}
 	var addr, fp, signer *string
 	if b.Door != nil {
 		addr, fp, signer = &b.Door.Addr, &b.Door.FP, &b.Door.Signer
 	}
-	if err := db.KeepNodeBeat(r.DB, node, now.Unix(), addr, fp, signer); err != nil {
+	if err := r.onCurrentLink(c, node, func(q db.Q) error { return db.KeepNodeBeat(q, node, now.Unix(), addr, fp, signer) }); err != nil {
 		return nil, err
 	}
 	for _, a := range b.Accounts {
 		if board := accounts[a.Name]; board != "" && a.Reading != nil && r.Reading != nil {
-			r.Reading(board, *a.Reading)
+			r.Reading(board, *a.Reading, now)
 		}
 	}
 	r.loginsMoved(loggedIn, r.Accounts(node))
@@ -689,7 +711,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	if gone := r.goneAgents(b.Jobs); len(gone) > 0 {
 		reply["forget_jobs"] = gone
 	}
-	r.keepFolderReads(node, b)
+	if err := r.keepFolderReads(c, node, b); err != nil {
+		return nil, err
+	}
 	if folders, err := team.FoldersOn(r.DB, node); err != nil {
 		r.log("nodes: %s: its folders not read: %v", node, err)
 	} else {

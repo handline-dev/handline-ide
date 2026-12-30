@@ -139,13 +139,36 @@ func TestARunnersCodexPlanIsRecordedOnTheMaster(t *testing.T) {
 	}
 	held("after the runner's beat")
 	hour := int64(3600)
-	master.nodes.Reading("cx", runner.BeatReading{Windows: []runner.BeatWindow{{Minutes: 300}}})
+	master.nodes.Reading("cx", runner.BeatReading{Windows: []runner.BeatWindow{{Minutes: 300}}}, time.Now())
 	held("an older runner's beat with no plan")
-	master.nodes.Reading("cx", runner.BeatReading{SaidAgeS: &hour, Windows: []runner.BeatWindow{{Minutes: 300}}, Plan: "plus"})
+	master.nodes.Reading("cx", runner.BeatReading{SaidAgeS: &hour, Windows: []runner.BeatWindow{{Minutes: 300}}, Plan: "plus"}, time.Now())
 	held("a plan given before the one held")
 	zero := int64(0)
-	master.nodes.Reading("cx", runner.BeatReading{SaidAgeS: &zero, Windows: []runner.BeatWindow{{Minutes: 300}}, Plan: "pro"})
+	master.nodes.Reading("cx", runner.BeatReading{SaidAgeS: &zero, Windows: []runner.BeatWindow{{Minutes: 300}}, Plan: "pro"}, time.Now())
 	if got, _ := (team.Accounts{Home: mhome}).RecordedSubscriptionType("cx"); got != "pro" {
 		t.Fatalf("a plan given later: the master holds %q, want pro", got)
+	}
+}
+
+func TestLateHeartbeatKeepsNewerUsageAndReadAsk(t *testing.T) {
+	master, _, _, _, _ := masterWithRunnerAs(t, nil, func(*runner.Config) {})
+	home := master.cfg.Home
+	if _, err := (team.Accounts{Home: home}).Add("cx", "codex"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	newPct, oldPct := 70, 20
+	if !usage.RecordNewer(home, usage.Reading{Account: "cx", At: now - 10, Windows: []usage.ReadingWindow{{Minutes: 300, Pct: &newPct, Reset: now + 3600}}}) {
+		t.Fatal("new reading not recorded")
+	}
+	if err := usagepoll.AskRead(master.db, "cx", now-5); err != nil {
+		t.Fatal(err)
+	}
+	master.nodes.Reading("cx", runner.BeatReading{Windows: []runner.BeatWindow{{Minutes: 300, Pct: &oldPct, Reset: now + 3600}}}, time.Unix(now-30, 0))
+	if got := (&usage.Env{Home: home}).Read("cx").ShortTrusted(); got == nil || *got != newPct {
+		t.Fatalf("new reading lost: %v", got)
+	}
+	if got := usagepoll.AskedAt(master.db, "cx"); got != now-5 {
+		t.Fatalf("read ask lost: %d", got)
 	}
 }

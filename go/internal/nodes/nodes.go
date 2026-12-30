@@ -41,11 +41,12 @@ const (
 // Registry is the runners linked to this master now, by node id. Home is the master's; Launch builds a launch a runner's hl launch asks
 // for (nil starts none).
 type Registry struct {
-	roots  rootsCache // the folders of workspaces on runners, as Where reads them
-	DB     *sql.DB
-	Home   string
-	Launch LaunchFunc
-	Log    func(format string, a ...any)
+	afterBeatKeep func(*rpc.Conn)
+	roots         rootsCache // the folders of workspaces on runners, as Where reads them
+	DB            *sql.DB
+	Home          string
+	Launch        LaunchFunc
+	Log           func(format string, a ...any)
 	// Door, when set, is this master's doors now (host:port each) and the fingerprint they present: every address another machine can
 	// dial it at, which a runner keeps in place of the list it has.
 	Door func() (addrs []string, fingerprint string)
@@ -73,7 +74,7 @@ type Registry struct {
 	// account folder is that account, its usage counted and its sessions chosen as it. Unset, a folder is the account of its name.
 	AccountFor func(f team.MachineFolder) (string, error)
 	// Reading, when set, is told each board account's reading a runner's heartbeat carries: the newest of every machine's stands.
-	Reading func(account string, r runner.BeatReading)
+	Reading func(account string, r runner.BeatReading, arrived time.Time)
 	// LoginMoved, when set, is told each board account a runner's heartbeat names logged in there that its last one did not, or the reverse.
 	LoginMoved func(account string)
 	// Polled, when set, is whether the master's own poller reads the board account's usage: no runner is asked to read it too, but one

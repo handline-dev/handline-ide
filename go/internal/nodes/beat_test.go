@@ -604,6 +604,77 @@ func TestAHeartbeatAsksForItsWorkspacesFoldersAndKeepsTheirOrigins(t *testing.T)
 	}
 }
 
+func TestReplacedLinkCannotOverwriteHeartbeat(t *testing.T) {
+	r := registry(t)
+	storetest.Exec(t, r.DB, "INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(1, 'shop', '/w/shop', 1, 'n1')")
+	old, current := &rpc.Conn{}, &rpc.Conn{}
+	r.links["n1"] = old
+	held, release := make(chan struct{}), make(chan struct{})
+	r.afterBeatKeep = func(link *rpc.Conn) {
+		if link == old {
+			close(held)
+			<-release
+		}
+	}
+	beat := func(door, origin string, count int) map[string]any {
+		return map[string]any{"version": "v1", "platform": runner.Platform(), "door": map[string]any{"addr": door, "fp": "cert", "sg": "key"}, "origins": map[string]any{"/w/shop": origin}, "unpushed": map[string]any{"/w/shop": count}}
+	}
+	done := make(chan error, 1)
+	go func() { _, err := r.heartbeat(old, beat("old", "old", 1)); done <- err }()
+	<-held
+	r.mu.Lock()
+	r.links["n1"] = current
+	r.mu.Unlock()
+	if _, err := r.heartbeat(current, beat("new", "new", 2)); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-done; err == nil {
+		t.Fatal("the replaced link was not refused")
+	}
+	if err := r.keepFolderReads(old, "n1", runner.Beat{Origins: map[string]string{"/w/shop": "old"}, Unpushed: map[string]int{"/w/shop": 1}}); err == nil {
+		t.Fatal("a replaced link kept folder readings")
+	}
+	var door, origins string
+	if err := r.DB.QueryRow("SELECT door FROM nodes WHERE id = 'n1'").Scan(&door); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.DB.QueryRow("SELECT origins FROM workspaces WHERE id = 1").Scan(&origins); err != nil {
+		t.Fatal(err)
+	}
+	unpushed, err := team.UnpushedOf(r.DB, 1)
+	if err != nil || door != "new" || origins != `{"/w/shop":"new"}` || unpushed["/w/shop"] != 2 {
+		t.Fatalf("door %q origins %q unpushed %v: %v", door, origins, unpushed, err)
+	}
+}
+
+func TestHeartbeatReadingUsesArrivalTimeAfterAStall(t *testing.T) {
+	r := registry(t)
+	storetest.Exec(t, r.DB, "INSERT INTO accounts(name, owner, created_at, folder) VALUES('cx', 'p1', 0, 'f1')")
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	arrived := time.Unix(1000, 0)
+	r.SetClock(func() time.Time { return arrived })
+	held, release := make(chan struct{}), make(chan struct{})
+	r.afterBeatKeep = func(*rpc.Conn) { close(held); <-release }
+	var got time.Time
+	r.Reading = func(_ string, _ runner.BeatReading, at time.Time) { got = at }
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform(), "accounts": []any{map[string]any{"name": "cx", "reading": map[string]any{}}}})
+		done <- err
+	}()
+	<-held
+	r.SetClock(func() time.Time { return time.Unix(2000, 0) })
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !got.Equal(arrived) {
+		t.Fatalf("reading at %v, want %v", got, arrived)
+	}
+}
+
 // A runner's report of the branches only on its machine is kept per folder, and a count that falls to 0 is dropped.
 func TestAHeartbeatKeepsHowManyBranchesAreOnlyOnItsMachine(t *testing.T) {
 	r := registry(t)

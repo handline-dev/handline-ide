@@ -265,11 +265,11 @@ func (d *Daemon) wireNodeReports() {
 			act(agent)
 		}
 	}
-	d.nodes.Reading = func(acct string, b runner.BeatReading) {
+	d.nodes.Reading = func(acct string, b runner.BeatReading, arrived time.Time) {
 		if (&usage.Env{Home: cfg.Home}).Read(acct).Unmetered {
 			return
 		}
-		now := time.Now().Unix()
+		now := arrived.Unix()
 		r := usage.Reading{Account: acct, At: now - max(0, b.AgeS)} // by this clock: the runner's may differ
 		if b.SaidAgeS != nil {
 			r.Said = now - max(0, *b.SaidAgeS)
