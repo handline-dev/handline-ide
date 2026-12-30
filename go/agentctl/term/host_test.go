@@ -51,7 +51,6 @@ func (h *hostBackend) RespawnTerminal(handle string) (bool, string) {
 
 func hostTerm(h *hostBackend) *term.Term {
 	t := term.New(h, claudecode.ScreenFor)
-	t.Settle = 0
 	var now time.Time
 	t.Now = func() time.Time { return now }
 	t.Sleep = func(d time.Duration) { now = now.Add(d) }

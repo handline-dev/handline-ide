@@ -12,7 +12,7 @@ import (
 
 var rule = strings.Repeat("─", 60)
 
-// Screens captured off Claude Code: a question prompt, a permission prompt, and the prompt cleared.
+// Screens captured off Claude Code: a question prompt and a permission prompt.
 var (
 	singleDefault = []string{rule, " ☐ Library", "", "Which library should we use for dates?", "",
 		"❯ 1. date-fns", "     small, tree-shakeable", "  2. dayjs", "     momentjs-compatible API",
@@ -20,7 +20,6 @@ var (
 		rule, "  5. Chat about this", "", "Enter to select · ↑/↓ to navigate · Esc to cancel"}
 	permissionPrompt = []string{"earlier output", rule, "   Bash command", "     rm -rf build",
 		"   Do you want to proceed?", "   ❯ 1. Yes", "     2. No", "   Esc to cancel · Tab to amend"}
-	cleared = []string{"back at the prompt"}
 )
 
 // fakeHost shows a screen until a key is sent; screenAt says what it shows once n keys have been sent.
@@ -47,51 +46,21 @@ func (h *fakeHost) Send(_, text string, enter bool) (bool, string) {
 }
 
 func newTerm(h *fakeHost) *term.Term {
-	t := term.New(h, claudecode.ScreenFor)
-	t.Settle = 0
-	return t
-}
-
-func TestTheDecliningKeyIsEscOnlyWhereTheScreenSaysItOnlyDeclines(t *testing.T) {
-	dlg := func(options []term.Option, footer string, body ...string) *term.Dialog {
-		return &term.Dialog{Title: "t", Options: options, Footer: footer, Body: append([]string{"t"}, body...)}
-	}
-	const both = "Enter to confirm · Esc to cancel"
-	cases := []struct {
-		name string
-		d    *term.Dialog
-		key  string
-	}{
-		{"an inert option and the footer: Esc", dlg([]term.Option{{1, "Yes"}, {2, "No"}}, both, "1. Yes", "2. No"), term.Escape},
-		{"'No, exit' is a choice: no key", dlg([]term.Option{{1, "Yes, I trust this folder"}, {2, "No, exit"}}, both, "1. Yes, I trust this folder", "2. No, exit"), ""},
-		{"an (esc) mark on an option that is not inert: no key", dlg([]term.Option{{1, "Yes"}, {2, "No, exit (esc)"}}, both, "1. Yes", "2. No, exit (esc)"), ""},
-		{"an (esc) mark in free text: no key", dlg([]term.Option{{1, "Yes"}, {2, "No"}}, both, "Press Esc to exit (esc)", "1. Yes", "2. No"), ""},
-		{"a footer that does not say Esc cancels: no key", dlg([]term.Option{{1, "Yes"}, {2, "No"}}, "Enter to confirm"), ""},
-		{"no option that only declines: no key", dlg([]term.Option{{1, "Delete"}, {2, "Overwrite"}}, both), ""},
-		{"the usage-limit dialog, whose Esc was measured", dlg([]term.Option{{1, "Stop and wait for limit to reset"}, {2, "Wait here, then continue automatically"}}, both), term.Escape},
-	}
-	for _, c := range cases {
-		if key, why := term.DecliningKey(c.d); key != c.key {
-			t.Errorf("%s: got %q (%s)", c.name, key, why)
-		}
-	}
+	return term.New(h, claudecode.ScreenFor)
 }
 
 func TestDialogParsingTakesTheRuleAboveTheFooterAndNeverGuesses(t *testing.T) {
 	scr := []string{"output", "▔▔▔▔▔▔▔▔▔▔▔▔", "  Overwrite?", "  ❯ 1. Yes", "    2. No", "  Enter to confirm · Esc to cancel"}
-	d := term.ParseDialog(scr, term.FooterRow(scr), false)
+	d := term.ParseDialog(scr, term.FooterRow(scr))
 	if d == nil || d.Title != "Overwrite?" || len(d.Options) != 2 || d.Options[1].Label != "No" {
 		t.Fatalf("%+v", d)
 	}
 	noRule := []string{"  1. Yes", "  2. No", "  Enter to confirm · Esc to cancel"}
-	if term.ParseDialog(noRule, 2, false) != nil {
+	if term.ParseDialog(noRule, 2) != nil {
 		t.Fatal("no rule opening the panel is no dialog")
 	}
-	if got := term.ParseDialog(noRule, 2, true); got == nil || got.Title != term.TruncatedTitle {
-		t.Fatalf("a truncated read says so: %+v", got)
-	}
 	skipped := []string{"▔▔▔▔▔▔▔▔▔▔▔▔", "  T", "  1. Yes", "  3. No", "  Enter to confirm · Esc to cancel"}
-	if term.ParseDialog(skipped, 4, false) != nil {
+	if term.ParseDialog(skipped, 4) != nil {
 		t.Fatal("options not numbered 1, 2, ... in order are not read")
 	}
 }
@@ -135,40 +104,5 @@ func TestTheFolderTrustScreenNamesItsFolderAndIsNotAPrompt(t *testing.T) {
 	}
 	if _, shown := (claudecode.Screen{}).TrustScreen(singleDefault); shown {
 		t.Fatal("not the trust screen")
-	}
-}
-
-// A vendor whose digit only moves the highlight: the dialog stays, the chosen option now carries the cursor and the footer says
-// Enter confirms. Enter is then pressed once, and only on that screen.
-func TestADigitThatOnlyMovesTheHighlightIsFollowedByOneEnterOnAFreshRead(t *testing.T) {
-	before := []string{"earlier output", rule, "   Bash command", "     rm -rf build", "   Do you want to proceed?",
-		"     1. Yes", "   ❯ 2. No", "   Enter to confirm · Esc to cancel"}
-	moved := []string{"earlier output", rule, "   Bash command", "     rm -rf build", "   Do you want to proceed?",
-		"   ❯ 1. Yes", "     2. No", "   Enter to confirm · Esc to cancel"}
-	yes := func(string, *term.Dialog) int { return 1 }
-	h := &fakeHost{screenAt: func(n int) []string {
-		switch n {
-		case 0:
-			return before
-		case 1:
-			return moved
-		}
-		return cleared
-	}}
-	outcome, _, why := newTerm(h).AnswerDialog("%1", yes)
-	if outcome != term.Cleared || len(h.sent) != 2 || h.sent[0] != "1/false" || h.sent[1] != "/true" {
-		t.Fatalf("%s %q %q", outcome, why, h.sent)
-	}
-
-	// the footer does not say Enter confirms: the digit is not followed by Enter
-	noFooter := append(append([]string{}, moved[:7]...), "   Esc to cancel")
-	h = &fakeHost{screenAt: func(n int) []string {
-		if n == 0 {
-			return before
-		}
-		return noFooter
-	}}
-	if outcome, _, _ := newTerm(h).AnswerDialog("%1", yes); outcome == term.Cleared || len(h.sent) != 1 {
-		t.Fatalf("%s %q", outcome, h.sent)
 	}
 }

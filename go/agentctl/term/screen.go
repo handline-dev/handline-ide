@@ -15,9 +15,6 @@ const (
 	modalRows = 3
 	// DetailChars is how much of a dialog describeModal quotes.
 	DetailChars = 200
-	// TruncatedTitle is what ParseDialog shows as the title when a dialog is real but its own top rule and title are still
-	// off-screen at the widest read: a stand-in that says so, never a guess dressed up as the real one.
-	TruncatedTitle = "(command not fully shown - its start is off-screen)"
 	// Escape is the byte the Esc key sends. Esc was checked on live Claude Code dialogs that closed on the next read.
 	Escape = "\x1b"
 )
@@ -28,8 +25,6 @@ var (
 	ruleRE        = regexp.MustCompile(`^[\x{2594}\x{2500}]{8,}$`)
 	optionRE      = regexp.MustCompile(`^(?:\x{276f}\s*)?\d+\.\s+\S`)
 	OptionLabelRE = regexp.MustCompile(`^(?:\x{276f}\s*)?(\d+)\.\s+(\S.*)$`)
-	escMarkRE     = regexp.MustCompile(`(?i)\(esc\)\s*$`)
-	escTailRE     = regexp.MustCompile(`\s*\(esc\)$`)
 )
 
 // Option is a numbered choice of a dialog.
@@ -38,13 +33,10 @@ type Option struct {
 	Label  string
 }
 
-// Dialog is a confirmation dialog read whole: its title, its numbered options, its footer, and Body, every non-empty line of
-// the panel verbatim, so a caller deciding what Esc does can look at the whole panel and not only what this parse made data.
+// Dialog is a confirmation dialog read whole: its title and its numbered options.
 type Dialog struct {
 	Title   string
 	Options []Option
-	Footer  string
-	Body    []string
 }
 
 func Oneline(s string) string { return oneline.Oneline(strings.TrimSpace(s)) }
@@ -151,21 +143,12 @@ func Cut(s string, n int) string {
 }
 
 // ParseDialog is the dialog above row footer as data, or nil when any part of it is not there to read: no rule opening the
-// panel, no title, or fewer than two options numbered 1, 2, ... in order. What cannot be parsed is not guessed. allowTruncated is
-// the last resort once widening the read finds no rule: every visible line becomes the body and TruncatedTitle stands in.
-func ParseDialog(tail []string, footer int, allowTruncated bool) *Dialog {
+// panel, no title, or fewer than two options numbered 1, 2, ... in order. What cannot be parsed is not guessed.
+func ParseDialog(tail []string, footer int) *Dialog {
 	lines := cleaned(tail, footer)
 	top, ok := lastRule(lines)
 	if !ok {
-		if !allowTruncated {
-			return nil
-		}
-		body := nonEmpty(lines)
-		opts := numbered(body)
-		if opts == nil {
-			return nil
-		}
-		return &Dialog{TruncatedTitle, opts, Oneline(tail[footer]), body}
+		return nil
 	}
 	body := nonEmpty(lines[top+1:])
 	if len(body) == 0 || OptionLabelRE.MatchString(body[0]) {
@@ -175,23 +158,10 @@ func ParseDialog(tail []string, footer int, allowTruncated bool) *Dialog {
 	if opts == nil {
 		return nil
 	}
-	return &Dialog{body[0], opts, Oneline(tail[footer]), body}
+	return &Dialog{body[0], opts}
 }
 
-// The whole label of an option that leaves the world as it is, and nothing wider: 'No, exit' and 'No, and tell Claude what to do
-// differently' are choices, and are not in it.
-var inertLabels = map[string]bool{"stay": true, "cancel": true, "no": true, "back": true, "keep": true, "do nothing": true,
-	"not now": true, "never mind": true}
-
-func NormLabel(label string) string {
-	s := escTailRE.ReplaceAllString(strings.ToLower(strings.TrimSpace(label)), "")
-	return strings.TrimRight(s, ".!")
-}
-
-func inert(label string) bool { return inertLabels[NormLabel(label)] }
-
-// usageLimitDialog is what Claude Code asks when a turn ends on the session limit: none of its options only declines, but Esc
-// was measured on a live one (2026-09-21): the dialog closed and nothing was chosen. Named by the two options that make it this
+// usageLimitDialog is what Claude Code asks when a turn ends on the session limit. Named by the two options that make it this
 // dialog, by their start only, since the second carries the reset time.
 func usageLimitDialog(d *Dialog) bool {
 	a, b := false, false
@@ -200,83 +170,4 @@ func usageLimitDialog(d *Dialog) bool {
 		b = b || strings.HasPrefix(o.Label, "Wait here, then continue automatically")
 	}
 	return a && b
-}
-
-// DecliningKey is Esc, when the dialog itself says Esc cancels it and offers an option that only declines, or is the usage-limit
-// dialog whose Esc was measured; otherwise no key and the reason. Never a key that chooses.
-//
-// An option marked "(esc)" is what Esc does, read off the screen: the trust dialog's 'No, exit (esc)' is not inert. The mark is
-// looked for across the whole panel, so one in a title or a free-text line refuses too.
-func DecliningKey(d *Dialog) (string, string) {
-	if !strings.Contains(d.Footer, "Enter to confirm") || !strings.Contains(d.Footer, "Esc to cancel") {
-		return "", "its footer does not say Enter confirms and Esc cancels"
-	}
-	for _, ln := range d.Body {
-		if escMarkRE.MatchString(ln) && !OptionLabelRE.MatchString(ln) {
-			return "", "the (esc) mark appears where it cannot be evaluated: " + Quote(ln)
-		}
-	}
-	var marked []string
-	for _, o := range d.Options {
-		if escMarkRE.MatchString(o.Label) {
-			marked = append(marked, o.Label)
-		}
-	}
-	if len(marked) > 0 {
-		if len(marked) > 1 {
-			return "", "more than one option is marked (esc)"
-		}
-		if !inert(marked[0]) {
-			return "", "the option marked (esc) is not one that only declines: " + Quote(marked[0])
-		}
-		return Escape, ""
-	}
-	if usageLimitDialog(d) {
-		return Escape, ""
-	}
-	for _, o := range d.Options {
-		if inert(o.Label) {
-			return Escape, ""
-		}
-	}
-	return "", "none of its options only declines"
-}
-
-// Enter is the key name for a bare Enter, as the readers' pickers return it.
-const Enter = "enter"
-
-// highlighted is the dialog's body line marked as the highlighted option, when exactly one is.
-func highlighted(d *Dialog) []string {
-	var marked []string
-	for _, ln := range d.Body {
-		if strings.HasPrefix(ln, "❯") {
-			marked = append(marked, ln)
-		}
-	}
-	if len(marked) != 1 {
-		return nil
-	}
-	return OptionLabelRE.FindStringSubmatch(marked[0])
-}
-
-// highlightedNumber is the number of the one option marked as highlighted, or 0.
-func highlightedNumber(d *Dialog) int {
-	if m := highlighted(d); m != nil {
-		n, _ := strconv.Atoi(m[1])
-		return n
-	}
-	return 0
-}
-
-// digitKey is the one key that presses option number of d: a digit, and only for an option the dialog shows.
-func digitKey(d *Dialog, number int) (string, string) {
-	if number < 1 || number > 9 { // 10 would be sent as the keys "1", "0": the dialog takes the 1
-		return "", "option " + strconv.Itoa(number) + " cannot be pressed by one key"
-	}
-	for _, o := range d.Options {
-		if o.Number == number {
-			return strconv.Itoa(number), ""
-		}
-	}
-	return "", "the dialog has no option " + strconv.Itoa(number)
 }

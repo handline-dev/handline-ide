@@ -103,7 +103,6 @@ func (f *fakeTerminals) RespawnTerminal(string) (bool, string) { return true, ""
 
 func (f *fakeTerminals) term() *term.Term {
 	t := term.New(f, claudecode.ScreenFor)
-	t.Settle = 0
 	vc := &virtualClock{}
 	t.Now, t.Sleep = vc.now, vc.sleep
 	return t

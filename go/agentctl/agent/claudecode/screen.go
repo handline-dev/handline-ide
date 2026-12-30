@@ -177,7 +177,7 @@ func describeBackgrounded(tail []string, top int) string {
 func (Screen) ScreenBlocker(tail []string) *term.Blocker {
 	if footer := term.FooterRow(tail); footer >= 0 {
 		b := &term.Blocker{Kind: term.Modal, Detail: term.DescribeModal(tail, footer)}
-		if d := term.ParseDialog(tail, footer, false); d != nil {
+		if d := term.ParseDialog(tail, footer); d != nil {
 			b.Title = d.Title
 		}
 		return b
