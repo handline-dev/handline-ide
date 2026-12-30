@@ -1,17 +1,14 @@
 import { SessionLine } from '#src/chat/SessionLine.tsx';
 import { Ring } from '#src/ui/Ring.tsx';
 import { clockOrDay } from '@handline/app-core/shared';
-import { labelSwitch, moveSteps, stepWaited, switchWords, type RoomRow } from '@handline/app-core/usage';
+import { labelSwitch, moveSteps, stepWaited, switchWords } from '@handline/app-core/usage';
 import { useAgents, useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
-import { ArrowLeftRight, ArrowRight, Check, ChevronDown } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight } from 'lucide-react';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { useNow } from '@handline/app-react';
-import { useRef } from 'react';
 import { Facts, HandoffLines } from '#src/chat/CompactionLine.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
-import { Button } from '#src/ui/Button.tsx';
-import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { uuid } from '#src/ui/uuid.ts';
 import { AccountName, useAccountLabel } from '#src/usage/AccountName.tsx';
 
@@ -56,67 +53,6 @@ export function MoveSteps({ agent }: { agent: string }) {
         </button>
       )}
     </span>
-  );
-}
-
-/** The account with the most room as a button, the others in its menu by the room left in their tighter window. */
-export function SwitchPick({ rows, pending, go }: { rows: RoomRow[]; pending: boolean; go: (account: string) => void }) {
-  const split = useRef<HTMLSpanElement>(null);
-  const label = useAccountLabel();
-  const best = rows.find((r) => !r.current);
-  if (!best) return null;
-  return (
-    <div className="flex items-center gap-2">
-      <span ref={split} className="inline-flex">
-        <Button
-          variant="primary"
-          size="sm"
-          icon={<ArrowLeftRight />}
-          className="rounded-r-none"
-          busy={pending}
-          onClick={() => go(best.name)}
-        >
-          Use account {label(best.name)}
-          {best.room !== null && ` · ${best.room}% left`}
-        </Button>
-        <Menu
-          side="top"
-          align="start"
-          anchor={split}
-          trigger={
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<ChevronDown />}
-              // One control with the busy button beside it, so it keeps its colour too.
-              className="rounded-l-none border-l border-accent-fg/30 px-1.5 disabled:bg-accent! disabled:text-accent-fg!"
-              disabled={pending}
-              aria-label="Other accounts"
-            />
-          }
-        >
-          <div className="px-2 pt-1 pb-0.5 text-xs text-muted">Use account…</div>
-          {rows.map((r) => (
-            <MenuItem
-              key={r.name}
-              disabled={r.current}
-              icon={r.current ? <Check size={14} /> : <ArrowRight size={14} />}
-              onClick={() => go(r.name)}
-            >
-              <span className="flex items-center gap-3">
-                <span className={`w-24 truncate ${r.name === best.name ? 'font-semibold' : ''}`}>
-                  {label(r.name)}
-                  {r.current && ' · now'}
-                </span>
-                <span className="text-xs whitespace-nowrap text-muted">
-                  {r.room === null ? 'no reading yet' : `${r.room}% left${r.resets ? ` · ${r.resets}` : ''}`}
-                </span>
-              </span>
-            </MenuItem>
-          ))}
-        </Menu>
-      </span>
-    </div>
   );
 }
 

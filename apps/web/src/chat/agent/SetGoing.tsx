@@ -1,11 +1,12 @@
 // The one button that gets a stopped, held or sleeping agent going: the chat's hold card and a person's card in the town show the same.
 import { setGoingOf, type SetGoing } from '@handline/app-core/agents';
-import { roomRows, spareAccount } from '@handline/app-core/usage';
-import { useAccounts, useAccountsThere, useAgents, usePending, useUnstall, useWrite } from '@handline/app-data';
-import { AlarmClock, ArrowRightLeft, LogIn, RotateCw, SquareTerminal } from 'lucide-react';
+import { type limitLine, shownLeftOfUsed, switchRows } from '@handline/app-core/usage';
+import { toolName, useAccounts, useAgents, usePending, useUnstall, useWrite } from '@handline/app-data';
+import { AlarmClock, ArrowLeftRight, ArrowRightLeft, LogIn, RotateCw, SquareTerminal } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
-import { activityOf } from '@handline/app-core/shared';
+import { activityOf, clockOrDay } from '@handline/app-core/shared';
 import { useLost } from '#src/connection/lost.ts';
+import { openMoveSwitch } from '#src/chat/agent/MoveSwitch.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { useAccountLabel } from '#src/usage/AccountName.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -19,21 +20,36 @@ export type Going = { go: SetGoing; account: string | null; room: number | null 
 export function useSetGoing(agent: string): Going | null {
   const a = useAgents().data?.agents.find((x) => x.key === agent);
   const accounts = useAccounts().data?.accounts ?? [];
-  const there = useAccountsThere(agent, a?.account_switch?.from);
+  const rows = useSwitchRows(agent);
   if (!a) return null;
   const act = activityOf(a);
   const login = act === 'error' && accounts.find((x) => x.name === a.account)?.login_state === 'needs_login';
-  const spare = spareAccount(a, there);
-  const go = setGoingOf(a, act, { login, spare: !!spare });
-  return go ? { go, account: spare?.name ?? null, room: spare?.room ?? null } : null;
+  const go = setGoingOf(a, act, { login });
+  if (!go) return null;
+  if (go === 'switch_tool') return { go, account: a.limit_wait?.other_tools[0] ?? null, room: null };
+  const spare = go === 'switch' ? rows.find((r) => !r.current) : undefined;
+  // No button until the accounts are read: it would name none.
+  if (go === 'switch' && !spare) return null;
+  return { go, account: spare?.name ?? null, room: spare?.room ?? null };
 }
 
-/** The accounts a waiting agent could switch to, the one with the most room first (the rows a switch menu shows). */
+/** The accounts a waiting agent can switch to, in the daemon's order, then its own (the rows a switch menu shows). */
 export function useSwitchRows(agent: string) {
-  const a = useAgents().data?.agents.find((x) => x.key === agent);
-  const there = useAccountsThere(agent, a?.account_switch?.from);
-  const offer = a?.needs_you?.kind === 'switch_offer' ? a.needs_you : null;
-  return a?.account_switch ? roomRows(there, a.account_switch.from, offer?.account) : [];
+  const wait = useAgents().data?.agents.find((x) => x.key === agent)?.limit_wait;
+  const accounts = useAccounts().data?.accounts ?? [];
+  return wait ? switchRows(accounts, wait) : [];
+}
+
+/** The names a wait at a limit is said with. */
+export function useLimitContext(): Parameters<typeof limitLine>[1] {
+  const label = useAccountLabel();
+  const accounts = useAccounts().data?.accounts;
+  return {
+    account: label,
+    vendorOf: (name) => accounts?.find((a) => a.name === name)?.vendor,
+    // A week's reset may be days off, so another day says which.
+    clock: clockOrDay,
+  };
 }
 
 /** `terminal`: what opens the agent's terminal where this button is. A refusal is a toast: the card may be gone by the answer. */
@@ -52,6 +68,7 @@ export function SetGoingButton({
   const label = useAccountLabel();
   const lost = useLost();
   const a = useAgents().data?.agents.find((x) => x.key === agent);
+  const accounts = useAccounts().data?.accounts;
   const unstall = useUnstall(agent);
   // A closed agent's session resumes; one with none is started anew.
   const start = useWrite('session.start', agent);
@@ -85,6 +102,18 @@ export function SetGoingButton({
         Open terminal
       </Button>
     );
+  if (go === 'switch_tool') {
+    const to = accounts?.find((x) => x.name === account);
+    if (!to) return null;
+    const move = () => {
+      openMoveSwitch(agent, to, to.weekly ? shownLeftOfUsed(to.weekly.used_pct) : undefined);
+    };
+    return (
+      <Button {...look(<ArrowLeftRight size={14} />)} disabled={lost} onClick={move}>
+        Switch to {toolName(to.vendor)}…
+      </Button>
+    );
+  }
   return (
     <Button
       {...look(<ArrowRightLeft size={14} />)}

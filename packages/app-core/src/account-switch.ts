@@ -1,6 +1,6 @@
 // What the chat says while an agent changes accounts at its usage limit, and how the accounts it may go to are ranked: by the room
 // left in the tighter of their two windows. Pure: the page passes the accounts and the time.
-import type { AgentView, Window } from '@handline/client';
+import type { Window } from '@handline/client';
 import { shownLeftOfUsed } from '#src/accounts.ts';
 import { clockTime, dateTime, shortSpan } from '#src/time.ts';
 
@@ -98,17 +98,6 @@ export function roomRow(a: Acct, current: string): RoomRow {
   return { name: a.name, five, week, room, tight, resets, current: a.name === current };
 }
 
-/** The accounts an agent on `current` may switch to, all of its tool: `first` (the daemon's pick) at the top, then most room first, then those not
- * read yet, with the current one last. */
-export const roomRows = (accounts: Acct[], current: string, first?: string): RoomRow[] => {
-  const rank = (r: RoomRow) => (r.current ? 3 : r.name === first ? 0 : r.room === null ? 2 : 1);
-  const own = accounts.find((a) => a.name === current);
-  return accounts
-    .filter((a) => !own || a.vendor === own.vendor)
-    .map((a) => roomRow(a, current))
-    .sort((x, y) => rank(x) - rank(y) || (y.room ?? 0) - (x.room ?? 0) || x.name.localeCompare(y.name));
-};
-
 /** An account's screen name by its key: its label, the key itself when the list lacks it or it has none. */
 export const accountLabel = (accounts: readonly { name: string; label?: string }[] | undefined, name: string): string =>
   accounts?.find((a) => a.name === name)?.label || name;
@@ -119,16 +108,6 @@ export const labelSwitch = <S extends { from: string; to: string | null }>(s: S,
   from: label(s.from),
   to: s.to && label(s.to),
 });
-
-/** The account an agent stopped at a limit would switch to: of the accounts `there`, the switch card's first pick. */
-export function spareAccount(
-  a: Pick<AgentView, 'account_switch' | 'needs_you'>,
-  there: Parameters<typeof roomRows>[0],
-): RoomRow | undefined {
-  if (!a.account_switch) return undefined;
-  const offered = a.needs_you?.kind === 'switch_offer' ? a.needs_you.account : undefined;
-  return roomRows(there, a.account_switch.from, offered).find((r) => !r.current);
-}
 
 /** The accounts an agent on `current` may be moved to, its own first. One `missing` on the agent's device is listed only when a login can
  *  put it there (`loginable`), after the others; the tools come the agent's own first. */

@@ -1,9 +1,6 @@
 // The app's bottom bar: the status dot and this device (ClusterButton), the IDE | Town switch, Usage, keep-awake, Run · Pause · Off, the alerts' bell.
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { shownLeft } from '@handline/app-core/usage';
-import { usePace } from '#src/usage/usePace.ts';
-import { lookOf } from '#src/usage/tools.ts';
-import { Check, ChevronRight, Coffee, Gauge, TriangleAlert, Unplug } from 'lucide-react';
+import { Check, ChevronRight, Coffee, TriangleAlert, Unplug } from 'lucide-react';
 import { AlertsButton } from '#src/requests/AlertsButton.tsx';
 import { UpdateButton } from '#src/sidebar/UpdateButton.tsx';
 import { useRef, useState, type RefObject } from 'react';
@@ -22,7 +19,7 @@ import { ClusterButton } from '#src/sidebar/ClusterButton.tsx';
 import { useSelected } from '@handline/app-react';
 import { useMasterName } from '#src/connection/master.tsx';
 import { clockOrDay } from '@handline/app-core/shared';
-import { useOpenable } from '#src/layout/openable.tsx';
+import { UsageNotice } from '#src/usage/UsageNotice.tsx';
 import { useMainUpdating } from '#src/connection/mainUpdating.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
 
@@ -52,12 +49,8 @@ export function StatusRow() {
   const s = useStatusRow();
   const busy = s.pending !== null;
   const bar = useRef<HTMLDivElement>(null);
-  const usage = useOpenable('usage');
   // What the bar read last is stale while the master is gone: the bar says only that.
   const gone = useMasterGone();
-  const wait = s.accountWait;
-  const pace = usePace();
-  const warn = wait !== null || pace?.ahead === true;
   const updating = useMainUpdating();
   if (gone && updating)
     return (
@@ -96,22 +89,7 @@ export function StatusRow() {
       <ModeSwitch />
       <span className="flex min-w-0 flex-1 items-center gap-3">
         <span className="shrink-0">
-          {/* Usage left the sidebar: this is its way in, so it shows before the week is read too. */}
-          <button
-            type="button"
-            {...usage}
-            title={wait ? wait.text : weekTitle(s.weeks)}
-            className={`flex max-w-full min-w-0 items-center gap-1 pr-px tabular-nums hover:text-fg hover:underline ${warn ? 'text-warning-text' : ''}`}
-          >
-            {wait ? <TriangleAlert size={14} className="shrink-0" /> : <Gauge size={14} className="shrink-0" />}
-            <span className="truncate">
-              {wait
-                ? `${wait.count === 1 ? '1 agent waits' : `${wait.count} agents wait`}${why(wait.text)}`
-                : pace === null
-                  ? 'Usage'
-                  : `Usage · ${pace.text}`}
-            </span>
-          </button>
+          <UsageNotice bar={bar} weeks={s.weeks} />
         </span>
         <span className="flex-1" />
         <Reason level={s.level} text={s.text} machine={s.machine} need={s.need} />
@@ -125,23 +103,6 @@ export function StatusRow() {
       <AlertsButton bar={bar} />
     </div>
   );
-}
-
-/** What the daemon's line says the agents wait on ("2 agents wait for an account: a usage limit"), as ` · usage limit`. */
-const why = (line: string) => {
-  const reason = line.split(': ')[1]?.replace(/^a /, '');
-  return reason ? ` · ${reason}` : '';
-};
-
-/** The hover: a tool that runs short, else how much of its week each has left. */
-function weekTitle(weeks: ReturnType<typeof useStatusRow>['weeks']): string | undefined {
-  const several = weeks.length > 1;
-  const short = weeks.filter((w) => w.short).map((w) => lookOf(w.vendor).name);
-  if (short.length) return `At this rate the ${several ? `${short.join(' and ')} ` : ''}week runs out before it resets`; // copy-ok: the hover says what "Runs short" means
-  const left = weeks.flatMap((w) =>
-    w.left_pct === null ? [] : [`${several ? `${lookOf(w.vendor).name} · ` : ''}Week ${shownLeft(w.left_pct)}% left`],
-  );
-  return left.join('\n') || undefined;
 }
 
 /** What is wrong, in the daemon's words beside the dot; a click opens where it is fixed: the page of the machine the line is about, else

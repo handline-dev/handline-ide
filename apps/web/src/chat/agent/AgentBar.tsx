@@ -1,6 +1,6 @@
 // Over the message box: the one bar for whatever stops or holds the agent (what it says is app-core's agentBarOf, shared with the phone).
 import { agentBarOf, type AgentBar as Bar, type BarAction, type BarContext } from '@handline/app-core/agents';
-import { agoOrDate, clockTime } from '@handline/app-core/shared';
+import { agoOrDate } from '@handline/app-core/shared';
 import { useAgentDevice, useAgentPlace, useAgents, usePending, useRead, useTask, useWrite } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import { usePersisted } from '#src/persist/kv.ts';
@@ -20,9 +20,9 @@ import {
   X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { SwitchPick } from '#src/chat/agent/AccountSwitch.tsx';
+import { SwitchPick } from '#src/chat/agent/SwitchPick.tsx';
 import { useNeedsLogin } from '#src/chat/agent/HoldBar.tsx';
-import { SetGoingButton, useSwitchRows } from '#src/chat/agent/SetGoing.tsx';
+import { SetGoingButton, useLimitContext } from '#src/chat/agent/SetGoing.tsx';
 import { InstallButton, Installing } from '#src/install/install.tsx';
 import { vendorOf } from '#src/onboarding/vendors.tsx';
 import { openSettings } from '#src/settings/open.ts';
@@ -30,7 +30,6 @@ import { useLost } from '#src/connection/lost.ts';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { uuid } from '#src/ui/uuid.ts';
-import { useAccountLabel } from '#src/usage/AccountName.tsx';
 import { LoginActions } from '#src/usage/LoginNeed.tsx';
 import { RunOnMenu } from '#src/tools/RunsOn.tsx';
 
@@ -61,41 +60,35 @@ function Mark({ bar }: { bar: Bar }) {
 /** The bar to show for `agent`, with the account a switch would take; null when nothing stops or holds it. */
 export function useAgentBar(agent: string) {
   const a = useAgents().data?.agents.find((x) => x.key === agent);
-  const label = useAccountLabel();
+  const limit = useLimitContext();
   const now = useNow();
   const ws = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === a?.workspace);
   const device = useAgentDevice(agent);
-  const rows = useSwitchRows(agent);
   const { at, loginOn } = useAgentPlace(agent);
   const [dismissedTaskMove, dismissTaskMove] = usePersisted(`bar/dismissed-task-move/${agent}`, '');
   const [dismissedMove, dismissMove] = usePersisted(`bar/dismissed-move/${agent}`, '');
   const loginExpired = useNeedsLogin(a);
   const heldTask = a?.status?.reason === 'paused' ? (a.status.tasks[0] ?? null) : null;
   const pausedTitle = useTask(heldTask ?? 0, { enabled: heldTask !== null }).data?.title ?? null;
-  if (!a) return { a, bar: null, rows: [], at: null, dismissMove: () => undefined, dismissTaskMove: () => undefined };
-  // A spare with no room left is no spare: only one with room, or not read yet.
-  const best = rows.find((r) => !r.current && r.room !== 0);
+  if (!a) return { a, bar: null, at: null, dismissMove: () => undefined, dismissTaskMove: () => undefined };
   const context: BarContext = {
     name: a.name,
-    account: label,
+    ...limit,
     tool: (vendor) => vendorOf(vendor).name,
     loginExpired,
     dismissedMove: dismissedMove || null,
-    spare: best ? { account: best.name, room: best.room } : null,
     device: device?.name ?? null,
     workspace: ws?.name ?? null,
     place: at?.place ?? null,
     loginOn,
     dismissedTaskMove: dismissedTaskMove ? Number(dismissedTaskMove) : null,
     pausedTitle,
-    clock: clockTime,
     ago: (seconds) => agoOrDate(new Date(seconds * 1000).toISOString(), now),
   };
   const failed = at?.place.state?.kind === 'failed' ? at.place.state.action : null;
   return {
     a,
     bar: agentBarOf(a, context),
-    rows,
     at,
     dismissMove: () => dismissMove(a.move_failed?.at ?? ''),
     dismissTaskMove: () => dismissTaskMove(String(failed ?? '')),
@@ -109,7 +102,7 @@ export function AgentBar({ agent }: { agent: string }) {
 
 /** The bar for a state read once by the caller, so what sits beside it follows the same read. */
 export function BarView({ agent, state }: { agent: string; state: ReturnType<typeof useAgentBar> }) {
-  const { a, bar, rows, at, dismissMove, dismissTaskMove } = state;
+  const { a, bar, at, dismissMove, dismissTaskMove } = state;
   if (!a || !bar) return null;
   return (
     <div role="status" className={`mb-2 flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2 text-sm ${TONE[bar.tone]}`}>
@@ -129,7 +122,6 @@ export function BarView({ agent, state }: { agent: string; state: ReturnType<typ
               agent={agent}
               view={a}
               task={bar.task}
-              rows={rows}
               at={at}
               dismiss={{ move: dismissMove, taskMove: dismissTaskMove }}
             />
@@ -145,7 +137,6 @@ function Action({
   agent,
   view,
   task,
-  rows,
   at,
   dismiss,
 }: {
@@ -153,11 +144,9 @@ function Action({
   agent: string;
   view: AgentView;
   task: number | null;
-  rows: ReturnType<typeof useSwitchRows>;
   at: ReturnType<typeof useAgentBar>['at'];
   dismiss: { move: () => void; taskMove: () => void };
 }) {
-  const switchNow = useWrite('agent.switch_now', agent);
   const moveNow = useWrite('agent.move_now', agent);
   const moveCancel = useWrite('agent.move_cancel', agent);
   const resume = useWrite('daemon.resume');
@@ -189,8 +178,8 @@ function Action({
       <Button variant="primary" icon={<KeyRound />} onClick={() => openSettings({ section: 'accounts' })}>
         Accounts
       </Button>
-    ) : action === 'switch' ? (
-      <SwitchPick rows={rows} pending={switchNow.isPending} go={(account) => switchNow.mutate({ agent, account, request_id: uuid() })} />
+    ) : action === 'switch' || action === 'switch_tool' ? (
+      <SwitchPick agent={agent} primary />
     ) : action === 'move_now' && view.pending_move ? (
       <Button
         variant="primary"

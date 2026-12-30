@@ -10,9 +10,9 @@ agentTerminal.on = true;
 type A = Parameters<typeof setGoingOf>[0];
 const since = '2026-01-01T00:00:00Z';
 const need = (kind: string, source = 'daemon') => ({ kind, since, title: 't', text: null, source }) as AgentView['needs_you'];
-const waiting = { cause: 'usage', from: 'alpha', phase: 'waiting', to: null, until: null, since } as const;
-const go = (over: Partial<A>, act: string, flags: { login?: boolean; spare?: boolean } = {}) =>
-  setGoingOf({ state: 'idle', ...over }, act, { login: false, spare: false, ...flags });
+const waiting = { account: 'alpha', since, until: null, accounts: ['beta'], other_tools: [], first_reset: null };
+const go = (over: Partial<A>, act: string, flags: { login?: boolean } = {}) =>
+  setGoingOf({ state: 'idle', ...over }, act, { login: false, ...flags });
 
 const off = { state: 'off', reason: 'none', text: '', until: null, since, tasks: [] } as A['status'];
 const clock = { state: 'waiting', reason: 'clock', text: '', until: null, since, tasks: [] } as A['status'];
@@ -47,21 +47,17 @@ test('a stalled agent the daemon raised nothing for is tried again; a need a hoo
   assert.equal(go({ needs_you: need('dialog', 'hook') }, 'error'), null);
 });
 
-test('an agent on hold switches only while it waits for an account and another has room', () => {
-  assert.equal(go({ account_switch: waiting }, 'held', { spare: true }), 'switch');
-  assert.equal(go({ state: 'parked', status: clock, account_switch: waiting }, 'asleep', { spare: true }), 'switch');
-  assert.equal(go({ state: 'no_terminal', account_switch: waiting }, 'asleep'), null);
-  assert.equal(go({ account_switch: waiting }, 'held'), null);
-  assert.equal(go({ account_switch: { ...waiting, phase: 'switching' } }, 'held', { spare: true }), null);
-  assert.equal(go({}, 'held', { spare: true }), null);
+test('an agent waiting at a limit is switched, never woken, and only to what the daemon offers', () => {
+  assert.equal(go({ limit_wait: waiting }, 'held'), 'switch');
+  assert.equal(go({ state: 'parked', status: clock, limit_wait: waiting }, 'asleep'), 'switch');
+  assert.equal(go({ state: 'no_terminal', limit_wait: { ...waiting, accounts: [], other_tools: ['omega'] } }, 'asleep'), 'switch_tool');
+  assert.equal(go({ state: 'no_terminal', limit_wait: { ...waiting, accounts: [] } }, 'asleep'), null);
+  assert.equal(go({}, 'held'), null);
 });
 
 test('an agent at work or starting is offered nothing; one at rest or waiting for an answer, nothing unless the daemon raised a need', () => {
   for (const act of ['working', 'waking'])
-    assert.equal(
-      go({ state: 'stalled', needs_you: need('start_failed'), account_switch: waiting }, act, { login: true, spare: true }),
-      null,
-    );
+    assert.equal(go({ state: 'stalled', needs_you: need('start_failed'), limit_wait: waiting }, act, { login: true }), null);
   for (const act of ['resting', 'you']) assert.equal(go({ state: 'stalled', status: off }, act), null);
 });
 

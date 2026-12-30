@@ -1,6 +1,7 @@
 // The one bar over the message box for what stops or holds an agent, the same on the Mac and the phone: which one shows, and its words.
 import type { AgentView } from '@handline/client';
 import { activityOf } from '#src/activity.ts';
+import { limitLine } from '#src/limit-wait.ts';
 import { setGoingOf } from '#src/set-going.ts';
 import { canLogIn, moveStage, type TaskPlace } from '#src/task-place.ts';
 import { clockOrDay } from '#src/time.ts';
@@ -13,6 +14,7 @@ export type BarAction =
   | 'connect'
   | 'install'
   | 'switch'
+  | 'switch_tool'
   | 'move_now'
   | 'cancel_move'
   | 'dismiss_move'
@@ -46,7 +48,7 @@ export function footShownOf(input: { bar: AgentBar | null; pins: boolean; turn: 
   return input.turn ? 'turn' : null;
 }
 
-/** What the screen knows that the agent view does not carry: names, the account that wants a login, the account a switch would take. */
+/** What the screen knows that the agent view does not carry: names, the account that wants a login. */
 export type BarContext = {
   name: string;
   /** A person's name for an account, and for a tool. */
@@ -54,8 +56,8 @@ export type BarContext = {
   tool: (vendor: string) => string;
   /** The agent's own account needs a login. */
   loginExpired: boolean;
-  /** The room left on the account a switch would take, null when no other account is there. */
-  spare: { account: string; room: number | null } | null;
+  /** The tool an account runs, undefined until the accounts are read. */
+  vendorOf: (name: string) => string | undefined;
   /** Names the view does not carry: the workspace's device and the workspace. */
   device: string | null;
   workspace: string | null;
@@ -87,10 +89,6 @@ const bar = (tone: BarTone, kind: string, subject: string, over: Partial<AgentBa
   task: null,
   ...over,
 });
-
-/** When a limit resets: the switch's own time, else the one the agent's status carries, the same time its task rows read. */
-const resetOf = (a: AgentView, until: string | null | undefined) =>
-  until ?? (a.status?.reason === 'wall' ? (a.status.until ?? null) : null);
 
 /** The one bar to show, stops before waits; null when nothing stops or holds the agent. */
 export function agentBarOf(a: AgentView, c: BarContext): AgentBar | null {
@@ -157,7 +155,7 @@ function stopOf(a: AgentView, c: BarContext, act: string | null): AgentBar | nul
       return bar('stop', 'start_failed', `${c.name} didn't start`, { ...base, reason: said, actions: ['retry'] });
     if (need.kind === 'stuck')
       return bar('stop', 'stuck', `${c.name} stopped answering`, { ...base, reason: said ?? "Restarts didn't help", actions: ['retry'] });
-    if (need.kind === 'credits' || a.status?.reason === 'wall' || a.status?.reason === 'full')
+    if (need.kind === 'credits')
       return bar('stop', 'no_account', `No account can run ${c.name}`, { ...base, reason: said, actions: ['accounts'] });
     // The words are the agreed copy: the subject names the agent and what it is stuck at.
     if (need.kind === 'trust' || need.kind === 'dialog')
@@ -167,7 +165,7 @@ function stopOf(a: AgentView, c: BarContext, act: string | null): AgentBar | nul
   if (c.loginExpired && !need)
     return bar('stop', 'login_expired', 'Login expired', { reason: a.account ? c.account(a.account) : null, actions: ['login'] });
   // A stall the daemon raised no need for: what gets it going is the same try again.
-  if (setGoingOf(a, act ?? '', { login: false, spare: false }) === 'retry')
+  if (setGoingOf(a, act ?? '', { login: false }) === 'retry')
     return bar('stop', 'stuck', `${c.name} stopped answering`, { actions: ['retry'] });
   return null;
 }
@@ -200,14 +198,12 @@ function waitOf(a: AgentView, c: BarContext): AgentBar | null {
     return bar('wait', 'move_failed', `Did not move to ${c.account(failed.to)}`, {
       reason: plain(failed.reason),
       since: failed.at,
-      actions: c.spare ? ['switch', 'dismiss_move'] : ['dismiss_move'],
+      actions: a.limit_wait?.accounts.length ? ['switch', 'dismiss_move'] : ['dismiss_move'],
     });
-  const s = a.account_switch;
-  if (s?.phase === 'waiting')
-    return bar('wait', 'limit', `${c.account(s.from)} at its limit`, {
-      reason: resetOf(a, s.until) ? `resets ${c.clock(resetOf(a, s.until)!)}` : null,
-      actions: c.spare ? ['switch'] : [],
-    });
+  if (a.limit_wait) {
+    const { subject, reason, action } = limitLine(a.limit_wait, c);
+    return bar('wait', 'limit', subject, { reason, actions: action ? [action] : [] });
+  }
   if (a.held_on && a.held_on.silent_since !== null)
     return bar('wait', 'machine_silent', `${a.held_on.machine} is offline`, { reason: `silent ${c.ago(a.held_on.silent_since)}` });
   return null;

@@ -4,12 +4,11 @@ import { AlertCircle, ArrowRightLeft, Ban, Clock, CloudOff, KeyRound, Pause, Pow
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { agentBarOf, type AgentBar as Bar, type BarAction, type BarContext } from '@handline/app-core/agents';
-import { agoOrDate, clockTime, loginExpired } from '@handline/app-core/shared';
-import { accountLabel, spareAccount } from '@handline/app-core/usage';
+import { agoOrDate, clockOrDay, loginExpired } from '@handline/app-core/shared';
+import { accountLabel, switchRows } from '@handline/app-core/usage';
 import {
   toolName,
   useAccounts,
-  useAccountsThere,
   useAgentDevice,
   useAgentPlace,
   useAgents,
@@ -47,14 +46,13 @@ export function useAgentBar(agent: string) {
   const now = useNow();
   const ws = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === a?.workspace);
   const device = useAgentDevice(agent);
-  const there = useAccountsThere(agent, a?.account_switch?.from);
   const [dismissed, setDismissed] = useState('');
   const [dismissedTask, setDismissedTask] = useState<number | null>(null);
   const { at, loginOn } = useAgentPlace(agent);
   const heldTask = a?.status?.reason === 'paused' ? (a.status.tasks[0] ?? null) : null;
   const pausedTitle = useTask(heldTask ?? 0, { enabled: heldTask !== null }).data?.title ?? null;
   if (!a) return { a, bar: null, spare: null, runOn: undefined, dismiss: () => undefined, dismissTaskMove: () => undefined };
-  const spare = spareAccount(a, there) ?? null;
+  const spare = a.limit_wait ? (switchRows(accounts ?? [], a.limit_wait).find((r) => !r.current) ?? null) : null;
   const context: BarContext = {
     name: a.name,
     account: (name) => accountLabel(accounts, name),
@@ -64,11 +62,11 @@ export function useAgentBar(agent: string) {
     place: at?.place,
     loginOn,
     dismissedTaskMove: dismissedTask,
-    spare: spare ? { account: spare.name, room: spare.room } : null,
+    vendorOf: (name) => accounts?.find((x) => x.name === name)?.vendor,
     device: device?.name ?? null,
     workspace: ws?.name ?? null,
     pausedTitle,
-    clock: clockTime,
+    clock: clockOrDay,
     ago: (seconds) => agoOrDate(new Date(seconds * 1000).toISOString(), now),
   };
   const moved = at?.place.state;

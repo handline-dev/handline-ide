@@ -14,7 +14,7 @@ export type LoginNeed = NonNullable<AgentView['needs_login']>;
 export type LoginAim = { account?: string; vendor: string; machine?: string };
 export type LoginStarted = { account: string; started: Methods['account.login']['result'] };
 
-const TOOL: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
+const TOOL: Record<string, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode' };
 export const toolName = (vendor: string): string => TOOL[vendor] ?? vendor;
 /** The program to install: Claude's is Claude Code, so it is not read as the desktop app. */
 const CLI: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' };
@@ -56,13 +56,6 @@ export function useAgentDevice(agent: string): Node | undefined {
   if (!row || !workspaces || task === undefined) return undefined;
   const machine = task ?? workspaces.find((w) => w.key === row.workspace)?.machine;
   return nodes?.find((n) => (machine ? n.id === machine : n.self));
-}
-
-/** The accounts the agent can run on where it is: the ones logged in on its device, and `current`, the one it is on. */
-export function useAccountsThere(agent: string, current?: string | null): Account[] {
-  const device = useAgentDevice(agent);
-  const accounts = useAccounts().data?.accounts ?? [];
-  return accounts.filter((a) => a.name === current || (!!device && loggedInOn(a, device)));
 }
 
 /** What a need says of itself on the device `name`: a missing tool is to be installed first, else an account or its login is missing. */
