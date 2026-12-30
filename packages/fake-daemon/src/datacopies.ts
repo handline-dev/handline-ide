@@ -1,8 +1,8 @@
 // The fake daemon's data.status: which machines keep the tasks and chats, and per workspace where its folders are held.
-// A shared machine keeps a copy; one offline has stopped.
+// A shared machine keeps a copy; one offline has stopped, and one with a build too old cannot open the board until it is updated.
 import type { Methods, Node } from '@handline/contract';
 import { Failure } from '#src/errors.ts';
-import { MASTER_NODE } from '#src/lentnode.ts';
+import { MASTER_NODE, otherVersion } from '#src/lentnode.ts';
 import type { ModuleHost } from '#src/modules.ts';
 
 type Reply = Methods['data.status']['result'];
@@ -41,13 +41,16 @@ export class FakeDataCopies {
       ({ id, name, online, on }) => ({ id, name, online, on }),
     );
 
-  /** A kept copy as data.status says it: paused over the relay, or while the limit on cellular data holds its machine. */
+  /** A kept copy as data.status says it: paused over the relay, or while the limit on cellular data holds its machine, and marked
+   *  when its machine is below the version floor, standing in for a build that cannot open the board. */
   private copyOf(node: string, copy: Omit<Copy, 'node' | 'main'>): Copy {
     const row = (this.host.admin.lentNodes(this.host.iso()) as unknown as Node[]).find((n) => n.id === node);
     const why = row?.relayed ? 'relay' : row?.metered && row.cellular_limit ? 'cellular' : null;
-    return why && copy.state !== 'stopped'
-      ? { node, main: false, state: 'paused', why, since: this.host.iso() }
-      : { node, main: false, ...copy };
+    const said: Copy =
+      why && copy.state !== 'stopped'
+        ? { node, main: false, state: 'paused', why, since: this.host.iso() }
+        : { node, main: false, ...copy };
+    return row?.version && otherVersion(row.version) ? { ...said, update_needed: true } : said;
   }
 
   /** Each shared machine's copy, by node id. */

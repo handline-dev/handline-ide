@@ -107,12 +107,18 @@ export const DEVICE_BY_NAME = [
   'limit-cellular-off',
   'limit-low-data',
   'limit-relay-cellular',
+  'copy-update',
 ];
 
 export const DEVICE_SEED_EXCLUSIONS = Object.keys({ ...LOGIN_SEEDS, ...RUNS_ON_SEEDS });
 
 export const DEVICE_SEEDS: Record<string, Seed> = {
   ...LOGIN_SEEDS,
+  /** A shared Mac whose build is too old to open the board (HANDLINE_FAKE_SEEDS=all,copy-update): its copy needs an update. */
+  'copy-update': (d) => {
+    d.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', on: true, lent: { version: '0.41.0' } });
+    d.admin.shares.set({ key: 'share', node: 'n-d-old' }, 'team', OWNER);
+  },
   /** Each state a Mac says it is limited in (HANDLINE_FAKE_SEEDS=all,limit-relay): on the relay, on cellular data with the limit on
    *  and off, in Low Data Mode, and on the relay over cellular data. */
   'limit-relay': onLimitedMac({ relayed: true }),
