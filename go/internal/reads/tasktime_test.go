@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/scheduler/tick"
 )
 
 func segmentsOf(t *testing.T, e *Env, tid, now int64) []string {
@@ -22,11 +25,75 @@ func segmentsOf(t *testing.T, e *Env, tid, now int64) []string {
 	return out
 }
 
+type ownerWaitClockPorts struct {
+	tick.TimeboxPorts
+	waiting bool
+}
+
+func (p *ownerWaitClockPorts) TaskDoing(db.Q, *db.Task) bool { return true }
+func (p *ownerWaitClockPorts) OwnerWaits(db.Q, string) bool  { return p.waiting }
+
+func TestOwnerWaitKeepsTaskClockAndTimeBoxTogether(t *testing.T) {
+	e := testEnv(t)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, timeout_s) VALUES(1, 'a', 'bob', 'amy', 1000, 100)")
+	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(1000, 'bob', 'task_start', '{"task_id": 1}')`)
+	ports := &ownerWaitClockPorts{}
+	clock := &tick.Timebox{Ports: ports}
+	tk := &tick.Tick{Q: e.DB}
+	clock.SweepTaskTimeouts(tk, 1000)
+	ports.waiting = true
+	clock.SweepTaskTimeouts(tk, 1040)
+	row, err := queryOne(e.DB, "SELECT * FROM tasks WHERE id = 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paused := taskClock(row, "doing", &taskFacts{}).(map[string]any)["left_s"]
+	timeline, err := e.taskTimeAt(1, 1100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := timeline.(map[string]any)["box"].(map[string]any)["left_s"]
+	if paused != int64(60) || left != paused {
+		t.Fatalf("paused clock %v, timeline %v; want 60", paused, left)
+	}
+	ports.waiting = false
+	clock.SweepTaskTimeouts(tk, 1200)
+	row, err = queryOne(e.DB, "SELECT * FROM tasks WHERE id = 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	timeline, err = e.taskTimeAt(1, 1210)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left = timeline.(map[string]any)["box"].(map[string]any)["left_s"]
+	if left != int64(50) || row.i("timeout_at")-1210 != left {
+		t.Fatalf("deadline %v, timeline %v; want 50 left", row.i("timeout_at"), left)
+	}
+}
+
 // wantSegments fails unless task tid's segments at now read want, in order.
 func wantSegments(t *testing.T, e *Env, tid, now int64, want ...string) {
 	t.Helper()
 	if got := segmentsOf(t, e, tid, now); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("segments:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestOwnerWaitEventsPauseTaskTimeAndItsBox(t *testing.T) {
+	e := testEnv(t)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, timeout_s) VALUES(1, 'a', 'bob', 'amy', 100, 100)")
+	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES
+		(100, 'bob', 'task_start', '{"task_id": 1}'),
+		(140, 'bob', 'owner_wait', '{"task_id": 1, "on": true}'),
+		(200, 'bob', 'owner_wait', '{"task_id": 1, "on": false}')`)
+	wantSegments(t, e, 1, 210, "working  100-140", "waiting needs you 140-200", "working  200-210")
+	got, err := e.taskTimeAt(1, 210)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left := got.(map[string]any)["box"].(map[string]any)["left_s"]; left != int64(50) {
+		t.Fatalf("box left = %v, want 50", left)
 	}
 }
 

@@ -35,7 +35,7 @@ func (e *Env) SweepSaidAndStopped() (err error) {
 	check(rows.Err())
 	rows.Close()
 	for _, h := range all {
-		stop, ok := e.saidThenStopped(q, h.agent)
+		stop, ok := e.SaidThenStopped(q, h.agent)
 		if !ok {
 			continue
 		}
@@ -57,8 +57,8 @@ func (e *Env) SweepSaidAndStopped() (err error) {
 // the turn's few messages are read by their time, not all the agent ever wrote to a person.
 var saidToAPersonSQL = "SELECT EXISTS(SELECT 1 FROM requests WHERE requester = ? AND " + actor.PersonSQL("+target") + " AND kind = 'say' AND ts BETWEEN ? AND ?)"
 
-// saidThenStopped is the id of agent's Stop when its last turn ended with one and wrote a say to a person.
-func (e *Env) saidThenStopped(q db.Q, agent string) (int64, bool) {
+// SaidThenStopped is the id of agent's Stop when its last turn ended with one and wrote a say to a person.
+func (e *Env) SaidThenStopped(q db.Q, agent string) (int64, bool) {
 	var id, at int64
 	var kind string
 	err := q.QueryRow("SELECT id, kind, ts FROM events WHERE agent = ? AND kind IN ('UserPromptSubmit', 'Stop', 'StopFailure') ORDER BY id DESC LIMIT 1",

@@ -22,6 +22,7 @@ func (p storyPorts) TaskDoing(q db.Q, t *db.Task) bool {
 	s, err := db.TaskState(q, t)
 	return err == nil && s == "doing"
 }
+func (p storyPorts) OwnerWaits(db.Q, string) bool { return false }
 func (p storyPorts) TellAbout(q db.Q, to, agent string, tid int64, text, reason string, now int64) error {
 	return p.d.env().TellAbout(q, to, agent, tid, text, reason, now)
 }

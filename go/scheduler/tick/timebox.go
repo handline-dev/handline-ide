@@ -44,6 +44,8 @@ type Forgotten struct {
 type TimeboxPorts interface {
 	// TaskDoing is whether the task's state is doing.
 	TaskDoing(q db.Q, t *db.Task) bool
+	// OwnerWaits is whether the agent is stopped waiting for a person.
+	OwnerWaits(q db.Q, agent string) bool
 	// SendNotice types one line into the agent's open session: true when the line was sent.
 	SendNotice(q db.Q, agent, text string) bool
 	// TellAbout is supervisor.Env.TellAbout: NoticeTarget of to hears text about agent and its task tid.
@@ -109,13 +111,24 @@ func (b *Timebox) answerer(t *Tick, agent string, tid int64) (string, int64) {
 // runs on, over; its holder and db.NoticeTo are told then and each further length, until it is done, extended (`hl task edit --timeout`) or
 // released. A task with no timeout_s takes the default where it becomes doing.
 func (b *Timebox) SweepTaskTimeouts(t *Tick, now int64) {
+	ownerWaits := must(db.OwnerWaitsOn(t.Q))
 	for _, row := range must(db.TasksToClock(t.Q)) {
 		tid, holder := row.ID, db.HolderOf(row.Acting)
+		doing := b.Ports.TaskDoing(t.Q, row)
+		waiting := holder == verdict.AgentHolds && doing && b.Ports.OwnerWaits(t.Q, row.Acting)
+		previous := ownerWaits[tid]
+		if previous != "" && (!waiting || previous != row.Acting) {
+			ownerWaitEvent(t.Q, tid, previous, ownerWaitEnded, now)
+		}
+		if waiting && previous != row.Acting {
+			ownerWaitEvent(t.Q, tid, row.Acting, ownerWaitStarted, now)
+		}
+		delete(ownerWaits, tid)
 		if holder == verdict.GateHolds {
 			continue // the gate sweep closes it at its deadline
 		}
 		waits := holder == verdict.AgentHolds && must(db.TaskWaits(t.Q, tid))
-		if holder == verdict.FounderHolds || waits || must(db.FounderAsked(t.Q, tid)) || b.parked(t, row.Acting) || !b.Ports.TaskDoing(t.Q, row) {
+		if holder == verdict.FounderHolds || waits || must(db.FounderAsked(t.Q, tid)) || b.parked(t, row.Acting) || !doing || waiting {
 			check(db.PauseTaskTimeout(t.Q, tid, now))
 			continue
 		}
@@ -153,6 +166,9 @@ func (b *Timebox) SweepTaskTimeouts(t *Tick, now int64) {
 		must(db.AddEvent(t.Q, row.Acting, "task_timeout_exceeded", db.KV{K: "task_id", V: tid}, db.KV{K: "timeout_s", V: box}, db.KV{K: "notified", V: notified},
 			db.KV{K: "text", V: text}, db.KV{K: "deadline", V: row.TimeoutAt.Int64}, db.KV{K: "over_s", V: over}))
 		t.logf("  T%d: doing, past its %s timeout - %s told", tid, timefmt.Ago(box), strings.Join(notified, ", "))
+	}
+	for tid, agent := range ownerWaits {
+		ownerWaitEvent(t.Q, tid, agent, ownerWaitEnded, now)
 	}
 }
 

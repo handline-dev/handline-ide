@@ -239,6 +239,18 @@ func (t timeboxPorts) TaskDoing(q db.Q, task *db.Task) bool {
 	return err == nil && state == "doing"
 }
 
+func (t timeboxPorts) OwnerWaits(q db.Q, agent string) bool {
+	row, err := db.GetAgentState(q, agent)
+	if err == nil && row != nil && row.StopNeeded() {
+		return true
+	}
+	if t.p.needsYou()(agent) != nil {
+		return true
+	}
+	_, stopped := t.env.SaidThenStopped(q, agent)
+	return stopped
+}
+
 func (t timeboxPorts) SendNotice(q db.Q, agent, text string) bool {
 	sent, err := t.env.TypeNotice(q, agent, text)
 	return err == nil && sent

@@ -169,7 +169,7 @@ func (e *Env) taskSpans(t row, start, end int64) ([]stretch, error) {
 	tid := t.i("id")
 	events, err := query(e.DB, "SELECT ts, agent, kind, payload FROM events WHERE "+eventTask+" = ? AND kind IN "+
 		"('queue_task', 'draft_task', 'task_begin', 'task_start', 'task_report', 'accept_task', 'reopen_task', 'release_task', "+
-		"'task_handoff', 'edit_task', 'block_task', 'unblock_task', 'task_turn_push', 'task_turn_pop') ORDER BY id", tid)
+		"'task_handoff', 'edit_task', 'block_task', 'unblock_task', 'task_turn_push', 'task_turn_pop', 'owner_wait') ORDER BY id", tid)
 	if err != nil {
 		return nil, err
 	}
@@ -188,6 +188,7 @@ func (e *Env) taskSpans(t row, start, end int64) ([]stretch, error) {
 	owner := t.str("owner")
 	var turns []string
 	var founderTurn = -1
+	var ownerWait = -1
 	acting := func() string {
 		if n := len(turns); n > 0 {
 			return turns[n-1]
@@ -223,6 +224,12 @@ func (e *Env) taskSpans(t row, start, end int64) ([]stretch, error) {
 			}
 		}
 		switch ev.str("kind") {
+		case "owner_wait":
+			if on, _ := p["on"].(bool); on && ownerWait < 0 {
+				ownerWait = open(at, segFounder, waitFounder, 0, "")
+			} else if !on && ownerWait >= 0 {
+				spans[ownerWait].to, ownerWait = at, -1
+			}
 		case "queue_task", "draft_task", "reopen_task", "release_task":
 			cut()
 			state = open(at, segQueued, waitQueued, 0, "")
@@ -338,46 +345,6 @@ func (e *Env) taskSpans(t row, start, end int64) ([]stretch, error) {
 		spans = append(spans, more...)
 	}
 	return spans, nil
-}
-
-// WakeCapS is the longest a start reads as starting: a session that shows no sign of being up by then is counted as working.
-const WakeCapS = 120
-
-// holderSpans is agent's parks (until a wake, launch or handoff ends them) and starts (from the daemon's launch, which every wake and
-// relaunch writes, until the session's first hook, at most WakeCapS) within [from, to].
-func (e *Env) holderSpans(agent string, from, to int64) ([]stretch, error) {
-	evs, err := query(e.DB, "SELECT ts, kind FROM events WHERE agent = ? AND kind IN ('park', 'wake', 'launching', 'handoff') AND ts <= ? ORDER BY id", agent, to)
-	if err != nil {
-		return nil, err
-	}
-	var out []stretch
-	parked := -1
-	for _, ev := range evs {
-		at := ev.i("ts")
-		if ev.str("kind") == "park" {
-			out = append(out, stretch{from: at, to: to, rank: segAccount, text: waitWall, who: agent})
-			parked = len(out) - 1
-			continue
-		}
-		if parked >= 0 {
-			out[parked].to = at
-			parked = -1
-		}
-		if ev.str("kind") != "launching" || at < from {
-			continue
-		}
-		up := at + WakeCapS
-		if over, ok, err := db.FirstEventOfTS(e.DB, agent, db.LaunchOver, at); err != nil {
-			return nil, err
-		} else if ok {
-			up = min(up, over)
-		}
-		out = append(out, stretch{from: at, to: up, rank: segStarting, text: startText, who: agent})
-	}
-	for i := range out {
-		out[i].from, out[i].to = max(out[i].from, from), min(out[i].to, to)
-	}
-	return out, nil
 }
 
 // cover lays spans on [start, end]: each stretch shows the highest-ranked span over it, and touching stretches that read the same are one.

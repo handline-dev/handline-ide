@@ -53,7 +53,7 @@
       "oneOf": [
        {
         "type": "integer",
-        "description": "The seconds the clock had left when it paused, below zero when it was over: the task waits on the founder, a blocker or an open child, its agent is at its account's limit, or it is no longer doing. It goes on from this. Null while the clock runs or never ran."
+        "description": "The seconds the clock had left when it paused, below zero when it was over: the task waits on the founder, a blocker or an open child, its agent is waiting on a person or at its account's limit, or it is no longer doing. It goes on from this. Null while the clock runs or never ran."
        },
        {
         "type": "null"

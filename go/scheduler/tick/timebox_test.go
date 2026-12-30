@@ -17,6 +17,7 @@ type tbPorts struct {
 	TimeboxPorts
 	cpu        map[string]float64 // each job's CPU time by its name; absent is not read
 	doing      map[int64]bool
+	ownerWait  map[string]bool
 	sendOK     bool
 	sent       []string // "who: text", typed at once
 	batched    []string // "who: text", for the digest
@@ -55,6 +56,7 @@ func (p *tbPorts) HandOffHeld(_ db.Q, tid int64, to, note string) error {
 	return nil
 }
 func (p *tbPorts) TaskDoing(_ db.Q, t *db.Task) bool           { return p.doing[t.ID] }
+func (p *tbPorts) OwnerWaits(_ db.Q, agent string) bool        { return p.ownerWait[agent] }
 func (p *tbPorts) BgStale(db.Q, string, int64) bool            { return p.bgStale }
 func (p *tbPorts) BgOwesNothing(db.Q, string) bool             { return p.bgOwes }
 func (p *tbPorts) BgSilentS(db.Q, string, int64) (int64, bool) { return p.silent, p.haveSilent }
