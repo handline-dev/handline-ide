@@ -253,7 +253,7 @@ func (n *netDoors) want() (hosts []netAddress, specs map[string]doorSpec, names 
 const removedDoorWindow = 10 * time.Minute
 
 // demand is the hosts a live code or a paired device names: a device paired before addresses were kept names the -listen door. A joined
-// machine or a phone also demands every door it may be told of (doorList). A failed read
+// machine or a phone also demands every door it may be told of (doorList), and follows this machine to another network (wifiMoved). A failed read
 // of the devices keeps the hosts of the last one, so a busy database closes no door. nil, every host, for doors of no daemon.
 func (n *netDoors) demand() []string {
 	if n.d == nil || n.d.dev == nil {
@@ -266,8 +266,10 @@ func (n *netDoors) demand() []string {
 			if m.Self != "" && dv.Node == m.Self { // the master's own device came through no door
 				continue
 			}
-			hosts = append(hosts, cmp.Or(dv.Address, n.pairedBefore()))
+			host := cmp.Or(dv.Address, n.pairedBefore())
+			hosts = append(hosts, host)
 			if dv.Node != "" || isPhone(dv.Kind) {
+				hosts = append(hosts, n.wifiMoved(host)...)
 				hosts = append(hosts, n.defaultHost())
 				hosts = append(hosts, n.candidateHosts()...) // a joined machine or a phone finds this one at any of them
 			}
@@ -284,6 +286,27 @@ func (n *netDoors) demand() []string {
 		}
 	}
 	return append(append(m.Hosts(), n.devHosts...), n.removedHosts...)
+}
+
+// wifiMoved is this machine's Wi-Fi addresses when host is a Wi-Fi address it no longer has, else none. A device paired over Wi-Fi
+// finds the machine on the next network by the announcement of its door, so that door is served there, as the pick's is on a machine
+// without Tailscale and name.local's is when chosen. A chosen list serves what it names, whatever is demanded. -advertise's address
+// is one the machine need not hold (a forwarded port), so its absence says nothing.
+func (n *netDoors) wifiMoved(host string) []string {
+	adv, _, _ := net.SplitHostPort(n.cfg.Advertise)
+	if ip := net.ParseIP(host); ip == nil || !ip.IsPrivate() || host == adv {
+		return nil
+	}
+	var lan []string
+	for _, a := range n.cfg.addressesNow() {
+		if a.Host == host {
+			return nil
+		}
+		if a.Kind == kindLAN {
+			lan = append(lan, a.Host)
+		}
+	}
+	return lan
 }
 
 // demanded says whether a host of demand names a: its host, a Tailscale IP's MagicDNS name, or -advertise for the -listen door.
