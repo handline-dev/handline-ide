@@ -9,15 +9,18 @@ import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 
 /** Kept on the workspace's row and set where the workspace is drawn (its icon and tint), not here. */
 const DRAWN = new Set(['icon', 'tint']);
+/** The rules that name agents of the workspace. */
+const NAMES_AGENTS = new Set(['land_by', 'screen_check_by']);
 
 export function WorkspaceSettingsBody({ ws }: { ws: string }) {
   const rules = (useRead('settings.list', { workspace: ws }).data?.settings ?? []).filter(
     // An environment variable (env.<NAME>) is the workspace's environment, not a rule.
     (s) => s.scopes.includes('workspace') && !DRAWN.has(s.key) && !s.key.startsWith('env.'),
   );
-  const agents = (useAgents().data?.agents ?? []).filter((a) => a.workspace === ws).map((a) => a.key);
+  // A temp shares its agent's name and does not last, so it is no choice.
+  const agents = (useAgents().data?.agents ?? []).filter((a) => a.workspace === ws && !a.hired_from).map((a) => a.key);
   const row = (s: (typeof rules)[number]) => (
-    <RegistryRow key={s.key} s={s} workspace={ws} choices={s.key === 'land_by' ? agents : undefined} />
+    <RegistryRow key={s.key} s={s} workspace={ws} agents={NAMES_AGENTS.has(s.key) ? agents : undefined} />
   );
   const groups = [...new Set(rules.map((s) => s.group))];
   return (

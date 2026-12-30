@@ -5,6 +5,7 @@ import { useNameOf, useWrite, type ReadResult } from '@handline/app-data';
 import { ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { ModelSelect } from '#src/models/ModelSelect.tsx';
+import { AgentSelect, landNote } from '#src/settings/AgentSelect.tsx';
 import { Input, Select } from '#src/ui/Field.tsx';
 import { InfoTip } from '#src/ui/InfoTip.tsx';
 import { Mark } from '#src/ui/Face.tsx';
@@ -78,11 +79,11 @@ const ABOUT: Record<string, string> = {
     'When its context fills up, the agent finishes the task it is on, then compacts. Messages sent meanwhile wait for the fresh session.',
 };
 
-/** `choices`: values a text setting takes from a list the daemon keeps elsewhere (a workspace's agents). `lit`: Cmd-K opened Settings at it.
+/** `agents`: the workspace's agents, for a rule that names one of them. `lit`: Cmd-K opened Settings at it.
  *  `agent` or `workspace`: the row is that scope's own value, marked Changed with Reset while it differs from the default. */
 export function RegistryRow({
   s,
-  choices,
+  agents,
   lit,
   agent,
   workspace,
@@ -91,7 +92,7 @@ export function RegistryRow({
   s: SettingItem;
   /** The page's own name and one line for the row, where the registry's label is too short to say what it does. */
   words?: { label: string; note: string };
-  choices?: string[];
+  agents?: string[];
   lit?: boolean;
   agent?: string;
   workspace?: string;
@@ -99,6 +100,8 @@ export function RegistryRow({
   const set = useWrite('setting.set');
   const [open, setOpen] = useState(false);
   const put = (value: unknown) => set.mutate({ key: s.key, value, agent, workspace });
+  // Nobody picked is the default where the cluster names nobody: a value of its own would read as Changed. Over a cluster's agent it is one.
+  const pickAgent = (value: string) => (value || s.default ? put(value) : set.mutate({ key: s.key, workspace, reset: true }));
   const label = words?.label ?? s.label;
   const differ = s.differ ?? [];
   const end =
@@ -125,38 +128,30 @@ export function RegistryRow({
             {ABOUT[s.key] && <InfoTip label={`About ${label}`}>{ABOUT[s.key]}</InfoTip>}
           </span>
         }
-        note={words?.note}
+        note={words?.note ?? (s.key === 'land_by' && agents ? landNote(s.value) : undefined)}
         end={end}
         lit={lit}
       >
-        <Control s={s} choices={choices} agent={agent} busy={set.isPending} put={put} />
+        {agents ? (
+          <AgentSelect s={s} workspace={workspace} agents={agents} busy={set.isPending} pick={pickAgent} />
+        ) : (
+          <Control s={s} agent={agent} busy={set.isPending} put={put} />
+        )}
       </Row>
       {open && <Differ keys={differ} agents={s.scopes.includes('agent')} />}
     </>
   );
 }
 
-function Control({
-  s,
-  choices,
-  agent,
-  busy,
-  put,
-}: {
-  s: SettingItem;
-  choices?: string[];
-  agent?: string;
-  busy: boolean;
-  put: (v: unknown) => void;
-}) {
+function Control({ s, agent, busy, put }: { s: SettingItem; agent?: string; busy: boolean; put: (v: unknown) => void }) {
   if (s.kind === 'bool') {
     const on = s.value === true;
     return <Toggle label={s.label} on={on} disabled={busy} onChange={(v) => put(v)} />;
   }
   const now = s.value == null ? '' : String(s.value);
   if (s.key === 'model') return <ModelSelect label={s.label} agent={agent} value={now} disabled={busy} onPick={put} />;
-  const list = s.kind === 'choice' ? (s.choices ?? []).map(String) : choices;
-  if (list) {
+  if (s.kind === 'choice') {
+    const list = (s.choices ?? []).map(String);
     return (
       <Select aria-label={s.label} wrap="w-40" value={now} disabled={busy} onChange={(e) => put(e.target.value)}>
         {[...new Set([now, ...list])].map((v) => (
