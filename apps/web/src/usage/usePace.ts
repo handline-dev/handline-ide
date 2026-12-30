@@ -4,12 +4,8 @@ import { poolRunsOut, resetAfter } from '@handline/app-core/usage';
 import { dayClock } from '@handline/app-core/shared';
 import { weekState, worstPace, type Pace } from '#src/usage/pace.ts';
 import { isMetered, lookOf } from '#src/usage/tools.ts';
-import { useAccounts, useOutlook, useRead } from '@handline/app-data';
+import { useAccounts, useOutlook } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
-
-/** Whether a tool's accounts together run out within the week ahead (DaemonStatus.weeks). */
-export const useRunsShort = (vendor: string): boolean =>
-  useRead('daemon.status', {}).data?.weeks?.find((w) => w.vendor === vendor)?.short ?? false;
 
 /** The share of a tool's week used: its pooled budget's, else the average of its accounts with a current reading; null with none. */
 function usedOf(left: number | null | undefined, accounts: { login_state: string; weekly?: { used_pct: number } | null }[]): number | null {

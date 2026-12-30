@@ -15,6 +15,7 @@ import {
   type ActivityItem,
   type TaskReply,
   withOpenTurn,
+  waitCause,
 } from '@handline/app-core/tasks';
 import { useLeaseWaits, useNameOf, usePendingVerdicts, useRead, useTaskHistory, useTaskSeen, useDraft } from '@handline/app-data';
 import { CommentRow, EventRow, LaterTurn, type Turn } from '#src/tools/TaskEvents.tsx';
@@ -35,7 +36,6 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { Linked, Markdown } from '#src/ui/Markdown.tsx';
 import { MarkReply } from '#src/chat/MessageImages.tsx';
 import { FieldList, Fields, WaitingOn } from '#src/tools/TaskFields.tsx';
-import { waitReason } from '#src/tools/waitReason.ts';
 import { TaskPull } from '#src/tools/TaskPull.tsx';
 import { toBottom } from '#src/tools/TaskTurn.ts';
 import { useKeepEnd } from '#src/tools/useKeepEnd.ts';
@@ -126,7 +126,7 @@ function TaskPage({ id, request, back }: TaskProps) {
         ),
         !mine && why && (
           <span key="why" className="py-1 break-words text-fg">
-            <Linked text={waitReason(why)} />
+            <Linked text={waitCause(why)} />
           </span>
         ),
         ...blockers.map((b) => (

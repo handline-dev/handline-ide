@@ -47,3 +47,13 @@ export function groupsOf(drafts: Task[], story: Pick<TaskDetail, 'lines' | 'subt
   groups.push({ key: 'none', head: 'Serves no goal of the story', warn: true, drafts: drafts.filter((d) => !placed.has(d.id)) });
   return groups.filter((g) => g.drafts.length);
 }
+
+/** A plan's sub-tasks as its Run reads them: the drafts, and the tasks that still hold them (`open`, every one not done). */
+export function planDrafts(kids: readonly Task[]): { live: Task[]; drafts: Task[]; open: Set<number> } {
+  const live = kids.filter((x) => x.state !== 'discarded');
+  return { live, drafts: live.filter((x) => x.state === 'draft'), open: new Set(live.filter((x) => x.state !== 'done').map((x) => x.id)) };
+}
+
+/** Whether Run starts these drafts with no window to show their order: one draft, not being changed, that waits on nothing. */
+export const runsAtOnce = (drafts: readonly Task[], open: Set<number>): boolean =>
+  drafts.length === 1 && !isChanging(drafts[0]) && !startsAfter(drafts[0], open).length;

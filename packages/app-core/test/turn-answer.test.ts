@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TaskDetail } from '@handline/client';
 import { activityOf, type ActivityItem } from '#src/task-activity.ts';
-import { othersTurn, turnReply, withOpenTurn } from '#src/turn-answer.ts';
+import { answeredAsks, othersTurn, turnReply, withOpenTurn } from '#src/turn-answer.ts';
 
 const ask = 'Bell: how should each pause show?\nA) One line per pause\nB. One line per agent';
 
@@ -67,4 +67,16 @@ test("a run proposal's turn is drawn on the run's card, named by its id in hex, 
   const runTurns = [{ ...turns![0], comment: 7, on_pass: 'run', evidence: '000003c0' }] as unknown as TaskDetail['turns'];
   const { open } = withOpenTurn([said, run], { turns: runTurns }, { me, nameOf });
   assert.equal(open, run);
+});
+
+test('a comment answering what asked me closes every open ask, and any other none', () => {
+  const t = {
+    requests: [
+      { id: 1, to: 'human', state: 'queued' },
+      { id: 2, to: 'human', state: 'done' },
+    ],
+  } as never;
+  assert.deepEqual(answeredAsks(t, { author: 'x', text: '<@human> which?' }, 'human'), [1]);
+  assert.deepEqual(answeredAsks(t, { author: 'x', text: 'done' }, 'human'), []);
+  assert.deepEqual(answeredAsks(t, null, 'human'), []);
 });

@@ -14,10 +14,6 @@ export function toolOutlook(o: Pick<Outlook, 'now' | 'by_account' | 'by_vendor'>
   return { ...own, now: o.now, by_account: (o.by_account ?? []).filter((a) => a.vendor === vendor) };
 }
 
-/** Every tool's metered accounts in plan money. */
-export const meteredAccounts = (o: Pick<Outlook, 'by_vendor'> | undefined): VendorOutlook['budget']['accounts'] =>
-  (o?.by_vendor ?? []).flatMap((v) => v.budget.accounts);
-
 /** The order tools are listed in; one not named here comes after, by name. */
 const FIRST = ['claude', 'codex'];
 const rank = (vendor: string) => (FIRST.includes(vendor) ? FIRST.indexOf(vendor) : FIRST.length);

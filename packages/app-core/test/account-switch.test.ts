@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountLabel, labelSwitch, moveSteps, roomRows, stepWaited, switchWords, waitLine } from '#src/account-switch.ts';
+import {
+  accountLabel,
+  labelSwitch,
+  moveSteps,
+  roomRows,
+  stepWaited,
+  switchWords,
+  waitLine,
+  moveChoices,
+  spareAccount,
+} from '#src/account-switch.ts';
 
 const w = (used_pct: number, resets_at: string | null = '2026-11-10T21:30:00Z') => ({ used_pct, resets_at, source: 'measured' });
 
@@ -117,4 +127,25 @@ test('labelSwitch names both ends of a switch, and keeps a missing target missin
   assert.deepEqual([s.from, s.to, s.phase], ['eha', 'piotee', 'switching']);
   assert.equal(labelSwitch({ from: 'account1', to: null }, label).to, null);
   assert.equal(switchWords(s), 'Switching to piotee…');
+});
+
+test("accounts to move to: the agent's tool first, logged out ones last and only when a login can reach them", () => {
+  const accounts = [
+    { name: 'codex', vendor: 'codex', out: false, mine: true },
+    { name: 'theirs', vendor: 'claude', out: true, mine: false },
+    { name: 'mine', vendor: 'claude', out: true, mine: true },
+    { name: 'here', vendor: 'claude', out: false, mine: true },
+    { name: 'on', vendor: 'claude', out: false, mine: true },
+  ];
+  const got = moveChoices(accounts, 'on', { missing: (a) => a.out, loginable: (a) => a.mine });
+  assert.deepEqual(
+    got.listed.map((a) => a.name),
+    ['on', 'codex', 'here', 'mine'],
+  );
+  assert.deepEqual(got.tools, ['claude', 'codex']);
+  assert.equal(got.vendor, 'claude');
+});
+
+test('no spare account for an agent with no switch under way', () => {
+  assert.equal(spareAccount({ account_switch: null, needs_you: null }, []), undefined);
 });

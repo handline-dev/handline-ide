@@ -7,8 +7,7 @@ import { pct } from '#src/format/count.ts';
 // the model it runs on now), and the cost per day stacked by agent. The figures are the daemon's (stats.get, stats.outlook).
 import { nameOf, ownerOf, type Directory } from '@handline/app-core/shared';
 import { effortWord, listedModel, modelWord, usd } from '@handline/app-core/shared';
-import { meteredAccounts } from '#src/usage/toolOutlook.ts';
-import { costByAgent, planUsd, spentText, weekBudgets } from '@handline/app-core/usage';
+import { costByAgent, planUsd, spentText, weekBudgets, meteredAccounts } from '@handline/app-core/usage';
 import type { Stats } from '@handline/client';
 import { useAgentOptions, useDirectory, useOutlook, useRead, useStats } from '@handline/app-data';
 import { AccountName } from '#src/usage/AccountName.tsx';

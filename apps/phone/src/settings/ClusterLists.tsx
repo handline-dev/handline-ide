@@ -1,7 +1,7 @@
 // Settings > the cluster's People and Devices, to view: acting on another person's accounts or a device is the desktop's.
 import { Users } from 'lucide-react-native';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { useNameOf, useRead } from '@handline/app-data';
+import { useMembers, useNameOf, useRead } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Node } from '@handline/client';
 import { Group, GroupShape, Line } from '#src/settings/Group.tsx';
@@ -12,9 +12,7 @@ import { Txt } from '#src/ui/Txt.tsx';
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function PeopleScreen() {
-  const read = useRead('people.list', {});
-  const people = (read.data?.people ?? []).filter((p) => !p.removed && p.invited_until === null);
-  const nodes = useRead('node.status', {}).data?.nodes;
+  const { q: read, joined: people, devicesRead } = useMembers();
   const me = useMe();
   return (
     <ScrollView contentContainerStyle={s.groups}>
@@ -24,7 +22,7 @@ export function PeopleScreen() {
             <Line
               key={p.key}
               label={p.key === me ? `${p.display_name} · You` : p.display_name}
-              sub={[p.role === 'owner' ? 'Owner' : 'Member', nodes && count(nodes.filter((n) => n.person === p.key).length, 'device')]
+              sub={[p.role === 'owner' ? 'Owner' : 'Member', devicesRead && p.devices !== null && count(p.devices, 'device')]
                 .filter(Boolean)
                 .join(' · ')}
               last={i === people.length - 1}

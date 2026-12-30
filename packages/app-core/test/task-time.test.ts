@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TimeSegment } from '@handline/client';
-import { timeView } from '#src/task-time.ts';
+import { timeLeft, timeView } from '#src/task-time.ts';
+import { shortLength } from '#src/time.ts';
 
 const seg = ({
   kind,
@@ -83,4 +84,17 @@ test('a wait says its own word; only a wait on a task or an agent keeps the daem
 test('words a stretch with no reason by its kind, and an empty task has nothing', () => {
   assert.equal(timeView(segments).rows[1].text, 'doing');
   assert.deepEqual(timeView([]), { rows: [], totals: [], seconds: 0 });
+});
+
+test('time left counts down to the end while the clock runs, and holds while it stands still', () => {
+  const now = Date.parse('2026-12-20T10:00:00Z');
+  const box = { length_s: 3600, end: '2026-12-20T09:58:00Z', left_s: null };
+  assert.deepEqual(timeLeft(box, now), { left: -120, total: 3600 });
+  assert.deepEqual(timeLeft({ ...box, left_s: 600 }, now), { left: 600, total: 3600 });
+  assert.deepEqual(timeLeft({ ...box, end: null }, now), { left: 3600, total: 3600 });
+});
+
+test('a length is worded short, the same on the task page and the task list', () => {
+  assert.equal(shortLength(30), '< 1m');
+  assert.equal(shortLength(6000), '1h 40m');
 });

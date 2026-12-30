@@ -1,6 +1,6 @@
 export { shapesToSvg } from '#src/annotation.ts';
 export { exportAnnotated } from '#src/annotation-raster.ts';
-export { laterChoices, laterKey, laterPress } from '#src/later.ts';
+export { laterChoices, laterKey, laterNext, laterPress, taskLater } from '#src/later.ts';
 export { pickRange } from '#src/pick-range.ts';
 export { type StepRow, proposalRows, refusedStep } from '#src/proposal-steps.ts';
 export { textChange } from '#src/text-change.ts';

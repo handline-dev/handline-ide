@@ -2,8 +2,17 @@ import { useNavigation } from '@react-navigation/native';
 import { Check, MessageCircle, Play, Undo2 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Alert, Keyboard, StyleSheet, View } from 'react-native';
-import { foundersTurn, isChanging, openAsks, SEND_BACK, startsAfter, turnReply } from '@handline/app-core/tasks';
-import { useDraft, useNameOf, usePendingVerdicts, useSettledVerdict, useVerdictPress, useWrite, why } from '@handline/app-data';
+import { answeredAsks, foundersTurn, isChanging, runsAtOnce, SEND_BACK, turnReply } from '@handline/app-core/tasks';
+import {
+  useCommentReach,
+  useDraft,
+  useNameOf,
+  usePendingVerdicts,
+  useSettledVerdict,
+  useVerdictPress,
+  useWrite,
+  why,
+} from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
 import { Composer } from '#src/chat/Composer.tsx';
@@ -11,7 +20,7 @@ import { usePictures } from '#src/chat/pictures.ts';
 import { useMarked, useNotesAdded } from '#src/marks/held.ts';
 import { SettledBar } from '#src/requests/SettledBar.tsx';
 import { unanswered } from '#src/keptAnswers.ts';
-import { AssignLine, MentionList, useReach } from '#src/task/CommentAssign.tsx';
+import { AssignLine, MentionList } from '#src/task/CommentAssign.tsx';
 import { setAssignTo, useAssignTo } from '#src/task/assignTo.ts';
 import { useStoryDrafts } from '#src/task/RunPlanScreen.tsx';
 import { Button, RoundButton } from '#src/ui/Button.tsx';
@@ -105,10 +114,8 @@ function RunStory({ t }: { t: TaskDetail }) {
   const queue = useWrite('task.queue');
   const navigation = useNavigation();
   const { ready, drafts, open } = useStoryDrafts(t);
-  const [only] = drafts;
   const press = () => {
-    if (t.state !== 'draft' && drafts.length === 1 && !isChanging(only) && !startsAfter(only, open).length)
-      queue.mutate({ tasks: [only.id] }, { onError: refusedPress });
+    if (t.state !== 'draft' && runsAtOnce(drafts, open)) queue.mutate({ tasks: [drafts[0].id] }, { onError: refusedPress });
     else navigation.navigate('RunPlan', { task: t.id });
   };
   const n = drafts.filter((d) => !isChanging(d)).length;
@@ -178,12 +185,11 @@ function CommentBox(p: { t: TaskDetail; placeholder: string; above: ReactNode; a
   const [typed, setDraft] = useDraft(box);
   const to = useAssignTo(t.id);
   const nameOf = useNameOf();
-  const reach = useReach(t, typed, to);
+  const reach = useCommentReach(t, typed, to);
   const add = useWrite('task.comment.add', String(t.id));
   const read = useWrite('inbox.mark_read', String(t.id)); // goes after the comment
   const send = (text: string, ids: string[]) => {
-    const asked = foundersTurn(t, me) && !t.review?.ready && turnReply(t)?.text.includes(`<@${me}>`);
-    const answers = asked ? openAsks(t, me).map((r) => r.id) : [];
+    const answers = answeredAsks(t, foundersTurn(t, me) && !t.review?.ready ? turnReply(t) : null, me);
     const words = wordsOf(text, ids);
     // Refused, the box gets its words back; one with no answer yet is kept and goes again.
     const handed = to;

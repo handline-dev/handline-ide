@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assignGroups, involved } from '#src/task-people.ts';
+import { assignGroups, taskParties, involved } from '#src/task-people.ts';
 
 const team = [
   { key: 'boss', workspace: 'w1' },
@@ -67,4 +67,20 @@ test('a seat is never a choice: its work counts as its agent, and a task it hold
   const all = g.flatMap((x) => x.names);
   for (const n of ['pc', 'pc-2', 'rev-2']) assert.ok(!all.includes(n));
   assert.deepEqual(g[0].names, ['rev', 'mobile', 'boss']);
+});
+
+test("a task's parties are who acts, its turns, holder, asker, opener, hands and writers, each once", () => {
+  const t = {
+    acting: 'worker',
+    turns: [{ agent: 'first' }, { agent: 'last' }],
+    to: 'holder',
+    asker: 'holder',
+    from: 'opener',
+    timeline: [
+      { kind: 'handoff', who: 'earlier → holder' },
+      { kind: 'run', who: 'runner' },
+    ],
+    comments: [{ author: 'old' }, { author: 'new' }],
+  } as unknown as Parameters<typeof taskParties>[0];
+  assert.deepEqual(taskParties(t), ['worker', 'last', 'first', 'holder', 'opener', 'earlier', 'new', 'old']);
 });

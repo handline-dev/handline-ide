@@ -1,5 +1,5 @@
 // Where a task's time went as the screen draws it: task.time's segments in order, and the seconds each kind took.
-import type { TimeSegment } from '@handline/client';
+import type { TaskClock, TimeSegment } from '@handline/client';
 
 export type TimeKind = TimeSegment['kind'];
 
@@ -68,4 +68,10 @@ export function timeView(segments: TimeSegment[]): TimeView {
     seconds: sorted.filter((s) => labelOf(s) === label).reduce((n, s) => n + s.seconds, 0),
   })).filter((t) => t.seconds > 0);
   return { rows, totals, seconds };
+}
+
+/** What is left of a task's time box at `now`, in seconds (below zero once over), and the box's length. While the clock runs it ends at
+ * `end`; paused, `left_s` holds what it had left. */
+export function timeLeft(c: Pick<TaskClock, 'left_s' | 'end' | 'length_s'>, now: number): { left: number; total: number } {
+  return { left: c.left_s ?? (c.end ? (Date.parse(c.end) - now) / 1000 : c.length_s), total: c.length_s };
 }

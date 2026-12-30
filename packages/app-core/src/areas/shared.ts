@@ -1,4 +1,4 @@
-export { ACTIVITY_WORD, type Activity, type AgentLike, activityOf, cacheWarm, restOf, restOfAgent } from '#src/activity.ts';
+export { ACTIVITY_WORD, type Activity, type AgentLike, activityOf, cacheWarm, loginExpired, restOf, restOfAgent } from '#src/activity.ts';
 export { effortLabel, effortWord } from '#src/effort-word.ts';
 export { type ToolGroup, type ToolModel, listedModel, modelGroups, modelParts, modelWord, saysTool, toolOfModel } from '#src/models.ts';
 export { mismatch, sameBuild } from '#src/build.ts';
@@ -36,8 +36,8 @@ export {
   seedMarks,
   withoutMarks,
 } from '#src/marks.ts';
-export { type KV, checkedKeys, promptChoices, queuedBehind, splitCancel, whyOf, withSeats } from '#src/model.ts';
-export { capital, promptHead } from '#src/tool-words.ts';
+export { type KV, checkedKeys, promptChoices, queuedBehind, splitCancel, withSeats } from '#src/model.ts';
+export { promptHead } from '#src/tool-words.ts';
 export {
   type Directory,
   EMPTY_DIRECTORY,
@@ -52,7 +52,7 @@ export {
   toRefs,
 } from '#src/names.ts';
 export { type ByNeed, YOUR_TURN, needParts, noNeeds, sumNeeds } from '#src/needs.ts';
-export { addPin, movePin, navOf, toggleIn, togglePin } from '#src/nav.ts';
+export { addPin, inSavedOrder, movePin, navOf, splitPinned, toggleIn, togglePin } from '#src/nav.ts';
 export { OPEN_IN_APPS, type OpenInApp, folderIsHere } from '#src/open-in.ts';
 export { goMatches, hitGroups, snippetParts, stepRow, taskNumberOf, withRecent } from '#src/palette.ts';
 export { previewText } from '#src/preview.ts';
@@ -89,6 +89,7 @@ export {
   day,
   dayClock,
   daysText,
+  shortLength,
   span,
   turnMinutes,
   until,

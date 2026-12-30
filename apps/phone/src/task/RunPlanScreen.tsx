@@ -3,7 +3,7 @@ import { useNavigation, type StaticScreenProps } from '@react-navigation/native'
 import { Play, Send } from 'lucide-react-native';
 import { useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
-import { groupsOf, isChanging, runPlanOf, startsAfter } from '@handline/app-core/tasks';
+import { groupsOf, isChanging, planDrafts, runPlanOf, startsAfter } from '@handline/app-core/tasks';
 import { useAskChange, useNameOf, useTask, useTasks, useWrite, why } from '@handline/app-data';
 import type { Task, TaskDetail } from '@handline/client';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,12 +23,8 @@ const MOST_DRAFTS = 200;
 /** A story's drafts and the tasks that hold them: `open` is every sub-task not done. */
 export function useStoryDrafts(t: TaskDetail) {
   const kids = useTasks({ parent: t.id, all: true, limit: MOST_DRAFTS }).data?.items;
-  const live = (kids ?? []).filter((x) => x.state !== 'discarded');
-  return {
-    ready: !!kids,
-    drafts: live.filter((x) => x.state === 'draft'),
-    open: new Set(live.filter((x) => x.state !== 'done').map((x) => x.id)),
-  };
+  const { drafts, open } = planDrafts(kids ?? []);
+  return { ready: !!kids, drafts, open };
 }
 
 export function RunPlanScreen({ route }: StaticScreenProps<{ task: number }>) {

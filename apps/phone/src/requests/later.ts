@@ -1,7 +1,6 @@
 // Later on the phone: put a Requests row, or a task's rows, off until a time, with the Mac's own choices and words.
 import { ActionSheetIOS } from 'react-native';
-import { laterChoices, laterKey, laterPress } from '@handline/app-core/requests';
-import type { LaterAt } from '@handline/app-core/shared';
+import { laterChoices, laterKey, laterPress, taskLater } from '@handline/app-core/requests';
 import { useRequests, useWrite, why } from '@handline/app-data';
 import type { RequestsViewRow } from '@handline/client';
 import { notice } from '#src/ui/toasts.ts';
@@ -46,15 +45,11 @@ export function laterActions(off: boolean): MenuAction[] {
   ];
 }
 
-/** Later for one task: null when none of its rows can be put off; `state` reads "Later · Dec 20" while it is put off. */
+/** Later for one task: null when none of its rows can be put off; `off` while every one of them is put off. */
 export function useTaskLater(task: number) {
   const r = useRequests();
   const put = usePutOff();
-  const mine = (p: RequestsViewRow) => (p.task === task && p.source !== 'machine' ? laterKey(p) : null);
-  const waiting = r.turn.flatMap((p) => mine(p) ?? []);
-  const off = r.later.filter((l) => mine(l.p));
-  const keys = [...waiting, ...off.flatMap((l) => mine(l.p) ?? [])];
+  const { keys, at } = taskLater(task, r.turn, r.later);
   if (!keys.length) return null;
-  const at: LaterAt | undefined = waiting.length ? undefined : off[0]?.at;
-  return { off: !!at && !waiting.length, put: (until: string) => put(keys, until) };
+  return { off: !!at, put: (until: string) => put(keys, until) };
 }

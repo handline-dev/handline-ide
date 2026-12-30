@@ -1,5 +1,5 @@
 // A task's fields that can be changed: assignee, priority and time box, each a label and its value; the value opens its choices.
-import { ownerOf } from '@handline/app-core/shared';
+import { ownerOf, shortLength } from '@handline/app-core/shared';
 import { assignGroups } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import { useAgents, useDirectory, useNameOf, useRead, useWrite } from '@handline/app-data';
@@ -11,7 +11,7 @@ import { useContext, useState, type ComponentProps, type ReactElement, type Reac
 import { Input } from '#src/ui/Field.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import type { Seat } from '#src/tools/TaskAlongside.tsx';
-import { ClockBar, LeftWords, WholeTime, timeLength, useLeft } from '#src/tools/TaskClock.tsx';
+import { ClockBar, LeftWords, WholeTime, useLeft } from '#src/tools/TaskClock.tsx';
 import { TaskSpend } from '#src/tools/TaskSpend.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
@@ -152,7 +152,7 @@ function TimeBox({ t, open }: { t: TaskDetail; open: boolean }) {
             <Popover
               open={shown}
               onOpenChange={toggleEditor}
-              trigger={<ValueButton>{value ?? (clockNow ? timeLength(clockNow.total) : 'None')}</ValueButton>}
+              trigger={<ValueButton>{value ?? (clockNow ? shortLength(clockNow.total) : 'None')}</ValueButton>}
             >
               <form className="flex w-52 flex-col gap-2" onSubmit={saveValue}>
                 <div className="flex flex-wrap gap-1">

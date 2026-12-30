@@ -2,7 +2,7 @@ import { ArrowLeftRight, Check } from 'lucide-react';
 // The modals of an opened account row: Rename and Remove.
 import { useKept } from '@handline/app-react';
 import type { Account } from '@handline/client';
-import { olderCall, useAccounts, useWrite } from '@handline/app-data';
+import { olderCall, useAccountAgents, useAccounts, useWrite } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { useEffect } from 'react';
 import { Button } from '#src/ui/Button.tsx';
@@ -10,7 +10,7 @@ import { Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { AgentStack, useAccountAgents } from '#src/usage/AgentStack.tsx';
+import { AgentStack } from '#src/usage/AgentStack.tsx';
 
 /** Remove, in a modal: while agents sit on the account it offers to move them off; once none do, the name typed confirms. */
 export function removeAccount(a: Account) {

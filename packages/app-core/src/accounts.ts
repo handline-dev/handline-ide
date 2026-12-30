@@ -1,6 +1,6 @@
 // What an account says about itself: whether a login runs, and what a usage window reads at a time. Pure: the page passes the time.
 import type { Account, Window } from '@handline/client';
-import { shortSpan } from '#src/time.ts';
+import { day, shortSpan } from '#src/time.ts';
 
 /** A login the daemon has not ended: the URL (when this app started it) and the code box belong to it. */
 export const loginRunning = (a: Account): boolean => a.login?.state === 'waiting' || a.login?.state === 'code_sent';
@@ -21,6 +21,19 @@ export function windowRead(w: Window | null, ageS: number | null | undefined, no
   if (w.resets_at && Date.parse(w.resets_at) <= now) return { kind: 'ended' };
   const ago = ageS != null && ageS > STALE_S ? shortSpan(ageS) : null;
   return { kind: 'pct', pct: Math.round(w.used_pct), ago };
+}
+
+/** The percent used a window may show: none once it has ended or with no reading, 0 while no window is open. */
+export function shownUsed(w: Window | null, ageS: number | null | undefined, now: number): number | null {
+  const read = windowRead(w, ageS, now);
+  return read.kind === 'pct' ? read.pct : read.kind === 'not-open' ? 0 : null;
+}
+
+/** The day a subscription ends, as "Nov 30"; null when it does not end. */
+export function endsOn(a: Pick<Account, 'cycle'>): string | null {
+  if (!a.cycle.on || !a.cycle.end) return null;
+  const [y, m, d] = a.cycle.end.split('-').map(Number);
+  return day(new Date(y ?? 0, (m ?? 1) - 1, d ?? 1).toISOString());
 }
 
 /** How a window is coloured: ok, warn (amber) or bad (red). */

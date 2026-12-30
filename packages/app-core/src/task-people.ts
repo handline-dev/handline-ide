@@ -1,5 +1,6 @@
 // Who a task's detail offers: the people to assign it to (who acted on it, who shares its workspace, everyone else)
 // and the people worth a reply (everyone the task's history names). Decided here so the screens only draw it.
+import type { TaskDetail } from '@handline/client';
 
 export interface PeopleTask {
   from: string;
@@ -57,4 +58,22 @@ export function assignGroups(
     { key: 'near' as const, label: 'Likely', names: near },
     { key: 'rest' as const, label: 'Other workspaces', names: rest },
   ].filter((g) => g.names.length);
+}
+
+/** A task's parties, for the @ list: who acts on it now, its turns, its holder, who it answers to, who opened it, who held or passed it,
+ *  then whoever wrote on it, newest first. */
+export function taskParties(t: Pick<TaskDetail, 'acting' | 'turns' | 'to' | 'asker' | 'from' | 'timeline' | 'comments'>): string[] {
+  const names = [
+    t.acting,
+    ...[...(t.turns ?? [])].reverse().map((x) => x.agent),
+    t.to,
+    t.asker,
+    t.from,
+    ...[...t.timeline]
+      .reverse()
+      .filter((e) => e.kind === 'handoff' || e.kind === 'turn')
+      .flatMap((e) => e.who.split('→').map((x) => x.trim())),
+    ...[...t.comments].reverse().map((m) => m.author),
+  ];
+  return [...new Set(names.filter((n): n is string => !!n))];
 }

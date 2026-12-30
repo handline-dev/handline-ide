@@ -11,6 +11,7 @@ import {
   unusedAtResets,
   unusedLine,
   weekResets,
+  unusedAmount,
 } from '#src/outlook.ts';
 
 describe('unusedLine', () => {
@@ -190,4 +191,11 @@ describe('when the week together runs out', () => {
     assert.equal(resetAfter({ by_account } as never, '2026-01-03T00:00:00Z'), '2026-01-05T00:00:00Z');
     assert.equal(resetAfter({ by_account } as never, '2026-01-06T00:00:00Z'), null);
   });
+});
+
+it('says the guessed loss alone, in money or percent, quiet under the line', () => {
+  const f = { unused_usd: 3.28, unused_pct: 40 } as Parameters<typeof unusedAmount>[0];
+  assert.equal(unusedAmount(f), '$3.28');
+  assert.equal(unusedAmount({ ...f!, unused_usd: null }), '40%');
+  assert.equal(unusedAmount({ ...f!, unused_pct: 1 }), null);
 });

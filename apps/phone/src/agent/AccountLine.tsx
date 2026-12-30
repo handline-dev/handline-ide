@@ -4,6 +4,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ChevronRight } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import { useAccounts, useAgentDetail } from '@handline/app-data';
+import { useNow } from '@handline/app-react';
 import { weekLeft } from '#src/agent/AgentAccount.tsx';
 import { Line } from '#src/settings/Group.tsx';
 import type { Screens } from '#src/shell/nav.ts';
@@ -16,7 +17,8 @@ export function AccountLine({ agent }: { agent: string }) {
   const nav = useNavigation<NativeStackNavigationProp<Screens>>();
   const name = useAgentDetail(agent).data?.account;
   const account = useAccounts().data?.accounts.find((a) => a.name === name);
-  const left = account ? weekLeft(account) : undefined;
+  const now = useNow(60_000);
+  const left = account ? weekLeft(account, now) : undefined;
   return (
     <Line
       label="Account"

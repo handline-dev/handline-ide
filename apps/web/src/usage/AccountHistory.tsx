@@ -1,12 +1,11 @@
 // An opened account's usage: what is left of its 5-hour window and of its week, recorded to now and guessed after it (stats.outlook
 // by_account). An account with no 5-hour limit shows its week alone.
 import { accountPlot, type Verdict } from '@handline/app-core/usage';
-import { useOutlook } from '@handline/app-data';
+import { useOutlook, useRunsShort } from '@handline/app-data';
 import type { Outlook } from '@handline/client';
 import { clockTime, dayClock } from '@handline/app-core/shared';
 import { LeftPlot } from '#src/usage/LeftPlot.tsx';
 import { lookOf } from '#src/usage/tools.ts';
-import { useRunsShort } from '#src/usage/usePace.ts';
 
 const WINDOWS = {
   '5h': { word: '5-hour', time: clockTime },

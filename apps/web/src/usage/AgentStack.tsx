@@ -1,26 +1,12 @@
 import { Mark } from '#src/ui/Face.tsx';
-import { foldSeats, type FoldedAgent, activityOf } from '@handline/app-core/shared';
-import { useNameOf, useRead } from '@handline/app-data';
-import type { Account } from '@handline/client';
+import type { FoldedAgent } from '@handline/app-core/shared';
+import { useNameOf } from '@handline/app-data';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 
 /** At most this many circles in the stack, a +N one included. */
 const SHOWN = 6;
-
-/** The agents on an account folded one per agent (its temps on its circle), working ones first, and how many sessions work. */
-export function useAccountAgents(a: Account): { ordered: FoldedAgent[]; working: number } {
-  const all = useRead('agents.list', {}).data?.agents ?? []; // temps too: they run on the account under their agent's name
-  const views = new Map(all.map((x) => [x.key, x]));
-  const busy = (k: string) => {
-    const v = views.get(k);
-    return !!v && activityOf(v) === 'working';
-  };
-  const folded = foldSeats({ agents: all }, a.agents, busy);
-  const working = folded.reduce((n, f) => n + f.working, 0);
-  return { ordered: [...folded.filter((f) => f.working), ...folded.filter((f) => !f.working)], working };
-}
 
 /** The agents as Town faces, ringed while one works; past SHOWN the rest is a count. Hover lists every agent, each opening its chat. */
 export function AgentStack({ ordered }: { ordered: FoldedAgent[] }) {

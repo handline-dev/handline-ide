@@ -2,30 +2,14 @@
 import { useNavigation } from '@react-navigation/native';
 import { Eye, UserRound, X } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { ownerOf, refsIn, toRefs } from '@handline/app-core/shared';
+import { ownerOf } from '@handline/app-core/shared';
+import { taskParties } from '@handline/app-core/tasks';
 import { useAgents, useDirectory, useNameOf } from '@handline/app-data';
 import type { TaskDetail } from '@handline/client';
 import { setAssignTo } from '#src/task/assignTo.ts';
 import { Face } from '#src/ui/Face.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
-
-/** A task's parties, for the @ list: who acts on it now, its turns, its owner, who it answers to, who opened it, who held or passed it,
- *  then whoever wrote on it, newest first. */
-const parties = (t: TaskDetail): string[] => [
-  ...new Set([
-    ...(t.acting ? [t.acting] : []),
-    ...[...(t.turns ?? [])].reverse().map((x) => x.agent),
-    t.to,
-    t.asker,
-    t.from,
-    ...[...t.timeline]
-      .reverse()
-      .filter((e) => e.kind === 'handoff' || e.kind === 'turn')
-      .flatMap((e) => e.who.split('→').map((x) => x.trim())),
-    ...[...t.comments].reverse().map((m) => m.author),
-  ]),
-];
 
 const AT = /(?:^|\s)@(?<q>[\w.-]*)$/;
 /** Whether a name starts with the typed letters, as a whole or at one of its parts (web-settings at settings). */
@@ -42,7 +26,7 @@ function useMentions(t: TaskDetail, text: string): string[] {
   const agents = useAgents().data?.agents ?? [];
   const q = AT.exec(text)?.groups?.q;
   if (q === undefined) return [];
-  const first = [...new Set(parties(t).map((k) => ownerOf(dir, k)))];
+  const first = [...new Set(taskParties(t).map((k) => ownerOf(dir, k)))];
   const rank = (k: string) => {
     const i = first.indexOf(k);
     return i < 0 ? first.length : i;
@@ -74,14 +58,6 @@ export function MentionList({ t, text, setText }: { t: TaskDetail; text: string;
       ))}
     </>
   );
-}
-
-/** Who a comment reaches by its own words: the agents it names, or whoever gets it when it names none. */
-export function useReach(t: TaskDetail, text: string, to: string | null): string[] {
-  const dir = useDirectory();
-  const known = (useAgents().data?.agents ?? []).map((a) => a.key);
-  const named = [...new Set(refsIn(toRefs(dir, text)).filter((n) => known.includes(n)))];
-  return [...new Set((named.length ? named : [to ?? t.to]).map((k) => ownerOf(dir, k)))];
 }
 
 /** "Assign" on the left, who the comment reaches on the right; after a pick the left reads "Assign to <name> ×". */

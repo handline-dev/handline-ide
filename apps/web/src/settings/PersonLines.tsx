@@ -36,7 +36,7 @@ export function PersonLine({ p, open, alone = false }: { p: PersonRow; open?: ()
         <PersonPlace p={p} />
       </span>
       <span className={ROLE_COL}>{alone ? null : ROLE[p.role]}</span>
-      <span className={INFO_COL}>{alone ? null : devicesWord(p.devices)}</span>
+      <span className={INFO_COL}>{alone || p.devices === null ? null : devicesWord(p.devices)}</span>
       <span className={ACTIONS}>
         <RowWaits p={p} />
       </span>

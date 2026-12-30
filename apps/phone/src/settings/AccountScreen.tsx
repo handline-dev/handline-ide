@@ -3,27 +3,16 @@ import { useNavigation, type StaticScreenProps } from '@react-navigation/native'
 import { ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { ACTIVITY_WORD, activityOf, day, foldSeats, type FoldedAgent } from '@handline/app-core/shared';
-import { loginRunning, stopWords, untilShort, type accountWindows } from '@handline/app-core/usage';
-import { useAccounts, useNameOf, useRead, useWrite } from '@handline/app-data';
+import { ACTIVITY_WORD, activityOf } from '@handline/app-core/shared';
+import { endsOn, loginRunning, shownUsed, stopWords, untilShort, type accountWindows } from '@handline/app-core/usage';
+import { useAccountAgents, useAccounts, useAccountWindows, useNameOf, useRead, useWrite } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { Account } from '@handline/client';
 import { CancelLogin } from '#src/login/LoginCard.tsx';
 import { nav as rootNav } from '#src/shell/nav.ts';
 import { Mark, PlanTag } from '#src/settings/AiAccounts.tsx';
 import { CycleBar } from '#src/settings/CycleBar.tsx';
-import {
-  needOf,
-  toneOf,
-  useAccountDevices,
-  useAccountRead,
-  useElapsed,
-  useMay,
-  useMoney,
-  useStop,
-  useWeekTone,
-  usedOf,
-} from '#src/settings/accounts.ts';
+import { needOf, toneOf, useAccountDevices, useElapsed, useMay, useMoney, useStop, useWeekTone } from '#src/settings/accounts.ts';
 import { Face } from '#src/ui/Face.tsx';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
 import type { SettingsNav } from '#src/settings/SettingsStack.tsx';
@@ -48,14 +37,8 @@ export function AccountTitle({ name }: { name: string }) {
   );
 }
 
-/** "2026-10-28" as "Oct 28". */
-const dayOf = (date: string): string => {
-  const [y, m, d] = date.split('-').map(Number);
-  return day(new Date(y ?? 0, (m ?? 1) - 1, d ?? 1).toISOString());
-};
-
 function TitlePlan({ account }: { account: Account }) {
-  const { plan } = useAccountRead(account);
+  const { plan } = useAccountWindows(account);
   return plan ? <PlanTag plan={plan} /> : null;
 }
 
@@ -69,7 +52,8 @@ export function AccountScreen({ route }: StaticScreenProps<{ account: string }>)
 function Shown({ account: a }: { account: Account }) {
   const theme = useTheme();
   const nav = useNavigation<SettingsNav>();
-  const { short, long } = useAccountRead(a);
+  const { short, long } = useAccountWindows(a);
+  const on = useAccountAgents(a).ordered.length;
   const weekTone = useWeekTone(a, long.w);
   const { names, target } = useAccountDevices(a);
   const { unused } = useMoney(a);
@@ -77,7 +61,7 @@ function Shown({ account: a }: { account: Account }) {
   const pause = useWrite('setting.set', a.name);
   const remove = useWrite('account.remove', a.name);
   const out = a.login_state === 'needs_login';
-  const ends = a.cycle.on && a.cycle.end ? dayOf(a.cycle.end) : null;
+  const ends = endsOn(a);
   return (
     <ScrollView contentContainerStyle={s.groups}>
       {!out && (
@@ -133,8 +117,8 @@ function Shown({ account: a }: { account: Account }) {
   );
 
   function confirmRemove() {
-    if (a.agents.length > 0)
-      return Alert.alert(`Remove ${a.label}?`, `${a.agents.length} ${a.agents.length === 1 ? 'agent is' : 'agents are'} still on it`, [
+    if (on > 0)
+      return Alert.alert(`Remove ${a.label}?`, `${on} ${on === 1 ? 'agent is' : 'agents are'} still on it`, [
         { text: 'Cancel', style: 'cancel' },
         ...(may.pause && !a.paused
           ? [{ text: 'Move agents off', onPress: () => pause.mutate({ key: 'paused', value: true, account: a.name }) }]
@@ -159,7 +143,7 @@ function Usage({ account, win, tone, last }: { account: Account; win: AccountWin
   const elapsed = useElapsed(win.w, win.spanMs);
   const stop = useStop(account);
   if (win.none) return null;
-  const used = usedOf(win.w);
+  const used = shownUsed(win.w, account.age_s, now);
   const left = untilShort(win.w?.resets_at, now);
   const short = win.spanMs < 24 * 3_600_000;
   return (
@@ -176,6 +160,7 @@ function Usage({ account, win, tone, last }: { account: Account; win: AccountWin
       {short && stop ? (
         <Txt kind="meta" tone={stop.tone}>{`${stopWords(stop)} · in ${stop.left}`}</Txt>
       ) : (
+        used !== null &&
         !!left && (
           <Txt kind="meta" tone="muted">
             {`resets in ${left}`}
@@ -190,17 +175,11 @@ function Usage({ account, win, tone, last }: { account: Account; win: AccountWin
 function Agents({ account: a }: { account: Account }) {
   const nameOf = useNameOf();
   const theme = useTheme();
-  const all = useRead('agents.list', {}).data?.agents ?? []; // temps too: they run on the account under their agent's name
+  const all = useRead('agents.list', {}).data?.agents ?? [];
   const [every, setEvery] = useState(false);
+  const { ordered, working } = useAccountAgents(a);
   const views = new Map(all.map((x) => [x.key, x]));
-  const busy = (k: string) => {
-    const v = views.get(k);
-    return !!v && activityOf(v) === 'working';
-  };
-  const folded = foldSeats({ agents: all }, a.agents, busy);
-  const ordered: FoldedAgent[] = [...folded.filter((f) => f.working), ...folded.filter((f) => !f.working)];
   if (!ordered.length) return null;
-  const working = ordered.reduce((n, f) => n + f.working, 0);
   const shown = every ? ordered : ordered.slice(0, 3);
   const more = !every && ordered.length > 3;
   return (

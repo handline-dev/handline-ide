@@ -3,12 +3,11 @@ import type { Account, Window, Node } from '@handline/client';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { agoOrDate } from '@handline/app-core/shared';
 import {
-  loggedInOn,
+  useAccountWindows,
   useAccounts,
   useAgentDetail,
-  useAgentDevice,
   useAgentOptions,
-  useMyAccounts,
+  useMoveAccounts,
   usePending,
   useServes,
   useWrite,
@@ -22,7 +21,6 @@ import { focusIn } from '#src/layout/focus.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { HoverCard, useCloseCard } from '#src/ui/HoverCard.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
 import { UsageBar } from '#src/usage/UsageBar.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { AccountName } from '#src/usage/AccountName.tsx';
@@ -91,9 +89,8 @@ export function AccountItem({ agent, account, fire }: { agent: string; account: 
 }
 
 function Windows({ account }: { account: Account }) {
-  return useAccountWindows(account).map((b) => (
-    <UsageBar key={b.name} name={b.name} span={b.spanMs} w={b.w} age={account.age_s} none={b.none} />
-  ));
+  const { short, long } = useAccountWindows(account);
+  return [short, long].map((b) => <UsageBar key={b.name} name={b.name} span={b.spanMs} w={b.w} age={account.age_s} none={b.none} />);
 }
 
 /** "Move to another account", unfolding the other accounts in place. */
@@ -114,20 +111,11 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
 /** The accounts an agent may move to, by tool (its own first). `withCurrent`: its own account is in the list too, checked. Null while the
  *  daemon does not serve a move or nothing is left to move to. */
 export function useMoveChoices(agent: string, account: string, { withCurrent = false }: { withCurrent?: boolean } = {}) {
-  const accounts = useAccounts().data?.accounts ?? [];
   const served = useServes('agent.move').served;
   const titles = useAgentOptions(agent).data?.tool_models ?? [];
-  const vendor = accounts.find((a) => a.name === account)?.vendor;
-  const device = useAgentDevice(agent);
-  const mine = useMyAccounts();
-  const missing = (a: Account) => (device ? !loggedInOn(a, device) : a.login_state === 'needs_login');
-  const others = accounts
-    .filter((a) => a.name !== account && (!missing(a) || (!!device && mine.includes(a))))
-    .sort((x, y) => Number(missing(x)) - Number(missing(y)));
+  const { others, listed, tools, vendor, device, missing } = useMoveAccounts(agent, account);
   if (!served || !others.length) return null;
-  const listed = withCurrent ? [...accounts.filter((a) => a.name === account), ...others] : others;
-  const tools = [...new Set(listed.map((a) => a.vendor))].sort((x, y) => Number(y === vendor) - Number(x === vendor));
-  return { accounts: listed, tools, titles, vendor, device, missing, account };
+  return { accounts: withCurrent ? listed : others, tools, titles, vendor, device, missing, account };
 }
 
 /** Under a heading per tool, with the room each account has left. One of its own tool moves on a click; another tool's opens the Switch modal,

@@ -1,6 +1,7 @@
 // The Plan strip on a task page: every sub-task as a flat row in the order the plan runs, or the graph in their place.
 import { TaskRefs } from '#src/ui/TaskRefs.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
+import { planDrafts } from '@handline/app-core/tasks';
 import { useTasks } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Task, TaskDetail } from '@handline/client';
@@ -28,8 +29,7 @@ export function PlanStrip({ t, waited = [] }: { t: TaskDetail; waited?: number[]
   const me = useMe();
   const kids = useTasks({ parent: t.id, all: true, limit: MOST_SUBTASKS }).data?.items ?? [];
   const subOf = new Map(t.subtasks.map((x) => [x.id, x]));
-  const live = kids.filter((x) => x.state !== 'discarded');
-  const open = new Set(live.filter((x) => x.state !== 'done').map((x) => x.id));
+  const { live, drafts, open } = planDrafts(kids);
   const word = (x: Task) => wordOf({ task: x, sub: subOf.get(x.id), me, open });
   const rows = planRows(kids, word);
   const head = planHead(rows);
@@ -40,7 +40,6 @@ export function PlanStrip({ t, waited = [] }: { t: TaskDetail; waited?: number[]
   const keep = useKeepPlace(shown);
   if (!live.length) return null;
   const isOpen = shown ?? head.total <= OPEN_UP_TO;
-  const drafts = live.filter((x) => x.state === 'draft');
   const unshown = openLines(t);
   const coversOf = (id: number) => subOf.get(id)?.covers;
   const toggleGraph = () => {

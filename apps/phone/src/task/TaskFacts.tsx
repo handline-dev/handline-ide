@@ -3,8 +3,8 @@
 import { ChevronRight, Timer } from 'lucide-react-native';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { span } from '@handline/app-core/shared';
-import { spendShares, taskCostText, timeView, usdText } from '@handline/app-core/tasks';
+import { shortLength } from '@handline/app-core/shared';
+import { spendShares, taskCostText, timeLeft, timeView, usdText } from '@handline/app-core/tasks';
 import { useNameOf, useTaskTime } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
@@ -13,9 +13,6 @@ import { RunsOnRow } from '#src/task/RunsOnRow.tsx';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
-
-/** < 1m, 4m, 58m, 1h 40m. */
-const length = (seconds: number) => (seconds < 60 ? '< 1m' : span(seconds * 1000).replace(/ ([dhm])\b/g, '$1'));
 
 export function TaskFacts({ t }: { t: TaskDetail }) {
   return (
@@ -27,20 +24,12 @@ export function TaskFacts({ t }: { t: TaskDetail }) {
   );
 }
 
-/** What is left of the box now (negative once over), and its length; null when the task has no clock. */
-function useLeft(t: TaskDetail): { left: number; total: number } | null {
-  const now = useNow(30_000);
-  const c = t.time;
-  if (!c) return null;
-  return { left: c.left_s ?? (c.end ? (Date.parse(c.end) - now) / 1000 : c.length_s), total: c.length_s };
-}
-
 function Timer_({ t }: { t: TaskDetail }) {
   const theme = useTheme();
   const [shown, setShown] = useState(false);
-  const clock = useLeft(t);
-  if (!clock) return null;
-  const { left, total } = clock;
+  const now = useNow(30_000);
+  if (!t.time) return null;
+  const { left, total } = timeLeft(t.time, now);
   const cost = t.spend && t.spend.usd > 0 ? taskCostText(t.spend) : '';
   return (
     <>
@@ -48,7 +37,7 @@ function Timer_({ t }: { t: TaskDetail }) {
         <View style={s.row}>
           <Timer size={16} color={theme.muted} />
           <Txt kind="sub" tone={left < 0 ? 'block' : 'ink'} numberOfLines={1} style={s.fill}>
-            {left < 0 ? `Over by ${length(-left)} of ${length(total)}` : `${length(left)} left of ${length(total)}`}
+            {left < 0 ? `Over by ${shortLength(-left)} of ${shortLength(total)}` : `${shortLength(left)} left of ${shortLength(total)}`}
           </Txt>
           {!!cost && (
             <Txt kind="sub" tone="muted">
@@ -92,10 +81,10 @@ function BoxSheet({ t, left, total, close }: { t: TaskDetail; left: number; tota
       <ScrollView contentContainerStyle={s.body}>
         <View style={s.col}>
           <Txt kind="title" tone={boxLeft < 0 ? 'block' : 'ink'}>
-            {boxLeft < 0 ? `Over by ${length(-boxLeft)}` : `${length(boxLeft)} left`}
+            {boxLeft < 0 ? `Over by ${shortLength(-boxLeft)}` : `${shortLength(boxLeft)} left`}
           </Txt>
           <Gauge used={Math.max(0, boxLength - boxLeft)} total={boxLength} />
-          <Txt kind="sub" tone="muted">{`${length(Math.max(0, boxLength - boxLeft))} of ${length(boxLength)}`}</Txt>
+          <Txt kind="sub" tone="muted">{`${shortLength(Math.max(0, boxLength - boxLeft))} of ${shortLength(boxLength)}`}</Txt>
         </View>
         {(phases.length > 0 || agents.length > 0) && (
           <View style={s.col}>
@@ -103,11 +92,11 @@ function BoxSheet({ t, left, total, close }: { t: TaskDetail; left: number; tota
               Time
             </Txt>
             {phases.map((x) => (
-              <Line key={x.word} word={x.word} value={length(x.seconds)} />
+              <Line key={x.word} word={x.word} value={shortLength(x.seconds)} />
             ))}
             {agents.length > 0 && <View style={[s.rule, { backgroundColor: theme.line }]} />}
             {agents.map((x) => (
-              <Line key={x.key} word={x.word} value={length(x.seconds)} />
+              <Line key={x.key} word={x.word} value={shortLength(x.seconds)} />
             ))}
           </View>
         )}

@@ -1,19 +1,17 @@
 // The box under a task: a comment (the chat's own box, with @ and / and files), who it will reach, and someone to hand the task to with it.
 import { useShortcutButton } from '#src/ui/shortcut.ts';
-import { ownerOf, previewText, refsIn, toRefs, withImages } from '@handline/app-core/shared';
-import { SEND_BACK, foundersTurn, openAsks, othersTurn, turnReply, type TaskReply } from '@handline/app-core/tasks';
+import { ownerOf, previewText, toRefs, withImages } from '@handline/app-core/shared';
+import { SEND_BACK, answeredAsks, foundersTurn, othersTurn, taskParties, turnReply, type TaskReply } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import {
   closeSendBack,
-  useAgents,
   useDirectory,
   useGiveBack,
   useNameOf,
   useApproveNoteOpen,
+  useCommentReach,
   useModeRepeats,
-  useRead,
   useSendBackOpen,
-  useServes,
   useWrite,
 } from '@handline/app-data';
 import { useEffect, useRef } from 'react';
@@ -34,13 +32,6 @@ import { Page } from '#src/ui/Page.tsx';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 import { toast } from '#src/ui/toast.tsx';
 
-/** Who a comment reaches by its own words, as the daemon tells it: the agents it names, or the assignee when it names none; `text` as it
- * is sent (toRefs). The daemon's own answer (task.comment.recipients) comes first where it is served. */
-const readers = (owner: string, text: string, known: string[]) => {
-  const named = [...new Set(refsIn(text).filter((n) => known.includes(n)))];
-  return named.length ? named : [owner];
-};
-
 /** Who the comment reaches, read at a glance: past three names, the first two and a count, all of them on hover. */
 function Reaches({ names }: { names: string[] }) {
   const shown = names.length > 3 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
@@ -51,23 +42,6 @@ function Reaches({ names }: { names: string[] }) {
     </span>
   );
 }
-
-/** A task's parties, for the @ list: who acts on it now, its turns, its owner, who it answers to, who opened it, who held or passed it,
- *  then whoever wrote on it, newest first. */
-const parties = (t: TaskDetail): string[] => [
-  ...new Set([
-    ...(t.acting ? [t.acting] : []),
-    ...[...(t.turns ?? [])].reverse().map((x) => x.agent),
-    t.to,
-    t.asker,
-    t.from,
-    ...[...t.timeline]
-      .reverse()
-      .filter((e) => e.kind === 'handoff' || e.kind === 'turn')
-      .flatMap((e) => e.who.split('→').map((x) => x.trim())),
-    ...[...t.comments].reverse().map((m) => m.author),
-  ]),
-];
 
 /** An Approve with words, written in the box: the mode's row, its empty box's ask, and its button. */
 const APPROVE_NOTE = { label: 'Approve', row: 'Approve with note', hint: 'Note' } as const;
@@ -142,20 +116,9 @@ export function CommentBox({
   const box = `task:${t.id}`;
   const add = useWrite('task.comment.add', String(t.id));
   const edit = useWrite('task.edit');
-  const known = useAgents().data?.agents.map((a) => a.key) ?? [];
-  const sent = toRefs(dir, draft);
-  // Who it reaches, as the daemon will tell it (the assignee, each @name, and for the founder on a task no agent holds who it answers to); asked again
-  // only when the @names change. A handover with it, or a daemon without the call, falls back to the assignee and the @names.
-  const named = readers('', sent, known)
-    .filter(Boolean)
-    .map((k) => `<@${k}>`)
-    .join(' ');
-  const served = useServes('task.comment.recipients').served;
   // The line over the box takes its slot only while the holder wakes: an empty one would still cost the 8 px gap.
   const waking = useHoldLine(t.to ?? '')?.act === 'waking';
-  const told = useRead('task.comment.recipients', { task: t.id, text: named }, { enabled: served && !to, keepRows: true }).data?.recipients;
-  // A seat reads as its agent, so an agent and its temp are one name here.
-  const reach = [...new Set((!to && told ? told.map((r) => r.agent) : readers(to ?? t.to, sent, known)).map((k) => ownerOf(dir, k)))];
+  const reach = useCommentReach(t, draft, to);
   const done = useWrite('task.done');
   const discard = useWrite('task.discard');
   const change = (p: { owner?: string; priority?: 1 | 2 | 3; time_box?: string }) => edit.mutate({ task: t.id, ...p });
@@ -211,7 +174,7 @@ export function CommentBox({
     }
     // One write: with a new assignee the daemon moves the task and tells the comment to it, never to the one it leaves.
     // An answer to a comment that asked the founder ends the wait: the open asks are closed with it.
-    const answers = reply?.text.includes(`<@${me}>`) ? openAsks(t, me).map((r) => r.id) : [];
+    const answers = answeredAsks(t, reply, me);
     onSent();
     const restoreAssignment = take();
     // A promise, not mutate's callbacks: the person may leave the task before the answer.
@@ -253,7 +216,7 @@ export function CommentBox({
         <Composer
           agent={box}
           commands={lost ? commands.filter((c) => !SETTLES.has(c.name)) : commands}
-          mentionFirst={[...new Set(parties(t).map((k) => ownerOf(dir, k)))]}
+          mentionFirst={[...new Set(taskParties(t).map((k) => ownerOf(dir, k)))]}
           mentionPeople
           sendLabel={backing ? SEND_BACK.label : approving ? APPROVE_NOTE.label : answering ? 'Answer' : undefined}
           onEmpty={

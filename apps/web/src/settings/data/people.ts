@@ -1,11 +1,11 @@
 // Settings > People: every person with their role and device count, the invites still open, and the owner's writes on them.
 import type { Person } from '@handline/client';
 import { daysText } from '@handline/app-core/shared';
-import { useRead, useWrite } from '@handline/app-data';
+import { useMembers, useWrite } from '@handline/app-data';
 import { useHello, useMe } from '@handline/app-react';
 import { uuid } from '#src/ui/uuid.ts';
 
-export type PersonRow = Person & { devices: number; you: boolean };
+export type PersonRow = Person & { devices: number | null; you: boolean };
 
 /** An open invite as its row shows it: its link to copy while it works, and until when; past that, Expired. */
 export function inviteState(p: Person, now: number): { link: string | null; left: string } {
@@ -24,14 +24,9 @@ export const initials = (name: string) =>
     .join('');
 
 export function usePeople() {
-  const q = useRead('people.list', {});
-  const devices = useRead('devices.list', {}).data?.devices ?? [];
+  const { q, joined, invites } = useMembers();
   const me = useMe();
-  const all = (q.data?.people ?? []).filter((p) => !p.removed);
-  const rows: PersonRow[] = all
-    .filter((p) => p.invited_until === null)
-    .map((p) => ({ ...p, you: p.key === me, devices: devices.filter((d) => d.person === p.key).length }));
-  const invites = all.filter((p) => p.invited_until !== null);
+  const rows: PersonRow[] = joined.map((p) => ({ ...p, you: p.key === me }));
   return { q, rows, invites, mine: rows.find((r) => r.you) ?? null, owner: useHello()?.role === 'owner' };
 }
 

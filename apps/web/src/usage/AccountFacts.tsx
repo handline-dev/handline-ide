@@ -1,32 +1,22 @@
-import { ago, day, until } from '@handline/app-core/shared';
-import { meteredAccounts } from '#src/usage/toolOutlook.ts';
-import { creditsLine, unusedLine, weekTone } from '@handline/app-core/usage';
-import { useAccountUsage, useOutlook } from '@handline/app-data';
+import { ago, until } from '@handline/app-core/shared';
+import { creditsLine, endsOn, meteredAccounts, unusedLine, weekTone } from '@handline/app-core/usage';
+import { useAccountAgents, useAccountUsage, useAccountWindows, useOutlook, useRunsShort } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import { useSettingItem } from '#src/settings/data/settingItem.ts';
 import type { Account } from '@handline/client';
 import type { ReactNode, MouseEvent } from 'react';
 import { Hand, Pencil } from 'lucide-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { AgentStack, useAccountAgents } from '#src/usage/AgentStack.tsx';
+import { AgentStack } from '#src/usage/AgentStack.tsx';
 import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import { MachineChips } from '#src/usage/MachineChips.tsx';
 import { StopFoot } from '#src/usage/StopTime.tsx';
 import { ToolMark } from '#src/usage/ToolMark.tsx';
 import { lookOf } from '#src/usage/tools.ts';
-import { useRunsShort } from '#src/usage/usePace.ts';
-import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
 import { UsageBar } from '#src/usage/UsageBar.tsx';
 
-const FIVE_HOURS = 5 * 3_600_000;
 /** 5-hour and Week share the room; Agents keeps enough for its label and "64 working" on one line. Narrow, one under the other. */
 const COLUMNS = 'usage-cols gap-y-1.5';
-
-/** The day a subscription ends, as "Nov 30"; null when it does not end. */
-function endsOn(a: Account): string | null {
-  if (!a.cycle.on || !a.cycle.end) return null;
-  return day(`${a.cycle.end} 12:00`);
-}
 
 /** The row both Usage and Settings draw for an account; `bars` off leaves its name alone, for a row whose Log in button names the email. */
 export function AccountFacts({
@@ -55,8 +45,7 @@ export function AccountFacts({
   const mine = outlook?.by_account?.find((b) => b.account === a.name);
   const budget = meteredAccounts(outlook).find((b) => b.account === a.name);
   const credits = creditsLine(budget?.extra);
-  const [short, long] = useAccountWindows(a);
-  const noShort = short.none || (short.spanMs === FIVE_HOURS && mine?.five_hour === false);
+  const { short, long } = useAccountWindows(a);
   const unused = unusedLine(mine?.forecast, until(mine?.forecast?.at));
   const weekShort = useRunsShort(a.vendor);
   const look = lookOf(a.vendor);
@@ -115,7 +104,7 @@ export function AccountFacts({
               span={short.spanMs}
               w={short.w}
               age={a.age_s}
-              none={noShort || (unread && '–')}
+              none={short.none || (unread && '–')}
               fill={look.fill}
               foot={<StopFoot account={a} />}
             />

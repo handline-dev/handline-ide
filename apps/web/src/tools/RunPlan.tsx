@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useLost } from '#src/connection/lost.ts';
 import { MOST_SUBTASKS } from '#src/tools/planRows.ts';
 import { DraftRow } from '#src/tools/RunPlanRow.tsx';
-import { groupsOf, runPlanOf, startsAfter } from '@handline/app-core/tasks';
+import { groupsOf, runPlanOf, runsAtOnce, startsAfter } from '@handline/app-core/tasks';
 import { Button } from '#src/ui/Button.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { sayRefusal } from '#src/ui/refusal.tsx';
@@ -40,9 +40,8 @@ export function useRun() {
   const queue = useWrite('task.queue');
   /** `story`: the drafts' parent, whose done lines the window shows. */
   const run = (drafts: Task[], open: Set<number>, story?: TaskDetail) => {
-    const [only] = drafts;
-    if (drafts.length === 1 && !startsAfter(only, open).length) {
-      queue.mutate({ tasks: [only.id] }, { onError: sayRefusal });
+    if (runsAtOnce(drafts, open)) {
+      queue.mutate({ tasks: [drafts[0].id] }, { onError: sayRefusal });
       return;
     }
     void openModal<boolean>((close) => <RunWindow drafts={drafts} open={open} story={story} close={close} />);

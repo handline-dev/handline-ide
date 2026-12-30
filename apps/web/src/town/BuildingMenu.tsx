@@ -1,6 +1,7 @@
 // A building's right-click in the city: into its office, its workspace page, its agents (each to its chat), a new one, and what its
 // office's name menu holds (RoomMenu.tsx). Another cluster's building only opens.
-import { markActOf, ordered } from '#src/layout/agentList.ts';
+import { inSavedOrder } from '@handline/app-core/shared';
+import { markActOf } from '#src/layout/agentList.ts';
 import type { ReactNode } from 'react';
 import { useAgents, useNameOf, useNav, useRead, toolName } from '@handline/app-data';
 import { useMe, useRest } from '@handline/app-react';
@@ -66,7 +67,7 @@ function Agents({ team }: { team: string }) {
   const { nav } = useNav();
   const all = useAgents().data?.agents ?? [];
   const inTeam = all.filter((a) => a.workspace === team);
-  const rows = useWithSeats(ordered(inTeam, nav.order));
+  const rows = useWithSeats(inSavedOrder(inTeam, nav.order));
   const agents = [...rows].sort((a, b) => (RANK[markActOf(a, me)] ?? 2) - (RANK[markActOf(b, me)] ?? 2));
   const workspace = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === team);
   const nameOf = useNameOf(team);

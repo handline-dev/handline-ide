@@ -1,6 +1,6 @@
 // What the chat says while an agent changes accounts at its usage limit, and how the accounts it may go to are ranked: by the room
 // left in the tighter of their two windows. Pure: the page passes the accounts and the time.
-import type { Window } from '@handline/client';
+import type { AgentView, Window } from '@handline/client';
 import { shownLeftOfUsed } from '#src/accounts.ts';
 import { clockTime, dateTime, shortSpan } from '#src/time.ts';
 
@@ -119,3 +119,29 @@ export const labelSwitch = <S extends { from: string; to: string | null }>(s: S,
   from: label(s.from),
   to: s.to && label(s.to),
 });
+
+/** The account an agent stopped at a limit would switch to: of the accounts `there`, the switch card's first pick. */
+export function spareAccount(
+  a: Pick<AgentView, 'account_switch' | 'needs_you'>,
+  there: Parameters<typeof roomRows>[0],
+): RoomRow | undefined {
+  if (!a.account_switch) return undefined;
+  const offered = a.needs_you?.kind === 'switch_offer' ? a.needs_you.account : undefined;
+  return roomRows(there, a.account_switch.from, offered).find((r) => !r.current);
+}
+
+/** The accounts an agent on `current` may be moved to, its own first. One `missing` on the agent's device is listed only when a login can
+ *  put it there (`loginable`), after the others; the tools come the agent's own first. */
+export function moveChoices<A extends { name: string; vendor: string }>(
+  accounts: readonly A[],
+  current: string,
+  { missing, loginable }: { missing: (a: A) => boolean; loginable: (a: A) => boolean },
+): { others: A[]; listed: A[]; tools: string[]; vendor: string | undefined } {
+  const vendor = accounts.find((a) => a.name === current)?.vendor;
+  const others = accounts
+    .filter((a) => a.name !== current && (!missing(a) || loginable(a)))
+    .sort((x, y) => Number(missing(x)) - Number(missing(y)));
+  const listed = [...accounts.filter((a) => a.name === current), ...others];
+  const tools = [...new Set(listed.map((a) => a.vendor))].sort((x, y) => Number(y === vendor) - Number(x === vendor));
+  return { others, listed, tools, vendor };
+}

@@ -3,7 +3,7 @@ import { Hourglass, Pause } from 'lucide-react';
 import { useAccounts, useAgentDetail, useAgents, useNameOf } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { AgentView } from '@handline/client';
-import { type Activity, activityOf } from '@handline/app-core/shared';
+import { type Activity, activityOf, loginExpired } from '@handline/app-core/shared';
 import { holdLine, markActOf, restarting, waitsOf } from '#src/layout/agentList.ts';
 import { WaitsFoot } from '#src/chat/agent/WaitsList.tsx';
 import { useAskPins } from '#src/chat/agent/AskPins.tsx';
@@ -12,9 +12,9 @@ import { Dots } from '#src/chat/Dots.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
 
 /** Whether the agent's account needs a login: the card's Log in. One the daemon names (`needs_login`) has its own card over the message box. */
-export function useNeedsLogin(a: Pick<AgentView, 'account' | 'needs_login'> | undefined, act: string | null) {
+export function useNeedsLogin(a: AgentView | undefined) {
   const accounts = useAccounts().data?.accounts;
-  return act === 'error' && !a?.needs_login && accounts?.find((x) => x.name === a?.account)?.login_state === 'needs_login';
+  return !!a && loginExpired(a, accounts);
 }
 
 /** While working with background jobs and no other hold line: how many. */
@@ -29,7 +29,7 @@ export function useHoldLine(agent: string) {
   const me = useMe();
   const nameOf = useNameOf();
   const act = a ? activityOf(a) : null;
-  const login = useNeedsLogin(a, act);
+  const login = useNeedsLogin(a);
   const asked = !!useAgentDetail(agent).data?.prompt; // the prompt card says it
   const line =
     a &&

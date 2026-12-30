@@ -3,7 +3,7 @@
 import { spendShares, taskCostText, tokenText, unpricedTotal, usdText } from '@handline/app-core/tasks';
 import { useNameOf } from '@handline/app-data';
 import type { TaskDetail } from '@handline/client';
-import { timeLength } from '#src/tools/TaskClock.tsx';
+import { shortLength } from '@handline/app-core/shared';
 import { Popover } from '#src/ui/Popover.tsx';
 
 /** One side of the cost: its rows, largest first, each with its dollars and its share. */
@@ -79,7 +79,7 @@ export function TaskSpend({ spend }: { spend: TaskDetail['spend'] }) {
               </>
             )}
           </span>
-          {spend.minutes > 0 && <span className="text-muted">{timeLength(spend.minutes * 60)} of calls</span>}
+          {spend.minutes > 0 && <span className="text-muted">{shortLength(spend.minutes * 60)} of calls</span>}
         </div>
         {priced && <p className="text-xs text-muted">List price · subscriptions not billed</p>}
         {priced && <Shares title="By agent" by={spend.by_agent} word={(k) => (k ? nameOf(k) : 'No agent')} />}

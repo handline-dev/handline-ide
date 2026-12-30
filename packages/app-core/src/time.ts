@@ -98,3 +98,6 @@ export function daysText(ms: number): string {
   const n = Math.ceil(ms / 86_400_000);
   return `${n} ${n === 1 ? 'day' : 'days'}`;
 }
+
+/** A time box's length as its clock words it: "< 1m", "4m", "1h 40m". */
+export const shortLength = (seconds: number): string => (seconds < 60 ? '< 1m' : span(seconds * 1000).replace(/ ([dhm])\b/g, '$1'));

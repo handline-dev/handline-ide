@@ -2,7 +2,7 @@ import { SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
 import { WindowNumber } from '#src/ui/KeyCap.tsx';
 import { HOME, WINDOW } from '#src/ui/windows.ts';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
-import { byWorkspace, pressChevron, pressMark, type GroupView } from '@handline/app-core/shared';
+import { byWorkspace, inSavedOrder, pressChevron, pressMark, splitPinned, type GroupView } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNav } from '@handline/app-data';
 import { newAgent } from '#src/NewAgent.tsx';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
@@ -16,7 +16,6 @@ import { InCluster, spaceOf, splitSpace, useJoined, type Joined } from '#src/con
 import { ClusterWord } from '#src/connection/ClusterWord.tsx';
 import { useRef } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { ordered, splitPinned } from '#src/layout/agentList.ts';
 import { footerPages, sidebarPages, workspaceOf } from '#src/layout/kinds.tsx';
 import { useRequestsUnseen, useTurnCount } from '#src/requests/shared.tsx';
 import { UnreadDot } from '#src/ui/Dot.tsx';
@@ -73,7 +72,7 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
   const word = joined && <ClusterWord cluster={joined} />;
   // A section's new order goes first in nav.order; the rest of the order stays as it was.
   const reorder = (names: string[]) => change({ order: [...names, ...nav.order.filter((n) => !names.includes(n))] });
-  const all = useWithSeats(ordered(list.data?.agents ?? [], nav.order));
+  const all = useWithSeats(inSavedOrder(list.data?.agents ?? [], nav.order));
   const { pinned, rest } = joined ? { pinned: [], rest: all } : splitPinned(all, nav.pins);
   // A section per workspace. Until the list loads, one Agents section holds the loading rows; loaded with none, the heading above is the only one.
   const directory = useDirectory();

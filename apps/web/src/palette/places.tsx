@@ -5,7 +5,7 @@ import { useAgents, useDirectory, useNameOf, useNav, useRead } from '@handline/a
 import { Building2, CodeXml, Settings2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { setAppMode, useInTown } from '#src/layout/appMode.ts';
-import { ordered } from '#src/layout/agentList.ts';
+import { inSavedOrder } from '@handline/app-core/shared';
 import { chatOf, iconOf, labelOf, workspaceOf } from '#src/layout/kinds.tsx';
 import { goAgent, goPage } from '#src/layout/openTab.tsx';
 import { openSettings, SECTIONS } from '#src/settings/open.ts';
@@ -73,7 +73,7 @@ export function usePlaces(): Place[] {
   const nameOf = useNameOf();
   const order = useNav().nav.order;
   const pages = usePages();
-  const groups = byWorkspace(dir, ordered(useAgents().data?.agents ?? [], order));
+  const groups = byWorkspace(dir, inSavedOrder(useAgents().data?.agents ?? [], order));
   const agents: Place[] = groups.flatMap(({ workspace, agents: inIt }) =>
     inIt.map((a) => ({
       key: `agent:${a.key}`,

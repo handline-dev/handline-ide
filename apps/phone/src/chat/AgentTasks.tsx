@@ -4,8 +4,8 @@ import { useLayoutEffect } from 'react';
 import { ListChecks } from 'lucide-react-native';
 import { SectionList, StyleSheet, View } from 'react-native';
 import { Pressable } from 'react-native';
-import { span } from '@handline/app-core/shared';
-import { STATE_WORD, stateKey, turnChain, usdText } from '@handline/app-core/tasks';
+import { shortLength } from '@handline/app-core/shared';
+import { STATE_WORD, stateKey, timeLeft, turnChain, usdText } from '@handline/app-core/tasks';
 import { useLeaseWaits, useNameOf, useTagOf, useTasks } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
 import type { Task } from '@handline/client';
@@ -155,11 +155,10 @@ function Line({ t }: { t: Task }) {
   const now = useNow(60_000);
   const lease = useLeaseWaits().get(t.id);
   const key = stateKey(t, me);
-  const c = t.time;
-  const left = c ? (c.left_s ?? (c.end ? (Date.parse(c.end) - now) / 1000 : c.length_s)) : null;
+  const left = t.time ? timeLeft(t.time, now).left : null;
   let text = '';
   if (key === 'doing') {
-    const time = left === null ? '' : left < 0 ? 'Over time' : `${span(left * 1000)} left`;
+    const time = left === null ? '' : left < 0 ? 'Over time' : `${shortLength(left)} left`;
     text = [time, (t.spent_usd ?? 0) > 0 ? usdText(t.spent_usd ?? 0) : ''].filter(Boolean).join(' · ');
   } else if (key === 'blocked') {
     text = lease?.kind === 'run' ? lease.run : turnChain(t, me, nameOf) || nameOf(t.from);

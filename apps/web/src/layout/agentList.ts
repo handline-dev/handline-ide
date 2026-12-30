@@ -1,15 +1,6 @@
 import { type Activity, activityOf, type AgentLike, restartingLine } from '@handline/app-core/shared';
 import { onViewer, type Waited } from '#src/ui/waitWords.ts';
 
-/** The sidebar's agents in the person's `order` (nav prefs); one not in it comes after, by name. */
-export function ordered<A extends AgentLike>(agents: readonly A[], order: readonly string[] = []): A[] {
-  const rank = (n: string) => {
-    const i = order.indexOf(n);
-    return i < 0 ? Infinity : i;
-  };
-  return [...agents].sort((x, y) => rank(x.key) - rank(y.key) || x.name.localeCompare(y.name));
-}
-
 // The handoffs that are restarts; one for a full context or a move has its own line in the chat.
 const RESTARTS = new Set(['settings_applied', 'restart', 'chat_continued']);
 /** Whether a restart is under way: from the setting's change until the new session is up. */
@@ -44,9 +35,3 @@ export function waitsOf(
 /** The agent's mark: a wait on `me`, for any of its tasks, is their turn; any other wait shows as rest. */
 export const markActOf = (a: Parameters<typeof waitsOf>[0], me: string): Activity =>
   waitsOf(a)?.some((t) => onViewer(t, me)) ? 'you' : activityOf(a);
-
-/** Splits the list for the sidebar: the pinned agents in pin order, and the rest as they stood. */
-export function splitPinned<A extends AgentLike>(agents: readonly A[], pins: readonly string[]) {
-  const pinned = agents.filter((a) => pins.includes(a.key)).sort((x, y) => pins.indexOf(x.key) - pins.indexOf(y.key));
-  return { pinned, rest: agents.filter((a) => !pins.includes(a.key)) };
-}

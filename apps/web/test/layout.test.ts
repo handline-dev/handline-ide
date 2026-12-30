@@ -271,22 +271,6 @@ describe('layout tree', () => {
   });
 });
 
-describe('agent list', () => {
-  it('lists the saved order first, then the rest by name', async () => {
-    const { ordered } = await import('#src/layout/agentList.ts');
-    const list = ordered(
-      [
-        { key: 'ui', name: 'ui', state: 'running' },
-        { key: 'lead', name: 'lead', state: 'idle' },
-        { key: 'api', name: 'api', state: 'idle' },
-        { key: 'zed', name: 'zed', state: 'idle' },
-      ],
-      ['zed', 'ui'],
-    );
-    expect(list.map((a) => a.key)).toEqual(['zed', 'ui', 'api', 'lead']);
-  });
-});
-
 describe('show', () => {
   it('selects an open tab of that kind anywhere, else opens it in the first pane', () => {
     const p = only(initialChat());
@@ -403,16 +387,6 @@ describe('holdLine', () => {
     const a = { state: 'idle', has_dialog: false, status: status({ state: 'preparing', reason: 'work', text: 'Starting in a moment' }) };
     expect(activityOf(a)).toBe('waking');
     expect(holdLine(a)).toBe('Starting in a moment');
-  });
-});
-
-describe('pins', () => {
-  it('takes the pinned agents out of the list, in pin order', async () => {
-    const { splitPinned } = await import('#src/layout/agentList.ts');
-    const agents = ['a', 'b', 'c'].map((key) => ({ key, name: key, state: 'idle' }));
-    const { pinned, rest } = splitPinned(agents, ['c', 'a', 'gone']);
-    expect(pinned.map((a) => a.key)).toEqual(['c', 'a']);
-    expect(rest.map((a) => a.key)).toEqual(['b']);
   });
 });
 

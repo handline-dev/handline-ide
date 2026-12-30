@@ -32,7 +32,7 @@ export function PersonPage({ p, owner, back }: { p: PersonRow; owner: boolean; b
       message: (
         <ul className="list-disc pl-5">
           <li>
-            {macsWord(p.devices)} {cluster}
+            {macsWord(p.devices ?? 0)} {cluster}
           </li>
           <li>{'Their AI accounts are logged out and removed' /* copy-ok: what person.remove does, in the approved design's words */}</li>
           <li>Agents and tasks stay</li>

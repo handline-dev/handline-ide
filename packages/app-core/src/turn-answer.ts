@@ -57,3 +57,7 @@ export function withOpenTurn(
 /** The person's requests on this task still open: an answer to a comment that asked them ends these. */
 export const openAsks = (t: Pick<TaskDetail, 'requests'>, me: string) =>
   (t.requests ?? []).filter((r) => (r.to === 'human' || isPerson(r.to, me)) && (r.state === 'queued' || r.state === 'landed'));
+
+/** The asks a comment answering `reply` closes: every open one, when what it answers asked `me`. */
+export const answeredAsks = (t: Pick<TaskDetail, 'requests'>, reply: TaskReply | null | undefined, me: string): number[] =>
+  reply?.text.includes(`<@${me}>`) ? openAsks(t, me).map((r) => r.id) : [];

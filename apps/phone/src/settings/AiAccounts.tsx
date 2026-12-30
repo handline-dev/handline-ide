@@ -4,11 +4,11 @@ import { ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { loginRunning, stopWords } from '@handline/app-core/usage';
-import { useAccounts, useRead } from '@handline/app-data';
+import { useAccounts, useAccountWindows, useRead } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Account } from '@handline/client';
 import { CancelLogin } from '#src/login/LoginCard.tsx';
-import { needOf, TOOL_TITLE, useAccountDevices, useAccountRead, useMay, useMoney, useStop, useWeekTone } from '#src/settings/accounts.ts';
+import { needOf, TOOL_TITLE, useAccountDevices, useMay, useMoney, useStop, useWeekTone } from '#src/settings/accounts.ts';
 import { CycleRow } from '#src/settings/CycleRow.tsx';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
 import type { SettingsNav as Nav } from '#src/settings/SettingsStack.tsx';
@@ -69,7 +69,7 @@ function AccountLine({ account: a }: { account: Account }) {
   const nav = useNavigation<Nav>();
   const theme = useTheme();
   const { target } = useAccountDevices(a);
-  const { plan, short, long } = useAccountRead(a);
+  const { plan, short, long } = useAccountWindows(a);
   const weekTone = useWeekTone(a, long.w);
   const { credit } = useMoney(a);
   const stop = useStop(a);
@@ -108,8 +108,8 @@ function AccountLine({ account: a }: { account: Account }) {
           </Txt>
         ) : (
           <>
-            <CycleRow win={short} />
-            <CycleRow win={long} tone={weekTone} />
+            <CycleRow win={short} age={a.age_s} />
+            <CycleRow win={long} age={a.age_s} tone={weekTone} />
             {!!stop && (
               <Txt kind="meta" tone={stop.tone} numberOfLines={1}>
                 {stopWords(stop)}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { laterChoices, laterKey, laterPress, laterWhen } from '#src/later.ts';
+import type { PendingRequest } from '@handline/client';
+import { laterChoices, laterKey, laterNext, laterPress, laterWhen, taskLater } from '#src/later.ts';
 
 const THU = new Date(2026, 11, 17, 16, 55).getTime();
 const iso = (...d: [number, number, number, number]) => new Date(...d).toISOString();
@@ -29,4 +30,19 @@ test('a task, comment or machine row can be put off; a prompt, a proposal or a m
   const row = (source: string) => ({ source, id: '7' }) as Parameters<typeof laterKey>[0];
   assert.equal(laterKey(row('comment')), 'comment:7');
   for (const source of ['macos', 'prompt', 'proposal']) assert.equal(laterKey(row(source)), null);
+});
+
+test("a task's Later takes its own rows, not its warning's, and is put off only when none of them waits", () => {
+  const row = (source: string, id: string, task: number) => ({ source, id, task }) as PendingRequest;
+  const at = { until: iso(2026, 11, 20, 9) };
+  const off = { p: row('task', '7', 7), at };
+  assert.deepEqual(taskLater(7, [row('machine', 'm', 7), row('task', '8', 8)], [off]), { keys: ['task:7'], at });
+  assert.deepEqual(taskLater(7, [row('comment', '3', 7)], [off]), { keys: ['comment:3', 'task:7'], at: null });
+  assert.deepEqual(taskLater(7, [], []), { keys: [], at: null });
+});
+
+test('the next return is the soonest time, and none when all wait for tasks', () => {
+  const soon = { until: iso(2026, 11, 20, 9) };
+  assert.equal(laterNext([{ after_task: 9 }, { until: iso(2026, 11, 24, 9) }, soon]), soon);
+  assert.equal(laterNext([{ after_task: 9 }]), undefined);
 });

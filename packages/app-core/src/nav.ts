@@ -30,3 +30,18 @@ export function movePin(pins: readonly string[], name: string, index: number): s
   rest.splice(at, 0, name);
   return rest;
 }
+
+/** Agents in the person's saved `order` (nav prefs); one not in it comes after, by name. */
+export function inSavedOrder<A extends { key: string; name: string }>(agents: readonly A[], order: readonly string[] = []): A[] {
+  const rank = (key: string) => {
+    const i = order.indexOf(key);
+    return i < 0 ? Infinity : i;
+  };
+  return [...agents].sort((x, y) => rank(x.key) - rank(y.key) || x.name.localeCompare(y.name));
+}
+
+/** The list split for a screen: the pinned agents in pin order, and the rest as they stood. */
+export function splitPinned<A extends { key: string }>(agents: readonly A[], pins: readonly string[]): { pinned: A[]; rest: A[] } {
+  const pinned = agents.filter((a) => pins.includes(a.key)).sort((x, y) => pins.indexOf(x.key) - pins.indexOf(y.key));
+  return { pinned, rest: agents.filter((a) => !pins.includes(a.key)) };
+}

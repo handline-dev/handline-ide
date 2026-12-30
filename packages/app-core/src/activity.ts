@@ -48,3 +48,9 @@ export const cacheWarm = (until: string | null | undefined, now: number): boolea
 export function restOfAgent(act: Activity, cacheUntil: string | null | undefined, now: number): Activity {
   return cacheUntil === undefined ? act : restOf(act, { warm: cacheWarm(cacheUntil, now) });
 }
+
+/** Whether an agent in error is there because its account's login is gone; one the daemon names (`needs_login`) has its own card. */
+export const loginExpired = (
+  a: AgentLike & { account?: string | null; needs_login?: unknown },
+  accounts: readonly { name: string; login_state: string }[] | undefined,
+): boolean => activityOf(a) === 'error' && !a.needs_login && accounts?.find((x) => x.name === a.account)?.login_state === 'needs_login';

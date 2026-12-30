@@ -4,8 +4,8 @@ import { AlertCircle, ArrowRightLeft, Ban, Clock, CloudOff, KeyRound, Pause, Pow
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { agentBarOf, type AgentBar as Bar, type BarAction, type BarContext } from '@handline/app-core/agents';
-import { activityOf, agoOrDate, clockTime } from '@handline/app-core/shared';
-import { accountLabel, roomRows } from '@handline/app-core/usage';
+import { agoOrDate, clockTime, loginExpired } from '@handline/app-core/shared';
+import { accountLabel, spareAccount } from '@handline/app-core/usage';
 import {
   toolName,
   useAccounts,
@@ -54,15 +54,12 @@ export function useAgentBar(agent: string) {
   const heldTask = a?.status?.reason === 'paused' ? (a.status.tasks[0] ?? null) : null;
   const pausedTitle = useTask(heldTask ?? 0, { enabled: heldTask !== null }).data?.title ?? null;
   if (!a) return { a, bar: null, spare: null, runOn: undefined, dismiss: () => undefined, dismissTaskMove: () => undefined };
-  const offer = a.needs_you?.kind === 'switch_offer' ? a.needs_you : null;
-  const spare = a.account_switch ? (roomRows(there, a.account_switch.from, offer?.account).find((r) => !r.current) ?? null) : null;
-  const loginExpired =
-    activityOf(a) === 'error' && !a.needs_login && accounts?.find((x) => x.name === a.account)?.login_state === 'needs_login';
+  const spare = spareAccount(a, there) ?? null;
   const context: BarContext = {
     name: a.name,
     account: (name) => accountLabel(accounts, name),
     tool: toolName,
-    loginExpired,
+    loginExpired: loginExpired(a, accounts),
     dismissedMove: dismissed || null,
     place: at?.place,
     loginOn,

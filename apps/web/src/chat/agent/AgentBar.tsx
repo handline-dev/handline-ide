@@ -1,6 +1,6 @@
 // Over the message box: the one bar for whatever stops or holds the agent (what it says is app-core's agentBarOf, shared with the phone).
 import { agentBarOf, type AgentBar as Bar, type BarAction, type BarContext } from '@handline/app-core/agents';
-import { agoOrDate, activityOf, clockTime } from '@handline/app-core/shared';
+import { agoOrDate, clockTime } from '@handline/app-core/shared';
 import { useAgentDevice, useAgentPlace, useAgents, usePending, useRead, useTask, useWrite } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import { usePersisted } from '#src/persist/kv.ts';
@@ -69,7 +69,7 @@ export function useAgentBar(agent: string) {
   const { at, loginOn } = useAgentPlace(agent);
   const [dismissedTaskMove, dismissTaskMove] = usePersisted(`bar/dismissed-task-move/${agent}`, '');
   const [dismissedMove, dismissMove] = usePersisted(`bar/dismissed-move/${agent}`, '');
-  const loginExpired = useNeedsLogin(a, a ? activityOf(a) : null);
+  const loginExpired = useNeedsLogin(a);
   const heldTask = a?.status?.reason === 'paused' ? (a.status.tasks[0] ?? null) : null;
   const pausedTitle = useTask(heldTask ?? 0, { enabled: heldTask !== null }).data?.title ?? null;
   if (!a) return { a, bar: null, rows: [], at: null, dismissMove: () => undefined, dismissTaskMove: () => undefined };

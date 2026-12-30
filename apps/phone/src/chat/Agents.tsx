@@ -7,6 +7,8 @@ import {
   activityOf,
   agoOrDate,
   byWorkspace,
+  inSavedOrder,
+  splitPinned,
   previewText,
   queuedBehind,
   restOfAgent,
@@ -50,8 +52,7 @@ export function Agents() {
   }, [nav, count]);
   const want = find.trim().toLowerCase();
   const found = agents.filter((a) => a.name.toLowerCase().includes(want));
-  const pinned = prefs.pins.flatMap((key) => found.filter((a) => a.key === key));
-  const shown = found.filter((a) => !prefs.pins.includes(a.key));
+  const { pinned, rest: shown } = splitPinned(found, prefs.pins);
   const lead = pinned.length ? { key: PINNED, title: '', unread: 0, items: pinned } : undefined;
   const toggle = (key: string) =>
     setFolded((was) => {
@@ -79,9 +80,9 @@ export function Agents() {
     else change({ order: [...names, ...prefs.order.filter((n) => !names.includes(n))] });
   };
   if (order === 'workspace') {
-    const groups = byWorkspace(dir, shown).map((g) => {
+    const groups = byWorkspace(dir, inSavedOrder(shown, prefs.order)).map((g) => {
       const key = g.workspace?.key ?? '';
-      const all = inSavedOrder(g.agents, prefs.order, g.workspace?.lead ?? undefined);
+      const all = g.agents;
       const items = want || !folded.has(key) ? all : [];
       return { key, title: g.workspace?.name ?? '', unread: all.reduce((n, a) => n + (a.founder_unread ?? 0), 0), items };
     });
@@ -136,12 +137,6 @@ const PINNED = 'pinned';
 function afterPrevious(pins: readonly string[], shown: string[], moved: string): number {
   const above = shown[shown.indexOf(moved) - 1];
   return above === undefined ? 0 : pins.filter((k) => k !== moved).indexOf(above) + 1;
-}
-
-/** The agents as the person ordered them (the sidebar's order), the workspace's lead first, ties by name. */
-function inSavedOrder(list: AgentView[], order: readonly string[], lead?: string): AgentView[] {
-  const rank = (a: AgentView) => (order.indexOf(a.key) < 0 ? Infinity : order.indexOf(a.key));
-  return [...list].sort((x, y) => Number(y.key === lead) - Number(x.key === lead) || rank(x) - rank(y) || x.name.localeCompare(y.name));
 }
 
 function PinnedTitle() {
