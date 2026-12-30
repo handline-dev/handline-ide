@@ -10,14 +10,23 @@ export function offlineRequests(d: ModuleHost, person: string): Pending[] {
   const { admin, sessions, tasks } = d;
   const now = d.iso();
   const callerNode = () => ''; // task.places never asks where the caller is
-  const call: Omit<MoveCall, 'p'> = { tasks, admin, sessions, caller: { key: person, kind: 'person' }, callerNode, now, ...seatPorts(d) };
+  const call: Omit<MoveCall, 'p'> = {
+    tasks,
+    admin,
+    sessions,
+    accounts: d.accounts,
+    caller: { key: person, kind: 'person' },
+    callerNode,
+    now,
+    ...seatPorts(d),
+  };
   return admin.lentNodes(now).flatMap((row) => {
     const { id: node, name, last_seen: since } = row as { id: string; name: string; last_seen: string | null };
     const age = since ? Date.parse(now) - Date.parse(since) : 0;
     if (!since || age < HOUR_MS || !admin.moveSide(node)?.offline) return [];
     const movable = tasks.all().filter((t) => {
       if (t.device !== node || t.state === 'done' || t.state === 'discarded') return false;
-      const { can_move, places } = taskPlaces({ ...call, p: { task: t.id } }, d.accounts);
+      const { can_move, places } = taskPlaces({ ...call, p: { task: t.id } });
       return can_move && places.some((p) => p.node !== node);
     });
     if (!movable.length) return [];

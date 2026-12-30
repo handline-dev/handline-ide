@@ -1,6 +1,7 @@
 // task.move as the daemon runs it: a person's move of an assigned task to another machine, kept as one task_move action on the task
 // (wait, draining, reading, done). The task changes machine only when the action ends well; refusals before it begins are the daemon's.
 import type { LastAction, Node, TaskDetail } from '@handline/contract';
+import type { FakeAccounts } from '#src/accounts.ts';
 import { FakeActions } from '#src/actions.ts';
 import type { FoundAction } from '#src/actioncancel.ts';
 import type { FakeAdmin } from '#src/admin.ts';
@@ -8,12 +9,13 @@ import { badRequest, refused } from '#src/errors.ts';
 import { MASTER_NODE } from '#src/lentnode.ts';
 import { OWNER, identOf } from '#src/names.ts';
 import type { ModuleHost } from '#src/modules.ts';
+import { checkMoveTarget, commitWaiting, loggedIn, moveSource, type MovePlan } from '#src/taskwaiting.ts';
 import { newSession, view, type Session } from '#src/session.ts';
 import { hiredFrom } from '#src/tempview.ts';
 import type { FakeTasks } from '#src/tasks.ts';
 import type { Row } from '#src/taskrow.ts';
 
-const ownerOf = (sessions: Map<string, Session>, agent: string): string => sessions.get(agent)?.fx.view?.owner ?? OWNER;
+export const ownerOf = (sessions: Map<string, Session>, agent: string): string => sessions.get(agent)?.fx.view?.owner ?? OWNER;
 const holderOf = (t: Row): string => t.acting ?? t.to;
 
 /** The moves of every task, by task number. */
@@ -74,6 +76,7 @@ export type MoveCall = {
   tasks: FakeTasks;
   admin: Pick<FakeAdmin, 'moveSide' | 'lentNodes' | 'shares'>;
   sessions: Map<string, Session>;
+  accounts: FakeAccounts;
   p: Record<string, unknown>;
   caller: { key: string; kind: string };
   /** The caller's own machine; throws when it runs no work. */
@@ -85,14 +88,8 @@ export type MoveCall = {
   agentChanged: (s: Session) => void;
 };
 
-/** The agent that holds the task once person takes it: agent itself for its owner or a land_by agent, else person's own seat of it,
- * made on first use (the daemon's team.SeatFor). */
-function seatFor({ sessions, lands, agentChanged, now }: MoveCall, agent: string, person: string): string {
-  if (ownerOf(sessions, agent) === person || lands(agent)) return agent;
-  const origin = hiredFrom(sessions, agent) || agent;
-  if (ownerOf(sessions, origin) === person) return origin;
-  const kept = [...sessions].find(([key]) => hiredFrom(sessions, key) === origin && ownerOf(sessions, key) === person);
-  if (kept) return kept[0];
+/** A new helper of origin for person, idle. */
+export function hireHelper({ sessions, agentChanged, now }: MoveCall, origin: string, person: string): string {
   let n = 1;
   while (sessions.has(`a${n}`)) n++;
   const key = `a${n}`;
@@ -105,21 +102,34 @@ function seatFor({ sessions, lands, agentChanged, now }: MoveCall, agent: string
   return key;
 }
 
+/** The agent that holds the task once person takes it: agent itself for its owner or a land_by agent, else person's own seat of it,
+ * made on first use (the daemon's team.SeatFor). */
+function seatFor(call: MoveCall, agent: string, person: string): string {
+  const { sessions, lands } = call;
+  if (ownerOf(sessions, agent) === person || lands(agent)) return agent;
+  const origin = hiredFrom(sessions, agent) || agent;
+  if (ownerOf(sessions, origin) === person) return origin;
+  const kept = [...sessions].find(([key]) => hiredFrom(sessions, key) === origin && ownerOf(sessions, key) === person);
+  if (kept) return kept[0];
+  return hireHelper(call, origin, person);
+}
+
 /** As the daemon's placement picks: of every machine, the main one and the caller's own included, that shares, lets the person in and
  * takes a session now, the least busy; '' when none does. */
-export function sharedPick({ admin, caller, now }: MoveCall): string {
+export function sharedPick({ admin, caller, now }: MoveCall, can: (node: string) => boolean = () => true): string {
   const cpu = new Map((admin.lentNodes(now) as unknown as Node[]).map((n) => [n.id as string, n.cpu_hour_pct ?? 0]));
   const takes = (node: string) => {
     const side = admin.moveSide(node);
     const shared = !admin.shares.off(node) && admin.shares.allows(node, caller.key);
-    return shared && !!side && !side.down && !side.runs;
+    const up = !!side && !side.down && !side.runs;
+    return shared && up && can(node);
   };
   const nodes = [MASTER_NODE, ...cpu.keys()].filter(takes);
   return nodes.sort((a, b) => (cpu.get(a) ?? 0) - (cpu.get(b) ?? 0) || a.localeCompare(b))[0] ?? '';
 }
 
 /** Refuses a target that does not permit the person, or takes no session now; repeated after draining. */
-function checkTarget({ admin, caller }: MoveCall, to: string): void {
+export function checkTarget({ admin, caller }: MoveCall, to: string): void {
   const person = caller.key;
   const side = admin.moveSide(to);
   if (side && !admin.shares.allows(to, person)) throw refused({ gate: 'device', reason: 'That machine is not shared with you.' });
@@ -128,8 +138,8 @@ function checkTarget({ admin, caller }: MoveCall, to: string): void {
   if (side.runs) throw refused({ gate: 'device', reason: `${side.name} runs ${side.runs}` });
 }
 
-function destination(call: MoveCall, to: string): string {
-  if (to === 'shared') return sharedPick(call);
+export function destination(call: MoveCall, to: string, can?: (node: string) => boolean): string {
+  if (to === 'shared') return sharedPick(call, can);
   if (to !== 'this') return to;
   try {
     return call.callerNode();
@@ -138,28 +148,21 @@ function destination(call: MoveCall, to: string): string {
   }
 }
 
-/** The checks before the action begins, in the daemon's order; the machine to move to and whether the source is offline. */
-function prepare(call: MoveCall, t: Row, from: string) {
-  const { tasks, sessions } = call;
-  const person = call.caller.key;
-  const agent = holderOf(t);
-  if (t.state === 'done' || t.state === 'discarded' || !tasks.isAgent(agent))
-    throw refused({ gate: 'state', reason: 'The task is not held by a working agent.' });
-  if (sessions.get(agent)?.fx.task?.id !== t.id) throw refused({ gate: 'state', reason: "The task is not the agent's current task." });
-  if (!t.device || t.device !== from) throw refused({ gate: 'state', reason: 'The task moved already.' });
-  const side = call.admin.moveSide(from);
-  const offline = !side || side.offline;
-  if (!offline && (t.run_as ?? ownerOf(sessions, agent)) !== person)
-    throw refused({ gate: 'state', reason: 'Take over is for a task whose device is offline.' });
-  const to = destination(call, String(call.p.to));
+/** The checks before the action begins, in the daemon's order; the machine to move to and what kind of move it is. */
+function prepare(call: MoveCall, t: Row, from: string): MovePlan {
+  const source = moveSource(call, t, from);
+  const { agent, waiting, waitingCurrent } = source;
+  const to = destination(call, String(call.p.to), waiting ? (node) => loggedIn(call, agent, node) : undefined);
   if (!to) throw refused({ gate: 'device', reason: 'No machine shared with you can take it now.' });
-  if (to === from) throw refused({ gate: 'state', reason: 'The task is already on that machine.' });
-  checkTarget(call, to);
-  return { agent, to, offline };
+  if (to === from && (!waiting || waitingCurrent)) throw refused({ gate: 'state', reason: 'The task is already on that machine.' });
+  checkMoveTarget(call, to, source);
+  return { ...source, to, from };
 }
 
 /** The end of a move: the checks again, then the task's machine and the daemon's note of it. */
-function commit(call: MoveCall, id: number, { from, to, agent, offline }: ReturnType<typeof prepare> & { from: string }) {
+function commit(call: MoveCall, id: number, plan: MovePlan) {
+  if (plan.waiting) return commitWaiting(call, id, plan);
+  const { from, to, agent, offline } = plan;
   const { tasks, admin, sessions } = call;
   const person = call.caller.key;
   const t = tasks.find(id);
@@ -220,9 +223,9 @@ export function moveTask(call: MoveCall): { action: LastAction } {
   if (caller.kind !== 'person' && caller.kind !== 'device') throw refused({ gate: 'role', reason: 'Only a person can move a task.' });
   const moves = tasks.deviceMoves;
   const from = String(p.from);
-  if (!from.trim() || !String(p.to).trim()) throw badRequest('from and to name the machines', 'to');
+  if (!String(p.to).trim()) throw badRequest('from and to name the machines', 'to');
   const t = tasks.find(p.task);
-  const plan = { ...prepare(call, t, from), from };
+  const plan = prepare(call, t, from);
   const action = moves.begin(t.id, plan.to);
   if (!action) throw refused({ gate: 'state', reason: 'the task is moving already' });
   const step = (run: () => void) =>

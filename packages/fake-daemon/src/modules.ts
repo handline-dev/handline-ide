@@ -393,8 +393,9 @@ function taskOf({ d, c, method, p }: { d: ModuleHost; c: Conn; method: string; p
     agent: c.role === ('agent' satisfies Role),
     script: d.script,
     callerNode,
-    move: () => moveTask({ tasks, admin, sessions, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) }),
-    places: () => taskPlaces({ tasks, admin, sessions, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) }, d.accounts),
+    move: () => moveTask({ tasks, admin, sessions, accounts: d.accounts, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) }),
+    places: () =>
+      taskPlaces({ tasks, admin, sessions, accounts: d.accounts, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) }),
   });
   return method === 'task.get' ? withPictures(answer as TaskDetail, d.uploads) : answer;
 }

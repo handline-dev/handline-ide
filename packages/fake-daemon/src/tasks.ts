@@ -144,12 +144,18 @@ export class FakeTasks extends TaskReviews {
   /** The end of a task.move: its new machine and person, and the daemon's note of it on the task. */
   movedDevice(
     id: number,
-    { device, runAs, note, seat }: { device: string; runAs: string | undefined; note: string; seat?: { from: string; to: string } },
+    {
+      device,
+      runAs,
+      note,
+      seat,
+      state,
+    }: { device: string; runAs: string | undefined; note: string; seat?: { from: string; to: string }; state?: 'doing' },
   ): void {
     const t = this.find(id);
-    this.addComment(t, { author: 'daemon', text: note });
+    if (note) this.addComment(t, { author: 'daemon', text: note });
     if (seat) (t.handoffLog ??= []).push({ at: this.now(), who: `${seat.from} → ${seat.to}`, text: note });
-    this.change(t, { device, run_as: runAs, ...(seat && { to: seat.to, acting: seat.to, turns: [] }) });
+    this.change(t, { device, run_as: runAs, ...(state && { state }), ...(seat && { to: seat.to, acting: seat.to, turns: [] }) });
   }
 
   edit(p: Record<string, unknown>, agent = false): void {

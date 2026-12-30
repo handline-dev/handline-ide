@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { RpcError } from '@handline/client';
+import type { AgentRef } from '@handline/contract';
 import { applySeeds } from '#src/seeds.ts';
 import { second, setup, until } from '#src/helpers.ts';
 
 const TASK = 1684;
 
 async function started(from = 'm-fake') {
-  const { client, daemon } = setup();
+  const { client, daemon, net } = setup();
   applySeeds(daemon, 'devices');
   daemon.tasks.place(TASK, from);
   daemon.tasks.deviceMoves.stepMs = 1;
@@ -18,7 +19,7 @@ async function started(from = 'm-fake') {
     await until(() => daemon.tasks.deviceMoves.last(TASK)?.state !== 'running');
     return get();
   };
-  return { client, daemon, get, move, ended };
+  return { client, daemon, net, get, move, ended };
 }
 
 test('task places lists available machines and reflects a move in progress', async () => {
@@ -128,5 +129,78 @@ test("another person's take over of an offline machine's task hands it to their 
   assert.equal(daemon.sessions.get(moved.acting!)?.fx.task?.id, TASK);
   assert.equal(daemon.sessions.get(holder)?.fx.task, null);
   assert.equal(moved.runs_on?.person, 'p2');
+  client.close();
+});
+
+/** A second task queued behind TASK, and a machine shared with the team where p1 is logged in for it. */
+async function queued() {
+  const move = await started();
+  const { client, daemon } = move;
+  const holder = (await client.call('task.get', { task: TASK })).to;
+  const { task: waiting } = (await client.call('task.new', { owner: holder, title: 'Next', request_id: 'n1' })) as { task: number };
+  const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.row.online !== false)!.node;
+  daemon.admin.shares.set({ key: 'share', node: to }, 'team', daemon.admin.personOfNode(to)!);
+  const account = daemon.accounts.list().accounts.find((a) => a.vendor === 'claude' && (a.person?.key ?? 'p1') === 'p1')!;
+  // No account is of this tool until logIn.
+  const settings = daemon.sessions.get(holder)!.settings;
+  settings.vendor = 'none';
+  const logIn = () => (settings.vendor = account.vendor);
+  const reason = async () => (await client.call('task.places', { task: waiting })).places.find((p) => p.node === to)?.unavailable_reason;
+  return { ...move, holder, waiting, to, logIn, reason };
+}
+
+test('a waiting task is sent to a new helper on a picked machine, and the agent keeps its own task', async () => {
+  const { client, daemon, move, holder, waiting, to, logIn, reason } = await queued();
+  const send = (from: string, request_id: string) => client.call('task.move', { task: waiting, from, to, request_id });
+  const before = await client.call('task.places', { task: waiting });
+  assert.equal(before.can_move, true);
+  assert.equal(before.wait_reason, 'Waiting for its agent or a helper');
+  assert.equal((await client.call('task.places', { task: TASK })).wait_reason, null);
+  assert.equal(await reason(), 'Not logged in');
+  await assert.rejects(send('', 'w0'), /Not logged in/);
+  logIn();
+  assert.equal(await reason(), null);
+  await assert.rejects(send('n-old', 'w1'), /moved already/);
+  await send('', 'w2');
+  await until(() => daemon.tasks.deviceMoves.last(waiting)?.state !== 'running');
+  const sent = await client.call('task.get', { task: waiting });
+  assert.equal(sent.device, to);
+  assert.equal(sent.state, 'doing');
+  assert.equal(daemon.sessions.get(sent.acting!)?.fx.view?.hired_from, holder);
+  assert.equal(daemon.sessions.get(holder)?.fx.task?.id, TASK);
+  await assert.rejects(move('m-fake', 'w3'), /already on that machine/);
+  client.close();
+});
+
+test("only the person an agent works for sends its waiting task, and a person's own seat of it takes one at a time", async () => {
+  const { client, daemon, net, holder, waiting, to } = await queued();
+  const other = second(daemon, net, { role: 'member', person: 'p2' });
+  await other.start();
+  assert.equal((await other.call('task.places', { task: waiting })).can_move, false);
+  await assert.rejects(
+    other.call('task.move', { task: waiting, from: '', to, request_id: 'o1' }),
+    (e: RpcError) => e.gate === 'role' && /still waiting/.test(e.message),
+  );
+  const seat = daemon.sessions.get(holder)!;
+  seat.fx = { ...seat.fx, view: { ...seat.fx.view, hired_from: 'another', owner: 'p2' } };
+  const places = await other.call('task.places', { task: waiting });
+  assert.equal(places.can_move, false);
+  assert.match(places.wait_reason!, /one task at a time/);
+  client.close();
+  other.close();
+});
+
+test("a helper's task that has not started is sent like a waiting one and stays with the helper", async () => {
+  const { client, daemon, holder, to, logIn } = await queued();
+  logIn();
+  const helper = daemon.sessions.get(holder)!;
+  helper.fx = { ...helper.fx, view: { ...helper.fx.view, hired_from: holder as AgentRef } };
+  helper.hasTerminal = false;
+  Object.assign(daemon.tasks.find(TASK), { state: 'queued', blockers: [] });
+  await client.call('task.move', { task: TASK, from: 'm-fake', to, request_id: 'h1' });
+  await until(() => daemon.tasks.deviceMoves.last(TASK)?.state !== 'running');
+  const sent = await client.call('task.get', { task: TASK });
+  assert.equal(sent.device, to);
+  assert.equal(sent.acting ?? sent.to, holder);
   client.close();
 });
