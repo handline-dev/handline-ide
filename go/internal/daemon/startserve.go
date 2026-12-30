@@ -218,7 +218,7 @@ func (d *Daemon) wireDevices() {
 
 // forgetMachine clears what names node, a machine that is leaving: a task's machine, a workspace's machine and an agent's last machine.
 func (d *Daemon) forgetMachine(node string) error {
-	if err := team.ForgetMachine(d.db, node); err != nil {
+	if err := team.ForgetMachine(d.db, node, d.nodes.Self); err != nil {
 		return err
 	}
 	return dbpkg.ForgetNode(d.db, node)

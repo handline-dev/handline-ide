@@ -2,6 +2,7 @@ package team
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,5 +28,27 @@ func TestSetWorkspaceMachineNeedsTheWorkspaceToBeThere(t *testing.T) {
 	}
 	if err := SetWorkspaceMachine(d, 2, "r1"); err == nil || !strings.Contains(err.Error(), "workspace 2 is gone") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// A workspace of a machine that is gone is the main computer's: its folders are read there.
+func TestForgetMachineGivesItsWorkspacesToTheMainComputer(t *testing.T) {
+	d := boardOf(t, t.TempDir())
+	run(t, d, `INSERT INTO workspaces(id, name, folder, machine, origins, unpushed, created_at) VALUES
+		(1, 'shop', '/w/shop', 'r1', '{"/w/shop":"git@h:o/shop.git"}', '{"/w/shop":3}', 0), (2, 'blog', '/w/blog', 'r2', '{}', '{}', 0)`)
+	if err := ForgetMachine(d, "r1", "m0"); err != nil {
+		t.Fatal(err)
+	}
+	if folders, err := FoldersOn(d, "m0"); err != nil || !slices.Equal(folders, []string{"/w/shop"}) {
+		t.Fatalf("read by the main computer: %v %v", folders, err)
+	}
+	if got, err := UnpushedOf(d, 1); err != nil || len(got) != 0 {
+		t.Fatalf("branches only on the gone machine: %v %v", got, err)
+	}
+	if got, err := OriginsOf(d, 1); err != nil || got["/w/shop"] != "git@h:o/shop.git" {
+		t.Fatalf("origin kept to clone from: %v %v", got, err)
+	}
+	if machine, _, err := WorkspaceMachine(d, 2); err != nil || machine != "r2" {
+		t.Fatalf("another machine's workspace: %q %v", machine, err)
 	}
 }

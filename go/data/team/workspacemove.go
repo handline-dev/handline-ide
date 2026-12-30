@@ -132,9 +132,10 @@ func AgentStatuses(q db.Q) (map[string]AgentStatus, error) {
 	return out, rows.Err()
 }
 
-// ForgetMachine takes node off the workspaces kept on it and its workspace copies, for a machine that is gone: they are kept on none, the main computer's own.
-func ForgetMachine(q db.Q, node string) error {
-	if _, err := q.Exec("UPDATE workspaces SET machine = NULL WHERE machine = ?", node); err != nil {
+// ForgetMachine gives the workspaces kept on node, a machine that is gone, to the main computer (main) and drops node's workspace
+// copies. The count of branches only on node goes with it; the origins stay, as a folder is cloned again from them.
+func ForgetMachine(q db.Q, node, main string) error {
+	if _, err := q.Exec("UPDATE workspaces SET machine = ?, unpushed = '{}' WHERE machine = ?", main, node); err != nil {
 		return err
 	}
 	_, err := q.Exec("DELETE FROM workspace_copies WHERE node = ?", node)
