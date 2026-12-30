@@ -2,7 +2,6 @@ package wsmove
 
 import (
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/store"
@@ -141,12 +141,10 @@ func TestThePushedSentenceReadsAClonedRemoteAndRemovesTheClone(t *testing.T) {
 	if err := db.RecordTaskChange(board, db.RecordedChange{Task: 8, Repo: src, Commits: other}, 1); err != nil {
 		t.Fatal(err)
 	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	port, err := cluster.FreePort()
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := l.Addr().(*net.TCPAddr).Port
-	l.Close()
 	d := exec.Command("git", "daemon", "--export-all", "--reuseaddr", "--listen=127.0.0.1", fmt.Sprintf("--port=%d", port), "--base-path="+served, served)
 	d.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := d.Start(); err != nil {

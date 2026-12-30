@@ -120,14 +120,14 @@ func newNode(o Opts, name string, i int) (*Node, error) {
 		port = o.BasePort + i
 	} else {
 		var err error
-		if port, err = freePort(); err != nil {
+		if port, err = FreePort(); err != nil {
 			return nil, err
 		}
 	}
 	return &Node{Name: name, Home: home, Socket: sock, Addr: "127.0.0.1:" + strconv.Itoa(port), o: o}, nil
 }
 
-// The ports freePort picks from: below the range the system hands out for outgoing connections and port 0 (32768 up on Linux, 49152
+// The ports FreePort picks from: below the range the system hands out for outgoing connections and port 0 (32768 up on Linux, 49152
 // up on macOS), so a port a stopped node leaves free is not taken by another cluster's connection or listener before it starts again.
 const (
 	portLow  = 20000
@@ -139,8 +139,8 @@ var (
 	portsUsed = map[int]bool{} // every port this process gave a node: never given twice, so clusters side by side never share one
 )
 
-// freePort is a free port no other node of this process has had.
-func freePort() (int, error) {
+// FreePort is a free port no other node of this process has had.
+func FreePort() (int, error) {
 	portMu.Lock()
 	defer portMu.Unlock()
 	for range 1000 {

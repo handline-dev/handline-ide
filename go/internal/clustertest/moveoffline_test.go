@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/storetest"
@@ -40,12 +40,10 @@ func TestAMoveOffAStoppedRunnerClonesTheRemoteAndTakesItsSessionsBack(t *testing
 	git(root, "clone", "-q", filepath.Join(served, "shop.git"), src)
 	git(src, "commit", "-q", "--allow-empty", "-m", "first")
 	git(src, "push", "-q", "origin", "HEAD:main")
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	port, err := cluster.FreePort()
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := l.Addr().(*net.TCPAddr).Port
-	l.Close()
 	daemon := exec.Command("git", "daemon", "--export-all", "--reuseaddr", "--listen=127.0.0.1", fmt.Sprintf("--port=%d", port),
 		"--base-path="+served, served)
 	daemon.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // git runs git-daemon beneath it: the whole group is stopped

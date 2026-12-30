@@ -9,6 +9,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/scheduler/procload"
 )
@@ -19,12 +20,10 @@ func TestARunnerAgentsServerReachesTheMasterByItsHeartbeat(t *testing.T) {
 	t.Parallel()
 	master, node, home, _, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.Waits.Sample = time.Second })
 	rn, _ := master.nodes.Runner(node)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	port, err := cluster.FreePort()
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
 	handle, err := rn.Open("bob", home, "cd "+home)
 	if err != nil {
 		t.Fatal(err)
@@ -66,12 +65,10 @@ func TestARunnerAgentsServerOpensThroughTheMaster(t *testing.T) {
 	master, node, home, _, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.Waits.Sample = time.Second })
 	viewer, _ := pair(t, master, "air")
 	rn, _ := master.nodes.Runner(node)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	port, err := cluster.FreePort()
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
 	handle, err := rn.Open("bob", home, "cd "+home)
 	if err != nil {
 		t.Fatal(err)

@@ -14,6 +14,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/handline/handline/go/internal/boardcopy"
+	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/holepunch"
 	"github.com/handline/handline/go/internal/relay/relaytest"
@@ -161,12 +162,11 @@ func relayedRunner(t *testing.T, punch holepunch.Settings, set ...func(*Config))
 	if m.First() != path.addr || len(m.Keys) == 0 {
 		t.Fatalf("joined %+v, want it at %s with a place on the relay", m, path.addr)
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0") // a port free now
+	port, err := cluster.FreePort()
 	if err != nil {
 		t.Fatal(err)
 	}
-	door = ln.Addr().String()
-	ln.Close()
+	door = fmt.Sprintf("127.0.0.1:%d", port)
 	var mu sync.Mutex
 	var lines []string
 	logged = func(s string) int {
