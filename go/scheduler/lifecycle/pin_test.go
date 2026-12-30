@@ -123,7 +123,7 @@ func TestAPausedPinTakesNoAgentEvenUnmetered(t *testing.T) {
 }
 
 // A pinned agent, one held by account_split manual, and one whose own account is paused, stale or full get the same account from a start
-// and from a move, and the person's switch offer names the account Place does.
+// and from a move.
 func TestAStartAndAMoveAgreeOnWhereAnAgentGoes(t *testing.T) {
 	walled := 99
 	for name, c := range map[string]struct {
@@ -155,13 +155,13 @@ func TestAStartAndAMoveAgreeOnWhereAnAgentGoes(t *testing.T) {
 	}
 }
 
-func TestTheSwitchOfferNamesTheAccountPlaceDoes(t *testing.T) {
+func TestTheClosestAccountIsTheOnePlaceNames(t *testing.T) {
 	r := pinRig(t, "")
 	walled := 99
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, pick: "b", by: map[string]AccountStatus{"a": {Exists: true, ShortTrusted: &walled}}}
 	placed, _ := r.l.Place("ann", nil, ForTheDaemon)
-	if offer := r.l.Closest("ann", nil); offer != placed || offer != "b" {
-		t.Fatalf("the offer %q, Place %q", offer, placed)
+	if closest := r.l.Closest("ann", nil); closest != placed || closest != "b" {
+		t.Fatalf("closest %q, Place %q", closest, placed)
 	}
 }
 

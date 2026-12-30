@@ -14,14 +14,13 @@ import (
 )
 
 // LimitWait is the one answer to whether an agent waits at a usage limit and what can be done about it: the status, AgentView.limit_wait,
-// the switch offer and agent.switch_now all read it. A paused account or a full workspace is no limit: no switch solves it.
+// and agent.switch_now all read it. A paused account or a full workspace is no limit: no switch solves it.
 type LimitWait struct {
 	Account      string // the account it waits on
 	Cause        string // usage or usage_7d
 	Since, Until int64  // Until is when Account has no full window left, 0 when not known
 	Text         string // the status line
 	LimitChoices
-	Offer string // the account a switch_offer offers, "" for none
 }
 
 // LimitChoices is what an agent at a usage limit can do about it.
@@ -44,7 +43,7 @@ type AccountReset struct {
 // what holds the agent does.
 func (v *Mover) LimitWait(agent string, row *db.AgentState) (w *LimitWait, err error) {
 	defer catch(&err)
-	s, derived := v.waiting(agent, row)
+	s, _ := v.waiting(agent, row)
 	if s == nil {
 		return nil, nil
 	}
@@ -60,12 +59,6 @@ func (v *Mover) LimitWait(agent string, row *db.AgentState) (w *LimitWait, err e
 		can = noSwitch
 	}
 	w.LimitChoices = v.launch().LimitChoices(agent, v.waitExclude(agent, s.From), can)
-	if len(w.Accounts) > 0 {
-		// A closed agent's wake is itself the work waiting.
-		if _, _, roomless := v.plan(agent, s.Cause, derived); roomless {
-			w.Offer = w.Accounts[0]
-		}
-	}
 	return w, nil
 }
 

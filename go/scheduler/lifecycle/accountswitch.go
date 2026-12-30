@@ -111,12 +111,7 @@ func (v *Mover) waitExclude(agent, from string) map[string]string {
 	return exclude
 }
 
-// OfferWords is the switch offer's line for a person, to named as they see it.
-func (v *Mover) OfferWords(to string) string {
-	return v.M.name(to) + " is the closest, and may reach its limit again soon."
-}
-
-// SwitchNow is a person's answer to the offer: the agent waiting at its wall starts on dest, or with dest "" on the closest account, now,
+// SwitchNow is a person's switch at a limit: the agent waiting at its wall starts on dest, or with dest "" on the closest account, now,
 // whatever the room test says of it; a wall, a full account and a pin still refuse. A start that fails leaves it waiting, on a fresh session
 // if the old one had to close. by is recorded on the log line.
 func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err error) {

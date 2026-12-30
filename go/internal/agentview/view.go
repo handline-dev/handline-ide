@@ -71,8 +71,6 @@ type Prompts interface {
 type NeedsYou struct {
 	Kind, Source, Title, Text string
 	Since                     int64
-	// Account is the account a switch_offer offers.
-	Account string
 	// Detail is the daemon's own words behind Text (a launcher's reason), for a Details fold; "" for none.
 	Detail string
 }
@@ -119,8 +117,8 @@ type Env struct {
 	ServerJobs func(agent string, jobs []Job, servers []procload.Server) map[int]string
 	// Screens is the agent's open screen sources and whether each is in use (AgentView.screens). Nil is none.
 	Screens func(agent string) []any
-	// LimitWait is the wait at a usage limit agent is in, nil for none: the status, limit_wait, account_switch's waiting and the switch
-	// offer are all made from the one answer. Nil is never.
+	// LimitWait is the wait at a usage limit agent is in, nil for none: the status and limit_wait are made from the one answer. Nil is
+	// never.
 	LimitWait func(agent string, row *db.AgentState) *LimitWait
 	// Away is the machine agent's session is on while that machine is offline, and since when (unix seconds); "" while it is not. Nil is
 	// never.
@@ -151,7 +149,6 @@ type LimitWait struct {
 	Text                 string // the status line
 	Accounts, OtherTools []string
 	First                *AccountReset
-	Offer                *NeedsYou // the switch_offer card, nil for none
 }
 
 // AccountReset is an account at its limit and when it is free, 0 when not known.
@@ -641,9 +638,6 @@ func (e *Env) compute(agent string, facts Facts) (view map[string]any, err error
 	if st.Reason != status.Wall { // something outranks the limit: it is not what the agent waits for
 		wait = nil
 	}
-	if needs == nil && wait != nil {
-		needs = wait.Offer // the offer leaves the state the wait's own, so it joins only now
-	}
 	var doing any
 	if e.Doing != nil && state == "running" && st.Reason != status.Background && !away { // no turn runs: what it last did is not what it does
 		if text, at, ok := e.Doing(agent); ok {
@@ -670,7 +664,7 @@ func (e *Env) compute(agent string, facts Facts) (view map[string]any, err error
 		"would_wake":            row != nil && must(e.WouldWake(row)),
 		"account":               account, "task": task, "cache_until": cache, "cache_expired": must(e.CacheExpired(agent)), "ctx_pct": ctx,
 		"has_dialog": word == "DIALOG", "needs_you": needsView(needs), "handoff": handoff, "doing": doing,
-		"account_switch": must(e.switchView(row, now, wait)), "limit_wait": limitWaitView(wait), "pending_move": must(e.pendingMove(row, now)), "status": st.Map(), "background": jobsView(jobs), "servers": servers,
+		"account_switch": must(e.switchView(row, now)), "limit_wait": limitWaitView(wait), "pending_move": must(e.pendingMove(row, now)), "status": st.Map(), "background": jobsView(jobs), "servers": servers,
 		"screens": e.screens(agent), "held_on": e.heldOn(agent), "seat_wait": seatWait, "needs_login": loginNeed,
 		"model_refused_on": e.modelRefusedOn(agent), "needs_github": e.githubNeed(agent), "move_failed": e.moveFailed(agent),
 	}, nil
@@ -748,22 +742,12 @@ func causeWord(kind string) string {
 	return kind
 }
 
-// switchView is AgentView.account_switch, nil when the agent is in none: the move under way, else the wait at a limit. waits is what a
+// switchView is AgentView.account_switch, the move under way, nil for none: a wait at a limit is limit_wait's to say. waits is what a
 // saving switch waits for before its move.
-func (e *Env) switchView(row *db.AgentState, now int64, wait *LimitWait) (any, error) {
+func (e *Env) switchView(row *db.AgentState, now int64) (any, error) {
 	s, err := db.LiveSwitch(e.Q, row, now)
-	if err != nil || s.Pending() {
+	if err != nil || s == nil || s.Pending() || s.Phase == db.SwitchWaiting {
 		return nil, err
-	}
-	var until any
-	if s == nil || s.Phase == db.SwitchWaiting {
-		if wait == nil {
-			return nil, nil
-		}
-		s = &db.AccountSwitch{Cause: wait.Cause, From: wait.Account, Phase: db.SwitchWaiting, Since: wait.Since}
-		if wait.Until != 0 {
-			until = stamp(wait.Until)
-		}
 	}
 	var to, waits any
 	if s.To != "" {
@@ -772,8 +756,7 @@ func (e *Env) switchView(row *db.AgentState, now int64, wait *LimitWait) (any, e
 	if s.Waits != "" {
 		waits = s.Waits
 	}
-	return map[string]any{"cause": causeWord(s.Cause), "phase": s.Phase, "from": s.From, "to": to, "since": stamp(s.Since), "until": until,
-		"waits": waits}, nil
+	return map[string]any{"cause": causeWord(s.Cause), "phase": s.Phase, "from": s.From, "to": to, "since": stamp(s.Since), "waits": waits}, nil
 }
 
 // pendingMove is AgentView.pending_move: a person's move waiting for the turn to end or for the note, nil when there is none.
@@ -813,9 +796,6 @@ func needsView(n *NeedsYou) any {
 		text = t
 	}
 	v := map[string]any{"kind": n.Kind, "since": stamp(n.Since), "title": clip(textsafe.Oneline(n.Title), titleCap), "text": text, "source": n.Source}
-	if n.Account != "" {
-		v["account"] = n.Account
-	}
 	if n.Detail != "" {
 		v["detail"] = clip(textsafe.Oneline(n.Detail), textCap)
 	}

@@ -80,7 +80,6 @@ var layer = map[string]int{
 	"agentctl/chatport/chatfake":      0,
 	"agentctl/connectproxy":           0,
 	"agentctl/delivery":               0,
-	"agentctl/dialogs":                0,
 	"agentctl/holder":                 0,
 	"agentctl/internal/oneline":       0,
 	"agentctl/peerinbox":              0,

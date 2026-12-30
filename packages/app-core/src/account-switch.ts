@@ -4,9 +4,9 @@ import type { Window } from '@handline/client';
 import { shownLeftOfUsed, windowRead } from '#src/accounts.ts';
 import { clockTime, dateTime, shortSpan } from '#src/time.ts';
 
-export type SwitchPhase = 'saving' | 'switching' | 'starting' | 'waiting';
+export type SwitchPhase = 'saving' | 'switching' | 'starting';
 
-/** The words the chat's turn row shows during a switch; null for a wait, which has its own line. */
+/** The words the chat's turn row shows during a switch; null for a phase it does not know. */
 export function switchWords(s: { phase: SwitchPhase; to: string | null; waits?: string | null }): string | null {
   if (s.phase === 'saving') return s.waits ? `Preparing to change accounts… · ${waitsWords(s.waits)}` : 'Preparing to change accounts…';
   if (s.phase === 'switching') return `Switching to ${s.to ?? 'another account'}…`;
@@ -19,7 +19,7 @@ export type MoveStep = { name: string; state: 'done' | 'now' | 'next' };
 
 const ORDER = ['saving', 'switching', 'starting'] as const;
 
-/** A move's three steps, in the order the daemon goes through them; null for a wait, which is not a move. The current step is the one
+/** A move's three steps, in the order the daemon goes through them; null for a phase it does not know. The current step is the one
  * its phase names, so a long step shows where it is and never looks stopped. */
 export function moveSteps(s: { phase: SwitchPhase; from: string; to: string | null; waits?: string | null }): {
   title: string;
@@ -28,7 +28,7 @@ export function moveSteps(s: { phase: SwitchPhase; from: string; to: string | nu
   /** It waits on the agent's background work, which agent.move_now ends. */
   background: boolean;
 } | null {
-  const at = ORDER.indexOf(s.phase as (typeof ORDER)[number]);
+  const at = ORDER.indexOf(s.phase);
   if (at < 0) return null;
   const names = [s.waits ? firstStep(s.waits) : 'Finish turn', `Close on ${s.from}`, `Start on ${s.to ?? 'the new account'}`];
   const background = s.phase === 'saving' && !!s.waits?.startsWith('background: ');

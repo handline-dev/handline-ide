@@ -8,7 +8,6 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
-	"github.com/handline/handline/go/scheduler/staymove"
 )
 
 // watchSwitch records each phase the view is told of, as phase:to.
@@ -29,15 +28,6 @@ func limitOf(t *testing.T, g *termMoveRig) *LimitWait {
 		t.Fatal(err)
 	}
 	return w
-}
-
-// offered is the account a switch_offer offers and since when the agent waits.
-func offered(t *testing.T, g *termMoveRig) (string, int64) {
-	t.Helper()
-	if w := limitOf(t, g); w != nil && w.Offer != "" {
-		return w.Offer, w.Since
-	}
-	return "", 0
 }
 
 // switchOf is the row as written.
@@ -358,35 +348,12 @@ func waitingRig(t *testing.T) *termMoveRig {
 	return g
 }
 
-func TestAWaitWithNoRoomOffersTheClosestAccount(t *testing.T) {
+func TestAWaitsChoicesLeaveOutTheAccountItWaitsOn(t *testing.T) {
 	g := waitingRig(t)
 	g.l.closest = "beta"
-	to, since := offered(t, g)
-	if to != "beta" || since == 0 {
-		t.Fatalf("%q %d", to, since)
-	}
+	limitOf(t, g)
 	if _, ok := g.l.excludedClosest["acct"]; !ok {
-		t.Fatalf("the offer may name the account it waits on: %v", g.l.excludedClosest)
-	}
-}
-
-func TestAWaitOffersNothingWhenItStaysByChoiceHasRoomOrIsNotWaiting(t *testing.T) {
-	g := waitingRig(t)
-	g.l.closest = "beta"
-	g.v.E.StayOrMove = func(staymove.Situation) (bool, string) { return false, "resets soon" }
-	if to, _ := offered(t, g); to != "" {
-		t.Fatalf("it stays by choice, offered %q", to)
-	}
-	g = waitingRig(t)
-	g.l.closest, g.l.dest = "beta", "gamma"
-	if to, _ := offered(t, g); to != "" {
-		t.Fatalf("an account has room, offered %q", to)
-	}
-	g = waitingRig(t)
-	g.l.closest = "beta"
-	db.ClearSwitch(g.m.Q, "a")
-	if to, _ := offered(t, g); to != "" {
-		t.Fatalf("not waiting, offered %q", to)
+		t.Fatalf("a switch may name the account it waits on: %v", g.l.excludedClosest)
 	}
 }
 
@@ -625,18 +592,12 @@ func TestAClosedAgentHeldAtAWallWaitsAndSwitchesLikeAParkedOne(t *testing.T) {
 	if s := limitOf(t, g); s != nil {
 		t.Fatalf("asleep with nothing waiting: %+v", s)
 	}
-	if to, _ := offered(t, g); to != "" {
-		t.Fatalf("asleep with nothing waiting, offered %q", to)
-	}
 	if _, err := db.AddRequest(g.m.Q, db.NewRequest{Requester: "p1", Target: "a", Body: "hi", Kind: "say"}); err != nil {
 		t.Fatal(err)
 	}
 	s := limitOf(t, g)
 	if s == nil || s.Account != "acct" || s.Cause != "usage" || s.Since == 0 || s.Until != reset {
 		t.Fatalf("%+v", s)
-	}
-	if to, since := offered(t, g); to != "beta" || since != s.Since {
-		t.Fatalf("%q %d", to, since)
 	}
 
 	before := g.row(t)
@@ -704,7 +665,7 @@ func TestAParkedAndAClosedAgentAtALimitGiveTheSameAnswer(t *testing.T) {
 		w.Since = 0 // each has waited since its own moment
 		got = append(got, *w)
 	}
-	if !reflect.DeepEqual(got[0], got[1]) || got[0].Until != reset || got[0].Offer != "beta" {
+	if !reflect.DeepEqual(got[0], got[1]) || got[0].Until != reset {
 		t.Fatalf("parked %+v, closed %+v", got[0], got[1])
 	}
 }

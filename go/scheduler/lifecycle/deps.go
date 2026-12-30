@@ -115,7 +115,7 @@ type Launch interface {
 	Place(agent string, exclude map[string]string, by Asker) (account, why string)
 	// PlaceFit is Place held to an account a new start fits on: a usage move does not go where it would not last.
 	PlaceFit(agent string, exclude map[string]string) (account, why string)
-	// Closest is, when no account has room, the account a person is offered: Place's ranking over those with no wall and not paused.
+	// Closest is, when no account has room, the account a person may still switch to: Place's ranking over those with no wall and not paused.
 	Closest(agent string, exclude map[string]string) string
 	// FullWait is acct's limit as it holds agent, the full window that lifts last; nil when no window is full.
 	FullWait(agent, acct string) *WakeWait

@@ -22,7 +22,7 @@ export function useSwitchLock(agent: string): string | null {
 }
 
 /** A move under way as one ring, a third per finished step, and its title; the current step and how long it has waited on hover.
- * Held on background work, Stop it and move ends the work and moves. Null for a wait. */
+ * Held on background work, Stop it and move ends the work and moves. */
 export function MoveSteps({ agent }: { agent: string }) {
   const s = useSwitch(agent)?.account_switch;
   const tick = useNow(1000);

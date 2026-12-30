@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	cli "github.com/handline/handline/go/agentctl/agent"
-	"github.com/handline/handline/go/agentctl/dialogs"
 	"github.com/handline/handline/go/agentctl/peerinbox"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
@@ -48,9 +47,8 @@ func (p *Parts) localTerminals() map[string]bool {
 	return p.LC.term.LocalTerminals()
 }
 
-// limitWaitOf is the view's copy of the wait at a usage limit, with the card for the offer: it goes to the closest account if a person says
-// so, and goes on waiting if nobody does.
-func limitWaitOf(mover *lifecycle.Mover, w *lifecycle.LimitWait) *agentview.LimitWait {
+// limitWaitOf is the view's copy of the wait at a usage limit.
+func limitWaitOf(w *lifecycle.LimitWait) *agentview.LimitWait {
 	if w == nil {
 		return nil
 	}
@@ -58,10 +56,6 @@ func limitWaitOf(mover *lifecycle.Mover, w *lifecycle.LimitWait) *agentview.Limi
 		OtherTools: w.OtherTools}
 	if w.First != nil {
 		out.First = &agentview.AccountReset{Account: w.First.Account, Until: w.First.Until}
-	}
-	if w.Offer != "" {
-		out.Offer = &agentview.NeedsYou{Kind: dialogs.SwitchOffer, Source: "daemon", Since: w.Since, Account: w.Offer,
-			Title: "Every account is at its limit", Text: mover.OfferWords(w.Offer)}
 	}
 	return out
 }

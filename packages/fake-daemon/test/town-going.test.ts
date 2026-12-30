@@ -8,10 +8,8 @@ test('the town office: the one on hold switches account, the stopped one tries a
   applySeeds(daemon, 'town');
   await client.start();
   const view = async (agent: string) => (await client.call('agents.list', {})).agents.find((x) => x.key === agent)!;
-  assert.deepEqual(
-    [(await view('handline.guide')).account_switch?.phase, (await view('handline.guide')).status?.reason],
-    ['waiting', 'wall'],
-  );
+  const held = await view('handline.guide'); // local-ref-ok
+  assert.deepEqual([!!held.limit_wait, held.status?.reason], [true, 'wall']);
   assert.equal((await view('handline.checker')).status?.reason, 'stalled');
   assert.equal((await view('handline.sleeper')).status?.state, 'off');
   await client.call('agent.switch_now', { agent: 'handline.guide', account: 'alpha', request_id: 'tg-1' });

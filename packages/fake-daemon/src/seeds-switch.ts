@@ -1,4 +1,4 @@
-// Seeds for an account switch under way: each phase the working line draws, and the offer when no account has room.
+// Seeds for an account switch under way, each phase the working line draws, and for the waits at a limit.
 import type { FakeDaemon } from '#src/daemon.ts';
 import { SCREEN_LOGIN_SEEDS } from '#src/seeds-screen-login.ts';
 import { SCREEN_WINDOW_SEEDS } from '#src/seeds-screen-window.ts';
@@ -10,14 +10,11 @@ const ARCH = 'handline.architect'; // local-ref-ok
 const inTwoHours = () => new Date(Date.now() + 2 * 3_600_000).toISOString();
 
 /** Puts the architect, on alpha at its 5-hour limit, in an account switch. */
-function switching(
-  d: FakeDaemon,
-  sw: { phase: 'saving' | 'switching' | 'starting' | 'waiting'; to: string | null; until?: string; waits?: string },
-): void {
+function switching(d: FakeDaemon, sw: { phase: 'saving' | 'switching' | 'starting'; to: string | null; waits?: string }): void {
   const s = d.sessions.get(ARCH)!;
   const since = new Date(Date.now() - 20_000).toISOString();
   s.fx.account = sw.to === 'beta' && sw.phase === 'starting' ? 'beta' : 'alpha';
-  s.fx.view = { ...s.fx.view, account_switch: { cause: 'usage', from: 'alpha', since, until: null, ...sw } };
+  s.fx.view = { ...s.fx.view, limit_wait: undefined, account_switch: { cause: 'usage', from: 'alpha', since, ...sw } };
 }
 
 /** The architect waiting at alpha's 5-hour limit, as limit_wait tells it: what a switch can take, and what else there is. */
@@ -25,9 +22,10 @@ function limited(d: FakeDaemon, can: { accounts?: string[]; other_tools?: string
   const s = d.sessions.get(ARCH)!;
   const since = new Date(Date.now() - 60_000).toISOString();
   const until = inTwoHours();
-  switching(d, { phase: 'waiting', to: null, until });
+  s.fx.account = 'alpha';
   s.fx.view = {
     ...s.fx.view,
+    account_switch: undefined,
     status: { state: 'stopped', reason: 'wall', text: "waiting for alpha's 5h window (100%)", since, until, tasks: [] },
     limit_wait: {
       account: 'alpha',
@@ -67,21 +65,4 @@ export const SWITCH_SEEDS: Record<string, Seed> = {
   },
   'limit-nothing': (d) => limited(d, { first_reset: true }),
   'limit-pinned': (d) => limited(d, {}),
-  /** The same wait with no account to spare: the card offers beta, and agent.switch_now takes it. */
-  'switch-offer': (d) => {
-    limited(d, { accounts: ['beta'] });
-    const s = d.sessions.get(ARCH)!;
-    const since = new Date(Date.now() - 60_000).toISOString();
-    s.fx.view = {
-      ...s.fx.view,
-      needs_you: {
-        kind: 'switch_offer',
-        since,
-        title: 'Every account is at its limit',
-        text: 'beta is the closest, and may reach its limit again soon.',
-        source: 'daemon',
-        account: 'beta',
-      },
-    };
-  },
 };

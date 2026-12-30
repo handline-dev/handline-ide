@@ -78,7 +78,7 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 				if err != nil {
 					cfg.Log("  agent view: %s: %v", agent, err)
 				}
-				return limitWaitOf(m, wait)
+				return limitWaitOf(wait)
 			},
 		}
 	}

@@ -160,13 +160,11 @@ export const TOWN_SEEDS: Record<string, Seed> = {
     const base = AGENTS.find((a) => a.name === 'handline.auditor')!;
     const at = new Date().toISOString();
     for (const m of MARKED) {
-      const wait = { cause: 'usage', from: base.account ?? 'beta', phase: 'waiting' as const, to: null, until: null, since: at };
-      // The wall's reset sits on the status only: the bar reads it from there when the switch has none.
       const reset = m.switches ? new Date(new Date().setHours(14, 0, 0, 0)).toISOString() : null;
-      const limit = { account: wait.from, since: at, until: reset, accounts: ['alpha'], other_tools: [], first_reset: null };
+      const limit = { account: base.account ?? 'beta', since: at, until: reset, accounts: ['alpha'], other_tools: [], first_reset: null };
       const view = {
         status: { ...m.status, until: reset, since: at, tasks: [] },
-        ...(m.switches ? { account_switch: wait, limit_wait: limit } : {}),
+        ...(m.switches ? { limit_wait: limit } : {}),
       };
       d.sessions.set(m.name, newSession({ ...base, name: m.name, state: m.state, wall: false, task: m.task ?? null, view }, at));
       d.structure(m.name);

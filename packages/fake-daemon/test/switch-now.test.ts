@@ -16,7 +16,7 @@ async function seeded(seed: string) {
 }
 
 test('a wait at a limit switches only to the accounts it lists, the first of them when none is named', async () => {
-  for (const [seed, to] of [['switch-waiting'], ['limit-room'], ['limit-rooms'], ['switch-offer'], ['limit-rooms', 'delta']]) {
+  for (const [seed, to] of [['switch-waiting'], ['limit-room'], ['limit-rooms'], ['limit-rooms', 'delta']]) {
     const s = await seeded(seed);
     await s.go(to);
     assert.equal((await s.view()).account_switch?.to, to ?? 'beta', seed);

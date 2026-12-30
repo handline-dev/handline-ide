@@ -34,7 +34,7 @@ func (m *Manager) startupScreens(agent, handle string) (bool, string) {
 
 // handleStartupDialog is any other dialog a launch stops at - the vendor's screens change, and each one that was not named left the
 // wake failing until it read FATAL with no word of what was on screen. handled is false when there is none. Nothing is pressed: a dialog
-// the table (go/agentctl/dialogs) does not give the daemon to answer is a person's, shown in its own words.
+// the daemon is not given to answer is a person's, shown in its own words.
 func (m *Manager) handleStartupDialog(agent, handle string) (handled bool, why string) {
 	seen := m.Term.ScreenBlocker(handle)
 	if seen == nil || seen.Kind != term.Modal {

@@ -370,18 +370,19 @@ func TestAParkIsByHandFirstThenMovingThenAWall(t *testing.T) {
 	}
 }
 
-// A usage move goes only where the agent fits: with none, a walled agent waits for its reset (roomless) and is not moved where it would not
+// A usage move goes only where the agent fits: with none, a walled agent waits for its reset and is not moved where it would not
 // last. A move off an account it cannot run on takes the most room.
 func TestAUsageMoveGoesOnlyWhereItFitsAndAMoveOffAnUnusableAccountTakesTheMostRoom(t *testing.T) {
 	for _, kind := range []string{"usage", "usage_7d", PausedTrigger, LoginTrigger, EndedTrigger} {
 		g := newTermMoveRig(t)
 		g.l.dest, g.l.why = "", "no account fits"
-		dest, _, roomless := g.v.plan("a", kind, true)
+		const starting = true
+		dest, _ := g.v.plan("a", kind, starting)
 		if want := !outTrigger(kind); len(g.l.fitOnly) != 1 || g.l.fitOnly[0] != want {
 			t.Fatalf("%s: asked fitOnly %v, want %v", kind, g.l.fitOnly, want)
 		}
-		if usageTrigger(kind) && (dest != "" || !roomless) {
-			t.Fatalf("%s with no account that fits: moved to %q (roomless %v), want a wait for the reset", kind, dest, roomless)
+		if usageTrigger(kind) && dest != "" {
+			t.Fatalf("%s with no account that fits: moved to %q, want a wait for the reset", kind, dest)
 		}
 	}
 }
@@ -392,7 +393,7 @@ func TestAPauseIsAMoveOffAnAccountThatCannotBeUsed(t *testing.T) {
 	}
 }
 
-// A move whose pick names the account it is on stays there, and no switch offer is due.
+// A move whose pick names the account it is on stays there.
 func TestAMoveThePickKeepsOnItsAccountStays(t *testing.T) {
 	g := newTermMoveRig(t)
 	g.l.dest = "acct"

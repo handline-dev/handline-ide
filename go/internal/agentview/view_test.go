@@ -10,7 +10,6 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/handline/handline/go/agentctl/dialogs"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
@@ -912,32 +911,6 @@ func TestTheLimitDialogTheDaemonHandlesIsNobodysToAnswer(t *testing.T) {
 	}
 }
 
-func TestAnOfferToSwitchKeepsTheWaitsStateAndNamesItsAccount(t *testing.T) {
-	r := newRig(t, "a")
-	if err := db.SetParked(r.env.Q, "a", states.Parked, 9000, string(verdict.ParkWall), "usage"); err != nil {
-		t.Fatal(err)
-	}
-	r.env.LimitWait = func(string, *db.AgentState) *LimitWait {
-		return &LimitWait{Account: "alpha", Cause: "usage", Since: 4000, Offer: &NeedsYou{Kind: dialogs.SwitchOffer, Source: "daemon", Since: 4000,
-			Title: "No account has room to spare", Text: "beta", Account: "beta"}}
-	}
-	r.env.RefreshOne("a")
-	v := r.stored(t, "a")
-	n, _ := v["needs_you"].(map[string]any)
-	if v["has_dialog"] != false || v["state"] == "waiting" || n["account"] != "beta" || n["kind"] != "switch_offer" {
-		t.Fatalf("%v", v)
-	}
-	if st := v["status"].(map[string]any); st["reason"] == "you" {
-		t.Fatalf("nobody must answer it: %v", st)
-	}
-}
-
-func TestAnotherNeedHasNoAccountField(t *testing.T) {
-	if v := needsView(&NeedsYou{Kind: "usage", Since: 1}).(map[string]any); v["account"] != nil {
-		t.Fatalf("%v", v)
-	}
-}
-
 func TestTheViewCarriesTheAccountSwitchWhileItIsLive(t *testing.T) {
 	r := newRig(t, "a")
 	r.state(t, "a", states.Running, "")
@@ -948,7 +921,7 @@ func TestTheViewCarriesTheAccountSwitchWhileItIsLive(t *testing.T) {
 	db.SetSwitch(r.env.Q, db.AccountSwitch{Agent: "a", Cause: "forced", From: "alpha", To: "beta", Phase: db.SwitchStarting, Since: 4990})
 	r.env.RefreshOne("a")
 	s := r.stored(t, "a")["account_switch"].(map[string]any)
-	if s["cause"] != "move" || s["phase"] != "starting" || s["from"] != "alpha" || s["to"] != "beta" || s["until"] != nil || s["since"] != "1970-01-01T01:23:10Z" ||
+	if s["cause"] != "move" || s["phase"] != "starting" || s["from"] != "alpha" || s["to"] != "beta" || s["since"] != "1970-01-01T01:23:10Z" ||
 		s["waits"] != nil {
 		t.Fatalf("%v", s)
 	}
@@ -963,34 +936,14 @@ func TestTheViewCarriesTheAccountSwitchWhileItIsLive(t *testing.T) {
 		return &LimitWait{Account: "alpha", Cause: "usage", Since: 4990, Until: 9000}
 	}
 	r.env.RefreshOne("a")
-	s = r.stored(t, "a")["account_switch"].(map[string]any)
-	if s["to"] != nil || s["until"] != "1970-01-01T02:30:00Z" || s["phase"] != "waiting" {
-		t.Fatalf("%v", s)
+	if v := r.stored(t, "a"); v["account_switch"] != nil || v["limit_wait"] == nil {
+		t.Fatalf("a wait is limit_wait's: %v", v)
 	}
 	db.ClearSwitch(r.env.Q, "a")
 	r.env.LimitWait = nil
 	r.env.RefreshOne("a")
 	if v := r.stored(t, "a"); v["account_switch"] != nil {
 		t.Fatalf("%v", v["account_switch"])
-	}
-}
-
-func TestAnOfferStandsOnlyWhenNoOtherNeedDoesButSurvivesTheDialogItsWaitHides(t *testing.T) {
-	offer := &NeedsYou{Kind: dialogs.SwitchOffer, Source: "daemon", Since: 4000, Title: "t", Account: "beta"}
-	r := newRig(t, "a")
-	if err := db.SetParked(r.env.Q, "a", states.Parked, 9000, string(verdict.ParkWall), "usage"); err != nil {
-		t.Fatal(err)
-	}
-	r.env.LimitWait = func(string, *db.AgentState) *LimitWait { return &LimitWait{Account: "alpha", Offer: offer} }
-	r.env.NeedsYou = func(string) *NeedsYou { return &NeedsYou{Kind: "permission", Source: "hook", Since: 4000} }
-	r.env.RefreshOne("a")
-	if n := r.stored(t, "a")["needs_you"].(map[string]any); n["kind"] != "permission" {
-		t.Fatalf("%v", n)
-	}
-	r.env.LimitDialogOwned = func(string) bool { return true }
-	r.env.RefreshOne("a")
-	if n := r.stored(t, "a")["needs_you"].(map[string]any); n["kind"] != dialogs.SwitchOffer {
-		t.Fatalf("%v", n)
 	}
 }
 

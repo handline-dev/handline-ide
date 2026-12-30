@@ -45,7 +45,7 @@ test('a window that has ended has no room to tell, and of two spent ones the lat
   assert.deepEqual(row(null, null, 0).slice(0, 1), [100]);
 });
 
-test('the box is locked while saving, switching and starting, not while waiting', () => {
+test('the box is locked while saving, switching and starting', () => {
   assert.equal(switchWords({ phase: 'saving', to: null }), 'Preparing to change accounts…');
   assert.equal(switchWords({ phase: 'saving', to: null, waits: 'the turn to end' }), 'Preparing to change accounts… · after this turn');
   assert.equal(
@@ -58,7 +58,6 @@ test('the box is locked while saving, switching and starting, not while waiting'
   );
   assert.equal(switchWords({ phase: 'switching', to: 'beta' }), 'Switching to beta…');
   assert.equal(switchWords({ phase: 'starting', to: 'beta' }), 'Starting on beta…');
-  assert.equal(switchWords({ phase: 'waiting', to: null }), null);
 });
 
 test("a move's three steps: the phase's step is now, those before done, those after next", () => {
@@ -71,7 +70,6 @@ test("a move's three steps: the phase's step is now, those before done, those af
   );
   assert.equal(moveSteps({ phase: 'saving', from: 'alpha', to: null, waits: 'the turn to end' })!.steps[0].name, 'Finish this turn');
   assert.equal(moveSteps({ phase: 'saving', from: 'alpha', to: null, waits: 'its handoff note' })!.steps[0].name, 'Write the handoff note');
-  assert.equal(moveSteps({ phase: 'waiting', from: 'alpha', to: null }), null);
 });
 
 test('a move held on background work names the job and how long it has waited, and can be moved now', () => {

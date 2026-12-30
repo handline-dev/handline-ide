@@ -658,7 +658,7 @@ func (l *Launcher) PlaceFit(agent string, exclude map[string]string) (string, st
 	return acct, ""
 }
 
-// Closest is what a person is offered when no account has room: Place's ranking over the accounts canTake passes with only the wall
+// Closest is what a person may still switch to when no account has room: Place's ranking over the accounts canTake passes with only the wall
 // tested, the most weekly headroom where the pick takes none of them. "" for a held agent, or when a wall or a pause rules them all out.
 func (l *Launcher) Closest(agent string, exclude map[string]string) string {
 	m := l.machineOf(agent)

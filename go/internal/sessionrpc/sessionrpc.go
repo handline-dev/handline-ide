@@ -111,7 +111,7 @@ type Env struct {
 	// ChatsRefusal is why the caller may not read the chats kept on machine, as chats.read refuses them, nil when it may; unset, no
 	// caller is refused.
 	ChatsRefusal func(c *rpc.Conn, machine string) error
-	// SwitchNow moves an agent waiting at its wall to the account a person chose past the room test, "" for the closest (a switch_offer); nil serves no agent.switch_now.
+	// SwitchNow moves an agent waiting at its wall to the account a person chose past the room test, "" for the closest; nil serves no agent.switch_now.
 	SwitchNow func(call Call, agent, account string) (ok bool, said string, err error)
 	// ForceStart lets an agent's work the machine's load holds go past the limits once; nil serves no agent.force_start.
 	ForceStart func(agent string) (ok bool, said string, err error)

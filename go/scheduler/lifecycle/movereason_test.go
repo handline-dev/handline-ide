@@ -94,12 +94,6 @@ func TestAMoveSaysTheAccountsName(t *testing.T) {
 	if got := m.repickReason("ann", "delta", "gamma"); got != "Its prompt cache had expired, so it moved to Work, whose week still needs 8.0 pt/h of work to be used by its end." {
 		t.Errorf("repick: %q", got)
 	}
-	if got := (&Mover{M: m}).OfferWords("gamma"); got != "Work is the closest, and may reach its limit again soon." {
-		t.Errorf("offer: %q", got)
-	}
-	if got := (&Mover{M: m}).OfferWords("delta"); got != "delta is the closest, and may reach its limit again soon." {
-		t.Errorf("offer, no name: %q", got)
-	}
 	named := &WakeWait{Account: "gamma", Label: "Work", Pct: 100, Window: "5h", Reset: eleven}
 	if got := waitReason(named); got != "Work's 5-hour window was at 100% (resets 11:00)." {
 		t.Errorf("wait: %q", got)

@@ -120,10 +120,9 @@ const BASE: Record<string, (h: Call) => unknown> = {
   'agent.switch_now': (h) => {
     const { p, actor, script, agent } = h;
     const s = agent();
-    const sw = s.fx.view?.account_switch;
     const wait = s.fx.view?.limit_wait;
     const no = (reason: string) => refused({ gate: 'state', reason });
-    if (!wait || sw?.phase !== 'waiting') throw no(`<@${s.fx.name}> is not waiting for an account`);
+    if (!wait) throw no(`<@${s.fx.name}> is not waiting for an account`);
     // None named takes the best of limit_wait.accounts, as the daemon does. The fake takes only those; the daemon also takes a named
     // account left out for being just left, which the fake does not model.
     const to = typeof p.account === 'string' && p.account ? p.account : wait.accounts[0];
@@ -132,8 +131,9 @@ const BASE: Record<string, (h: Call) => unknown> = {
     if (!wait.accounts.includes(to)) throw no(`${to} cannot take <@${s.fx.name}> now`);
     s.fx.account = to;
     // The wall was the old account's: it holds the agent no longer.
-    const { needs_you: _offer, status: _wall, limit_wait: _limit, ...view } = s.fx.view ?? {};
-    s.fx.view = { ...view, account_switch: { ...sw, phase: 'switching', to, until: null, since: new Date().toISOString() } };
+    const { status: _wall, limit_wait: _limit, ...view } = s.fx.view ?? {};
+    const since = new Date().toISOString();
+    s.fx.view = { ...view, account_switch: { cause: 'usage', from: wait.account, phase: 'switching', to, since } };
     script.setState(s, s.state, actor);
     return script.accepted('Switched.');
   },

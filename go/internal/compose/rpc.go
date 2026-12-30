@@ -272,7 +272,7 @@ func (c controls) Compact(call sessionrpc.Call, agent string) (bool, string, err
 	return c.lc.Manager.Compact(agent, c.status(agent), call.By)
 }
 
-// viaMover is a call of the lifecycle's mover: the forced move for agent.move, the answer to a switch_offer for agent.switch_now.
+// viaMover is a call of the lifecycle's mover: the forced move for agent.move, the switch at a limit for agent.switch_now.
 func (c controls) viaMover(do func(m *lifecycle.Mover, agent, account, by string) (bool, string, error)) func(sessionrpc.Call, string, string) (bool, string, error) {
 	return func(call sessionrpc.Call, agent, account string) (bool, string, error) {
 		if c.lc.Mover == nil {

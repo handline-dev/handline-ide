@@ -73,7 +73,7 @@ Move an agent now: to `account`, or without it to the account its kept move name
 
 ### `agent.switch_now`
 
-Start an agent waiting at its usage limit on the account a person chose, or the one with the most room, now: the answer to a needs_you of kind switch_offer. Only the room test is skipped: an account at a limit, one with no free slot and a pin still refuse.
+Start an agent waiting at its usage limit on the account a person chose, or the one with the most room, now: a switch from its limit_wait. Only the room test is skipped: an account at a limit, one with no free slot and a pin still refuse.
 
 ### `agent.unstall`
 

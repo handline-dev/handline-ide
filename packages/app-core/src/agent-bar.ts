@@ -148,7 +148,7 @@ function stopOf(a: AgentView, c: BarContext, act: string | null): AgentBar | nul
       return bar('stop', 'connect', `${c.name} runs on ${tool}`, { reason: 'not connected', actions: ['connect'] });
     return bar('stop', 'login', `${c.name} needs your ${tool} account`, { actions: ['login'] });
   }
-  const need = a.needs_you?.source === 'daemon' && a.needs_you.kind !== 'switch_offer' ? a.needs_you : null;
+  const need = a.needs_you?.source === 'daemon' ? a.needs_you : null;
   const base = need ? { since: need.since, detail: need.detail ?? null } : {};
   const said = need?.text ? plain(need.text).replace(/^could(?: not|n't) start:\s*/i, '') : null;
   if (need && act) {

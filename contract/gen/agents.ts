@@ -139,7 +139,7 @@ export type AgentView = {
   fire?: ("usage" | "usage_7d" | "context") | null;
   /** Why the agent's configuration cannot be read, as one line; null when it can. When set, `kind` is absent (and the model, effort and the other fields that come from the configuration are null or absent). Absent from a daemon that does not serve it yet. */
   config_error?: string | null;
-  /** Set while the agent waits on a decision only a person at its terminal can make. Fed by hooks (PermissionRequest and the permission and question Notification kinds) and by the session file saying status `waiting` with `waitingFor` (`permission prompt` is the one measured; the file has no needs or tempo key), never by reading the screen; for a Chat agent, by its open stream prompt alone (source stream), which goes when it is answered or the session ends, its text the tool and its target or the question asked; for any other agent the tool and its target come from the PermissionRequest hook event; cleared by the hook that follows (PostToolUse, UserPromptSubmit, Stop, SessionEnd) or when the session file stops saying it. While set, except for kind `switch_offer`, `state` is `waiting`, `has_dialog` is true and `attention` is `alert`. null when none. */
+  /** Set while the agent waits on a decision only a person at its terminal can make. Fed by hooks (PermissionRequest and the permission and question Notification kinds) and by the session file saying status `waiting` with `waitingFor` (`permission prompt` is the one measured; the file has no needs or tempo key), never by reading the screen; for a Chat agent, by its open stream prompt alone (source stream), which goes when it is answered or the session ends, its text the tool and its target or the question asked; for any other agent the tool and its target come from the PermissionRequest hook event; cleared by the hook that follows (PostToolUse, UserPromptSubmit, Stop, SessionEnd) or when the session file stops saying it. While set, `state` is `waiting`, `has_dialog` is true and `attention` is `alert`. null when none. */
   needs_you?: NeedsYou | null;
   /** Set while a session hands off or restarts, so a chat that sits still can say why. Cleared when the new session's start item appears. Every change is an agent.changed. A handoff that waits for a usage window to reset shows `writing` only; it is not `starting` until a launch is due. null when none. Absent from a daemon that does not serve it. */
   handoff?: {
@@ -151,20 +151,18 @@ export type AgentView = {
     settings?: string[];
     since: Timestamp;
   } | null;
-  /** The account switch the agent is in, from the limit being reached until the new session has started, written as each step begins; every step is an agent.changed. null when none. Absent from a daemon that does not serve it. */
+  /** The account switch under way, from the limit being reached until the new session has started (a wait at a limit is `limit_wait`), written as each step begins; every step is an agent.changed. null when none. Absent from a daemon that does not serve it. */
   account_switch?: {
     /** Why it is switching, in the words of handoff.cause: `usage`, `usage_7d`, `usage_early`, `move` for a person's order, `login`, `ended`, `pinned`. An open set. */
     cause: string;
-    /** `saving`: the limit was reached and its progress is being saved; `to` is not decided. `switching`: the old session is closing for `to`. `starting`: the session on `to` is launching. `waiting`: it stays on `from` until `until`, because the account resets soon or no account has room. */
-    phase: "saving" | "switching" | "starting" | "waiting";
-    /** The account it is leaving, or waits on. */
+    /** `saving`: the limit was reached and its progress is being saved; `to` is not decided. `switching`: the old session is closing for `to`. `starting`: the session on `to` is launching. */
+    phase: "saving" | "switching" | "starting";
+    /** The account it is leaving. */
     from: AccountRef;
-    /** The account it goes to, null while saving or waiting. */
+    /** The account it goes to, null while saving. */
     to: AccountRef | null;
     /** When this phase began. */
     since: Timestamp;
-    /** When a wait ends, null for any other phase. */
-    until: Timestamp | null;
     /** While `saving`, what the move waits for before it begins, in words; null when nothing is known, and for any other phase. */
     waits?: string | null;
   } | null;
@@ -380,17 +378,15 @@ export type AgentSettingValues = {
 };
 
 export type NeedsYou = {
-  /** permission: a tool or a folder waits for a yes. question: the agent asked the person something. usage: the session limit's choice, only while the daemon is not handling that limit itself (x-dialogs usage_limit_choice). dialog: any other (a start-up dialog the daemon will not answer included), and any the daemon does not know: unknown is a person. stuck: the daemon retried, restarted and relaunched the agent and it is still stuck: one card, gone when the trouble is. trust: the vendor waits at its folder-trust screen. start_failed: the last starts failed and the agent is stalled. no_session: wakes were made and no session started. credits: no account can run the agent's model, its own having no usage credits for it. switch_offer: the agent is parked at its usage limit because no account has room to spare, and it may start on `account` now (agent.switch_now). Not answering keeps it waiting, so unlike every other kind it does not set `state` to `waiting` or `has_dialog`, and it tells no stall. The same event is never two cards, and a load hold is never stuck. */
-  kind: "permission" | "question" | "usage" | "dialog" | "stuck" | "trust" | "start_failed" | "no_session" | "switch_offer" | "credits";
+  /** permission: a tool or a folder waits for a yes. question: the agent asked the person something. usage: the session limit's choice, only while the daemon is not handling that limit itself (x-dialogs usage_limit_choice). dialog: any other (a start-up dialog the daemon will not answer included), and any the daemon does not know: unknown is a person. stuck: the daemon retried, restarted and relaunched the agent and it is still stuck: one card, gone when the trouble is. trust: the vendor waits at its folder-trust screen. start_failed: the last starts failed and the agent is stalled. no_session: wakes were made and no session started. credits: no account can run the agent's model, its own having no usage credits for it. The same event is never two cards, and a load hold is never stuck. */
+  kind: "permission" | "question" | "usage" | "dialog" | "stuck" | "trust" | "start_failed" | "no_session" | "credits";
   since: Timestamp;
-  /** The card's title: plain, one line, at most 40 characters, chosen from the kind and where it came from. daemon: 'Waiting for folder trust' (trust), 'Stuck at a start-up dialog' (a start-up dialog it will not answer), 'Stuck after restarts' (stuck), 'Won't start' (start_failed), 'Woke but didn't start' (no_session), 'Every account is at its limit' (switch_offer), 'Its model can't run on any account' (credits). hook, session, stream: 'Waiting for your OK' (permission), 'Asked you a question' (question), 'Usage limit: choose what to do' (usage), 'Waiting at a dialog' (dialog). */
+  /** The card's title: plain, one line, at most 40 characters, chosen from the kind and where it came from. daemon: 'Waiting for folder trust' (trust), 'Stuck at a start-up dialog' (a start-up dialog it will not answer), 'Stuck after restarts' (stuck), 'Won't start' (start_failed), 'Woke but didn't start' (no_session), 'Its model can't run on any account' (credits). hook, session, stream: 'Waiting for your OK' (permission), 'Asked you a question' (question), 'Usage limit: choose what to do' (usage), 'Waiting at a dialog' (dialog). */
   title: string;
   /** The card's description, a full sentence under the title, from the hook, the session file or the daemon's record; never read from the screen. It does not name the agent: the card is in that agent's chat. */
   text: string | null;
   /** hook: the PermissionRequest hook. notification: Claude Code's Notification hook, a prompt nobody answered. session: the session's own file (sessions/<pid>.json status waiting and waitingFor). daemon: the daemon's own record (a start-up dialog it will not answer, a dialog it cannot get past, an agent it could not heal); never a task. stream: a Chat agent's ask on its session's stream, while its prompt is open; for a Chat agent its hooks and session file are not read. capture: an agent's hl screen waits on a person's answer to capture an app, while its prompt is open; it comes before the other sources. */
   source: "hook" | "notification" | "session" | "daemon" | "stream" | "capture";
-  /** The account a switch_offer offers, the one closest to having room, asked again at each change of the view. Absent for any other kind. */
-  account?: AccountRef;
   /** The daemon's own words behind text, for a Details fold: a failed start's reason as the launcher gave it (start_failed, no_session), or why no other account can take it (credits). Absent when there are none. */
   detail?: string;
 };

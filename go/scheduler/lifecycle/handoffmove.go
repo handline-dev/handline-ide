@@ -175,16 +175,16 @@ func lastLeft(q db.Q, agent string) string {
 // never back to the account it just left before that resets, so one wall is one move.
 func (v *Mover) MovePlan(agent, kind string, starting bool) (dest, why string, err error) {
 	defer catch(&err)
-	dest, why, _ = v.plan(agent, kind, starting)
+	dest, why = v.plan(agent, kind, starting)
 	return dest, why, nil
 }
 
-// plan is MovePlan; roomless says the policy wanted a move and no account has room for it.
-func (v *Mover) plan(agent, kind string, starting bool) (dest, why string, roomless bool) {
+// plan is MovePlan without the catch.
+func (v *Mover) plan(agent, kind string, starting bool) (dest, why string) {
 	m := v.M
 	here, _, ok := v.E.Reading(m.Q, agent)
 	if !ok || here == "" {
-		return "", "no account is recorded for it", false
+		return "", "no account is recorded for it"
 	}
 	now := m.now()
 	w := v.E.Windows(here, agent)
@@ -199,9 +199,9 @@ func (v *Mover) plan(agent, kind string, starting bool) (dest, why string, rooml
 	}
 	if !outTrigger(kind) && v.launch().ManualSplit(agent) {
 		if v.launch().HeldByVendor(agent) {
-			return "", "its vendor's terms keep it on " + m.name(here) + " - it waits there for its reset", false
+			return "", "its vendor's terms keep it on " + m.name(here) + " - it waits there for its reset"
 		}
-		return "", "account_split is manual - it waits on " + m.name(here) + " for its reset", false
+		return "", "account_split is manual - it waits on " + m.name(here) + " for its reset"
 	}
 	work := starting || len(must(db.QueuedFor(m.Q, agent))) > 0
 	if !outTrigger(kind) {
@@ -212,19 +212,19 @@ func (v *Mover) plan(agent, kind string, starting bool) (dest, why string, rooml
 			s.TurnEndedS = &ago
 		}
 		if move, why := v.E.StayOrMove(s); !move {
-			return "", why, false
+			return "", why
 		}
 	}
 	// A usage move goes only where the agent fits; with none an early move stays and a walled agent waits for its reset, at most the
 	// soonest 5-hour reset. A move off an account it cannot run on takes the most room.
 	dest, why = v.place(agent, kind, v.moveExclude(agent, here))
 	if dest == "" {
-		return "", why, true
+		return "", why
 	}
 	if dest == here {
-		return "", m.name(here) + " is still the place for it", false
+		return "", m.name(here) + " is still the place for it"
 	}
-	return dest, "it has room", false
+	return dest, "it has room"
 }
 
 // place is where a move of kind goes: a usage move only where the agent fits, a move off an account it cannot run on where Place says.
@@ -252,8 +252,8 @@ func (v *Mover) closePlan(agent, kind, dest string) (string, string) {
 	if dest != "" {
 		return v.forcedPlan(agent, dest, "") // a model a move names is written before its close
 	}
-	there, why, _ := v.plan(agent, kind, false)
-	return there, why
+	const starting = false // a close starts nothing
+	return v.plan(agent, kind, starting)
 }
 
 // forcedPlan holds a person's chosen destination to the same room test.

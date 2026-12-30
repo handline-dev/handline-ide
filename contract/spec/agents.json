@@ -533,7 +533,7 @@
         "type": "null"
        }
       ],
-      "description": "Set while the agent waits on a decision only a person at its terminal can make. Fed by hooks (PermissionRequest and the permission and question Notification kinds) and by the session file saying status `waiting` with `waitingFor` (`permission prompt` is the one measured; the file has no needs or tempo key), never by reading the screen; for a Chat agent, by its open stream prompt alone (source stream), which goes when it is answered or the session ends, its text the tool and its target or the question asked; for any other agent the tool and its target come from the PermissionRequest hook event; cleared by the hook that follows (PostToolUse, UserPromptSubmit, Stop, SessionEnd) or when the session file stops saying it. While set, except for kind `switch_offer`, `state` is `waiting`, `has_dialog` is true and `attention` is `alert`. null when none."
+      "description": "Set while the agent waits on a decision only a person at its terminal can make. Fed by hooks (PermissionRequest and the permission and question Notification kinds) and by the session file saying status `waiting` with `waitingFor` (`permission prompt` is the one measured; the file has no needs or tempo key), never by reading the screen; for a Chat agent, by its open stream prompt alone (source stream), which goes when it is answered or the session ends, its text the tool and its target or the question asked; for any other agent the tool and its target come from the PermissionRequest hook event; cleared by the hook that follows (PostToolUse, UserPromptSubmit, Stop, SessionEnd) or when the session file stops saying it. While set, `state` is `waiting`, `has_dialog` is true and `attention` is `alert`. null when none."
      },
      "handoff": {
       "oneOf": [
@@ -590,14 +590,13 @@
           "enum": [
            "saving",
            "switching",
-           "starting",
-           "waiting"
+           "starting"
           ],
-          "description": "`saving`: the limit was reached and its progress is being saved; `to` is not decided. `switching`: the old session is closing for `to`. `starting`: the session on `to` is launching. `waiting`: it stays on `from` until `until`, because the account resets soon or no account has room."
+          "description": "`saving`: the limit was reached and its progress is being saved; `to` is not decided. `switching`: the old session is closing for `to`. `starting`: the session on `to` is launching."
          },
          "from": {
           "type": "string",
-          "description": "The account it is leaving, or waits on.",
+          "description": "The account it is leaving.",
           "x-ref": "account"
          },
          "to": {
@@ -610,22 +609,11 @@
             "type": "null"
            }
           ],
-          "description": "The account it goes to, null while saving or waiting."
+          "description": "The account it goes to, null while saving."
          },
          "since": {
           "$ref": "#/components/schemas/Timestamp",
           "description": "When this phase began."
-         },
-         "until": {
-          "oneOf": [
-           {
-            "$ref": "#/components/schemas/Timestamp"
-           },
-           {
-            "type": "null"
-           }
-          ],
-          "description": "When a wait ends, null for any other phase."
          },
          "waits": {
           "oneOf": [
@@ -644,15 +632,14 @@
          "phase",
          "from",
          "to",
-         "since",
-         "until"
+         "since"
         ]
        },
        {
         "type": "null"
        }
       ],
-      "description": "The account switch the agent is in, from the limit being reached until the new session has started, written as each step begins; every step is an agent.changed. null when none. Absent from a daemon that does not serve it."
+      "description": "The account switch under way, from the limit being reached until the new session has started (a wait at a limit is `limit_wait`), written as each step begins; every step is an agent.changed. null when none. Absent from a daemon that does not serve it."
      },
      "limit_wait": {
       "oneOf": [
@@ -1439,10 +1426,9 @@
        "trust",
        "start_failed",
        "no_session",
-       "switch_offer",
        "credits"
       ],
-      "description": "permission: a tool or a folder waits for a yes. question: the agent asked the person something. usage: the session limit's choice, only while the daemon is not handling that limit itself (x-dialogs usage_limit_choice). dialog: any other (a start-up dialog the daemon will not answer included), and any the daemon does not know: unknown is a person. stuck: the daemon retried, restarted and relaunched the agent and it is still stuck: one card, gone when the trouble is. trust: the vendor waits at its folder-trust screen. start_failed: the last starts failed and the agent is stalled. no_session: wakes were made and no session started. credits: no account can run the agent's model, its own having no usage credits for it. switch_offer: the agent is parked at its usage limit because no account has room to spare, and it may start on `account` now (agent.switch_now). Not answering keeps it waiting, so unlike every other kind it does not set `state` to `waiting` or `has_dialog`, and it tells no stall. The same event is never two cards, and a load hold is never stuck."
+      "description": "permission: a tool or a folder waits for a yes. question: the agent asked the person something. usage: the session limit's choice, only while the daemon is not handling that limit itself (x-dialogs usage_limit_choice). dialog: any other (a start-up dialog the daemon will not answer included), and any the daemon does not know: unknown is a person. stuck: the daemon retried, restarted and relaunched the agent and it is still stuck: one card, gone when the trouble is. trust: the vendor waits at its folder-trust screen. start_failed: the last starts failed and the agent is stalled. no_session: wakes were made and no session started. credits: no account can run the agent's model, its own having no usage credits for it. The same event is never two cards, and a load hold is never stuck."
      },
      "since": {
       "$ref": "#/components/schemas/Timestamp"
@@ -1450,7 +1436,7 @@
      "title": {
       "type": "string",
       "maxLength": 40,
-      "description": "The card's title: plain, one line, at most 40 characters, chosen from the kind and where it came from. daemon: 'Waiting for folder trust' (trust), 'Stuck at a start-up dialog' (a start-up dialog it will not answer), 'Stuck after restarts' (stuck), 'Won't start' (start_failed), 'Woke but didn't start' (no_session), 'Every account is at its limit' (switch_offer), 'Its model can't run on any account' (credits). hook, session, stream: 'Waiting for your OK' (permission), 'Asked you a question' (question), 'Usage limit: choose what to do' (usage), 'Waiting at a dialog' (dialog)."
+      "description": "The card's title: plain, one line, at most 40 characters, chosen from the kind and where it came from. daemon: 'Waiting for folder trust' (trust), 'Stuck at a start-up dialog' (a start-up dialog it will not answer), 'Stuck after restarts' (stuck), 'Won't start' (start_failed), 'Woke but didn't start' (no_session), 'Its model can't run on any account' (credits). hook, session, stream: 'Waiting for your OK' (permission), 'Asked you a question' (question), 'Usage limit: choose what to do' (usage), 'Waiting at a dialog' (dialog)."
      },
      "text": {
       "oneOf": [
@@ -1474,11 +1460,6 @@
        "capture"
       ],
       "description": "hook: the PermissionRequest hook. notification: Claude Code's Notification hook, a prompt nobody answered. session: the session's own file (sessions/<pid>.json status waiting and waitingFor). daemon: the daemon's own record (a start-up dialog it will not answer, a dialog it cannot get past, an agent it could not heal); never a task. stream: a Chat agent's ask on its session's stream, while its prompt is open; for a Chat agent its hooks and session file are not read. capture: an agent's hl screen waits on a person's answer to capture an app, while its prompt is open; it comes before the other sources."
-     },
-     "account": {
-      "type": "string",
-      "description": "The account a switch_offer offers, the one closest to having room, asked again at each change of the view. Absent for any other kind.",
-      "x-ref": "account"
      },
      "detail": {
       "type": "string",
@@ -2575,7 +2556,7 @@
   },
   {
    "name": "agent.switch_now",
-   "summary": "Start an agent waiting at its usage limit on the account a person chose, or the one with the most room, now: the answer to a needs_you of kind switch_offer. Only the room test is skipped: an account at a limit, one with no free slot and a pin still refuse.",
+   "summary": "Start an agent waiting at its usage limit on the account a person chose, or the one with the most room, now: a switch from its limit_wait. Only the room test is skipped: an account at a limit, one with no free slot and a pin still refuse.",
    "paramStructure": "by-name",
    "params": [
     {
