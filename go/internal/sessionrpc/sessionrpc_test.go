@@ -115,11 +115,16 @@ func (r *rig) dial(agent bool) *conn {
 	return c
 }
 
+// patience only stops a hung test: a call may run ps and lsof, each bounded by toolTimeout, and takes seconds on a loaded machine.
+const patience = 3 * toolTimeout
+
 func (c *conn) call(method string, params map[string]any) map[string]any {
 	c.t.Helper()
 	c.id++
 	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": c.id, "method": method, "params": params})
-	c.c.SetDeadline(time.Now().Add(5 * time.Second))
+	if err := c.c.SetDeadline(time.Now().Add(patience)); err != nil {
+		c.t.Fatal(err)
+	}
 	c.c.Write(append(b, '\n'))
 	line, err := c.r.ReadBytes('\n')
 	if err != nil {

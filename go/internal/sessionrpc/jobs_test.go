@@ -125,7 +125,7 @@ func TestStopOneShellEndsItAndNothingAbove(t *testing.T) {
 	r, _, c := jobsRig(t, nil)
 	viewLists(t, r, shellAndSubagent)
 	started(r, "b1", out)
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) { // until the job holds its output
+	for end := time.Now().Add(patience); ; time.Sleep(20 * time.Millisecond) { // until the job holds its output
 		if open, _ := holders([]string{out}); len(open[out]) > 0 {
 			break
 		}
@@ -134,7 +134,7 @@ func TestStopOneShellEndsItAndNothingAbove(t *testing.T) {
 		}
 	}
 	result(t, c.call("agent.job.stop", map[string]any{"agent": "ann", "job": "b1", "request_id": rid("s1")}))
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(patience); ; time.Sleep(20 * time.Millisecond) {
 		jobs := result(t, c.call("agent.jobs", map[string]any{"agent": "ann"}))["jobs"].([]any)
 		if len(jobs) == 1 {
 			break
@@ -213,7 +213,7 @@ func TestStopAMonitorEndsTheGroupWhoseCommandLineHoldsItsCommand(t *testing.T) {
 	r, _, c := jobsRig(t, nil)
 	transcriptOf(t, r, fmt.Sprintf(monitorCall, command), monitorResult)
 	viewLists(t, r, `[{"kind":"monitor","id":"m1","label":"watch","since":"1970-01-01T00:01:00Z"}]`)
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(patience); ; time.Sleep(20 * time.Millisecond) {
 		if procs, err := processTable(); err == nil {
 			if _, err := monitorGroup(procs, os.Getpid(), command); err == nil {
 				break
@@ -224,7 +224,7 @@ func TestStopAMonitorEndsTheGroupWhoseCommandLineHoldsItsCommand(t *testing.T) {
 		}
 	}
 	result(t, c.call("agent.job.stop", map[string]any{"agent": "ann", "job": "m1", "request_id": rid("m-stop")}))
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(patience); ; time.Sleep(20 * time.Millisecond) {
 		procs, _ := processTable()
 		if _, err := monitorGroup(procs, os.Getpid(), command); err != nil {
 			break
@@ -297,7 +297,7 @@ func TestServerJobsNamesTheShellWhoseGroupHoldsTheServersProcess(t *testing.T) {
 	r, _, _ := jobsRig(t, nil)
 	started(r, "b1", out)
 	jobs := []RunningJob{{ID: "b1", Type: "shell", Name: "shell: dev"}}
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(patience); ; time.Sleep(20 * time.Millisecond) {
 		if open, _ := holders([]string{out}); len(open[out]) > 0 {
 			got := ServerJobs(r.e.DB, r.ann, os.Getpid(), jobs, map[int]int{5173: open[out][0], 9000: outside.Process.Pid})
 			if len(got) != 1 || got[5173] != "b1" {
