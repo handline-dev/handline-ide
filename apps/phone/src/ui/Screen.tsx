@@ -4,7 +4,6 @@ import { Keyboard, KeyboardAvoidingView, StyleSheet, View, type LayoutChangeEven
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ICON_SPEC } from '@handline/app-ui';
 import { TextButton } from '#src/ui/Button.tsx';
-import { SkeletonRows } from '#src/ui/Skeleton.tsx';
 import { usePushedDown } from '#src/ui/NetworkBar.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { useBottomBar } from '#src/ui/Toast.tsx';
@@ -46,9 +45,9 @@ export function Screen({ children, bar }: { children: ReactNode; bar?: ReactNode
   );
 }
 
-/** A read's place until it is there: grey rows, or why not with Retry. */
-export function Waiting({ failed, retry }: { failed: boolean; retry: () => void }) {
-  if (!failed) return <SkeletonRows />;
+/** A read's place until it is there: the grey shape of what it brings (`children`), or why not with Retry. */
+export function Waiting({ failed, retry, children }: { failed: boolean; retry: () => void; children: ReactNode }) {
+  if (!failed) return children;
   return (
     <View style={s.middle}>
       <Txt tone="muted">Did not load</Txt>

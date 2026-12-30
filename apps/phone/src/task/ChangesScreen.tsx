@@ -7,9 +7,10 @@ import { countedFiles } from '@handline/app-core/tasks';
 import { useRead } from '@handline/app-data';
 import { diffLayout } from '#src/task/diffLayout.ts';
 import { Counts } from '#src/task/ChangeFiles.tsx';
-import { Line } from '#src/task/FileScreen.tsx';
+import { CodeShape, Line } from '#src/task/FileScreen.tsx';
 import { BarButton } from '#src/ui/BarButton.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
+import { SkeletonLine } from '#src/ui/Skeleton.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -65,7 +66,15 @@ export function ChangesScreen({ route }: StaticScreenProps<{ task: number; at?: 
   if (!read.data)
     return (
       <Screen>
-        <Waiting failed={read.isError} retry={() => void read.refetch()} />
+        <Waiting failed={read.isError} retry={() => void read.refetch()}>
+          <View style={[s.head, { borderColor: theme.line }]}>
+            <View style={s.name}>
+              <SkeletonLine width="72%" />
+            </View>
+            <SkeletonLine width={56} kind="sub" />
+          </View>
+          <CodeShape />
+        </Waiting>
       </Screen>
     );
   return (

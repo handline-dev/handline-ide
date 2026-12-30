@@ -7,6 +7,7 @@ import { STATE_WORD, stateKey } from '@handline/app-core/tasks';
 import { useDirectory, useTagOf } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
+import { taskLayout } from '#src/task/Shape.tsx';
 import { TaskFacts } from '#src/task/TaskFacts.tsx';
 import { waitWhy } from '#src/task/waitWhy.ts';
 import { AgentLink } from '#src/ui/AgentLink.tsx';
@@ -51,8 +52,8 @@ export function State({ t, who }: { t: TaskDetail; who: string | null }) {
   const why = open && key !== 'waiting' && !t.blockers.length ? waitWhy(dir, t) : null;
   return (
     <View style={s.col}>
-      <View style={s.line}>
-        <View style={[s.pill, { backgroundColor: wash(colour) }]}>
+      <View style={taskLayout.state}>
+        <View style={[taskLayout.pill, s.pill, { backgroundColor: wash(colour) }]}>
           {mark.turns ? (
             <Spinning>
               <mark.icon size={14} color={colour} strokeWidth={3} />
@@ -101,8 +102,7 @@ export function State({ t, who }: { t: TaskDetail; who: string | null }) {
 
 const s = StyleSheet.create({
   col: { gap: 6 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   fact: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   name: { flexShrink: 1 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 5 },
 });

@@ -40,6 +40,7 @@ import { replyFields, rowOf, type Reply } from '#src/chat/reply.ts';
 import { Row, rowKey } from '#src/chat/Row.tsx';
 import type { Replies } from '#src/chat/Said.tsx';
 import { LatestPill } from '#src/chat/LatestPill.tsx';
+import { chatLayout, ChatShape } from '#src/chat/Shapes.tsx';
 import { LiveLine } from '#src/chat/Steps.tsx';
 import { UnreadLine } from '#src/chat/UnreadLine.tsx';
 import { ServerRow } from '#src/page/ServerRow.tsx';
@@ -49,7 +50,7 @@ import { SendBox } from '#src/marks/held.ts';
 import { FilesOf } from '#src/ui/Markdown.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
 import { BoxHead } from '#src/ui/NoteBox.tsx';
-import { SIDE, useTheme } from '#src/ui/theme.ts';
+import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 const shown = (r: ChatRow) => 'events' in r || r.kind === 'record' || !drawsNothing(r);
@@ -78,7 +79,7 @@ export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
   // One chat whether a prompt stands or not, so its list keeps its place and its box the keyboard.
   if (!prompt) return <Talk agent={agent} answer={state.bar ? bar : undefined} barUp={!!state.bar} />;
   const ask = (
-    <View style={s.row}>
+    <View style={chatLayout.row}>
       <PromptAsk p={prompt} a={a} />
     </View>
   );
@@ -236,7 +237,7 @@ function Talk({
                 style={s.list}
                 data={rows}
                 extraData={live}
-                contentContainerStyle={s.content}
+                contentContainerStyle={chatLayout.content}
                 keyboardDismissMode="interactive"
                 keyboardShouldPersistTaps="handled"
                 maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: following ? 0.2 : -1 }}
@@ -245,7 +246,7 @@ function Talk({
                 renderItem={({ item, index }) => (
                   <>
                     {index === unreadAt && <UnreadLine />}
-                    <View style={s.row}>
+                    <View style={chatLayout.row}>
                       <Row
                         r={item}
                         lines={lines}
@@ -278,7 +279,7 @@ function Talk({
                 ListFooterComponent={
                   <>
                     {showLive && (
-                      <View style={s.row}>
+                      <View style={chatLayout.row}>
                         <LiveLine live={live} />
                       </View>
                     )}
@@ -287,7 +288,9 @@ function Talk({
                 }
               />
             ) : (
-              <Waiting failed={chat.status === 'error'} retry={chat.refetch} />
+              <Waiting failed={chat.status === 'error'} retry={chat.refetch}>
+                <ChatShape />
+              </Waiting>
             )}
             {chat.status === 'ready' && above && <LatestPill onPress={down} />}
           </FilesOf.Provider>
@@ -299,8 +302,6 @@ function Talk({
 
 const s = StyleSheet.create({
   list: { flex: 1 },
-  content: { paddingVertical: 12 },
-  row: { paddingHorizontal: SIDE, paddingVertical: 8 },
   older: { paddingVertical: 12 },
   none: { textAlign: 'center', paddingVertical: 64 },
 });

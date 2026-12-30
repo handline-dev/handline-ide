@@ -6,8 +6,8 @@ import { StyleSheet, Switch, View } from 'react-native';
 import { effortLabel, listedModel, modelGroups, modelParts, modelWord, toolOfModel, type ToolModel } from '@handline/app-core/shared';
 import { EFFORTS, useAgentOptions, useRead, useWrite, type ReadResult } from '@handline/app-data';
 import { AccountLine } from '#src/agent/AccountLine.tsx';
-import { Group, Label, Line } from '#src/settings/Group.tsx';
-import { SkeletonRows } from '#src/ui/Skeleton.tsx';
+import { Group, GroupShape, Label, label, Line } from '#src/settings/Group.tsx';
+import { SkeletonLine } from '#src/ui/Skeleton.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -22,7 +22,21 @@ const GROUP = (s: Item) => (s.key === 'model' || s.key === 'effort' ? RUNS_ON : 
 export function CostGroups({ agent }: { agent: string }) {
   const read = useRead('settings.list', { agent });
   const list = (read.data?.settings ?? []).filter(SHOWN);
-  if (read.isPending) return <SkeletonRows count={4} height={52} />;
+  if (read.isPending)
+    return (
+      <>
+        <View>
+          <Label text={RUNS_ON.toUpperCase()} />
+          <GroupShape lines={3} value />
+        </View>
+        <View>
+          <View style={label}>
+            <SkeletonLine width={96} kind="meta" />
+          </View>
+          <GroupShape lines={1} value />
+        </View>
+      </>
+    );
   return (
     <>
       {[RUNS_ON, ...new Set(list.map(GROUP).filter((g) => g !== RUNS_ON))].map((g) => {

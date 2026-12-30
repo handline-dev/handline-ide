@@ -4,8 +4,8 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useNameOf, useRead } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Node } from '@handline/client';
-import { Group, Line } from '#src/settings/Group.tsx';
-import { SkeletonRows } from '#src/ui/Skeleton.tsx';
+import { Group, GroupShape, Line } from '#src/settings/Group.tsx';
+import { Waiting } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -18,19 +18,24 @@ export function PeopleScreen() {
   const me = useMe();
   return (
     <ScrollView contentContainerStyle={s.groups}>
-      {read.isPending && <SkeletonRows count={3} />}
-      <Group>
-        {people.map((p, i) => (
-          <Line
-            key={p.key}
-            label={p.key === me ? `${p.display_name} · You` : p.display_name}
-            sub={[p.role === 'owner' ? 'Owner' : 'Member', nodes && count(nodes.filter((n) => n.person === p.key).length, 'device')]
-              .filter(Boolean)
-              .join(' · ')}
-            last={i === people.length - 1}
-          />
-        ))}
-      </Group>
+      {read.data ? (
+        <Group>
+          {people.map((p, i) => (
+            <Line
+              key={p.key}
+              label={p.key === me ? `${p.display_name} · You` : p.display_name}
+              sub={[p.role === 'owner' ? 'Owner' : 'Member', nodes && count(nodes.filter((n) => n.person === p.key).length, 'device')]
+                .filter(Boolean)
+                .join(' · ')}
+              last={i === people.length - 1}
+            />
+          ))}
+        </Group>
+      ) : (
+        <Waiting failed={read.isError} retry={() => void read.refetch()}>
+          <GroupShape lines={3} two />
+        </Waiting>
+      )}
     </ScrollView>
   );
 }
@@ -64,12 +69,23 @@ export function DevicesScreen() {
       .join(' · ');
   return (
     <ScrollView contentContainerStyle={s.groups}>
-      {read.isPending && <SkeletonRows count={3} />}
-      <Group>
-        {nodes.map((n, i) => (
-          <Line key={n.id} label={n.name} mark={nodes.length > 1 && n.shared && <Shared />} sub={subOf(n)} last={i === nodes.length - 1} />
-        ))}
-      </Group>
+      {read.data ? (
+        <Group>
+          {nodes.map((n, i) => (
+            <Line
+              key={n.id}
+              label={n.name}
+              mark={nodes.length > 1 && n.shared && <Shared />}
+              sub={subOf(n)}
+              last={i === nodes.length - 1}
+            />
+          ))}
+        </Group>
+      ) : (
+        <Waiting failed={read.isError} retry={() => void read.refetch()}>
+          <GroupShape lines={3} two />
+        </Waiting>
+      )}
     </ScrollView>
   );
 }

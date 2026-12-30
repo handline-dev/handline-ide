@@ -2,15 +2,17 @@
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { useLayoutEffect } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import { countedFiles, type DiffRow } from '@handline/app-core/tasks';
 import { useFile, useRead, why } from '@handline/app-data';
 import { changedFile, pathOf } from '#src/task/filePath.ts';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
+import { SkeletonLine } from '#src/ui/Skeleton.tsx';
 import { useTheme } from '#src/ui/theme.ts';
-import { Txt } from '#src/ui/Txt.tsx';
+import { LINE_HEIGHT, Txt } from '#src/ui/Txt.tsx';
 
 type Params = { path: string; task?: number; agent?: string };
+const isPicture = (path: string) => /\.(?:png|jpe?g|gif|webp)$/i.test(pathOf(path));
 const NONE = 0; // no task: the read is off
 
 export function FileScreen({ route }: StaticScreenProps<Params>) {
@@ -32,15 +34,13 @@ export function FileScreen({ route }: StaticScreenProps<Params>) {
   if (task !== undefined && all.isPending)
     return (
       <Screen>
-        <Waiting failed={false} retry={() => undefined} />
+        <Waiting failed={false} retry={() => undefined}>
+          {isPicture(path) ? <PictureWait /> : <CodeShape />}
+        </Waiting>
       </Screen>
     );
   if (changed && task !== undefined) return <Change task={task} repo={changed.repo} path={changed.path} />;
-  return /\.(?:png|jpe?g|gif|webp)$/i.test(pathOf(path)) ? (
-    <Picture agent={agent ?? null} path={pathOf(path)} />
-  ) : (
-    <Plain agent={agent} path={pathOf(path)} />
-  );
+  return isPicture(path) ? <Picture agent={agent ?? null} path={pathOf(path)} /> : <Plain agent={agent} path={pathOf(path)} />;
 }
 
 function Counts({ added, deleted }: { added: number; deleted: number }) {
@@ -82,7 +82,9 @@ function Picture({ agent, path }: { agent: string | null; path: string }) {
       {f.kind === 'drawn' ? (
         <Image source={{ uri: f.url }} style={s.fill} contentFit="contain" accessibilityLabel={path} />
       ) : (
-        <Waiting failed={f.kind !== 'loading'} retry={f.retry} />
+        <Waiting failed={f.kind !== 'loading'} retry={f.retry}>
+          <PictureWait />
+        </Waiting>
       )}
     </Screen>
   );
@@ -96,11 +98,36 @@ function Rows({ rows, failed, retry }: { rows?: DiffRow[]; failed: boolean; retr
       {rows ? (
         <FlatList data={rows} keyExtractor={(_, i) => String(i)} initialNumToRender={40} renderItem={({ item }) => <Line r={item} />} />
       ) : (
-        <Waiting failed={failed} retry={retry} />
+        <Waiting failed={failed} retry={retry}>
+          <CodeShape />
+        </Waiting>
       )}
     </Screen>
   );
 }
+
+/** Lines of code to come: how far each is set in, and its width as a percentage; an empty one has none. */
+// prettier-ignore
+const CODE: [number, number][] = [
+  [0, 62], [0, 48], [0, 0], [0, 70], [16, 54], [16, 78], [32, 44], [32, 66], [16, 12], [16, 58], [0, 6], [0, 0], [0, 56],
+  [16, 72], [16, 40], [32, 62], [32, 50], [16, 10], [0, 6], [0, 0], [0, 66], [16, 46], [16, 74], [16, 34], [0, 6],
+];
+
+/** A file while it loads: line numbers, and lines set in as code is. */
+export const CodeShape = () => (
+  <View accessibilityLabel="Loading">
+    {CODE.map(([inset, width], i) => (
+      <View key={i} style={s.line}>
+        <View style={[s.no, s.noShape]}>
+          <SkeletonLine width={16} kind="code" />
+        </View>
+        <View style={[s.fill, { paddingLeft: inset + 14 }]}>{width > 0 && <SkeletonLine width={`${width}%`} kind="code" />}</View>
+      </View>
+    ))}
+  </View>
+);
+
+const PictureWait = () => <ActivityIndicator style={s.fill} accessibilityLabel="Loading" />;
 
 export function Line({ r }: { r: DiffRow }) {
   const theme = useTheme();
@@ -123,6 +150,7 @@ const s = StyleSheet.create({
   said: { textAlign: 'center' },
   counts: { flexDirection: 'row', gap: 6 },
   line: { flexDirection: 'row', gap: 6, paddingRight: 10, paddingVertical: 1 },
-  mono: { fontFamily: 'Menlo', fontSize: 12.5, lineHeight: 18 },
+  mono: { fontFamily: 'Menlo', fontSize: 12.5, lineHeight: LINE_HEIGHT.code },
   no: { width: 42, textAlign: 'right' },
+  noShape: { alignItems: 'flex-end' },
 });

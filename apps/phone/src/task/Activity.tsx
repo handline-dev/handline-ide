@@ -6,6 +6,7 @@ import { agoOrDate, isPerson, runCommand, runOutcome } from '@handline/app-core/
 import { useNameOf } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
 import { Command, ProposalBar } from '#src/requests/ProposalAsk.tsx';
+import { taskLayout } from '#src/task/Shape.tsx';
 import { namesIn, type ThreadItem } from '#src/task/thread.ts';
 import { AgentLink } from '#src/ui/AgentLink.tsx';
 import { Face } from '#src/ui/Face.tsx';
@@ -13,7 +14,7 @@ import { FileLinks } from '#src/ui/FileLinks.tsx';
 import { Fold } from '#src/ui/Fold.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Thumbs } from '#src/ui/Pictures.tsx';
-import { SIDE, useTheme } from '#src/ui/theme.ts';
+import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 const EVENT_ICON = { Hand, UserRound, Check, Trash2, Pencil, Undo2, Send, Play, CircleDot };
@@ -29,12 +30,12 @@ function Event({ i, brief }: { i: ThreadItem; brief?: boolean }) {
   const Icon = EVENT_ICON[i.icon ?? 'CircleDot'];
   const showNote = brief || i.icon === 'Hand' || i.icon === 'Check' || i.icon === 'Trash2';
   return (
-    <View style={[s.item, { borderColor: theme.line }]}>
+    <View style={[taskLayout.item, { borderColor: theme.line }]}>
       <View style={[s.mark, { backgroundColor: theme.raised }]}>
         <Icon size={14} color={theme.muted} />
       </View>
-      <View style={s.said}>
-        <Txt kind="sub" tone="muted" style={s.line}>
+      <View style={taskLayout.said}>
+        <Txt kind="sub" tone="muted" style={taskLayout.line}>
           {namesIn(i.line, i.names).map((x, at) => (
             <Txt key={at} kind="sub" tone="muted" bold={x.name}>
               {x.text}
@@ -55,11 +56,11 @@ function Said({ i, asks }: { i: ThreadItem; asks: boolean }) {
   const nameOf = useNameOf();
   const now = useNow();
   return (
-    <View style={[s.item, { borderColor: theme.line }]}>
+    <View style={[taskLayout.item, { borderColor: theme.line }]}>
       <AgentLink who={i.who} style={s.face}>
         <Face who={i.who} size={28} />
       </AgentLink>
-      <View style={s.said}>
+      <View style={taskLayout.said}>
         <View style={s.by}>
           <AgentLink who={i.who} style={s.shrink}>
             <Txt kind="head" numberOfLines={1}>
@@ -117,10 +118,7 @@ function Run({ p }: { p: NonNullable<ThreadItem['proposal']> }) {
 const s = StyleSheet.create({
   shrink: { flexShrink: 1 },
   face: { alignSelf: 'flex-start' },
-  item: { flexDirection: 'row', paddingHorizontal: SIDE, paddingVertical: 12, gap: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   mark: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  line: { paddingTop: 4 },
-  said: { flex: 1, gap: 6 },
   by: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   asks: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   verdict: { flexDirection: 'row', alignItems: 'center', gap: 6 },

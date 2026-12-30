@@ -3,6 +3,7 @@ import { useNavigation } from '@react-navigation/native';
 import { setStringAsync } from 'expo-clipboard';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import type { TaskDetail } from '@handline/client';
+import { taskLayout } from '#src/task/Shape.tsx';
 import type { Asked } from '#src/task/thread.ts';
 import { picturesOf } from '#src/task/taskPictures.ts';
 import { FileLinks } from '#src/ui/FileLinks.tsx';
@@ -39,7 +40,7 @@ export function Ask({ t, asked, onTitle }: { t: TaskDetail; asked: Asked; onTitl
 }
 
 export const TaskTitle = ({ t, onLayout }: { t: TaskDetail; onLayout: (e: LayoutChangeEvent) => void }) => (
-  <View style={s.head} onLayout={onLayout}>
+  <View style={taskLayout.title} onLayout={onLayout}>
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Copy T${t.id}`}
@@ -84,7 +85,6 @@ function Summary({ summary }: { summary: Summed }) {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   ask: { gap: 14 },
-  head: { gap: 2 },
   id: { alignSelf: 'flex-start' },
   summary: { gap: 6 },
   row: { flexDirection: 'row', gap: 12 },

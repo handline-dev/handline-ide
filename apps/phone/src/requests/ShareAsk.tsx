@@ -3,7 +3,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { Check, X } from 'lucide-react-native';
 import { useLayoutEffect, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { agoOrDate } from '@handline/app-core/shared';
 import { settledOf, useNameOf, useRead, useWrite, type Settled } from '@handline/app-data';
 import { useHello, useMe, useNow } from '@handline/app-react';
@@ -13,10 +13,14 @@ import { EndedBar, GoneBar } from '#src/requests/EndedBar.tsx';
 import { SettledBar } from '#src/requests/SettledBar.tsx';
 import { shareEnd, shareKey, sharesDecided, type ShareEnd } from '#src/requests/shareAsks.ts';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
+import { SkeletonLine, SkeletonMark } from '#src/ui/Skeleton.tsx';
 import { SIDE } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 export type ShareAsk = Methods['device.share_asks']['result']['asks'][number];
+
+/** The Mac's icon over the ask. */
+const ICON = 56;
 
 const titleOf = (a: { name: string }) => `Share ${a.name}?`;
 
@@ -81,7 +85,17 @@ export function ShareItem({ device }: { device: string }) {
   const loaded = asks.data && devices.data;
   if (!ask || !loaded) {
     const retry = () => void Promise.all([asks.refetch(), devices.refetch()]);
-    return <Screen>{loaded ? <GoneBar /> : <Waiting failed={asks.isError || devices.isError} retry={retry} />}</Screen>;
+    return (
+      <Screen>
+        {loaded ? (
+          <GoneBar />
+        ) : (
+          <Waiting failed={asks.isError || devices.isError} retry={retry}>
+            <ShareShape />
+          </Waiting>
+        )}
+      </Screen>
+    );
   }
   const answer = (approve: boolean) => {
     if (!listed) return;
@@ -105,7 +119,7 @@ export function ShareItem({ device }: { device: string }) {
   return (
     <Screen bar={bar}>
       <ScrollView contentContainerStyle={s.body}>
-        <MacIcon size={56} />
+        <MacIcon size={ICON} />
         <Txt kind="title" style={s.center}>
           {titleOf(ask)}
         </Txt>
@@ -119,6 +133,22 @@ export function ShareItem({ device }: { device: string }) {
     </Screen>
   );
 }
+
+/** The ask while it loads: its icon, title, asker and text, centred as they are. */
+const ShareShape = () => (
+  <View accessibilityLabel="Loading" style={s.body}>
+    <SkeletonMark size={ICON} />
+    <SkeletonLine width={220} kind="title" />
+    <View style={s.asker}>
+      <SkeletonLine width={140} kind="sub" />
+    </View>
+    <View style={s.lines}>
+      {[300, 320, 210].map((width) => (
+        <SkeletonLine key={width} width={width} />
+      ))}
+    </View>
+  </View>
+);
 
 /** Who asks, and when while that is known: an answered ask keeps only the time of its answer. */
 function Asker({ person, at }: { person: string | null; at?: string }) {
@@ -142,4 +172,5 @@ const s = StyleSheet.create({
   body: { paddingHorizontal: SIDE, paddingTop: 32, paddingBottom: 32, gap: 10, alignItems: 'center' },
   center: { textAlign: 'center' },
   asker: { paddingBottom: 12 },
+  lines: { alignItems: 'center' },
 });

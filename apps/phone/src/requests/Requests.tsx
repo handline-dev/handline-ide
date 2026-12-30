@@ -30,6 +30,7 @@ import { Cell, Marked, ScrollingList } from '#src/requests/LineCell.tsx';
 import { PinnedHeads } from '#src/requests/PinnedHeads.tsx';
 import { setRequestsBar } from '#src/requests/requestsBar.ts';
 import { SectionHead, type Section } from '#src/requests/SectionHead.tsx';
+import { requestLayout, RequestsShape } from '#src/requests/Shapes.tsx';
 import { isMark, MARK, useSectionScroll, type Mark } from '#src/requests/useSectionScroll.ts';
 import type { OpenRow as OpenListed } from '#src/requests/openRequestRows.ts';
 import { CancelLogin, LoginButton } from '#src/login/LoginCard.tsx';
@@ -141,7 +142,9 @@ export function Requests() {
   if (!r.loaded)
     return (
       <View style={[s.screen, { backgroundColor: theme.bg }]}>
-        <Waiting failed={r.failed} retry={() => void r.retry()} />
+        <Waiting failed={r.failed} retry={() => void r.retry()}>
+          <RequestsShape />
+        </Waiting>
       </View>
     );
   return (
@@ -249,10 +252,10 @@ function Row({ p, group, off }: { p: RequestsViewRow; group?: { kind: string; ro
       delayLongPress={400}
       accessibilityLabel={`${mark === YOUR_TURN ? '' : `${mark}, `}${title}, ${asker}`}
       onPress={open}
-      style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
+      style={({ pressed }) => [requestLayout.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
     >
       <Face who={p.proposal?.requested_by ?? p.agent ?? ''} size={40} />
-      <View style={s.words}>
+      <View style={requestLayout.words}>
         <View style={s.meta}>
           <View style={s.byline}>
             <Txt
@@ -306,12 +309,12 @@ function LoginRow({ p, need }: { p: RequestsViewRow; need: LoginNeed }) {
       accessible={false}
       disabled={!!running || !!offline}
       onPress={() => nav.navigate('Login', { need })}
-      style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
+      style={({ pressed }) => [requestLayout.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
     >
       <View style={[s.key, { backgroundColor: theme.raised }]}>
         <KeyRound size={18} color={theme.ink} />
       </View>
-      <View style={s.words}>
+      <View style={requestLayout.words}>
         <Txt kind="head">{missing}</Txt>
         <Txt kind="sub" tone="muted">
           {[only, agentsWait(p.agents?.length ?? 0)].filter(Boolean).join(' · ')}
@@ -357,8 +360,6 @@ const Pictures = ({ ids }: { ids: string[] }) =>
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
-  row: { flexDirection: 'row', gap: 12, paddingHorizontal: SIDE, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  words: { flex: 1, gap: 2 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   byline: { flexShrink: 1, flexDirection: 'row' },
   shrink: { flexShrink: 1 },

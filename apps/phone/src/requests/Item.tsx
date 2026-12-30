@@ -30,9 +30,9 @@ import { SettledBar } from '#src/requests/SettledBar.tsx';
 import { firstWorktrees, ProposalAsk, ProposalBar } from '#src/requests/ProposalAsk.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
 import { useSecretAsk } from '#src/requests/SecretAsk.tsx';
+import { ItemShape, requestLayout } from '#src/requests/Shapes.tsx';
 import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
-import { SIDE } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 const proposalKey = (p: Proposal) => `turn:proposal:${p.id}`;
@@ -60,7 +60,7 @@ export function RequestItem({ row }: { row: string }) {
     const End = proposal.kind === 'secret' ? SecretItem : ProposalItem;
     return <End p={proposal} listed={listed ?? settled ?? undefined} gone={gone} />;
   }
-  if (!kept) return <Screen>{loaded ? <Already /> : <Waiting failed={failed} retry={() => void retry()} />}</Screen>;
+  if (!kept) return <Screen>{loaded ? <Already /> : <ItemWaiting row={row} failed={failed} retry={retry} />}</Screen>;
   if (kept.source === 'prompt' && kept.agent) return <PromptItem agent={kept.agent} id={kept.id ?? null} gone={gone} />;
   return (
     <Whole bar={gone && <GoneBar />}>
@@ -69,6 +69,12 @@ export function RequestItem({ row }: { row: string }) {
     </Whole>
   );
 }
+
+const ItemWaiting = ({ row, failed, retry }: { row?: string; failed: boolean; retry: () => unknown }) => (
+  <Waiting failed={failed} retry={() => void retry()}>
+    <ItemShape proposal={!!row?.startsWith('turn:proposal')} />
+  </Waiting>
+);
 
 const Already = () => (
   <Txt tone="muted" style={s.none}>
@@ -95,7 +101,7 @@ function useHeader(p: RequestsViewRow | null, proposal: Proposal | undefined) {
 function Whole({ children, bar }: { children: ReactNode; bar?: ReactNode }) {
   return (
     <Screen bar={bar}>
-      <ScrollView contentContainerStyle={s.body} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[requestLayout.page, s.body]} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
     </Screen>
@@ -148,7 +154,7 @@ function PromptItem({ agent, id, gone }: { agent: string; id: string | null; gon
   const prompt = now?.id === id ? now : undefined;
   const [kept, setKept] = useState(prompt ?? null);
   if (prompt && prompt !== kept) setKept(prompt);
-  if (!kept) return <Screen>{read.data ? <Already /> : <Waiting failed={read.isError} retry={() => void read.refetch()} />}</Screen>;
+  if (!kept) return <Screen>{read.data ? <Already /> : <ItemWaiting failed={read.isError} retry={read.refetch} />}</Screen>;
   return <PromptWhole agent={agent} p={kept} gone={gone || !prompt} />;
 }
 
@@ -175,6 +181,6 @@ function PromptEnded({ p, given, settled }: { p: Prompt; given: Choice | undefin
 }
 
 const s = StyleSheet.create({
-  body: { paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: 32, gap: 14 },
+  body: { paddingBottom: 32 },
   none: { textAlign: 'center', paddingVertical: 64 },
 });

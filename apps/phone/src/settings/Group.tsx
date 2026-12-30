@@ -1,12 +1,16 @@
 // The grouped rows of the Settings sheet, as iOS's own Settings draws them: a label over a rounded group of lines.
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { SkeletonLine } from '#src/ui/Skeleton.tsx';
 import { useTheme, type Theme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
+/** Where the words over a group stand. */
+export const label = { paddingLeft: 16, paddingBottom: 6 };
+
 /** The words over a group, or under it as its footnote. */
 export const Label = ({ text, foot }: { text: string; foot?: boolean }) => (
-  <Txt kind="meta" tone="muted" style={foot ? s.foot : s.label}>
+  <Txt kind="meta" tone="muted" style={foot ? s.foot : label}>
     {text}
   </Txt>
 );
@@ -72,13 +76,40 @@ export function Line({ label, mark, tone = 'ink', sub, subTone = 'muted', start,
   );
 }
 
+type GroupShapeProps = {
+  lines: number;
+  /** A second line under each label. */
+  two?: boolean;
+  /** A value at the right end. */
+  value?: boolean;
+};
+
+/** A group while its lines load. */
+export function GroupShape({ lines, two, value }: GroupShapeProps) {
+  const theme = useTheme();
+  return (
+    <View accessibilityLabel="Loading">
+      <Group>
+        {Array.from({ length: lines }, (_, i) => (
+          <View key={i} style={[s.line, divider(theme, i === lines - 1)]}>
+            <View style={s.fill}>
+              <SkeletonLine width={`${[44, 32, 38, 28][i % 4]}%`} />
+              {two && <SkeletonLine width={`${[52, 40, 46][i % 3]}%`} kind="meta" />}
+            </View>
+            {value && <SkeletonLine width={72} />}
+          </View>
+        ))}
+      </Group>
+    </View>
+  );
+}
+
 const divider = (theme: Theme, last: boolean) => !last && { borderColor: theme.line, borderBottomWidth: StyleSheet.hairlineWidth };
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
   name: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   words: { flexShrink: 1 },
-  label: { paddingLeft: 16, paddingBottom: 6 },
   foot: { paddingLeft: 16, paddingTop: 6 },
   group: { borderRadius: 22, overflow: 'hidden' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, marginLeft: 16, paddingRight: 16, paddingVertical: 6 },

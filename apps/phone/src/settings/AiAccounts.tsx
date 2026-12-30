@@ -13,7 +13,7 @@ import { CycleRow } from '#src/settings/CycleRow.tsx';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
 import type { SettingsNav as Nav } from '#src/settings/SettingsStack.tsx';
 import { TextButton } from '#src/ui/Button.tsx';
-import { SkeletonRows } from '#src/ui/Skeleton.tsx';
+import { SkeletonLine, SkeletonMark } from '#src/ui/Skeleton.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { ToolMark } from '#src/ui/ToolMark.tsx';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -27,7 +27,7 @@ export function AiAccounts() {
     return (
       <View>
         <Label text="AI ACCOUNTS" />
-        <SkeletonRows count={2} height={52} />
+        <AccountsShape />
       </View>
     );
   return (
@@ -40,6 +40,27 @@ export function AiAccounts() {
         <Line label="Add account" tone="link" onPress={() => setAdding(true)} last />
       </Group>
       <AddSheet open={adding} close={() => setAdding(false)} />
+    </View>
+  );
+}
+
+/** Two accounts while they load: the tool's tile, the name and the two bars of its windows. */
+function AccountsShape() {
+  const theme = useTheme();
+  return (
+    <View accessibilityLabel="Loading">
+      <Group>
+        {([44, 32] as const).map((name) => (
+          <View key={name} style={[s.line, { borderColor: theme.line }]}>
+            <SkeletonMark size={TILE} radius={s.tile.borderRadius} />
+            <View style={s.words}>
+              <SkeletonLine width={`${name}%`} />
+              <SkeletonLine width="100%" kind="sub" />
+              <SkeletonLine width="100%" kind="sub" />
+            </View>
+          </View>
+        ))}
+      </Group>
     </View>
   );
 }
@@ -114,8 +135,9 @@ export function PlanTag({ plan }: { plan: string }) {
   );
 }
 
+const TILE = 30;
 /** A tool's mark on a rounded tile, as the drawn rows have it. */
-export function Mark({ tool, size = 30 }: { tool: string; size?: number }) {
+export function Mark({ tool, size = TILE }: { tool: string; size?: number }) {
   const theme = useTheme();
   return (
     <View style={[s.tile, { width: size, height: size, backgroundColor: theme.raised, borderColor: theme.line }]}>

@@ -12,6 +12,7 @@ import type { Task } from '@handline/client';
 import { StateMark } from '#src/task/State.tsx';
 import { BarButton } from '#src/ui/BarButton.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
+import { SkeletonLine, SkeletonMark } from '#src/ui/Skeleton.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -67,7 +68,9 @@ export function AgentTasks({ route }: StaticScreenProps<{ agent: string }>) {
   if (!open.data)
     return (
       <Screen>
-        <Waiting failed={open.isError} retry={() => void open.refetch()} />
+        <Waiting failed={open.isError} retry={() => void open.refetch()}>
+          <TasksShape />
+        </Waiting>
       </Screen>
     );
   const by = new Map<string, Task[]>();
@@ -97,6 +100,31 @@ export function AgentTasks({ route }: StaticScreenProps<{ agent: string }>) {
     </Screen>
   );
 }
+
+/** Two groups of tasks while they load. */
+const TasksShape = () => (
+  <View accessibilityLabel="Loading" style={s.list}>
+    {[
+      { head: 88, rows: [84, 66] },
+      { head: 64, rows: [66, 92, 74, 58, 84] },
+    ].map(({ head, rows }) => (
+      <View key={head}>
+        <View style={s.head}>
+          <SkeletonLine width={head} kind="sub" />
+        </View>
+        {rows.map((title, i) => (
+          <View key={title} style={s.row}>
+            <SkeletonMark size={18} />
+            <View style={s.fill}>
+              <SkeletonLine width={`${title}%`} kind="sub" />
+              <SkeletonLine width={`${[40, 28, 34][i % 3]}%`} kind="meta" />
+            </View>
+          </View>
+        ))}
+      </View>
+    ))}
+  </View>
+);
 
 function TaskRow({ t }: { t: Task }) {
   const nav = useNavigation();

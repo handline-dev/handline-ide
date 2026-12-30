@@ -22,12 +22,13 @@ import { useNow } from '@handline/app-react';
 import type { RequestsViewRow } from '@handline/client';
 import { RequestItem } from '#src/requests/Item.tsx';
 import { EndedBar } from '#src/requests/EndedBar.tsx';
+import { ItemShape, requestLayout } from '#src/requests/Shapes.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { NoteBox } from '#src/ui/NoteBox.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
-import { SIDE, useTheme } from '#src/ui/theme.ts';
+import { useTheme } from '#src/ui/theme.ts';
 import { notice } from '#src/ui/toasts.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -48,7 +49,9 @@ export function Group({ route }: StaticScreenProps<{ kind: string }>) {
   if (loaded) return <Loaded kind={route.params.kind} />;
   return (
     <Screen>
-      <Waiting failed={failed} retry={() => void retry()} />
+      <Waiting failed={failed} retry={() => void retry()}>
+        <ItemShape proposal={false} />
+      </Waiting>
     </Screen>
   );
 }
@@ -186,7 +189,7 @@ function Body(a: { kind: string; members: RequestsViewRow[]; opened: ReadonlySet
   const who = first?.proposal?.requested_by ?? first?.agent;
   return (
     <Screen bar={bar}>
-      <ScrollView contentContainerStyle={s.body}>
+      <ScrollView contentContainerStyle={[requestLayout.page, s.body]}>
         <View style={s.head}>
           <Txt kind="title">
             {GROUP_LABEL[kind] ?? kind} <Txt tone="muted">{members.length}</Txt>
@@ -275,7 +278,7 @@ function Line({ p, on, fresh, end, flip }: { p: RequestsViewRow; on: boolean; fr
 }
 
 const s = StyleSheet.create({
-  body: { paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: 24, gap: 14 },
+  body: { paddingBottom: 24 },
   head: { gap: 2 },
   none: { textAlign: 'center', paddingVertical: 64 },
   bar: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },

@@ -17,10 +17,11 @@ import { useNow, useRest } from '@handline/app-react';
 import type { AgentView } from '@handline/client';
 import { useChatOrder } from '#src/chat/chatOrder.ts';
 import { ReorderList, type Grip } from '#src/chat/ReorderList.tsx';
+import { agentLayout, AgentsShape } from '#src/chat/Shapes.tsx';
 import { SwipeRow } from '#src/chat/SwipeRow.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { Waiting } from '#src/ui/Screen.tsx';
-import { SIDE, useTheme } from '#src/ui/theme.ts';
+import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 /** Every agent, the latest conversation first or by workspace; a search narrows them by name. */
@@ -63,7 +64,9 @@ export function Agents() {
       {want ? 'No agent by that name' : 'No agents'}
     </Txt>
   ) : (
-    <Waiting failed={read.isError} retry={() => void read.refetch()} />
+    <Waiting failed={read.isError} retry={() => void read.refetch()}>
+      <AgentsShape head={order === 'workspace' || prefs.pins.length > 0} />
+    </Waiting>
   );
   const reorder = {
     lead,
@@ -144,7 +147,7 @@ function inSavedOrder(list: AgentView[], order: readonly string[], lead?: string
 function PinnedTitle() {
   const theme = useTheme();
   return (
-    <View style={s.team}>
+    <View style={agentLayout.team}>
       <Pin size={16} color={theme.muted} />
       <Txt kind="sub" tone="muted" bold>
         Pinned
@@ -155,7 +158,7 @@ function PinnedTitle() {
 
 function AllTitle() {
   return (
-    <View style={s.team}>
+    <View style={agentLayout.team}>
       <Txt kind="sub" tone="muted" bold>
         All
       </Txt>
@@ -167,7 +170,7 @@ function TeamHead({ title, unread, grip, open, toggle }: { title: string; unread
   const theme = useTheme();
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={toggle} {...grip} style={s.team}>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={toggle} {...grip} style={agentLayout.team}>
       <Chevron size={16} color={theme.muted} />
       <Txt kind="sub" tone="muted" bold style={s.shrink}>
         {title}
@@ -227,10 +230,10 @@ function Row({
           .join(', ')}
         onPress={() => nav.navigate('Chat', { agent: a.key })}
         {...grip}
-        style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
+        style={({ pressed }) => [agentLayout.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
       >
         <Face who={a.key} size={40} />
-        <View style={s.words}>
+        <View style={agentLayout.words}>
           <Txt bold={unread} numberOfLines={1}>
             {a.name}
             {!!team && <Txt kind="sub" tone="muted" bold={false}>{`  ${dir.workspaces.find((w) => w.key === team)?.name ?? ''}`}</Txt>}
@@ -271,17 +274,7 @@ function Row({
 }
 
 const s = StyleSheet.create({
-  team: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: SIDE, paddingTop: 20, paddingBottom: 6 },
   none: { textAlign: 'center', paddingVertical: 48 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: SIDE,
-    paddingVertical: 11,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  words: { flex: 1, gap: 1 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1 },
   end: { alignItems: 'flex-end', gap: 4 },

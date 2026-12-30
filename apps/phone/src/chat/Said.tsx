@@ -10,6 +10,7 @@ import { HeldMenu } from '#src/chat/HeldMenu.tsx';
 import { ListenPill, listenTo } from '#src/chat/Listen.tsx';
 import { MessageMenu } from '#src/chat/MessageMenu.tsx';
 import type { Reply } from '#src/chat/reply.ts';
+import { chatLayout } from '#src/chat/Shapes.tsx';
 import { Ticks } from '#src/chat/Ticks.tsx';
 import { FileLinks } from '#src/ui/FileLinks.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -71,7 +72,7 @@ export function Message({ m, mine, resend, replies, ran }: Props) {
         <View
           style={[
             s.said,
-            mine && [s.bubble, held ? [s.held, { borderColor: theme.muted }] : { backgroundColor: theme.accentWash }],
+            mine && [chatLayout.bubble, held ? [s.held, { borderColor: theme.muted }] : { backgroundColor: theme.accentWash }],
             failed && s.faint,
           ]}
         >
@@ -223,7 +224,6 @@ const s = StyleSheet.create({
   /** The menu lifts a message over the chat: it has its own ground and a margin there, which `menu` takes back in the row. */
   lifted: { padding: 8 },
   menu: { margin: -8 },
-  bubble: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9 },
   faint: { opacity: 0.55 },
   held: { borderWidth: 1, borderStyle: 'dashed' },
   failed: { gap: 8, alignItems: 'flex-end' },

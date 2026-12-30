@@ -8,6 +8,7 @@ import { port, useDirectory } from '@handline/app-data';
 import { isLoopbackHost } from '@handline/client';
 import { Thumbs } from '#src/ui/Pictures.tsx';
 import { useTheme } from '#src/ui/theme.ts';
+import { LINE_HEIGHT } from '#src/ui/Txt.tsx';
 
 /** Where a file a text names is: in a task's changes, or as an agent has it. */
 export const FilesOf = createContext<{ task?: number; agent?: string } | null>(null);
@@ -243,7 +244,7 @@ function Opens({ target, children }: { target: string; children: ReactNode }) {
 
 const m = StyleSheet.create({
   blocks: { gap: 10 },
-  p: { fontSize: 17, lineHeight: 24 },
+  p: { fontSize: 17, lineHeight: LINE_HEIGHT.prose },
   h1: { fontSize: 20, lineHeight: 26, fontWeight: '700' },
   h2: { fontWeight: '700' },
   b: { fontWeight: '700' },

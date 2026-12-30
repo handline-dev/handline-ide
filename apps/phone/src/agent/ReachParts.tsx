@@ -1,17 +1,26 @@
 // What the agent may do and reach, as lists: its schedules (read only), the commands always allowed, its sandbox and what it lets through,
 // its MCP servers, environment and the rules it works under.
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Switch } from 'react-native';
+import { ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { allowancesOf, count, day, nextWord } from '@handline/app-core/shared';
 import { ruleText, useAgentContext, useAgentDetail, useNameOf, useRead, useWrite } from '@handline/app-data';
 import { Rows } from '#src/agent/ContextParts.tsx';
 import { SwipeRow } from '#src/agent/SwipeRow.tsx';
-import { Group, Line } from '#src/settings/Group.tsx';
+import { Group, GroupShape, Line } from '#src/settings/Group.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Waiting } from '#src/ui/Screen.tsx';
 import { Txt } from '#src/ui/Txt.tsx';
 
 const WORD = { host: 'May reach', command: 'Runs outside the sandbox', write: 'May write', cert: '' } as const;
+
+/** A list of these until it is read. */
+const ListWaiting = (read: { failed: boolean; retry: () => void }) => (
+  <Waiting {...read}>
+    <View style={s.page}>
+      <GroupShape lines={3} two />
+    </View>
+  </Waiting>
+);
 
 export function SchedulesList({ agent }: { agent: string }) {
   const data = useRead('schedules.list', { agent }, { refetchMs: 30_000 }).data;
@@ -101,7 +110,7 @@ export function SandboxList({ agent }: { agent: string }) {
 
 export function McpList({ agent }: { agent: string }) {
   const read = useAgentDetail(agent);
-  if (!read.data) return <Waiting failed={read.isError} retry={() => void read.refetch()} />;
+  if (!read.data) return <ListWaiting failed={read.isError} retry={() => void read.refetch()} />;
   const servers = read.data.mcp_servers ?? [];
   return (
     <Rows empty={!servers.length}>
@@ -121,7 +130,7 @@ export function McpList({ agent }: { agent: string }) {
 export function EnvList({ agent }: { agent: string }) {
   const read = useRead('settings.list', { agent });
   const set = useWrite('setting.set');
-  if (!read.data) return <Waiting failed={read.isError} retry={() => void read.refetch()} />;
+  if (!read.data) return <ListWaiting failed={read.isError} retry={() => void read.refetch()} />;
   const env = read.data.settings.filter((x) => x.group === 'Environment');
   return (
     <Rows empty={!env.length}>
@@ -154,7 +163,7 @@ export function RulesList({ agent }: { agent: string }) {
       if (!detail.data) void detail.refetch();
       if (!context.data) void context.refetch();
     };
-    return <Waiting failed={detail.isError || context.isError} retry={retry} />;
+    return <ListWaiting failed={detail.isError || context.isError} retry={retry} />;
   }
   const rules = detail.data.project_rules ?? [];
   const role = context.data.role?.text ?? '';

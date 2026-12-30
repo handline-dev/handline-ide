@@ -12,6 +12,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { NoteBox } from '#src/ui/NoteBox.tsx';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
 import { SwipeRow } from '#src/ui/SwipeRow.tsx';
+import { SkeletonLine, SkeletonMark } from '#src/ui/Skeleton.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 import { Waiting } from '#src/ui/Screen.tsx';
@@ -32,14 +33,41 @@ export function useStoryDrafts(t: TaskDetail) {
 
 export function RunPlanScreen({ route }: StaticScreenProps<{ task: number }>) {
   const read = useTask(route.params.task);
+  const nav = useNavigation();
   const theme = useTheme();
   if (!read.data)
     return (
       <View style={[s.sheet, { backgroundColor: theme.bg }]}>
-        <Waiting failed={read.isError} retry={() => void read.refetch()} />
+        <SheetHead title="Run this plan" close={() => nav.goBack()} />
+        <Waiting failed={read.isError} retry={() => void read.refetch()}>
+          <PlanShape />
+        </Waiting>
       </View>
     );
   return <Window story={read.data} />;
+}
+
+/** The plan's name and four drafts while they load. */
+function PlanShape() {
+  const theme = useTheme();
+  return (
+    <View accessibilityLabel="Loading">
+      <View style={s.goal}>
+        <SkeletonLine width="70%" kind="sub" />
+      </View>
+      {[82, 64, 90, 56].map((title) => (
+        <View key={title} style={[s.row, { borderBottomColor: theme.line }]}>
+          <SkeletonLine width={`${title}%`} />
+          <View style={s.meta}>
+            <SkeletonMark size={18} />
+            <View style={s.fill}>
+              <SkeletonLine width="34%" kind="meta" />
+            </View>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
 }
 
 function Window({ story }: { story: TaskDetail }) {

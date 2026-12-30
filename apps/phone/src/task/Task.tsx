@@ -21,6 +21,7 @@ import { Activity } from '#src/task/Activity.tsx';
 import { ChangeRow, changeKey, useChangeItems, type ChangeItem } from '#src/task/ChangesOpen.tsx';
 import { Ask, TaskTitle } from '#src/task/Ask.tsx';
 import { FoldRow } from '#src/task/FoldRow.tsx';
+import { taskLayout, TaskShape } from '#src/task/Shape.tsx';
 import { State } from '#src/task/State.tsx';
 import { TaskMenu } from '#src/task/TaskMenu.tsx';
 import { TaskBar } from '#src/task/TaskBar.tsx';
@@ -30,7 +31,7 @@ import { Face } from '#src/ui/Face.tsx';
 import { SendBox } from '#src/marks/held.ts';
 import { FilesOf, Markdown } from '#src/ui/Markdown.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
-import { SIDE, useTheme } from '#src/ui/theme.ts';
+import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 export function Task({ route }: StaticScreenProps<{ task: number }>) {
@@ -40,7 +41,9 @@ export function Task({ route }: StaticScreenProps<{ task: number }>) {
   if (!read.data)
     return (
       <Screen>
-        <Waiting failed={read.isError} retry={() => void read.refetch()} />
+        <Waiting failed={read.isError} retry={() => void read.refetch()}>
+          <TaskShape id={task} />
+        </Waiting>
       </Screen>
     );
   return <Whole t={read.data} />;
@@ -190,7 +193,7 @@ function BarTitle({ title, who }: { title: string; who: string | null }) {
 function Head({ t, onTitle }: { t: TaskDetail; onTitle: (e: LayoutChangeEvent) => void }) {
   const theme = useTheme();
   return (
-    <View style={[s.head, s.ruled, { borderColor: theme.line }]}>
+    <View style={[taskLayout.head, { borderColor: theme.line }]}>
       <TaskTitle t={t} onLayout={onTitle} />
       <State t={t} who={t.acting ?? t.to} />
       {!!t.body.trim() && <Markdown text={t.body} />}
@@ -224,7 +227,7 @@ function AskHead({ t, asked, full, onTitle }: { t: TaskDetail; asked: Asked; ful
   const report = asked.review?.summary ? asked.words.trim() : '';
   return (
     <>
-      <View style={[s.head, s.ruled, { borderColor: theme.line }]}>
+      <View style={[taskLayout.head, { borderColor: theme.line }]}>
         {full ? <Ask t={t} asked={asked} onTitle={onTitle} /> : <TaskTitle t={t} onLayout={onTitle} />}
         <State t={t} who={asked.who} />
       </View>
@@ -244,7 +247,5 @@ const s = StyleSheet.create({
   whoName: { flexShrink: 1 },
   fill: { flex: 1 },
   end: { paddingBottom: 24 },
-  head: { paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: 16, gap: 12 },
-  ruled: { borderBottomWidth: StyleSheet.hairlineWidth },
   earlier: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44 },
 });

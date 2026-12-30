@@ -27,6 +27,7 @@ import { agoOrDate, commandSteps, plainRefs } from '@handline/app-core/shared';
 import { useNow } from '@handline/app-react';
 import { useDirectory, useNameOf, useProposalAnswer, useProposalText, useProposalWords } from '@handline/app-data';
 import type { HangPlace, Proposal } from '@handline/client';
+import { requestLayout } from '#src/requests/Shapes.tsx';
 import { ChangeLoading, TextChange } from '#src/requests/TextChange.tsx';
 import { Button, TextButton } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -71,8 +72,8 @@ export function ProposalAsk(a: { p: Proposal; worktrees: Worktrees; pick?: (w: W
   const refused = refusedStep(p.error, p.changes?.length || 1);
   return (
     <View style={s.ask}>
-      <View style={s.head}>
-        <View style={[s.tile, { backgroundColor: theme.raised }]}>
+      <View style={requestLayout.proposal}>
+        <View style={[requestLayout.tile, s.tile, { backgroundColor: theme.raised }]}>
           <Kind size={20} color={theme.wait} />
         </View>
         <View style={s.fill}>
@@ -382,8 +383,7 @@ export function ProposalBar(b: { id: number; kind?: Proposal['kind']; worktrees:
 const s = StyleSheet.create({
   fill: { flex: 1 },
   ask: { gap: 14 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  tile: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  tile: { alignItems: 'center', justifyContent: 'center' },
   quote: { borderLeftWidth: 2, paddingLeft: 14 },
   note: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, fontSize: 17 },
   stack: { gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
