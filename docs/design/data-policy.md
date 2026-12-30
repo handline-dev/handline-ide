@@ -23,8 +23,6 @@ Share says: Share decides whose work a device takes, and on the main device too 
   in again.
 - A person reads only their own chats in the app. The administrator of a shared device can read its disk, so sharing a device means
   trusting that person with everybody's chats. This is why it takes an approval.
-- A device shared with some people only is a shared device all the same: whom it is shared with decides whose work it takes, not what
-  it keeps.
 
 ## Becoming shared
 

@@ -145,7 +145,7 @@ func (r *Registry) sessionKeyOn(node, agent string) (bool, error) {
 
 // PersonOfNode is the person whose machine node is, "" for none.
 func (r *Registry) PersonOfNode(node string) (string, error) {
-	_, _, person, err := db.NodeShare(r.DB, node)
+	_, person, err := db.NodeShare(r.DB, node)
 	if err != nil || !person.Valid {
 		return "", err
 	}

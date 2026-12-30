@@ -23,9 +23,5 @@ test('the sharing seed: each Mac shares by its person, and only that person sets
   );
   await client.call('setting.set', { key: 'share', device: 'n-d-share-air', reset: true, request_id: 'sh-3' });
   assert.deepEqual(await row('n-d-share-air'), ['off', 'off', null]);
-  await client.call('setting.set', { key: 'share', device: 'n-d-share-air', value: 'people', request_id: 'sh-4' });
-  await client.call('setting.set', { key: 'share_with', device: 'n-d-share-air', value: [mina], request_id: 'sh-5' });
-  const withs = (await client.call('settings.list', { device: 'n-d-share-air' })).settings.find((i) => i.key === 'share_with')!;
-  assert.deepEqual([withs.value, withs.differs], [[mina], true]);
   client.close();
 });

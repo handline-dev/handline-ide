@@ -2732,22 +2732,9 @@
       "type": "string",
       "enum": [
        "off",
-       "team",
-       "people"
+       "team"
       ],
       "description": "The Share to read the sessions under: the values of the share setting."
-     }
-    },
-    {
-     "name": "share_with",
-     "required": false,
-     "schema": {
-      "type": "array",
-      "items": {
-       "type": "string",
-       "x-ref": "person"
-      },
-      "description": "The people it names under people, as the share_with setting; ignored for the other values."
      }
     }
    ],
@@ -2810,7 +2797,7 @@
     "person"
    ],
    "x-app-cache": false,
-   "description": "What Narrowing the Share of node to share and share_with would leave running: the sessions on it, the master's own machine too, whose person that Share does not allow, read by the rule node.status unshared_sessions uses. It changes nothing: the app shows it before writing the setting, and calls node.sessions.stop with the agents when the person chooses to stop them. Only the person whose machine it is, or the owner, calls it."
+   "description": "What Narrowing the Share of node to share would leave running: the sessions on it, the master's own machine too, whose person that Share does not allow, read by the rule node.status unshared_sessions uses. It changes nothing: the app shows it before writing the setting, and calls node.sessions.stop with the agents when the person chooses to stop them. Only the person whose machine it is, or the owner, calls it."
   },
   {
    "name": "node.forward",

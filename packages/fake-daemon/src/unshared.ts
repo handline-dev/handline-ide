@@ -47,7 +47,7 @@ export class FakeUnshared {
 
   /** node's sessions whose person its Share no longer allows, oldest first; the master's own machine too (every fake agent runs for the
    * owner, whose machine it is, so it has none). `under` reads a Share not yet written instead of the one in force. */
-  on(node: string, under?: { mode: Share; with: string[] }): UnsharedSession[] {
+  on(node: string, under?: Share): UnsharedSession[] {
     const { admin, sessions } = this.host;
     const allows = (): boolean => (under ? admin.shares.allowsUnder(node, OWNER, under) : admin.shares.allows(node, OWNER));
     return [...sessions.values()]
@@ -58,15 +58,13 @@ export class FakeUnshared {
 
   /** node.unshared_preview by `c`: the sessions on node that the Share named would no longer allow, the same rows node.status gives. */
   preview(c: Conn, p: Record<string, unknown>): { sessions: UnsharedSession[] } {
-    const { node, share, share_with: people } = p;
+    const { node, share } = p;
     if (typeof node !== 'string' || !node) throw invalidParams("node is a machine's node id", 'node');
-    if (share !== 'off' && share !== 'team' && share !== 'people') throw invalidParams('share is off, team or people', 'share');
-    if (people !== undefined && !(Array.isArray(people) && people.every((k) => typeof k === 'string' && k)))
-      throw invalidParams('share_with is a list of person keys', 'share_with');
+    if (share !== 'off' && share !== 'team') throw invalidParams('share is off or team', 'share');
     const own = this.host.admin.personOfNode(node);
     if (c.role !== 'owner' && (own === undefined || c.caller.key !== own))
       throw refused({ gate: 'person', reason: 'only the person whose machine it is, or the owner, takes sessions back from it' });
-    return { sessions: this.on(node, { mode: share, with: (people as string[] | undefined) ?? [] }) };
+    return { sessions: this.on(node, share) };
   }
 
   /** Whether agent's session is taken back from the machine it was left on. */

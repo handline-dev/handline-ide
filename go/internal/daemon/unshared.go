@@ -78,30 +78,15 @@ func (d *Daemon) mayTakeBack(c *rpc.Conn, node string) error {
 	return nil
 }
 
-// unsharedPreview is node.unshared_preview: the sessions on node that the Share named (share, and share_with under people) would no
-// longer allow, read by the rule node.status unshared_sessions uses and changing nothing.
+// unsharedPreview is node.unshared_preview: the sessions on node that the Share named would no longer allow, read by the rule node.status unshared_sessions uses and changing nothing.
 func (d *Daemon) unsharedPreview(c *rpc.Conn, p map[string]any) (any, error) {
 	node, _ := p["node"].(string)
 	mode, _ := p["share"].(string)
 	if node == "" {
 		return nil, rpc.BadRequestError("node is a machine's node id", "node", rpc.InvalidParams)
 	}
-	if mode != config.ShareOff && mode != config.ShareTeam && mode != config.SharePeople {
-		return nil, rpc.BadRequestError("share is off, team or people", "share", rpc.InvalidParams)
-	}
-	var with []string
-	if rawValue, present := p["share_with"]; present && rawValue != nil {
-		raw, isList := rawValue.([]any)
-		if !isList {
-			return nil, rpc.BadRequestError("share_with is a list of person keys", "share_with", rpc.InvalidParams)
-		}
-		for _, w := range raw {
-			key, ok := w.(string)
-			if !ok || key == "" {
-				return nil, rpc.BadRequestError("share_with is a list of person keys", "share_with", rpc.InvalidParams)
-			}
-			with = append(with, key)
-		}
+	if mode != config.ShareOff && mode != config.ShareTeam {
+		return nil, rpc.BadRequestError("share is off or team", "share", rpc.InvalidParams)
 	}
 	if err := d.mayTakeBack(c, node); err != nil {
 		return nil, err
@@ -110,7 +95,7 @@ func (d *Daemon) unsharedPreview(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.nodes.UnsharedUnder(node, nodes.Share{Mode: mode, With: with, Person: current.Person})
+	rows, err := d.nodes.UnsharedUnder(node, nodes.Share{Mode: mode, Person: current.Person})
 	if err != nil {
 		return nil, err
 	}

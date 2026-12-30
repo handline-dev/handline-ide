@@ -60,7 +60,7 @@ func TestShareFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mina', 'member', 1)",
 		"INSERT INTO nodes(id, person, joined_at, last_seen) VALUES('own', 1, 1, 1), ('mine', 2, 1, 1), ('kept', 2, 1, 1), ('bare', NULL, 1, 1)",
-		"UPDATE nodes SET share = 'people', share_with = '[\"p1\"]' WHERE id = 'kept'",
+		"UPDATE nodes SET share = 'team' WHERE id = 'kept'",
 	} {
 		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -69,7 +69,7 @@ func TestShareFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
 	def, _ := Lookup(ShareKey)
 	s := Source{DB: d, Home: home}
 	for node, want := range map[string][3]any{"own": {ShareOff, ShareOff, false}, "bare": {ShareOff, ShareOff, false},
-		"mine": {ShareOff, ShareOff, false}, "kept": {SharePeople, ShareOff, true}, "gone": {ShareOff, ShareOff, false}} {
+		"mine": {ShareOff, ShareOff, false}, "kept": {ShareTeam, ShareOff, true}, "gone": {ShareOff, ShareOff, false}} {
 		it, err := s.Item(def, Device, node)
 		if err != nil || it.Value != want[0] || it.Default != want[1] || it.Differs != want[2] {
 			t.Errorf("%s: %v %v %v %v, want %v", node, it.Value, it.Default, it.Differs, err, want)
@@ -80,10 +80,6 @@ func TestShareFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
 	}
 	if _, why := def.Check(Device, "sometimes"); why == "" {
 		t.Error("share took a value it has not")
-	}
-	with, _ := Lookup(ShareWithKey)
-	if it, err := s.Item(with, Device, "kept"); err != nil || !Same(it.Value, []string{"p1"}) {
-		t.Errorf("share_with: %+v %v", it, err)
 	}
 	// Its own value takes effect once an owner approved it, for the person it was approved as.
 	approve := func(node, person string) {
@@ -104,10 +100,7 @@ func TestShareFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
 	if main, err := ShareOf(home, d, joined.NodeIDOf(home)); main.Mode != ShareOff || err != nil {
 		t.Errorf("the main computer: %+v %v", main, err)
 	}
-	if kept, _ := ShareOf(home, d, "kept"); !kept.Allows("p1") || kept.Allows("p3") || !kept.Allows("p2") {
-		t.Errorf("kept shares with its person and the people it names: %+v", kept)
-	}
-	if _, why := with.Check(Device, []any{"x1"}); why == "" {
-		t.Error("share_with took a key that is no person's")
+	if kept, _ := ShareOf(home, d, "kept"); !kept.Allows("p1") || !kept.Allows("p2") {
+		t.Errorf("kept shares with the team: %+v", kept)
 	}
 }

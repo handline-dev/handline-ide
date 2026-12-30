@@ -64,9 +64,9 @@ func TestPickForUsesTheTakersSharedMachinesWithoutMakingASeat(t *testing.T) {
 	p.Copies = fakeCopies{holds: map[string]bool{"m0": true, "r1": true}, copyable: true}
 	p.Reg.ShareOf = func(node string) (nodes.Share, error) {
 		if node == "r1" {
-			return nodes.Share{Mode: config.SharePeople, Person: "p1", With: []string{"p2"}}, nil
+			return nodes.Share{Mode: config.ShareTeam, Person: "p1"}, nil
 		}
-		return nodes.Share{Mode: config.SharePeople, Person: "p1"}, nil
+		return nodes.Share{Mode: config.ShareOff, Person: "p1"}, nil
 	}
 	key, err := paths.AgentKeyIn(p.DB, "bob")
 	if err != nil {
@@ -111,13 +111,13 @@ func TestAThisDeviceTaskStaysOnItsMachineAndASharedOneIsOnlyForThoseItIsSharedWi
 	}
 	storetest.Exec(t, p.DB, "UPDATE tasks SET device = NULL")
 	p.Reg.ShareOf = func(node string) (nodes.Share, error) {
-		return nodes.Share{Mode: config.SharePeople, With: []string{"p3"}, Person: "p1"}, nil
+		return nodes.Share{Mode: config.ShareOff, Person: "p1"}, nil
 	}
 	if got := p.Next("bob"); got != "r1" {
 		t.Fatalf("no machine is shared with p2: the workspace's machine, %q", got)
 	}
 	p.Reg.ShareOf = func(node string) (nodes.Share, error) {
-		return nodes.Share{Mode: config.SharePeople, With: []string{"p2"}, Person: "p1"}, nil
+		return nodes.Share{Mode: config.ShareTeam, Person: "p1"}, nil
 	}
 	if got := p.Next("bob"); got != "r1" {
 		t.Fatalf("a shared machine: %q", got)
@@ -249,16 +249,16 @@ func TestAKeptTaskWaitsOnAMachineThatStoppedSharingWithItsPerson(t *testing.T) {
 	if node, why := p.Where("bob"); node != "r1" || !why.None() {
 		t.Fatalf("shared with the team: %q %+v", node, why)
 	}
-	p.Reg.ShareOf = func(string) (nodes.Share, error) { return nodes.Share{Mode: config.SharePeople, Person: "p2"}, nil }
+	p.Reg.ShareOf = func(string) (nodes.Share, error) { return nodes.Share{Mode: config.ShareOff, Person: "p2"}, nil }
 	node, why := p.Where("bob")
 	if node != "" || why.Kind != hold.DeviceUnfit || why.Device != "r1" || why.Cause != "MacBook Air is not shared with Ann" {
 		t.Fatalf("not shared: %q %+v", node, why)
 	}
 	p.Reg.ShareOf = func(string) (nodes.Share, error) {
-		return nodes.Share{Mode: config.SharePeople, With: []string{"p1"}, Person: "p2"}, nil
+		return nodes.Share{Mode: config.ShareTeam, Person: "p2"}, nil
 	}
 	if node, why := p.Where("bob"); node != "r1" || !why.None() {
-		t.Fatalf("named: %q %+v", node, why)
+		t.Fatalf("shared again: %q %+v", node, why)
 	}
 }
 
@@ -317,7 +317,7 @@ func TestAnIdleSessionRelocatesOnlyWhereItsTaskMayStartElsewhere(t *testing.T) {
 func TestTheMainComputerHoldsASessionForAPersonItDoesNotShareWith(t *testing.T) {
 	p, _ := sharing(t)
 	storetest.Exec(t, p.DB, "INSERT INTO people(id, role, display_name, created_at) VALUES(1, 'owner', 'Ann', 1)")
-	p.Reg.ShareOf = func(string) (nodes.Share, error) { return nodes.Share{Mode: config.SharePeople, Person: "p2"}, nil }
+	p.Reg.ShareOf = func(string) (nodes.Share, error) { return nodes.Share{Mode: config.ShareOff, Person: "p2"}, nil }
 	if why := p.unshared(p.Reg.Self, need{agent: "a1"}); why.Kind != hold.DeviceUnfit || why.Device != p.Reg.Self {
 		t.Fatalf("not shared: %+v", why)
 	}

@@ -37,7 +37,7 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, bad(fmt.Sprintf("%s is kept at %s, not at %s", key, strings.Join(d.Scopes, " and "), scope), scope)
 	}
 	if c.Caller.Role == "member" && d.Store() != "node" && d.Store() != "person" {
-		return nil, rpc.Refused("a member sets only their own machine's on, cpu_limit_pct, cellular_limit, share and share_with, and their own account_split", "role", "")
+		return nil, rpc.Refused("a member sets only their own machine's on, cpu_limit_pct, cellular_limit and share, and their own account_split", "role", "")
 	}
 	reset := p["reset"] == true
 	value, given := p["value"]

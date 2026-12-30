@@ -80,12 +80,12 @@ func TestUnsharedPreviewListsWhatTheNarrowerShareWouldLeave(t *testing.T) {
 	reg := nodes.New(db, t.TempDir())
 	reg.Self = "m0"
 	reg.ShareOf = func(string) (nodes.Share, error) {
-		return nodes.Share{Mode: config.SharePeople, With: []string{"p3", "p4"}, Person: "p2"}, nil
+		return nodes.Share{Mode: config.ShareTeam, Person: "p2"}, nil
 	}
 	d := &Daemon{db: db, nodes: reg, cfg: Config{Log: func(string, ...any) {}}}
 	own := &rpc.Conn{Caller: rpc.Caller{Kind: "person", Key: "p2", Role: "member"}}
-	agents := func(share string, with ...any) []string {
-		got, err := d.unsharedPreview(own, map[string]any{"node": "n1", "share": share, "share_with": with})
+	agents := func(share string) []string {
+		got, err := d.unsharedPreview(own, map[string]any{"node": "n1", "share": share})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,11 +95,8 @@ func TestUnsharedPreviewListsWhatTheNarrowerShareWouldLeave(t *testing.T) {
 		}
 		return out
 	}
-	if got := agents("people", "p3", "p4"); len(got) != 0 {
-		t.Fatalf("the same people leave %v", got)
-	}
-	if got := agents("people", "p4"); len(got) != 1 || got[0] != "a1" {
-		t.Fatalf("p3 removed leaves %v", got)
+	if got := agents("team"); len(got) != 0 {
+		t.Fatalf("the team leaves %v", got)
 	}
 	if got := agents("off"); len(got) != 2 || got[0] != "a1" || got[1] != "a2" {
 		t.Fatalf("off leaves %v", got)

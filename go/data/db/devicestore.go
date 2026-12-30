@@ -3,7 +3,6 @@ package db
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -240,7 +239,7 @@ func (s DeviceStore) SetClient(id, client string) error {
 
 // SetNode changes the device's node row while the device is person's; false when it is not, or has none.
 func (s DeviceStore) SetNode(id, person string, n devices.NodeSet) (bool, error) {
-	var on, cpuSet, cpu, shareSet, share, withSet, with any = nil, 0, nil, 0, nil, 0, nil
+	var on, cpuSet, cpu, shareSet, share any = nil, 0, nil, 0, nil
 	if n.On != nil {
 		on = *n.On
 	}
@@ -250,16 +249,6 @@ func (s DeviceStore) SetNode(id, person string, n devices.NodeSet) (bool, error)
 			share = *n.Share
 		}
 	}
-	if n.ShareWith != nil {
-		withSet = 1
-		if len(*n.ShareWith) > 0 {
-			b, err := json.Marshal(*n.ShareWith)
-			if err != nil {
-				return false, err
-			}
-			with = string(b)
-		}
-	}
 	if n.CPULimit != nil {
 		cpuSet = 1
 		if *n.CPULimit > 0 {
@@ -267,8 +256,8 @@ func (s DeviceStore) SetNode(id, person string, n devices.NodeSet) (bool, error)
 		}
 	}
 	r, err := s.DB.ExecContext(context.Background(), `UPDATE nodes SET working = COALESCE(?, working), cellular_limit = COALESCE(?, cellular_limit), cpu_limit_pct = CASE WHEN ? THEN ? ELSE cpu_limit_pct END,
-		share = CASE WHEN ? THEN ? ELSE share END, share_with = CASE WHEN ? THEN ? ELSE share_with END
-		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, on, n.CellularLimit, cpuSet, cpu, shareSet, share, withSet, with, id, person)
+		share = CASE WHEN ? THEN ? ELSE share END
+		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, on, n.CellularLimit, cpuSet, cpu, shareSet, share, id, person)
 	if err != nil {
 		return false, err
 	}

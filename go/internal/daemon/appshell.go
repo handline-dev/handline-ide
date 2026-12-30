@@ -291,7 +291,7 @@ func (d *Daemon) followChannel() {
 	}()
 }
 
-// setNode is setting.set of a machine's on, cpu_limit_pct, cellular_limit, share or share_with, on the device that shares it.
+// setNode is setting.set of a machine's on, cpu_limit_pct, cellular_limit or share, on the device that shares it.
 func (d *Daemon) setNode(node string, c *rpc.Conn, set devices.NodeSet) error {
 	if d.dev == nil {
 		return rpc.NotFoundError("no device lends machine " + node)

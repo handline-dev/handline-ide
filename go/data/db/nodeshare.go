@@ -6,14 +6,14 @@ import (
 	"errors"
 )
 
-// NodeShare is node's own share and the people it names (both NULL when it set none) and its person (NULL for the master's own row before
-// it has one); all NULL for a machine with no row.
-func NodeShare(q *sql.DB, node string) (share, with sql.NullString, person sql.NullInt64, err error) {
-	err = q.QueryRowContext(context.Background(), "SELECT share, share_with, person FROM nodes WHERE id = ?", node).Scan(&share, &with, &person)
+// NodeShare is node's own share (NULL when it set none) and its person (NULL for the master's own row before it has one); both NULL for a
+// machine with no row.
+func NodeShare(q *sql.DB, node string) (share sql.NullString, person sql.NullInt64, err error) {
+	err = q.QueryRowContext(context.Background(), "SELECT share, person FROM nodes WHERE id = ?", node).Scan(&share, &person)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
-	return share, with, person, err
+	return share, person, err
 }
 
 // SetNodeShareOff puts node's share back to off.

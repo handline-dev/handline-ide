@@ -242,30 +242,54 @@ func (d *Daemon) shareRow(node string) (map[string]any, error) {
 // askShares opens and pushes the asks no record holds yet. A device already shared when approvals began, or restored so by a takeover,
 // is one: it is unshared until an owner answers.
 func (d *Daemon) askShares() {
-	asked, err := keepShareAsks(d.db, d.cfg.Home, time.Now())
+	asked, ended, err := keepShareAsks(d.db, d.cfg.Home, time.Now())
 	if err != nil {
 		d.cfg.Log("sharing: the devices to ask about were not all recorded, so one stays unshared until its Share is turned on again: %v", err)
 	}
 	for _, node := range asked {
 		d.sendShareAsk(node)
 	}
+	for _, node := range ended {
+		d.withdrawShareAsk(node)
+	}
 }
 
-// keepShareAsks opens an ask for each device set to share that nothing was recorded for, as one already shared when approvals began
-// is, and answers the nodes it asked for. Nothing approves such a device by itself.
-func keepShareAsks(q *sql.DB, home string, now time.Time) ([]string, error) {
+// endOffShare ends the approval or the ask of node, which shares with nobody; a refusal stays. open is whether an ask was waiting.
+func endOffShare(kept owners.Kept, node string) (open bool, err error) {
+	had, ok := owners.Shares(kept)[node]
+	if !ok || had.State == owners.ShareRefused {
+		return false, nil
+	}
+	_, err = owners.EndShare(kept, node)
+	return err == nil && had.State == owners.ShareWaiting, err
+}
+
+// keepShareAsks holds the records to the board at the start. A device set to share that nothing was recorded for, as one already shared
+// when approvals began is, gets an ask: nothing approves it by itself. A device that shares with nobody keeps no approval and no ask, as
+// turning its Share off leaves it, so turning it on asks again; a refusal stays. It answers the nodes it asked for, and those whose open
+// ask it ended.
+func keepShareAsks(q *sql.DB, home string, now time.Time) (asked, ended []string, err error) {
 	nodes, err := team.NodesByJoin(q)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	kept := protected.New(home)
-	var asked []string
 	for _, node := range nodes {
-		share, _, id, err := db.NodeShare(q, node)
+		share, id, err := db.NodeShare(q, node)
 		if err != nil {
-			return asked, err
+			return asked, ended, err
 		}
-		if !id.Valid || !share.Valid || share.String == config.ShareOff {
+		if !share.Valid || share.String == config.ShareOff {
+			open, err := endOffShare(kept, node)
+			if err != nil {
+				return asked, ended, err
+			}
+			if open {
+				ended = append(ended, node)
+			}
+			continue
+		}
+		if !id.Valid {
 			continue
 		}
 		person := actor.Key(actor.Person, id.Int64)
@@ -274,11 +298,11 @@ func keepShareAsks(q *sql.DB, home string, now time.Time) ([]string, error) {
 		}
 		made, err := owners.KeepShare(kept, node, owners.ShareRecord{Person: person, State: owners.ShareWaiting, By: person, At: now.Unix()})
 		if err != nil {
-			return asked, err
+			return asked, ended, err
 		}
 		if made {
 			asked = append(asked, node)
 		}
 	}
-	return asked, nil
+	return asked, ended, nil
 }

@@ -88,20 +88,7 @@ func (e *Env) nodeWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) 
 		share, _ := value.(string) // nil: "", its person's default
 		set.Share = &share
 		said = node + " shares " + map[string]string{"": "as its person's default", settingsreg.ShareOff: "with nobody",
-			settingsreg.ShareTeam: "with the team", settingsreg.SharePeople: "with the people it names"}[share]
-	case settingsreg.ShareWithKey:
-		with := []string{}
-		if l, ok := value.([]any); ok { // nil: none
-			for _, x := range l {
-				if k, ok := x.(string); ok {
-					with = append(with, k)
-				}
-			}
-		} else if l, ok := value.([]string); ok {
-			with = l
-		}
-		set.ShareWith = &with
-		said = fmt.Sprintf("%s shares with %d named people", node, len(with))
+			settingsreg.ShareTeam: "with the team"}[share]
 	}
 	if err := e.SetNode(node, c, set); err != nil {
 		return nil, err

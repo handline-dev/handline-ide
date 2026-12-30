@@ -27,26 +27,22 @@ func unsharedRegistry(t *testing.T) *Registry {
 	}
 	storetest.Exec(t, r.DB, "DELETE FROM node_sessions WHERE agent = 'bob'")
 	r.ShareOf = func(string) (Share, error) {
-		return Share{Mode: config.SharePeople, With: []string{"p3"}, Person: "p1"}, nil
+		return Share{Mode: config.ShareOff, Person: "p1"}, nil
 	}
 	return r
 }
 
-// Only a session whose person the machine's Share does not allow is read: not its own person's, not one it names.
+// Only a session whose person the machine's Share does not allow is read: not its own person's.
 func TestUnsharedOnReadsOnlyTheSessionsTheShareDoesNotAllow(t *testing.T) {
 	r := unsharedRegistry(t)
 	got, err := r.UnsharedOn("n1")
 	want := Unshared{Agent: "a1", Person: "p2", Task: 11, Since: 11}
-	if err != nil || len(got) != 1 || got[0].Agent != want.Agent || got[0].Person != want.Person || got[0].Task != want.Task || got[0].Since != want.Since {
+	if err != nil || len(got) != 2 || got[1].Agent != "a3" || got[0].Agent != want.Agent || got[0].Person != want.Person || got[0].Task != want.Task || got[0].Since != want.Since {
 		t.Fatalf("unshared %+v (%v)", got, err)
 	}
 	r.ShareOf = func(string) (Share, error) { return Share{Mode: config.ShareTeam, Person: "p1"}, nil }
 	if got, err := r.UnsharedOn("n1"); err != nil || len(got) != 0 {
 		t.Fatalf("shared with the team: %+v (%v)", got, err)
-	}
-	r.ShareOf = func(string) (Share, error) { return Share{Mode: config.ShareOff, Person: "p1"}, nil }
-	if got, err := r.UnsharedOn("n1"); err != nil || len(got) != 2 {
-		t.Fatalf("off keeps only its own person's: %+v (%v)", got, err)
 	}
 }
 

@@ -51,14 +51,11 @@ test('a session on a machine that still shares is refused, and the main computer
 
 test('node.unshared_preview lists what a Share not yet written would leave, and changes nothing', async () => {
   const { client } = await sharing();
-  const preview = async (share: 'off' | 'team' | 'people', people?: string[]) =>
-    (await client.call('node.unshared_preview', { node: MINA_NODE, share, ...(people ? { share_with: people } : {}) })).sessions;
+  const preview = async (share: 'off' | 'team') => (await client.call('node.unshared_preview', { node: MINA_NODE, share })).sessions;
   assert.deepEqual(await preview('team'), [], 'the whole team: nothing is left');
   assert.equal((await preview('off')).length, 3, "off leaves every agent of the workspace on Mina's machine");
-  assert.equal((await preview('people', [])).length, 3, 'nobody named leaves them too');
-  assert.deepEqual(await preview('people', [OWNER]), [], 'the person they run for is still named');
   const rows = (await client.call('node.status', {})).nodes.find((n) => n.id === MINA_NODE)?.unshared_sessions;
   assert.deepEqual(rows, [], 'the Share in force is as it was');
-  await assert.rejects(client.call('node.unshared_preview', { node: MINA_NODE, share: 'all' as 'off' }), /one of off, team, people/);
+  await assert.rejects(client.call('node.unshared_preview', { node: MINA_NODE, share: 'all' as 'off' }), /one of off, team/);
   client.close();
 });

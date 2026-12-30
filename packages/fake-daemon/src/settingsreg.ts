@@ -123,7 +123,7 @@ function inForce(k: Kept, agent: string, { key, value }: { key: string; value: u
 function at(k: Kept, r: Item, { scope, target }: { scope: Scope; target: string }): Item {
   if (scope === 'device') {
     if (r.key === 'cellular_limit') return k.admin?.limits.cellularRow(r, target) ?? r;
-    return (r.key === 'share' || r.key === 'share_with') && k.admin ? k.admin.shares.row(r, target) : r;
+    return r.key === 'share' && k.admin ? k.admin.shares.row(r, target) : r;
   }
   if (scope === 'cluster') {
     const below = r.scopes.includes('agent') ? 'agent' : r.scopes.find((x) => x === 'workspace');

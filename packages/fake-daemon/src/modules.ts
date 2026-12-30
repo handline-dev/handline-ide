@@ -116,9 +116,9 @@ function nodeSetting({ d, method, p, ok }: Call): { value: unknown } | null {
   return { value: reply };
 }
 
-/** setting.set of a machine's share or share_with, by its own person only (an agent's for the owner, once it has the owner's OK). */
+/** setting.set of a machine's share, by its own person only (an agent's for the owner, once it has the owner's OK). */
 function shareSetting({ d, c, method, p, ok }: Call): { value: unknown } | null {
-  if (method !== 'setting.set' || (p.key !== 'share' && p.key !== 'share_with') || p.device == null) return null;
+  if (method !== 'setting.set' || p.key !== 'share' || p.device == null) return null;
   if ((p.reset === true) === (p.value !== undefined && p.value !== null)) throw badRequest('give value or reset, not both', 'value');
   const node = String(p.device);
   const said = d.admin.shares.set({ key: p.key, node }, p.reset === true ? null : p.value, askerOf(c));

@@ -28,10 +28,9 @@ const (
 	AwakeOn      = "on"
 	AwakeWorking = "working"
 
-	// The values of a machine's share (settingsreg.ShareKey): off, with the whole team, or with the people it names (share_with).
-	ShareOff    = "off"
-	ShareTeam   = "team"
-	SharePeople = "people"
+	// The values of a machine's share (settingsreg.ShareKey): off, or with the whole team.
+	ShareOff  = "off"
+	ShareTeam = "team"
 )
 
 const off = false

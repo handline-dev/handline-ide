@@ -227,7 +227,6 @@ var Defs = []Def{
 	Def{Key: "cellular_limit", Label: "Limit on cellular data", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
 	// Sharing: a machine shared
 	Def{Key: ShareKey, Label: "Share", Group: "Sharing", Scopes: mac, Kind: Choice, Choices: ShareChoices, store: storeNode},
-	Def{Key: ShareWithKey, Label: "Share with", Group: "Sharing", Scopes: mac, Kind: List, store: storeNode},
 	// Account: one account's row
 	account("label", "Alias", Text, ""),
 	account("recover", "Usage recovery", Bool, recoverOn),
@@ -249,21 +248,17 @@ var Defs = []Def{
 // person alone; with no value of their own it is manual.
 const AccountSplitKey = "account_split"
 
-// ShareKey is whether a machine takes other people's work (a new task started there), kept on its node row and set by its own person; with no value of its own it is ShareOff on every machine. ShareWithKey names the people it is shared with when it is SharePeople: a list of person keys.
-const (
-	ShareKey     = "share"
-	ShareWithKey = "share_with"
-)
+// ShareKey is whether a machine takes other people's work (a new task started there), kept on its node row and set by its own person; with no value of its own it is ShareOff on every machine.
+const ShareKey = "share"
 
-// The values of share: not shared, shared with the whole team, or with the people share_with names.
+// The values of share: not shared, or shared with the whole team.
 const (
-	ShareOff    = config.ShareOff
-	ShareTeam   = config.ShareTeam
-	SharePeople = config.SharePeople
+	ShareOff  = config.ShareOff
+	ShareTeam = config.ShareTeam
 )
 
 // ShareChoices are share's values.
-var ShareChoices = []string{ShareOff, ShareTeam, SharePeople}
+var ShareChoices = []string{ShareOff, ShareTeam}
 
 // UpdateChannelKey is the release channel the team updates from, kept on the board; the master's Mac app follows it, and every other
 // Mac's app runs the master's release.
@@ -371,10 +366,6 @@ func (d Def) bad(v any) string {
 	case ShareKey:
 		if s, _ := v.(string); !slices.Contains(d.Choices, s) {
 			return "share is " + orList(d.Choices) + "; reset it for its person's default"
-		}
-	case ShareWithKey:
-		if l, _ := asList(v); !validPersonKeys(l) {
-			return "share_with is a list of person keys"
 		}
 	case AccountSplitKey:
 		if s, _ := v.(string); !slices.Contains(d.Choices, s) {

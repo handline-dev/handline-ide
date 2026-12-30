@@ -449,14 +449,14 @@ func (a *at) workspaceValue(it *Item) error {
 	return nil
 }
 
-// nodeValue is the machine's switch, CPU limit, limit on cellular data, share or the people it shares with, from its node row; a machine with no row is On with no
+// nodeValue is the machine's switch, CPU limit, limit on cellular data, or share, from its node row; a machine with no row is On with no
 // limit, and shares as the owner's.
 func (a *at) nodeValue(it *Item) error {
 	var on bool
 	cellular := true
 	var pct, person sql.NullInt64
-	var share, with sql.NullString
-	err := a.s.DB.QueryRowContext(context.Background(), "SELECT working, cpu_limit_pct, cellular_limit, share, share_with, person FROM nodes WHERE id = ?", it.Target).Scan(&on, &pct, &cellular, &share, &with, &person)
+	var share sql.NullString
+	err := a.s.DB.QueryRowContext(context.Background(), "SELECT working, cpu_limit_pct, cellular_limit, share, person FROM nodes WHERE id = ?", it.Target).Scan(&on, &pct, &cellular, &share, &person)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -479,31 +479,9 @@ func (a *at) nodeValue(it *Item) error {
 		if share.Valid {
 			it.Value = share.String
 		}
-	case ShareWithKey:
-		it.Default, it.Value = []string{}, sharePeople(with)
 	}
 	it.Differs = !Same(it.Value, it.Default)
 	return nil
-}
-
-// sharePeople is the person keys a share_with column holds, none when it is empty or not a list.
-func sharePeople(with sql.NullString) []string {
-	var keys []string
-	if with.Valid {
-		_ = json.Unmarshal([]byte(with.String), &keys)
-	}
-	if keys == nil {
-		keys = []string{}
-	}
-	return keys
-}
-
-// validPersonKeys is whether every key names a person.
-func validPersonKeys(keys []string) bool {
-	return !slices.ContainsFunc(keys, func(k string) bool {
-		kind, _, ok := actor.Parse(k)
-		return !ok || kind != actor.Person
-	})
 }
 
 // Share is what a machine shares in force.
@@ -512,11 +490,11 @@ type Share = nodes.Share
 // ShareOf is whose work node takes. It is what its Items say (its own, else ShareOff) once an owner approved it (owners.Approved, in
 // home's protected store), and ShareOff until then, the main computer's too. Whether it keeps the team's data is nodes.Registry.Holds.
 func ShareOf(home string, q *sql.DB, node string) (Share, error) {
-	share, with, person, err := db.NodeShare(q, node)
+	share, person, err := db.NodeShare(q, node)
 	if err != nil {
 		return Share{}, err
 	}
-	out := Share{Mode: share.String, With: sharePeople(with)}
+	out := Share{Mode: share.String}
 	if person.Valid {
 		out.Person = actor.Key(actor.Person, person.Int64)
 	} else if out.Person, err = actor.Owner(q); err != nil && !errors.Is(err, actor.ErrNoOwner) {

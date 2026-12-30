@@ -538,7 +538,6 @@ func TestTheStepThatNamesGroupsKeepsWhatTeamsHeld(t *testing.T) {
 func nodeShareUndo() []sqltext.SQL {
 	return []sqltext.SQL{
 		"ALTER TABLE nodes ADD COLUMN lend TEXT CHECK (lend IS NULL OR lend IN ('idle', 'always', 'never'))",
-		"ALTER TABLE nodes DROP COLUMN share_with",
 		"ALTER TABLE nodes DROP COLUMN share",
 	}
 }
@@ -549,6 +548,14 @@ func TestTheStepThatMakesLendShareKeepsWhatAMachineSet(t *testing.T) {
 	db := runStep(t, 252, append(nodeShareUndo(),
 		"INSERT INTO nodes(id, joined_at, lend) VALUES('a', 1, 'always'), ('b', 1, 'idle'), ('c', 1, 'never'), ('d', 1, NULL)")...)
 	wantText(t, db, "SELECT group_concat(id || ':' || COALESCE(share, '-'), ' ') FROM (SELECT id, share FROM nodes ORDER BY id)", "a:team b:team c:off d:-")
+}
+
+// A machine that shared with named people shares with nobody, and no row keeps the names.
+func TestTheStepThatDropsNamedSharingTurnsItOff(t *testing.T) {
+	db := runStep(t, 275, "ALTER TABLE nodes ADD COLUMN share_with TEXT",
+		"INSERT INTO nodes(id, joined_at, share, share_with) VALUES('a', 1, 'people', '[\"p2\"]'), ('b', 1, 'team', NULL), ('c', 1, NULL, NULL)")
+	wantText(t, db, "SELECT group_concat(id || ':' || COALESCE(share, '-'), ' ') FROM (SELECT id, share FROM nodes ORDER BY id)", "a:off b:team c:-")
+	wantText(t, db, "SELECT CAST(count(*) AS TEXT) FROM pragma_table_info('nodes') WHERE name = 'share_with'", "0")
 }
 
 // firstMoved is the step that moved the token log into the person stores: the earliest step stepBack undoes, with every one after it.
@@ -578,7 +585,7 @@ func stepBack(t *testing.T, p string) {
 		"ALTER TABLE nodes DROP COLUMN cellular_limit", "DROP TABLE session_claims", "ALTER TABLE node_sessions DROP COLUMN session",
 		"ALTER TABLE task_refs DROP COLUMN started_at", "DROP TABLE slow_spells", "DELETE FROM table_changes WHERE name = 'slow_spells'", "ALTER TABLE tasks DROP COLUMN own_part",
 		"CREATE TABLE heavy_commands (workspace INTEGER NOT NULL, command TEXT NOT NULL, cheap INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, "+
-			"PRIMARY KEY (workspace, command))")
+			"PRIMARY KEY (workspace, command))", "ALTER TABLE nodes ADD COLUMN share_with TEXT")
 }
 
 // undo makes what step dropped, or drops what a later step added (the statements), and forgets the step and every one after it.

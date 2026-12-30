@@ -34,7 +34,7 @@ func ownersRegistry(t *testing.T) *Registry {
 // storedShare stands in for settingsreg.ShareOf, which adds the approval: what each machine's row says.
 func storedShare(r *Registry) func(string) (Share, error) {
 	return func(node string) (Share, error) {
-		share, _, _, err := db.NodeShare(r.DB, node)
+		share, _, err := db.NodeShare(r.DB, node)
 		if err != nil || !share.Valid {
 			return Share{Mode: config.ShareOff}, err
 		}

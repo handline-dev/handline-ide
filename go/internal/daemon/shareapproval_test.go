@@ -134,7 +134,7 @@ func TestAnOwnersAnswerToAShareAsk(t *testing.T) {
 	if said := f.said(); said["state"] != owners.ShareRefused || said["by"] != "p1" || said["at"] == "" || len(f.asks()) != 0 {
 		t.Fatalf("refused: %v %v", f.row(), f.asks())
 	}
-	if it, _, person, err := db.NodeShare(f.d.db, f.node); err != nil || it.String != "off" || !person.Valid {
+	if it, person, err := db.NodeShare(f.d.db, f.node); err != nil || it.String != "off" || !person.Valid {
 		t.Fatalf("a refusal puts Share back to off: %v %v", it, err)
 	}
 	f.share("team", "s2")
@@ -177,15 +177,46 @@ func TestAnAlreadySharedDeviceAsksAtTheStart(t *testing.T) {
 	if _, err := d.db.Exec("INSERT INTO nodes(id, person, joined_at, working, share) VALUES('had', 2, 1, 1, 'team')"); err != nil {
 		t.Fatal(err)
 	}
-	asked, err := keepShareAsks(d.db, cfg.Home, time.Now())
+	asked, _, err := keepShareAsks(d.db, cfg.Home, time.Now())
 	if err != nil || len(asked) != 1 || asked[0] != "had" {
 		t.Fatalf("asked: %v %v", asked, err)
 	}
 	if r, ok := owners.ShareOf(protected.New(cfg.Home), "had", "p2"); !ok || r.State != owners.ShareWaiting {
 		t.Fatalf("recorded: %+v %v", r, ok)
 	}
-	if again, err := keepShareAsks(d.db, cfg.Home, time.Now()); err != nil || len(again) != 0 {
+	if again, _, err := keepShareAsks(d.db, cfg.Home, time.Now()); err != nil || len(again) != 0 {
 		t.Fatalf("asked twice: %v %v", again, err)
+	}
+}
+
+// A device that shares with nobody, as one that shared with named people does after the upgrade, keeps no approval and no open ask.
+func TestADeviceThatIsOffKeepsNoApprovalAtTheStart(t *testing.T) {
+	t.Parallel()
+	cfg := tlsConfig(t, t.TempDir())
+	cfg.Auth = fakeAuth{key: "k", agent: "a"}
+	d, err := Start(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	if _, err := d.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.db.Exec("INSERT INTO nodes(id, person, joined_at, working, share) VALUES('yes', 2, 1, 1, 'off'), ('open', 2, 2, 1, 'off'), ('no', 2, 3, 1, 'off')"); err != nil {
+		t.Fatal(err)
+	}
+	kept := protected.New(cfg.Home)
+	for node, state := range map[string]string{"yes": owners.ShareApproved, "open": owners.ShareWaiting, "no": owners.ShareRefused} {
+		if _, err := owners.KeepShare(kept, node, owners.ShareRecord{Person: "p2", State: state, By: "p1", At: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asked, ended, err := keepShareAsks(d.db, cfg.Home, time.Now())
+	if err != nil || len(asked) != 0 || len(ended) != 1 || ended[0] != "open" {
+		t.Fatalf("asked %v, ended %v, %v", asked, ended, err)
+	}
+	if got := owners.Shares(kept); len(got) != 1 || got["no"].State != owners.ShareRefused {
+		t.Fatalf("records left: %+v", got)
 	}
 }
 

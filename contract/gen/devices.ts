@@ -488,9 +488,7 @@ export interface DevicesMethods {
   "node.unshared_preview": { params: {
   node: NodeRef;
   /** The Share to read the sessions under: the values of the share setting. */
-  share: "off" | "team" | "people";
-  /** The people it names under people, as the share_with setting; ignored for the other values. */
-  share_with?: PersonRef[];
+  share: "off" | "team";
 }; result: {
     /** Oldest first; empty when none would be left. */
     sessions: {
