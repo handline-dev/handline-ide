@@ -20,7 +20,7 @@ const freePort = () => new Promise((resolve, reject) => {
 });
 
 // A scratch workspace gets a remote a shared device can clone from (a local path is never copied): a bare copy served over git://.
-async function publish(servers, name, folder) {
+export async function publish(servers, name, folder) {
   const bare = `${folder}.git`;
   git('clone', '--quiet', '--bare', folder, bare);
   const port = await freePort();
@@ -44,7 +44,7 @@ const type = (who, agent, line) => until(`${who.name} types at ${agent}`, 90_000
   }
 });
 
-// boardRead is one value of the main computer's board, read from its file: the Mini's own window is a runner's and is not paired.
+// boardRead is one value of the main computer's board, read from its file.
 const homeOf = (context, device) => JSON.parse(fs.readFileSync(path.join(process.env.HANDLINE_HOME ?? path.join(os.homedir(), '.handline'), 'app-instances', `${path.basename(context.root)}--${device}.json`), 'utf8')).home;
 const sqlite = (file, query) => execFileSync('sqlite3', ['-readonly', file, query], { encoding: 'utf8' }).trim();
 const boardRead = (context, query) => sqlite(path.join(homeOf(context, 'Mini'), 'db.sqlite'), query);

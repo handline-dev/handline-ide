@@ -8,6 +8,22 @@ import { until } from './wait.mjs';
 import { Missing } from './results.mjs';
 import { faults } from './faults.mjs';
 
+// Give the isolated clone a complete one-commit history, so its work can be bundled into an empty mirror.
+export function completeScratchRepo(repo, source, env) {
+  for (const key of ['user.name', 'user.email']) {
+    let value;
+    try { value = execFileSync('git', ['-C', source, 'config', '--get', key], { encoding: 'utf8' }).trim(); }
+    catch (error) {
+      if (key !== 'user.name') throw error;
+      value = execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8' }).trim();
+    }
+    execFileSync('git', ['-C', repo, 'config', '--local', key, value], { env, stdio: 'ignore' });
+  }
+  const commit = execFileSync('git', ['-C', repo, 'commit-tree', 'HEAD^{tree}', '-m', 'scratch workspace'], { env, encoding: 'utf8' }).trim();
+  execFileSync('git', ['-C', repo, 'reset', '--hard', commit], { env, stdio: 'ignore' });
+  fs.unlinkSync(path.join(repo, '.git', 'shallow'));
+}
+
 async function evaluate(port, expression, select) {
   const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
   const page = pages.find(select);
@@ -77,12 +93,23 @@ export function devices(definitions, stateFile, invoke, bin, base, board) {
           const reply = JSON.parse(event.data);
           if (reply.id !== id) return;
           socket.removeEventListener('message', receive); clearTimeout(timer);
-          reply.error ? reject(new Error((reply.error.code === -32601 ? 'BENCH_METHOD_NOT_FOUND: ' : '') + [reply.error.data?.gate, reply.error.message].filter(Boolean).join(': '))) : resolve(reply.result);
+          if (reply.error) {
+            const error = new Error((reply.error.code === -32601 ? 'BENCH_METHOD_NOT_FOUND: ' : '') + [reply.error.data?.gate, reply.error.message].filter(Boolean).join(': '));
+            error.gate = reply.error.data?.gate;
+            reject(error);
+          } else resolve(reply.result);
         };
         socket.addEventListener('message', receive);
         socket.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
       });
-      try { await call('hello', { client: 'web-pc', protocol: 1, token: joined?.token || window.handline.token() });
+      try {
+        const token = joined?.token || window.handline.token();
+        try { await call('hello', { client: 'web-pc', protocol: 1, token }); } catch (error) {
+          if (error.gate !== 'unpaired' || !token) throw error;
+          const again = await window.handline.pairAgain(token);
+          if (!again?.ok || !again.token) throw error;
+          await call('hello', { client: 'web-pc', protocol: 1, token: again.token });
+        }
         ${body}
       } finally { socket.close(); }
     })()`);
@@ -140,6 +167,7 @@ export function devices(definitions, stateFile, invoke, bin, base, board) {
       const env = { HOME: userHome, PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
       execFileSync('git', ['clone', '--quiet', '--depth', '1', '--single-branch', '--branch', 'main', pathToFileURL(source).href, repo], { env, stdio: 'ignore' });
       execFileSync('git', ['-C', repo, 'remote', 'remove', 'origin'], { env, stdio: 'ignore' });
+      completeScratchRepo(repo, source, env);
       return repo;
     };
     const local = async (...args) => {
@@ -164,7 +192,8 @@ export function devices(definitions, stateFile, invoke, bin, base, board) {
       if (matches.length !== 1 || !matches[0].device) throw new Error(`cannot identify ${name} on ${owner.name}`);
       await owner.rpc('device.revoke', { device: matches[0].device, request_id: randomUUID() });
     };
-    const value = { name, app, browser, rpc, terminal, typeTerminal, text, daemonLog, click, openTaskAgent, node, local, scratchRepo, people, leave, shown: async (label) => (await text()).includes(label), fault };
+    const testRoot = () => fs.realpathSync(state().env.HANDLINE_TEST_ROOT);
+    const value = { name, app, browser, rpc, terminal, typeTerminal, text, daemonLog, click, openTaskAgent, node, teamHome, testRoot, local, scratchRepo, people, leave, shown: async (label) => (await text()).includes(label), fault };
     cache.set(name, value);
     return value;
   };

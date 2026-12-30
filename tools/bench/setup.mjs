@@ -109,7 +109,7 @@ export async function moveBoard(context, owner, target) {
     owner.daemonLog().slice(logOffset).match(/runner: linked to the main computer (?:at \S+|on a direct path|over the relay)/)?.[0]);
   console.log(`${owner.name}: ${route}`);
   context.board(target.name);
-  for (const name of ['AnaLaptop', 'BenLaptop']) {
+  for (const name of new Set(['AnaLaptop', 'BenLaptop', target.name])) {
     await until(`${name} reconnects to the main computer`, 120_000, async () => (await context.device(name).rpc('node.status')).master?.id === id);
   }
   const door = (await owner.rpc('node.status')).nodes.find((node) => node.id === id)?.door ?? null;
