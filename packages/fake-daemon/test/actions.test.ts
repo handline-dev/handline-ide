@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Device, LastAction, Node, RpcError } from '@handline/client';
 import { applySeeds } from '#src/seeds.ts';
 import { setup } from '#src/helpers.ts';
+import { OWNER } from '#src/names.ts';
 
 type Listed = { devices: (Device & { last_action?: LastAction })[]; last_pairing?: LastAction };
 
@@ -47,6 +48,15 @@ test('make main ends failed with why, as the daemon does when the machine does n
   daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', on: true });
   daemon.admin.nodeUpdate.restartMs = 5;
   await client.start();
+  await assert.rejects(
+    client.call('device.make_master', { device: 'd-gone', request_id: 'ac-10' }),
+    (e: RpcError) => e.data?.what === 'device',
+  );
+  await assert.rejects(
+    client.call('device.make_master', { device: 'd-old', request_id: 'ac-11' }),
+    (e: RpcError) => e.data?.gate === 'share',
+  );
+  daemon.admin.shares.set({ key: 'share', node: 'n-d-old' }, 'team', OWNER);
   await client.call('device.make_master', { device: 'd-old', request_id: 'ac-2' });
   const last = async () =>
     ((await client.call('devices.list', {})) as Listed).devices.find((d) => d.id === 'd-old')?.last_action as LastAction;

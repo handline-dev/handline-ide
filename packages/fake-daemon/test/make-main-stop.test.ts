@@ -11,6 +11,9 @@ test("a move with stop_sharing is the main person's own, and turns the main comp
   t.after(() => [client, other].forEach((c) => c.close()));
   applySeeds(daemon, 'sharing');
   daemon.admin.lend({ id: 'd-theirs', name: 'Theirs', kind: 'mac', on: true, person: 'p3' });
+  daemon.admin.shares.set({ key: 'share', node: 'n-d-theirs' }, 'team', 'p3');
+  const approved = true;
+  daemon.admin.shares.decide('n-d-theirs', approved, 'p1');
   daemon.admin.nodeUpdate.restartMs = 5;
   await Promise.all([client.start(), other.start()]);
   await client.call('setting.set', { key: 'share', device: 'm-fake', value: 'team', request_id: 'ms-1' });

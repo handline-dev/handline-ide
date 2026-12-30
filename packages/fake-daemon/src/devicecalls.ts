@@ -20,7 +20,7 @@ export type DeviceHost = {
   update: Pick<FakeNodeUpdate, 'start' | 'startMaster' | 'makeMain' | 'follow'>;
   /** The lent machines as node.status rows, which a press reaches. */
   rows: () => Node[];
-  /** The machines' Shares, which a move with stop_sharing reads and writes. */
+  /** The machines' Shares: one that shares with nobody is not made main, and stop_sharing turns the main computer's off. */
   shares: Pick<FakeShare, 'mode' | 'stop'>;
 };
 
@@ -56,6 +56,8 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
     case 'device.make_master': {
       if (p.stop_sharing !== undefined && typeof p.stop_sharing !== 'boolean')
         throw invalidParams('stop_sharing is true or false', 'stop_sharing');
+      if (p.device !== 'd-master' && !host.devices.some((d) => d.id === p.device))
+        throw new Failure('not_found', `no such device: ${String(p.device)}`, { what: 'device' });
       const n = host.lent.get(String(p.device));
       if (!n) throw refused({ gate: 'kind', reason: 'only a Mac or a server that joined can be made the main computer' });
       const dev = host.devices.find((d) => d.id === p.device);
@@ -65,7 +67,7 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
       if (p.stop_sharing && person !== OWNER)
         throw refused({ gate: 'person', reason: 'only the person whose device it is stops sharing it' });
       if (n.row.online === false) throw refused({ gate: 'node', reason: 'it is not linked to this main computer now' });
-      if (p.stop_sharing && host.shares.mode(n.node) === 'off')
+      if (host.shares.mode(n.node) === 'off')
         throw refused({ gate: 'share', reason: 'only a shared device can be the main computer: turn on Share on it first' });
       // The fake keeps its master: a move is the daemon's, tested in clustertest. Only one that also stops sharing takes over, to show it.
       host.update.makeMain(n.node, p.stop_sharing ? () => host.shares.stop(MASTER_NODE, OWNER) : undefined);
