@@ -2,10 +2,12 @@
 import type { Prompt } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
 import { asked } from '#src/seed-asks.ts';
+import { IN_PROGRESS_SEEDS } from '#src/seeds-in-progress.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
 export const REQUEST_SEEDS: Record<string, Seed> = {
+  ...IN_PROGRESS_SEEDS,
   /** The architect holds a task that waits on two of term-build's: the sidebar's hourglass and its line. */
   'waits-on': (d) => {
     d.tasks.seed({ id: 1684, from: 'human', to: 'handline.architect', title: 'Web UI design', state: 'doing' });

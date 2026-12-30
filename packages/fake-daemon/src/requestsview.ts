@@ -4,6 +4,7 @@ import { invalidParams } from '#src/errors.ts';
 import { loginRequests } from '#src/loginneeds.ts';
 import { offlineRequests } from '#src/offlinerequests.ts';
 import { FOUNDER } from '#src/founder.ts';
+import { inProgress } from '#src/requestprogress.ts';
 import type { ModuleHost } from '#src/modules.ts';
 import { identOf, OWNER } from '#src/names.ts';
 import type { PutOff } from '#src/prefs.ts';
@@ -33,7 +34,7 @@ function putOff(r: Pending, entry: PutOff | undefined, { now, tasks }: { now: st
 
 /** What waits split as the daemon splits it: the rows of the answer, newest first, and those put off, the soonest back first. */
 function split(d: ModuleHost, person: string) {
-  const tasks = d.tasks.list({ all: true, limit: 500 }).items;
+  const tasks = everyTask(d);
   const now = d.iso();
   const answer: Pending[] = [];
   const put: (Pending & { later: Later })[] = [];
@@ -63,7 +64,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>, person: 
   const limit = p.decided_limit ?? 10;
   if (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 200)
     throw invalidParams('decided_limit is a number from 1 to 200', 'decided_limit');
-  const tasks = d.tasks.list({ all: true, limit: 500 }).items;
+  const tasks = everyTask(d);
   const open = openOf(tasks);
   const book = d.script.proposals;
   const proposals = book.visibleTo(person).map((p) => book.view(p));
@@ -91,12 +92,31 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>, person: 
   const alerts = rows.filter((r) => r.need === 'alert');
   const running = rows.filter((r) => r.need === 'running');
   const put = pending.later.map((r) => row(r, r.later));
+  const later = putOffTasks(d);
+  const working = inProgress(d, {
+    person,
+    tasks,
+    later: (root) => {
+      const top = root.turns?.at(-1);
+      // a put-off given before the person was last asked no longer stands
+      const last_at = top?.agent === person ? top.since : new Date(0).toISOString();
+      const asked = { source: 'task', id: String(root.id), last_at } as Pending;
+      return later.has(root.id) || !!putOff(asked, d.admin.prefs.putOff(`task:${root.id}`), { now: d.iso(), tasks }).later;
+    },
+    workspace: (root) => workspaceOf(d, { agent: null } as Pending, root),
+  });
+  const going = new Set(working.map((r) => r.task));
+  const { ended, unseen } = endedRequests(d, tasks, going);
   // a decided task is new when its result is unseen: the fake keeps that per request
-  const fresh = new Set(d.requests.unseen().map((r) => r.task));
-  const freshDecided = tasks.filter((t) => t.decided && fresh.has(t.id)).length;
-  const page = d.tasks.list({ decided_since: new Date(0).toISOString(), order: 'decided', limit }) as { items: Task[]; more?: boolean };
+  const fresh = new Set(d.requests.unseen().flatMap((r) => (going.has(r.task) ? [] : [r.task])));
+  const news = new Set([...tasks.filter((t) => t.decided && fresh.has(t.id)).map((t) => t.id), ...unseen]).size;
+  // an ended request not yet seen is only in ended; its decision comes back once seen
+  const page = d.tasks.list({ decided_since: new Date(0).toISOString(), order: 'decided', limit: (limit as number) + unseen.size }) as {
+    items: Task[];
+    more?: boolean;
+  };
   const decided = page.items.flatMap((t) =>
-    t.decided
+    t.decided && !unseen.has(t.id)
       ? [
           {
             kind: 'task',
@@ -116,18 +136,13 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>, person: 
   const answered = [...d.tasks.answers]
     .reverse()
     .map((w) => ({ kind: 'warning', at: w.at, task: null, proposal: null, warning: w, new: false }));
-  // the founder's ended requests they have not opened: here the newest finished tasks nobody decided on
-  const ended = tasks
-    .filter((t) => !t.decided && (t.state === 'done' || t.state === 'discarded'))
-    .slice(-3)
-    .reverse()
-    .map((t) => ({ task: t.id, title: t.title, state: t.state, at: t.done ?? t.created, by: t.to, line: t.evidence ?? '', unseen: true }));
   const all = [...decided, ...settled, ...answered].sort((a, b) => b.at.localeCompare(a.at));
   return {
     turn,
     alerts,
     running,
     later: put,
+    in_progress: working,
     ended,
     // the newest limit of all, as the daemon has it
     decided: all.slice(0, limit as number),
@@ -135,10 +150,46 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>, person: 
     counts: {
       turn: turn.length,
       by: Object.fromEntries(NEEDS.map((n) => [n, turn.filter((r) => r.need === n).length])),
-      new: rows.filter((r) => r.new).length + freshDecided,
+      new: rows.filter((r) => r.new).length + news,
       workspaces: byWorkspace(turn),
     },
   };
+}
+
+/** Every task on the board, past tasks.list's page. */
+function everyTask(d: ModuleHost): Task[] {
+  const found: Task[] = [];
+  let page = d.tasks.list({ all: true, limit: 200 });
+  for (;;) {
+    found.push(...page.items);
+    if (!page.more) return found;
+    page = d.tasks.list({ all: true, limit: 200, before: page.items.at(-1)!.id });
+  }
+}
+
+/** The ended requests the person has not opened, newest end first, and which of them are new: a request whose result is unseen once all
+ * its work ended. Beside those the fake lists its newest finished tasks nobody decided on. */
+function endedRequests(d: ModuleHost, tasks: Task[], going: Set<number>) {
+  const closed = tasks.filter((t) => (t.state === 'done' || t.state === 'discarded') && !going.has(t.id));
+  const unseen = new Set(d.requests.unseen().flatMap((r) => (closed.some((t) => t.id === r.task) ? [r.task] : [])));
+  const seen = new Set(d.requests.rows.flatMap((r) => (r.seen ? [r.task] : [])));
+  const sample = closed.filter((t) => !t.decided && !seen.has(t.id) && !unseen.has(t.id)).slice(-3);
+  const ended = [...closed.filter((t) => unseen.has(t.id)), ...sample]
+    .map((t) => {
+      // a request ends with the last of its work
+      const last = closed.filter((x) => x.request === t.id).reduce((a, b) => ((b.done ?? '') > (a.done ?? '') ? b : a), t);
+      return {
+        task: t.id,
+        title: t.title,
+        state: t.state,
+        at: last.done ?? last.created,
+        by: last.to,
+        line: last.evidence ?? '',
+        unseen: true,
+      };
+    })
+    .sort((a, b) => b.at.localeCompare(a.at));
+  return { ended, unseen };
 }
 
 /** RequestsViewRow.workspace: the key of the workspace of the first known of the row's task's owner, the agent that asks and the

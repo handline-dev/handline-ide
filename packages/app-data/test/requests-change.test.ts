@@ -101,3 +101,11 @@ it('a change read at a moment before an answer keeps that answer, though its eve
   applyEvent({ qc, d: D, me: 'me', author: 'me', now: 't' }, event({ ...change(), at: 8 }, 9));
   expect(titles(qc.getQueryData<ReturnType<typeof view>>(viewKey())!.turn)).toEqual(['two', 'three']);
 });
+
+it('the list of requests in progress is replaced when the change carries it, else kept', () => {
+  qc.setQueryData(viewKey(), view({ in_progress: [{ task: 8 }] }));
+  apply(change());
+  expect(qc.getQueryData(viewKey())).toMatchObject({ in_progress: [{ task: 8 }] });
+  apply(change({ order: { turn: ['t2'], alerts: [], later: [] }, rows: {}, in_progress: [{ task: 9 }] }), 6);
+  expect(qc.getQueryData(viewKey())).toMatchObject({ in_progress: [{ task: 9 }] });
+});

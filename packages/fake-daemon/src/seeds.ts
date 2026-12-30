@@ -445,7 +445,7 @@ export const BY_NAME = [
   'screen-view-sim',
   'demo',
   ...SEAT_BY_NAME.concat(DEVICE_SEED_EXCLUSIONS),
-].concat(TOWN_BY_NAME, CLUSTER_BY_NAME);
+].concat(TOWN_BY_NAME, CLUSTER_BY_NAME, 'requests-in-progress'); // it pauses the machine
 export const ALL = Object.keys(SEEDS).filter((n) => !BY_NAME.includes(n));
 
 /** Switches the named seeds on: a comma-separated list, where `all` stands for ALL. An unknown name is an error, not a silent no-op. */

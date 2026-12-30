@@ -37,6 +37,7 @@ function forYouCarried(d: ModuleHost, { type, data }: Event, person: string): Re
       decided: v.decided,
       decided_more: v.decided_more,
       ended: v.ended,
+      in_progress: v.in_progress,
     },
   };
   return { ...data, ...(type !== 'for_you.changed' && { count: v.counts.turn }), requests };
