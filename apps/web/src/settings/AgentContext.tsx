@@ -3,7 +3,9 @@
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useAgentContext, useAgentMemory, useWrite } from '@handline/app-data';
 import { AnimatePresence } from 'framer-motion';
-import { Trash2 } from 'lucide-react';
+import { Brain, IdCard, Pencil, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Unfold } from '#src/ui/Grow.tsx';
 import { useKept } from '@handline/app-react';
 import { Block } from '#src/settings/Meter.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -39,7 +41,7 @@ export function Role({ agent }: { agent: string }) {
     );
   };
   return (
-    <Block title="Who it is" note="From its next start">
+    <Block icon={<IdCard size={16} />} title="Who it is" note="From its next start">
       <ul className="flex flex-col">
         {(['role', 'base'] as const).map((part) => (
           <li key={part} className="border-t border-border first:border-t-0">
@@ -54,6 +56,8 @@ export function Role({ agent }: { agent: string }) {
               </span>
               <Button
                 variant="ghost"
+                size="sm"
+                icon={<Pencil />}
                 {...keep}
                 aria-expanded={open === part}
                 className={open === part ? 'invisible' : ''}
@@ -84,31 +88,44 @@ export function Role({ agent }: { agent: string }) {
 export function Memory({ agent }: { agent: string }) {
   const notes = useAgentMemory(agent).data?.notes;
   const remove = useWrite('agent.memory.remove', agent);
+  const [shown, setShown] = useState<string>();
+  const keep = useKeepPlace(shown);
   if (!notes) return null;
   return (
-    <Block title={`Memory · ${notes.length}`}>
+    <Block icon={<Brain size={16} />} title={`Memory · ${notes.length}`}>
       {!notes.length && <p className="px-4 py-2.5 text-sm text-muted">None yet</p>}
       {!!notes.length && (
         <ul className="flex flex-col">
           {notes.map((n) => {
             const removeFile = () => remove.mutate({ agent, name: n.file });
             return (
-              <li
-                key={n.file}
-                className="group flex items-center gap-3 border-t border-border px-4 py-2.5 first:border-t-0 hover:bg-hover/30"
-              >
-                <span className="flex min-w-0 flex-col">
-                  <span className="text-sm text-fg">{n.name}</span>
-                  <span className="line-clamp-2 text-xs text-muted">{n.description || n.body}</span>
-                </span>
-                <IconButton
-                  label="Remove this note"
-                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                  onClick={removeFile}
-                >
-                  <Trash2 size={14} />
-                </IconButton>
-                <span className="flex-1" />
+              <li key={n.file} className="group border-t border-border first:border-t-0">
+                <div className="flex items-center gap-1 px-4 py-2.5 hover:bg-hover/30">
+                  <span className="mr-2 flex min-w-0 flex-1 flex-col">
+                    <span className="text-sm text-fg">{n.name}</span>
+                    <span className="line-clamp-2 text-xs text-muted">{n.description || n.body}</span>
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    {...keep}
+                    aria-expanded={shown === n.file}
+                    className={shown === n.file ? '' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}
+                    onClick={() => setShown(shown === n.file ? undefined : n.file)}
+                  >
+                    {shown === n.file ? 'Hide' : 'Show'}
+                  </Button>
+                  <IconButton
+                    label="Remove this note"
+                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    onClick={removeFile}
+                  >
+                    <Trash2 size={14} />
+                  </IconButton>
+                </div>
+                <Unfold open={shown === n.file}>
+                  <p className="px-4 pb-3 text-sm whitespace-pre-wrap text-fg">{n.body}</p>
+                </Unfold>
               </li>
             );
           })}

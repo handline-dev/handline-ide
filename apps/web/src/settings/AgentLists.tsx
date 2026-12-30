@@ -1,6 +1,7 @@
 // An agent page's read-only lists: its MCP servers, its and its project rules (each with Show, the text under its row).
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useAgentContext, useRead } from '@handline/app-data';
+import { Plug, ScrollText } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { count } from '@handline/app-core/shared';
@@ -12,7 +13,7 @@ export function McpServers({ agent }: { agent: string }) {
   const servers = useRead('agent.get', { agent }).data?.mcp_servers ?? [];
   if (!servers.length) return null;
   return (
-    <Section title="MCP servers">
+    <Section title="MCP servers" icon={<Plug size={16} />}>
       {servers.map((s) => (
         <Row key={s.name} label={named(s.name)}>
           <span className="truncate font-mono text-muted">{s.transport === 'stdio' ? `stdio · ${s.target}` : s.target}</span>
@@ -31,7 +32,7 @@ export function ProjectRules({ agent }: { agent: string }) {
   if (!rules.length && !role) return null;
   const toggle = (key: string) => setOpen(open === key ? undefined : key);
   return (
-    <Section title="Rules">
+    <Section title="Rules" icon={<ScrollText size={16} />}>
       {rules.map((r) => (
         <Shown key={r.path} name={r.name} what={count(r.lines, 'line')} open={open === r.path} toggle={() => toggle(r.path)}>
           <FileBody agent={agent} path={r.path} />

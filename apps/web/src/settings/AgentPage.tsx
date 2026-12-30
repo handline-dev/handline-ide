@@ -4,7 +4,7 @@ import { Linked } from '#src/ui/Markdown.tsx';
 import { count, day } from '@handline/app-core/shared';
 import type { ReactNode } from 'react';
 import { undoable, useLessons, useWrite } from '@handline/app-data';
-import { ChevronDown, Trash2 } from 'lucide-react';
+import { ChevronDown, Lightbulb, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Block } from '#src/settings/Meter.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
@@ -49,8 +49,13 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
   const items = lessons.data?.items ?? [];
   const shown = all ? items : items.slice(0, SHOWN);
   return (
-    <Block title={founder ? `Your preferences · ${items.length}` : `What it learned · ${count(items.length, 'lesson')}`}>
-      {lessons.data && !items.length && <p className="text-sm text-muted">{founder ? 'None yet' : 'None yet · one per Send back'}</p>}
+    <Block
+      icon={<Lightbulb size={16} />}
+      title={founder ? `Your preferences · ${items.length}` : `What it learned · ${count(items.length, 'lesson')}`}
+    >
+      {lessons.data && !items.length && (
+        <p className="px-4 py-2.5 text-sm text-muted">{founder ? 'None yet' : 'None yet · one per Send back'}</p>
+      )}
       {!!shown.length && (
         <ul className="flex flex-col">
           {shown.map((l) => {
@@ -82,14 +87,17 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
                 >
                   <Trash2 size={14} />
                 </IconButton>
-                <span className="flex-1" />
               </li>
             );
           })}
         </ul>
       )}
       {items.length > SHOWN && (
-        <button type="button" onClick={() => setAll(!all)} className="flex items-center gap-1 self-start text-xs text-muted hover:text-fg">
+        <button
+          type="button"
+          onClick={() => setAll(!all)}
+          className="flex min-h-11 items-center justify-center gap-1 text-sm text-muted hover:text-fg"
+        >
           <ChevronDown size={14} className={all ? 'rotate-180' : ''} />
           {all ? 'Fewer' : `${items.length - SHOWN} more`}
         </button>

@@ -1,18 +1,17 @@
 // Settings > Agent defaults > Mac apps: the apps always allowed, each taken off by its ×, and how many captures agents took this week.
 import { useRead, useWrite } from '@handline/app-data';
-import { Eye, MousePointer2, X } from 'lucide-react';
-import { Row } from '#src/settings/RegistryRow.tsx';
+import { AppWindow, Eye, MousePointer2, X } from 'lucide-react';
+import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { SandboxAlways } from '#src/settings/SandboxAlways.tsx';
 import { AppIcon } from '#src/ui/AppIcon.tsx';
 
 export function ScreenCapture({ show }: { show: () => void }) {
   return (
-    <section className="flex flex-col">
-      <h2 className="pb-1 text-xs font-medium text-muted">Mac apps</h2>
+    <Section title="Mac apps" icon={<AppWindow size={16} />}>
       <AlwaysAllowed />
       <SandboxAlways />
       <Captures show={show} />
-    </section>
+    </Section>
   );
 }
 

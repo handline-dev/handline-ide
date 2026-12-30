@@ -31,7 +31,7 @@ export function Sandbox({ agent }: { agent: string }) {
   const remove = (a: Allowance) =>
     void set.setAsync('sandbox_allow', a.rest, { agent }).catch((e: unknown) => toastFailed('Did not remove', e));
   return (
-    <Section title="Sandbox">
+    <Section title="Sandbox" icon={<ShieldCheck size={16} />}>
       <Row
         label="Run in a sandbox"
         end={<Toggle label="Run in a sandbox" on={on} disabled={set.isPending} onChange={(v) => set.set('sandbox', v, { agent })} />}

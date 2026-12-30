@@ -1,6 +1,6 @@
 // Settings > Agents > an agent: the exact commands the founder always allows it, each with Remove (from its next fresh session).
 import { ruleText, useRead, useWrite } from '@handline/app-data';
-import { X } from 'lucide-react';
+import { CircleCheck, X } from 'lucide-react';
 import { day } from '@handline/app-core/shared';
 import { Block } from '#src/settings/Meter.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -12,7 +12,7 @@ export function AllowRules({ agent }: { agent: string }) {
   const remove = useWrite('access.rule_remove', agent);
   if (!rules.length) return null;
   return (
-    <Block title="Always allowed" note="Run without asking">
+    <Block icon={<CircleCheck size={16} />} title="Always allowed" note="Run without asking">
       <ul className="flex flex-col">
         {rules.map((r) => {
           const removeRule = () => remove.mutate({ agent, rule: r.rule, request_id: uuid() });

@@ -4,7 +4,7 @@
 import { useNow } from '@handline/app-react';
 import { useNameOf, useRead } from '@handline/app-data';
 import type { Methods } from '@handline/client';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Clock } from 'lucide-react';
 import { clockOrDay, nextWord, zoneNote } from '@handline/app-core/shared';
 import { messageOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -38,10 +38,14 @@ export function Schedules({ agent }: { agent?: string }) {
   if (agent && !schedules.length && !unreadable.length) return null;
   const count = schedules.length ? ` · ${schedules.length}` : '';
   return (
-    <Block title={`${agent ? 'Schedules' : 'Scheduled messages'}${count}`} note={schedules.length ? zoneNote(zone) : undefined}>
+    <Block
+      icon={<Clock size={16} />}
+      title={`${agent ? 'Schedules' : 'Scheduled messages'}${count}`}
+      note={schedules.length ? zoneNote(zone) : undefined}
+    >
       {!schedules.length && !unreadable.length && <p className="px-4 py-2.5 text-sm text-muted">None yet</p>}
       {unreadable.map((u) => (
-        <p key={u.agent} title={u.why} className="text-xs text-warning-text">
+        <p key={u.agent} title={u.why} className="px-4 py-2.5 text-xs text-warning-text">
           {nameOf(u.agent)}&apos;s schedules unreadable · none sent
         </p>
       ))}
@@ -85,13 +89,13 @@ function Row({ s, named }: { s: Schedule; named: boolean }) {
         </div>
       </div>
       {/* A fixed width, so Next and Last stand in one column down the list whatever the times are. */}
-      <dl className="flex w-40 shrink-0 flex-col gap-0.5 text-xs">
+      <dl className="flex w-48 shrink-0 flex-col gap-0.5 text-xs">
         <div className="flex items-baseline gap-3">
-          <dt className="w-8 text-muted">Next</dt>
+          <dt className="w-16 text-muted">Next send</dt>
           <dd className="text-fg tabular-nums">{s.due ? 'Due now' : s.next ? nextWord(s.next, now) : 'Never'}</dd>
         </div>
         <div className="flex items-baseline gap-3">
-          <dt className="w-8 text-muted">Last</dt>
+          <dt className="w-16 text-muted">Last sent</dt>
           <dd>{last ? <LastRun fire={last} /> : <span className="text-muted">Not yet</span>}</dd>
         </div>
       </dl>

@@ -1,5 +1,6 @@
 // One workspace's settings: its secrets, its rules (each marked Changed with Reset where it differs from the cluster's) and its folders.
 // The workspace page's Settings tab and Settings > Workspaces both show it.
+import { Eye, Folder } from 'lucide-react';
 import { useAgents, useRead } from '@handline/app-data';
 import { Folders } from '#src/WorkspaceFolders.tsx';
 import { Secrets } from '#src/settings/AgentSecrets.tsx';
@@ -23,11 +24,11 @@ export function WorkspaceSettingsBody({ ws }: { ws: string }) {
     <div className="flex flex-col gap-6">
       <Secrets owner={{ workspace: ws }} />
       {groups.map((g) => (
-        <Section key={g} title={g}>
+        <Section key={g} title={g} icon={<Eye size={16} />}>
           {rules.filter((s) => s.group === g).map(row)}
         </Section>
       ))}
-      <Section title="Folders">
+      <Section title="Folders" icon={<Folder size={16} />}>
         <Folders wsKey={ws} />
       </Section>
     </div>

@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { pct } from '#src/format/count.ts';
 import { bytesText } from '@handline/app-core/devices';
-import { ChevronDown, Cpu, HardDrive, MemoryStick, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { Activity, ChevronDown, Cpu, HardDrive, MemoryStick, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { hotTone } from '#src/settings/ClusterList.tsx';
 import type { Node } from '@handline/client';
 import { CpuMenu } from '#src/settings/CpuMenu.tsx';
@@ -78,7 +78,7 @@ export function DeviceResources({
   const mem = node?.mem_pct ?? null;
   if (cpu === null && mem === null && !disk)
     return (
-      <Block title="Load">
+      <Block title="Load" icon={<Activity size={16} />}>
         <p className="px-4 py-3 text-sm text-muted">No reading</p>
       </Block>
     );
@@ -86,7 +86,7 @@ export function DeviceResources({
   const diskShare = disk ? pct(used, disk.disk_total_bytes) : 0;
   const low = !!disk && disk.disk_free_bytes < LOW_DISK_BYTES;
   return (
-    <Block title="Load">
+    <Block title="Load" icon={<Activity size={16} />}>
       <div className="grid grid-cols-3 gap-6 px-4 py-3">
         {cpu !== null && (
           <Column

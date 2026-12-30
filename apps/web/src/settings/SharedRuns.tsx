@@ -3,7 +3,8 @@ import type { Methods } from '@handline/client';
 // wait their turn (hl use). Agents set them; the founder sees them here and may add, change or remove any.
 import { Linked } from '#src/ui/Markdown.tsx';
 import { useNameOf, useRead, useWrite } from '@handline/app-data';
-import { Check, Clock, Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Clock, Ellipsis, ListOrdered, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Block } from '#src/settings/Meter.tsx';
 import { useRef, useState } from 'react';
 import { WorkspaceTitle } from '#src/settings/WorkspaceTitle.tsx';
 import { useMasterWord } from '#src/connection/PlaceWord.tsx';
@@ -58,33 +59,37 @@ export function SharedRuns() {
       run: () => remove.mutateAsync({ ...target(run.scope), name: run.name }),
     });
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="flex min-h-7 items-center justify-between gap-4 text-xs font-medium text-muted">
-        Shared runs
-        <span className="flex items-center gap-1 text-sm font-normal">
-          {list.data && !runs.length && 'None'}
-          <Button variant="ghost" className="-mr-3 text-accent!" icon={<Plus />} onClick={() => edit()}>
-            Add
-          </Button>
-        </span>
-      </h2>
-      {scopes
-        .filter((sc) => runs.some((r) => r.scope === sc))
-        .map((sc) => (
-          <div key={sc} className="flex flex-col">
-            {sc === MAC ? (
-              <h3 className="border-b border-border pb-2 text-sm font-medium text-muted">{scopeWord(sc)}</h3>
-            ) : (
-              <WorkspaceTitle ws={sc} name={scopeWord(sc)} />
-            )}
-            {runs
-              .filter((r) => r.scope === sc)
-              .map((r) => (
-                <RunLine key={r.name} run={r} edit={() => edit(r)} drop={(anchor) => void drop(anchor, r)} />
-              ))}
-          </div>
-        ))}
-    </section>
+    <Block
+      title="Shared runs"
+      icon={<ListOrdered size={16} />}
+      action={
+        <Button size="sm" className="ml-auto" icon={<Plus />} onClick={() => edit()}>
+          Add
+        </Button>
+      }
+    >
+      {list.data && !runs.length && <p className="px-4 py-2.5 text-sm text-muted">None yet</p>}
+      {!!runs.length && (
+        <div className="flex flex-col gap-4 px-4 py-3">
+          {scopes
+            .filter((sc) => runs.some((r) => r.scope === sc))
+            .map((sc) => (
+              <div key={sc} className="flex flex-col">
+                {sc === MAC ? (
+                  <h3 className="border-b border-border pb-2 text-sm font-medium text-muted">{scopeWord(sc)}</h3>
+                ) : (
+                  <WorkspaceTitle ws={sc} name={scopeWord(sc)} />
+                )}
+                {runs
+                  .filter((r) => r.scope === sc)
+                  .map((r) => (
+                    <RunLine key={r.name} run={r} edit={() => edit(r)} drop={(anchor) => void drop(anchor, r)} />
+                  ))}
+              </div>
+            ))}
+        </div>
+      )}
+    </Block>
   );
 }
 
@@ -95,7 +100,7 @@ function RunLine({ run, edit, drop }: { run: Run; edit: () => void; drop: (ancho
   const [first, ...more] = run.waiting;
   const waits = first && (more.length ? `${run.waiting.length} wait` : `${nameOf(first.agent)} waits`);
   return (
-    <div className="flex h-9 items-center gap-3 border-b border-border pl-6 text-sm">
+    <div className="flex h-9 items-center gap-3 border-b border-border pl-6 text-sm last:border-b-0">
       <span className="flex min-w-0 flex-1 items-baseline gap-2">
         <span className="shrink-0 font-medium text-fg">{run.name}</span>
         <span className="truncate font-mono text-xs text-muted" title={run.cmds.join(', ')}>

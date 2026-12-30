@@ -45,7 +45,7 @@ export function MachineSections({ row, q }: { row: DeviceRow; q: ReturnType<type
       />
       {load && <EverythingElse load={load} />}
       <SharedRuns />
-      <div className="flex flex-col border-t border-border">
+      <div className="divide-y divide-border rounded-xl border border-border bg-bg">
         <Setting title={m.awakeLabel}>
           <div className={m.pending === 'awake' ? 'opacity-50' : ''}>
             <Segmented

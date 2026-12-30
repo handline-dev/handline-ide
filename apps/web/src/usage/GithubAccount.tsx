@@ -2,7 +2,7 @@
 // The person's own GitHub: Account's Where agents push code rows, one a device, and a device page's Connect GitHub.
 import { useGithub, useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { Download, GitBranch, Laptop, RotateCw, Trash2 } from 'lucide-react';
+import { Download, GitBranch, Laptop, LogOut, RotateCw, Trash2 } from 'lucide-react';
 import { useAlone } from '#src/settings/data/devices.ts';
 import { useMachines } from '#src/connection/PlaceWord.tsx';
 import { Section } from '#src/settings/RegistryRow.tsx';
@@ -80,8 +80,12 @@ function GithubLine({ machine, name, login, alone }: { machine: string; name: st
       run: () => disconnect.mutateAsync({ login: gh, machine }),
     });
   return (
-    <li className={`flex items-center gap-3 py-2.5 pr-4 text-sm ${alone ? 'pl-4' : 'pl-11'}`}>
-      {!alone && <Laptop size={14} className="shrink-0 text-muted" />}
+    <li className={`flex items-center gap-2 py-2.5 pr-4 text-sm pl-4`}>
+      {!alone && (
+        <span className="grid size-4 shrink-0 place-items-center">
+          <Laptop size={14} className="text-muted" />
+        </span>
+      )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-fg">{alone ? state : name}</span>
         {!login && needsGh ? (
@@ -93,13 +97,13 @@ function GithubLine({ machine, name, login, alone }: { machine: string; name: st
         )}
       </span>
       {login ? (
-        <Button size="sm" variant="ghost" onClick={(e) => remove(e.currentTarget, login)}>
+        <Button size="sm" variant="ghost" icon={<LogOut />} onClick={(e) => remove(e.currentTarget, login)}>
           Sign out
         </Button>
       ) : needsGh ? (
         <InstallGh />
       ) : (
-        <Button size="sm" busy={busy} onClick={() => void start()}>
+        <Button size="sm" icon={<GitHubMark />} busy={busy} onClick={() => void start()}>
           Sign in
         </Button>
       )}

@@ -20,6 +20,7 @@ import { useMissing } from '#src/install/install.tsx';
 import { read, write } from '#src/persist/kv.ts';
 import { listeners } from '#src/persist/store.ts';
 import { aiRows, checklist, type Path } from '#src/onboarding/data/steps.ts';
+import { useScreenGrants } from '#src/settings/data/macAccess.ts';
 import { startFirstRun } from '#src/onboarding/data/firstRun.ts';
 
 /** hidden: Hide was pressed on the checklist. bringPassed: Bring or Skip was pressed on Bring your setup, which is then done whatever is
@@ -77,6 +78,7 @@ export const resetOnboardingForTest = () => {
 export function useOnboarding() {
   const k = useKept();
   const perm = useNotify();
+  const { read: grants, reading: grantsOut } = useScreenGrants();
   const status = useStatus();
   const accounts = useAccounts();
   const mine = useMyAccounts();
@@ -91,7 +93,9 @@ export function useOnboarding() {
   const scan = useSetupScan({ enabled: !k.bringPassed });
   // Shown while the scan finds something to bring; a daemon that does not scan, or a scan that failed, leaves it out.
   const bringShown = (scan.data?.kinds.length ?? 0) > 0;
-  const loaded = status.isSuccess && accounts.isSuccess && repos.isSuccess && agents.isSuccess;
+  const answered = status.isSuccess && accounts.isSuccess && repos.isSuccess && agents.isSuccess;
+  // The Mac grants are waited for too, so their item does not appear after the count was shown.
+  const loaded = answered && !grantsOut;
   // A Mac in a joined cluster works on that cluster's board, so it is on the invited path.
   const others = useJoined().length > 0;
   const ownJoined = useOwnJoined();
@@ -105,6 +109,8 @@ export function useOnboarding() {
       agents: agents.data?.agents.length ?? 0,
       look: !!people.data?.people.find((p) => p.key === me)?.look,
       github: status.data?.github_remote ? signedIn && !ghMissing : undefined,
+      // Accessibility only counts where the helper reports it.
+      mac: grants && grants.screen === true && grants.accessibility !== false && perm === 'granted',
     },
   });
   // The first run opens by itself once; an install that already has agents is not walked through it.

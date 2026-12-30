@@ -3,7 +3,7 @@ import type { Account, Methods, VendorStatus } from '@handline/client';
 
 /** invite: the person joined a team; own: a team on this Mac, which first needs its folder. */
 export type Path = 'invite' | 'own';
-export type ItemId = 'folder' | 'ai' | 'github' | 'look';
+export type ItemId = 'folder' | 'ai' | 'github' | 'mac' | 'look';
 
 /** The tool every agent needs, whatever AI tool it runs; tmux comes with the app. */
 export const BASE_TOOLS: readonly string[] = ['git'];
@@ -17,10 +17,13 @@ export type Facts = {
   look: boolean;
   /** A workspace folder has a GitHub remote: whether gh is installed and signed in here. Absent without one, and the item is left out. */
   github?: boolean;
+  /** Every Mac grant the app asks for is on. Absent where the app has none to ask (not the Mac app), and the item is left out. */
+  mac?: boolean;
 };
 
 /** The items of a path, in order: only someone on their own picks a folder. */
-export const itemsOf = (path: Path): ItemId[] => (path === 'own' ? ['folder', 'ai', 'github', 'look'] : ['ai', 'github', 'look']);
+export const itemsOf = (path: Path): ItemId[] =>
+  path === 'own' ? ['folder', 'ai', 'github', 'mac', 'look'] : ['ai', 'github', 'mac', 'look'];
 
 export function itemsDone(f: Facts): Record<ItemId, boolean> {
   return {
@@ -28,6 +31,7 @@ export function itemsDone(f: Facts): Record<ItemId, boolean> {
     folder: f.repos > 0 || f.agents > 0,
     ai: f.connected,
     github: !!f.github,
+    mac: !!f.mac,
     look: f.look,
   };
 }
@@ -35,9 +39,9 @@ export function itemsDone(f: Facts): Record<ItemId, boolean> {
 /** The checklist of a path: its items with done-ness, the count, and whether it shows (not hidden, not finished). */
 export function checklist({ path, facts, hidden }: { path: Path; facts: Facts; hidden: boolean }) {
   const done = itemsDone(facts);
-  // The GitHub item is asked only of someone whose folders have a GitHub remote.
+  // The GitHub item is asked only of someone whose folders have a GitHub remote, the permissions only in the Mac app.
   const items = itemsOf(path)
-    .filter((id) => id !== 'github' || facts.github !== undefined)
+    .filter((id) => (id !== 'github' || facts.github !== undefined) && (id !== 'mac' || facts.mac !== undefined))
     .map((id) => ({ id, done: done[id] }));
   const doneCount = items.filter((i) => i.done).length;
   const allDone = doneCount === items.length;

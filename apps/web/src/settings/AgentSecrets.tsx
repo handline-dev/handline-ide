@@ -10,6 +10,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { control } from '#src/ui/Field.tsx';
+import { InfoTip } from '#src/ui/InfoTip.tsx';
 import { SecretValue } from '#src/ui/SecretValue.tsx';
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -193,8 +194,10 @@ function Paste({
           {box}
         </div>
         <div className="flex flex-wrap items-center gap-3 @[520px]:col-span-3">
-          {hide}
-          <span className="min-w-0 flex-1 text-xs text-muted">Only the commands it runs get the value, never its chat</span>
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            {hide}
+            <InfoTip label="About Hide from agent">Only the commands it runs get the value, never its chat.</InfoTip>
+          </span>
           {button}
         </div>
       </>

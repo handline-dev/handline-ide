@@ -1,7 +1,7 @@
 // The agents running on a device, on its page: under their workspaces, each helper under its agent.
 import { bytesText, processView } from '@handline/app-core/devices';
 import { useDirectory, useNameOf, useWrite } from '@handline/app-data';
-import { Hourglass } from 'lucide-react';
+import { Bot, Hourglass } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { DeviceLine, END } from '#src/settings/DeviceLine.tsx';
 import { Processes } from '#src/settings/Processes.tsx';
@@ -43,6 +43,7 @@ export function DeviceAgents({ row, use, load, stop }: { row: DeviceRow; use?: R
   if (!row.node?.agents) return null;
   return (
     <Block
+      icon={<Bot size={16} />}
       title={keys.length > 0 ? `Agents · ${keys.length} running` : 'Agents'}
       action={
         total && (
@@ -101,7 +102,7 @@ function Agent({ r, load, ...shared }: { r: AgentRow; load?: Load } & Shared) {
   const [open, setOpen] = useState(false);
   const n = r.helpers.length;
   return (
-    <div className="flex flex-col border-b border-border">
+    <div className="flex flex-col border-b border-border last:border-b-0">
       <div className={`flex flex-col ${n > 0 ? 'border-b border-border' : ''}`}>
         <Line
           of={r.key}

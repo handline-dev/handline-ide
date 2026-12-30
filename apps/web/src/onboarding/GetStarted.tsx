@@ -14,6 +14,7 @@ const LABEL: Record<ItemId, string> = {
   folder: 'Pick a chat or folder',
   ai: 'Connect an AI tool',
   github: 'Connect GitHub',
+  mac: 'Mac permissions',
   look: 'Your name and look',
 };
 
@@ -27,6 +28,7 @@ export function GetStarted() {
     folder: () => setAppMode('ide'),
     ai: () => void openConnectTool({ vendor: AI_VENDORS[0], accounts: [] }),
     github: () => openSettings({ section: 'account' }),
+    mac: () => openSettings({ section: 'permissions' }),
     look: () => void editLook({ title: 'Your name and look', look, founder: true, save }),
   };
   return (

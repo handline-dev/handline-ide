@@ -29,7 +29,7 @@ export function ChoiceList<T extends string>({
   label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex w-full flex-col overflow-hidden rounded-md border border-border">
+    <div role="radiogroup" aria-label={label} className="flex w-full flex-col overflow-hidden rounded-xl border border-border bg-bg">
       {rows.map((r, i) => {
         const on = value === r.value;
         return (
@@ -39,7 +39,7 @@ export function ChoiceList<T extends string>({
             role="radio"
             aria-checked={on}
             onClick={() => onPick(r.value)}
-            className={`flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${i ? 'border-t border-border' : ''} ${on ? 'bg-selected' : 'hover:bg-hover/30'}`}
+            className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${i ? 'border-t border-border' : ''} ${on ? 'bg-selected' : 'hover:bg-hover/30'}`}
           >
             {r.icon && <span className="flex size-4 shrink-0 items-center justify-center text-muted [&>svg]:size-4">{r.icon}</span>}
             <span className={`flex min-w-0 flex-1 flex-col ${r.dim ? 'opacity-50' : ''}`}>

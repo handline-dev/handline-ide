@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { ModelSelect } from '#src/models/ModelSelect.tsx';
 import { Input, Select } from '#src/ui/Field.tsx';
+import { InfoTip } from '#src/ui/InfoTip.tsx';
 import { Mark } from '#src/ui/Face.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
@@ -70,6 +71,13 @@ const EFFECT: Record<SettingItem['effect'], string | undefined> = {
   none: undefined,
 };
 
+/** What a row says behind its (i). */
+const ABOUT: Record<string, string> = {
+  compact_at_task_end:
+    // eslint-disable-next-line handline/copy -- the owner-approved words
+    'When its context fills up, the agent finishes the task it is on, then compacts. Messages sent meanwhile wait for the fresh session.',
+};
+
 /** `choices`: values a text setting takes from a list the daemon keeps elsewhere (a workspace's agents). `lit`: Cmd-K opened Settings at it.
  *  `agent` or `workspace`: the row is that scope's own value, marked Changed with Reset while it differs from the default. */
 export function RegistryRow({
@@ -91,6 +99,7 @@ export function RegistryRow({
   const set = useWrite('setting.set');
   const [open, setOpen] = useState(false);
   const put = (value: unknown) => set.mutate({ key: s.key, value, agent, workspace });
+  const label = words?.label ?? s.label;
   const differ = s.differ ?? [];
   const end =
     agent || workspace ? (
@@ -108,7 +117,18 @@ export function RegistryRow({
     ) : undefined;
   return (
     <>
-      <Row id={rowId(s.key)} label={<span title={EFFECT[s.effect]}>{words?.label ?? s.label}</span>} note={words?.note} end={end} lit={lit}>
+      <Row
+        id={rowId(s.key)}
+        label={
+          <span className="flex items-center gap-1.5">
+            <span title={EFFECT[s.effect]}>{label}</span>
+            {ABOUT[s.key] && <InfoTip label={`About ${label}`}>{ABOUT[s.key]}</InfoTip>}
+          </span>
+        }
+        note={words?.note}
+        end={end}
+        lit={lit}
+      >
         <Control s={s} choices={choices} agent={agent} busy={set.isPending} put={put} />
       </Row>
       {open && <Differ keys={differ} agents={s.scopes.includes('agent')} />}

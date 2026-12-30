@@ -56,7 +56,13 @@ export function dataItems(status: Status, nameOf: (node: string) => string, work
     const worst = folders.filter((f) => f.tone === tone);
     const copies = folders.length ? Math.min(...folders.map((f) => f.copies)) : 0;
     const note =
-      folders.length === 1 ? folders[0].note : tone === 'green' ? '' : `${foldersWord(worst.length)} with ${copiesWord(worst[0].copies)}`;
+      folders.length === 0
+        ? 'No folders'
+        : folders.length === 1
+          ? folders[0].note
+          : tone === 'green'
+            ? ''
+            : `${foldersWord(worst.length)} with ${copiesWord(worst[0].copies)}`;
     return { kind: 'workspace', key: w.workspace, name: workspaceName(w.workspace), copies, tone, note, node: w.node, folders };
   });
   return [chats, ...workspaces];

@@ -33,7 +33,7 @@ export function AccountPage() {
       title="Account"
       about={alone ? 'Your name and where your agents push code.' : 'Who you are in this team and where your agents push code.'}
     >
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 rounded-xl border border-border bg-bg px-4 py-4">
         <PersonFace name={p.display_name} you here={p.here} />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex items-center gap-1 text-lg font-semibold text-fg">

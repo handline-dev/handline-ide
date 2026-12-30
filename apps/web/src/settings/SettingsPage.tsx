@@ -28,13 +28,15 @@ export function SettingsPage({
       <div className="mx-auto w-full max-w-180 px-4">
         <div className="flex flex-col gap-6 pb-8 pt-3">
           {bar}
-          <div className="flex items-end justify-between gap-4">
-            <div className="flex flex-col gap-1">
-              {title && <h1 className="font-semibold text-fg">{title}</h1>}
-              {about && <p className="text-sm text-muted">{about}</p>}
+          {(title || about || action) && (
+            <div className="flex items-end justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                {title && <h1 className="font-semibold text-fg">{title}</h1>}
+                {about && <p className="text-sm text-muted">{about}</p>}
+              </div>
+              {action}
             </div>
-            {action}
-          </div>
+          )}
           {children}
         </div>
       </div>

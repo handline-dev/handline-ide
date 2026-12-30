@@ -8,12 +8,18 @@ const none: Facts = { connected: false, repos: 0, agents: 0, look: false };
 
 describe('checklist', () => {
   it('asks a folder only of someone on their own, first', () => {
-    expect(itemsOf('own')).toEqual(['folder', 'ai', 'github', 'look']);
-    expect(itemsOf('invite')).toEqual(['ai', 'github', 'look']);
+    expect(itemsOf('own')).toEqual(['folder', 'ai', 'github', 'mac', 'look']);
+    expect(itemsOf('invite')).toEqual(['ai', 'github', 'mac', 'look']);
   });
   it('reads each item from the machine: an empty start counts its lead as the folder', () => {
-    expect(itemsDone(none)).toEqual({ folder: false, ai: false, github: false, look: false });
-    expect(itemsDone({ connected: true, repos: 1, agents: 0, look: true })).toEqual({ folder: true, ai: true, github: false, look: true });
+    expect(itemsDone(none)).toEqual({ folder: false, ai: false, github: false, mac: false, look: false });
+    expect(itemsDone({ connected: true, repos: 1, agents: 0, look: true })).toEqual({
+      folder: true,
+      ai: true,
+      github: false,
+      mac: false,
+      look: true,
+    });
     expect(itemsDone({ ...none, agents: 1 }).folder).toBe(true);
   });
   it('counts what is done, and shows until hidden or finished', () => {
@@ -31,6 +37,15 @@ describe('checklist GitHub item', () => {
     const open = checklist({ path: 'invite', hidden: false, facts: { ...none, github: false } });
     expect(open.items.map((i) => i.id)).toEqual(['ai', 'github', 'look']);
     expect(checklist({ path: 'invite', hidden: false, facts: { ...none, github: true } }).doneCount).toBe(1);
+  });
+});
+
+describe('checklist Mac permissions item', () => {
+  it('is asked only where the app has grants, and done once they are on', () => {
+    const items = (mac?: boolean) => checklist({ path: 'invite', hidden: false, facts: { ...none, mac } });
+    expect(items().items.map((i) => i.id)).toEqual(['ai', 'look']);
+    expect(items(false).items.map((i) => i.id)).toEqual(['ai', 'mac', 'look']);
+    expect(items(true).doneCount).toBe(1);
   });
 });
 

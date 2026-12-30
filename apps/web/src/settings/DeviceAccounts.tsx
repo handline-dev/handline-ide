@@ -75,6 +75,7 @@ export function DeviceAccounts({ row }: { row: DeviceRow }) {
   return (
     <Block
       title="Logged in here"
+      icon={<KeyRound size={16} />}
       action={
         row.mine && (
           <span className="ml-auto">

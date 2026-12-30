@@ -2,7 +2,7 @@
 // worktrees, a remove on hover; Add folder at the end.
 import { useKept } from '@handline/app-react';
 import { useAgents, useNameOf, useRead, useRepos, useWrite } from '@handline/app-data';
-import { Folder, FolderPlus, GitBranch, Plus, X } from 'lucide-react';
+import { Folder, FolderPlus, Plus, X } from 'lucide-react';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { useState, type KeyboardEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
@@ -83,10 +83,9 @@ export function AddFolder({
 
 /** A folder's row start: a git or plain-folder mark, its name, and Default on the default one. */
 export function FolderName({ folder: d }: { folder: { name: string; git: boolean; default: boolean } }) {
-  const Mark = d.git ? GitBranch : Folder;
   return (
     <>
-      <Mark size={14} className="shrink-0 text-muted" aria-label={d.git ? 'git' : 'folder'} />
+      <Folder size={14} className="shrink-0 text-muted" aria-hidden />
       <span className="min-w-0 truncate">{d.name}</span>
       {d.default && <span className="shrink-0 rounded bg-hover px-1.5 text-xs text-muted">Default</span>}
     </>
@@ -115,8 +114,17 @@ export function Folders({ wsKey }: { wsKey: string }) {
         const open = editing === d.path;
         return (
           <div key={d.path} className="flex flex-col">
-            <div title={d.path} className="group flex min-h-11 items-center gap-2 py-1.5 pr-2 pl-4">
+            <div title={d.path} className="group flex min-h-11 items-center gap-2 px-4 py-1.5">
               <FolderName folder={d} />
+              <button
+                type="button"
+                aria-label={`Remove ${d.name}`}
+                disabled={here.length > 0}
+                onClick={remove}
+                className="grid size-6 shrink-0 place-items-center rounded text-muted opacity-0 outline-none group-hover:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100 disabled:hidden"
+              >
+                <X size={14} />
+              </button>
               <span className="min-w-0 flex-1 truncate text-right text-xs text-muted">{here.map((a) => nameOf(a.key)).join(', ')}</span>
               {repo && (
                 <span className={`shrink-0 text-xs ${repo.setup.last && !repo.setup.last.ok ? 'text-danger' : 'text-muted'}`}>
@@ -134,15 +142,6 @@ export function Folders({ wsKey }: { wsKey: string }) {
                   Setup…
                 </Button>
               )}
-              <button
-                type="button"
-                aria-label={`Remove ${d.name}`}
-                disabled={here.length > 0}
-                onClick={remove}
-                className="grid size-6 shrink-0 place-items-center rounded text-muted opacity-0 outline-none group-hover:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100 disabled:invisible"
-              >
-                <X size={14} />
-              </button>
             </div>
             {repo && (
               <Unfold open={open}>

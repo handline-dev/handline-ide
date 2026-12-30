@@ -6,7 +6,7 @@ vi.stubGlobal('Notification', { permission: 'default', requestPermission: async 
 const ok = (data: unknown) => ({ isSuccess: true, isPending: false, isFetching: false, data });
 const machine = { accounts: [] as object[], missing: [] as object[], repos: 0, agents: 0, push: {} as Record<string, boolean> };
 const set = vi.fn();
-vi.mock('@handline/app-react', async (real) => ({ ...(await real<object>()), useMe: () => 'me' }));
+vi.mock('@handline/app-react', async (real) => ({ ...(await real<object>()), useMe: () => 'me', useHello: () => undefined }));
 vi.mock('@handline/app-data', () => ({
   useStatus: () => ok({ missing_tools: machine.missing, vendors: [] }),
   useAccounts: () => ok({ accounts: machine.accounts }),
@@ -15,6 +15,7 @@ vi.mock('@handline/app-data', () => ({
   useAgents: () => ok({ agents: Array.from({ length: machine.agents }, () => ({})) }),
   useFoundLogins: () => ({ isLoading: false, data: [] }),
   useGithub: () => ({ data: undefined }),
+  useMembers: () => ({ q: { isPending: false, isError: false }, joined: [], invites: [] }),
   useSetupScan: () => ({ isLoading: false, data: undefined }),
   useSettings: () => ok({ values: machine.push }),
   usePending: () => [],
@@ -35,6 +36,8 @@ vi.mock('@handline/app-data', () => ({
   classify: (e: unknown) => e,
   sentence: String,
 }));
+const connect = vi.hoisted(() => vi.fn());
+vi.mock('#src/usage/ConnectTool.tsx', () => ({ openConnectTool: connect }));
 import { resetOnboardingForTest } from '#src/onboarding/data/progress.ts';
 import { NotificationsTab } from '#src/settings/NotificationsTab.tsx';
 import { OnboardingTab } from '#src/settings/OnboardingTab.tsx';
@@ -66,12 +69,11 @@ describe('Settings > Onboarding', () => {
     expect(el.querySelector('[data-step=ai] [aria-label=Done]')).not.toBeNull();
     expect(el.querySelector('[data-step=folder] [aria-label=Done]')).toBeNull();
   });
-  it('leads an open item to its own page', async () => {
+  it("opens an open item's own way from its button", async () => {
     machine.accounts = [];
-    const go = vi.fn();
-    await mount(<OnboardingTab go={go} />);
+    await mount(<OnboardingTab go={() => {}} />);
     await act(async () => (el.querySelector('[data-step=ai] button') as HTMLElement).click());
-    expect(go).toHaveBeenCalledWith('accounts');
+    expect(connect).toHaveBeenCalledWith({ vendor: 'claude', accounts: [] });
   });
 });
 

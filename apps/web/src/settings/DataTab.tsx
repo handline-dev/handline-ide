@@ -50,7 +50,7 @@ function ItemRow({
       {folds ? <FoldChevron open={open} /> : <span className="w-3.5 shrink-0" />}
       <Icon size={16} className="shrink-0 text-muted" />
       <span className="w-44 shrink-0 truncate text-fg">{item.name}</span>
-      <Pill tone={item.tone} copies={item.copies} />
+      {item.copies > 0 && <Pill tone={item.tone} copies={item.copies} />}
       {item.note && <span className={`min-w-0 truncate text-xs ${NOTE[item.tone]}`}>{item.note}</span>}
     </>
   );

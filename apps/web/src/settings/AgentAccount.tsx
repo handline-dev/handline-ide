@@ -20,7 +20,7 @@ function AccountRow({ agent, account }: { agent: string; account: string }) {
   const mine = useAccounts().data?.accounts.find((a) => a.name === account);
   const choices = useMoveChoices(agent, account, { withCurrent: true });
   return (
-    <Row label="Account">
+    <Row label="Account" note={mine?.five_hour ? fiveHourLeft(mine) : undefined}>
       <div className="w-40">
         <button
           ref={anchor}
@@ -35,7 +35,6 @@ function AccountRow({ agent, account }: { agent: string; account: string }) {
           <ChevronDown size={14} className="shrink-0 text-muted" />
         </button>
       </div>
-      {mine?.five_hour && <span className="text-xs text-muted tabular-nums">{fiveHourLeft(mine)}</span>}
       {choices && (
         <MenuAt anchor={anchor} open={open} onOpenChange={setOpen} align="start">
           <CloseCard.Provider value={() => setOpen(false)}>
