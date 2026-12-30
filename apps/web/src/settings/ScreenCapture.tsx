@@ -2,14 +2,12 @@
 import { useRead, useWrite } from '@handline/app-data';
 import { AppWindow, Eye, MousePointer2, X } from 'lucide-react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
-import { SandboxAlways } from '#src/settings/SandboxAlways.tsx';
 import { AppIcon } from '#src/ui/AppIcon.tsx';
 
 export function ScreenCapture({ show }: { show: () => void }) {
   return (
     <Section title="Mac apps" icon={<AppWindow size={16} />}>
       <AlwaysAllowed />
-      <SandboxAlways />
       <Captures show={show} />
     </Section>
   );

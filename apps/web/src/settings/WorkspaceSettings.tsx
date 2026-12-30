@@ -5,6 +5,7 @@ import { useAgents, useRead } from '@handline/app-data';
 import { Folders } from '#src/WorkspaceFolders.tsx';
 import { Secrets } from '#src/settings/AgentSecrets.tsx';
 import { RegistryRow, Section } from '#src/settings/RegistryRow.tsx';
+import { WorkspaceAlways } from '#src/settings/SandboxAlways.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 
 /** Kept on the workspace's row and set where the workspace is drawn (its icon and tint), not here. */
@@ -31,6 +32,7 @@ export function WorkspaceSettingsBody({ ws }: { ws: string }) {
           {rules.filter((s) => s.group === g).map(row)}
         </Section>
       ))}
+      <WorkspaceAlways workspace={ws} />
       <Section title="Folders" icon={<Folder size={16} />}>
         <Folders wsKey={ws} />
       </Section>
