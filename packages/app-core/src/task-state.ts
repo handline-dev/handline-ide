@@ -13,6 +13,8 @@ export const STATE_WORD: Record<string, string> = {
   done: 'Done',
   discarded: 'Discarded',
   failed: 'Failed',
+  stopped: 'Stopped',
+  paused: 'Paused',
 };
 
 /** "Failed: <the checker's one line>" for a done task whose evidence says FAIL, else null. */

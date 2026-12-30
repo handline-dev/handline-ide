@@ -45,6 +45,8 @@ export function useRequests() {
     later: (v?.later ?? []).map((p) => ({ p, at: p.later as LaterAt })),
     // An older answer to the same task gives way to the one on its way.
     decided: [...given, ...(v?.decided ?? []).filter((d) => !given.some((g) => g.task?.id === d.task?.id))],
+    /** The person's requests whose work goes on, as the daemon says each stands. */
+    inProgress: v?.in_progress ?? [],
     /** The founder's ended requests they have not opened, newest end first. */
     ended: v?.ended ?? [],
     decidedMore: v?.decided_more ?? false,
