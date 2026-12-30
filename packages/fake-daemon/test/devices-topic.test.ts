@@ -215,11 +215,11 @@ test('the master keeps its update held when the app disconnects and clears it wh
   await client.call('device.update', { device: 'd-master', request_id: 'app-update-retry' });
   await app.call('app.state', { version, update });
   app.close();
-  assert.deepEqual((await master()).updating, { phase: 'preparing' });
+  assert.deepEqual((await master()).updating, { phase: 'preparing', fraction: 0.25 });
   assert.equal(changes, 6);
   for (let elapsed = 0; elapsed < daemon.admin.nodeUpdate.restartMs; elapsed += 100) t.mock.timers.tick(100);
   const quiet = await master();
-  assert.deepEqual(quiet.updating, { phase: 'preparing' });
+  assert.deepEqual(quiet.updating, { phase: 'preparing', fraction: 0.25 });
   assert.equal(quiet.version, version);
 
   const reopened = second(daemon, net, { client: 'electron' });
@@ -228,6 +228,54 @@ test('the master keeps its update held when the app disconnects and clears it wh
   await reopened.call('app.state', { version });
   assert.equal((await master()).updating, null);
   assert.equal(changes, 7);
+});
+
+test('the master update is held, its share never falling, until daemon and app both run the release', async (t) => {
+  const { daemon, client, net } = setup();
+  const app = second(daemon, net, { client: 'electron' });
+  t.after(() => [app, client].forEach((c) => c.close()));
+  applySeeds(daemon, 'owner-update');
+  await Promise.all([client.start(), app.start()]);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const master = async () => (await client.call('node.status', {})).nodes.find((node) => node.master)!;
+  const lastState = async () => (await master()).last_action?.state;
+  const version = (await master()).version!;
+  const restart = () => t.mock.timers.tick(daemon.admin.nodeUpdate.restartMs);
+  await app.call('app.state', { version });
+  await client.call('device.update', { device: 'd-master', request_id: 'both-1' });
+  await app.call('app.state', { version, update: { phase: 'downloading', fraction: 0.8 } });
+  await app.call('app.state', { version, update: { phase: 'installing', fraction: 0.1 } });
+  assert.deepEqual((await master()).updating, { phase: 'installing', fraction: 0.8 });
+  await app.call('app.state', { version: '0.44.0' });
+  assert.deepEqual((await master()).updating, { phase: 'preparing', fraction: 0.8 });
+  assert.deepEqual([(await master()).version, await lastState()], [version, 'running']);
+  restart();
+  assert.deepEqual([(await master()).version, (await master()).updating, await lastState()], ['0.44.0', null, 'done']);
+});
+
+test('the master daemon reaching the release alone keeps the update held until the app does', async (t) => {
+  const { daemon, client, net } = setup();
+  const app = second(daemon, net, { client: 'electron' });
+  t.after(() => [app, client].forEach((c) => c.close()));
+  applySeeds(daemon, 'owner-update');
+  await Promise.all([client.start(), app.start()]);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const master = async () => (await client.call('node.status', {})).nodes.find((node) => node.master)!;
+  const version = (await master()).version!;
+  await app.call('app.state', { version });
+  await client.call('device.update', { device: 'd-master', request_id: 'daemon-1' });
+  for (let i = 0; i < 5; i++) t.mock.timers.tick(daemon.admin.nodeUpdate.restartMs / 5);
+  const held = await master();
+  assert.deepEqual([held.version, held.updating, held.last_action?.state], ['0.44.0', { phase: 'preparing', fraction: 1 }, 'running']);
+  await client.call('device.update', { device: 'd-master', request_id: 'daemon-2' });
+  app.close();
+  assert.equal((await master()).last_action?.state, 'running');
+  const reopened = second(daemon, net, { client: 'electron' });
+  t.after(() => reopened.close());
+  await reopened.start();
+  await reopened.call('app.state', { version: '0.44.0' });
+  const done = await master();
+  assert.deepEqual([done.updating, done.last_action?.state], [null, 'done']);
 });
 
 test("only a device's own person updates it, and the press reaches that person's other machines alone", async (t) => {

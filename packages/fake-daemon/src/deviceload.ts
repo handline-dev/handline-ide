@@ -5,7 +5,7 @@ import { AGENTS } from '#src/fixtures.ts';
 const GB = 2 ** 30;
 
 const nums = (v: string) => (v.split('+')[0] ?? '').split('.').map(Number);
-const newer = (a: string, b: string) => {
+export const newer = (a: string, b: string) => {
   const [x, y] = [nums(a), nums(b)];
   for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
   return false;

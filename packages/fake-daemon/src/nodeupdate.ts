@@ -2,7 +2,7 @@
 // release in steps. A press reaches the presser's other online machines too.
 import type { AppUpdating, LastAction, Node } from '@handline/contract';
 import type { Conn } from '#src/conn.ts';
-import { newestOf } from '#src/deviceload.ts';
+import { newer, newestOf } from '#src/deviceload.ts';
 import { invalidParams, refused } from '#src/errors.ts';
 import { FakeActions, lastActionOn } from '#src/actions.ts';
 import { MASTER_NODE, MASTER_VERSION, type Lent } from '#src/lentnode.ts';
@@ -24,7 +24,22 @@ function updateOf(value: unknown): AppUpdating | null {
   throw invalidParams('update is {phase: preparing, downloading or installing, fraction: 0 to 1}', 'update');
 }
 
-type MasterHold = { appVersion?: string; reportedBy?: string; fraction: number; expires: ReturnType<typeof setTimeout> };
+type MasterHold = {
+  /** The release daemon and app must both run. */
+  to: string;
+  /** The app version at the press; absent with no app. */
+  from?: string;
+  /** An app was heard in this hold, so it has to be heard on the release; with none the simulation stands for it. */
+  withApp: boolean;
+  reportedBy?: string;
+  /** How far the simulated download is, and the furthest share said in this hold. */
+  simulated: number;
+  reached?: number;
+  /** The daemon starts again on the release: the app that reported its own update is there. */
+  arrive: () => void;
+  restarting?: boolean;
+  expires: ReturnType<typeof setTimeout>;
+};
 
 export class FakeNodeUpdate {
   /** How long a machine takes to start again on the master's build. */
@@ -60,9 +75,9 @@ export class FakeNodeUpdate {
 
   /** device.update of the master: it downloads its newest release in steps and runs it; then the presser's machines of `rows` follow. */
   startMaster(rows: () => Node[], lent: Map<string, { node: string; row: Lent }>): void {
+    if (this.hold) return;
     const to = newestOf(rows(), this.master);
     if (!to) throw refused({ gate: 'build', reason: 'it runs the newest version' });
-    if (this.hold) return;
     this.clearFailed(rows(), lent);
     const expires = setTimeout(() => {
       this.hold = null;
@@ -72,23 +87,37 @@ export class FakeNodeUpdate {
       });
       this.changed();
     }, HOLD_MS).unref();
-    const hold: MasterHold = { appVersion: this.app?.version, fraction: 0, expires };
+    const arrive = () => {
+      if (this.hold !== hold) return;
+      this.master = to;
+      this.follow(rows(), lent, OWNER);
+      this.settle();
+      this.changed();
+    };
+    const version = this.app?.version;
+    const hold: MasterHold = { to, from: version, withApp: !!version, simulated: 0, arrive, expires };
     this.hold = hold;
     this.actions.begin('update', MASTER_NODE, 'preparing');
     const step = (n: number) => {
       if (this.hold !== hold || hold.reportedBy) return;
-      hold.fraction = n / STEPS;
+      hold.simulated = n / STEPS;
+      if (!this.app?.update) hold.reached = Math.max(hold.reached ?? 0, hold.simulated);
       this.actions.count('update', MASTER_NODE, { done: n, of: STEPS });
-      if (n === STEPS) {
-        clearTimeout(hold.expires);
-        this.hold = null;
-        this.master = to;
-        this.actions.end('update', MASTER_NODE, { state: 'done', said: `mac updated to ${to}.` });
-        this.follow(rows(), lent, OWNER);
-      } else setTimeout(() => step(n + 1), this.restartMs / STEPS).unref();
+      if (n === STEPS) return arrive();
+      setTimeout(() => step(n + 1), this.restartMs / STEPS).unref();
       this.changed();
     };
     step(0);
+  }
+
+  /** Ends the master's hold once daemon and app both run its release; true when it did. */
+  private settle(): boolean {
+    const hold = this.hold;
+    if (!hold || newer(hold.to, this.master) || (hold.withApp && (!this.app || newer(hold.to, this.app.version)))) return false;
+    clearTimeout(hold.expires);
+    this.hold = null;
+    this.actions.end('update', MASTER_NODE, { state: 'done', said: `mac updated to ${hold.to}.` });
+    return true;
   }
 
   /** The press reaching `person`'s other machines: those online and behind the master start on its build. */
@@ -114,20 +143,31 @@ export class FakeNodeUpdate {
     const before = this.masterUpdating();
     const update = updateOf(value);
     this.app = { conn, version, update };
-    const hold = this.hold;
-    if (hold) {
-      if ((hold.appVersion && hold.appVersion !== version) || (!update && hold.reportedBy === version)) {
+    const settled = this.hold ? this.heardInHold(this.hold, version, update) : false;
+    const after = this.masterUpdating();
+    if (settled || before?.phase !== after?.phase || before?.fraction !== after?.fraction) this.changed();
+  }
+
+  /** An app report during the master's hold; true when it completed the update. */
+  private heardInHold(hold: MasterHold, version: string, update: AppUpdating | null): boolean {
+    hold.withApp = true;
+    if (update) this.actions.stage('update', MASTER_NODE, update.phase);
+    // Only the version that was pressed can say it is updating or has stopped: another one is the app installed.
+    if (!hold.from || hold.from === version) {
+      if (update) hold.reportedBy = version;
+      else if (hold.reportedBy === version) {
         clearTimeout(hold.expires);
         this.hold = null;
-        if (!(hold.appVersion && hold.appVersion !== version))
-          this.actions.end('update', MASTER_NODE, { state: 'failed', said: `mac stopped updating and still runs ${version}.` });
-      } else if (update) {
-        hold.reportedBy = version;
-        this.actions.stage('update', MASTER_NODE, update.phase);
+        this.actions.end('update', MASTER_NODE, { state: 'failed', said: `mac stopped updating and still runs ${version}.` });
+        return false;
       }
     }
-    const after = this.masterUpdating();
-    if (before?.phase !== after?.phase || before?.fraction !== after?.fraction) this.changed();
+    if (this.settle()) return true;
+    if (hold.reportedBy && !hold.restarting && !newer(hold.to, version)) {
+      hold.restarting = true;
+      setTimeout(hold.arrive, this.restartMs).unref();
+    }
+    return false;
   }
 
   appClosed(conn: Conn): void {
@@ -137,12 +177,15 @@ export class FakeNodeUpdate {
     if (update) this.changed();
   }
 
-  /** The master's own node.status updating. */
+  /** The master's own node.status updating: in a hold the share never falls, whatever the app counts afresh or leaves unsaid. */
   masterUpdating(): AppUpdating | null {
-    if (this.app?.update) return this.app.update;
-    if (!this.hold) return null;
-    if (this.hold.reportedBy) return { phase: 'preparing' };
-    return { phase: 'downloading', fraction: this.hold.fraction };
+    const report = this.app?.update ?? null;
+    const hold = this.hold;
+    if (!hold) return report;
+    const downloading = !hold.reportedBy && hold.simulated < 1;
+    const said: AppUpdating = report ?? (downloading ? { phase: 'downloading', fraction: hold.simulated } : { phase: 'preparing' });
+    if (said.fraction != null) hold.reached = Math.max(hold.reached ?? 0, said.fraction);
+    return hold.reached == null ? { phase: said.phase } : { phase: said.phase, fraction: hold.reached };
   }
 
   /** node.status's updating of `node`: preparing while it starts again on the master's build, else null. */
