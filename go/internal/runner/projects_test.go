@@ -182,7 +182,7 @@ func TestARescueOfARepositoryWithAnOriginStaysHereUntilTheMainComputerHoldsIt(t 
 		t.Fatal(err)
 	}
 	before := gitT(t, "--git-dir", bare, "for-each-ref", "refs/heads")
-	where, err := r.rescueBranch("bob", wt)
+	where, err := r.rescueBranch("bob", "session-one", wt)
 	if err != nil || !strings.HasPrefix(where, "the local branch rescue/bob-") {
 		t.Fatalf("the rescue of a repository with an origin: %q %v", where, err)
 	}
@@ -199,7 +199,7 @@ func TestARescueOfARepositoryWithAnOriginStaysHereUntilTheMainComputerHoldsIt(t 
 	rescued.Rescued = true // its rescue is the one above
 	r.sessions["bob"] = rescued
 	r.mu.Unlock()
-	r.rescue("bob")
+	r.rescue("bob", rescued)
 	if r.holds("bob") {
 		t.Fatal("the rescued session was not forgotten")
 	}
@@ -215,7 +215,7 @@ func TestARescueOfARepositoryWithAnOriginStaysHereUntilTheMainComputerHoldsIt(t 
 	if len(r.rescuedNow()) != 1 {
 		t.Fatal("a commit the main computer did not name dropped the rescue")
 	}
-	r.keepRescuesHeld([]any{branchSHA})
+	r.keepRescuesHeld([]any{map[string]any{"session": "session-one", "sha": branchSHA}})
 	if left := r.rescuedNow(); len(left) != 0 {
 		t.Fatalf("a rescue the main computer holds is still listed: %+v", left)
 	}
@@ -261,13 +261,16 @@ func TestAProjectWithNoRemoteKeepsItsRescueLocal(t *testing.T) {
 	if _, err := r.local.Dispatch(r.local.AgentCaller("bob"), "hl", wt, "work.committed", map[string]any{"folder": wt}); err != nil {
 		t.Fatal(err)
 	}
-	if where, err := r.rescueBranch("bob", wt); where != "" || err != nil {
+	if where, err := r.rescueBranch("bob", "", wt); where != "" || err != nil {
 		t.Fatalf("a worktree with nothing uncommitted was rescued: %q %v", where, err)
 	}
 	if err := os.WriteFile(filepath.Join(wt, "left.txt"), []byte("not committed\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r.rescue("bob")
+	r.mu.Lock()
+	observed := r.sessions["bob"]
+	r.mu.Unlock()
+	r.rescue("bob", observed)
 	branch := gitT(t, "-C", repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/rescue/")
 	if !strings.HasPrefix(branch, "rescue/bob-") || strings.Contains(branch, "\n") {
 		t.Fatalf("the project's rescue branches: %q", branch)
@@ -293,7 +296,7 @@ func TestAProjectWithNoRemoteKeepsItsRescueLocal(t *testing.T) {
 	gitT(t, "-C", wt, "checkout", "-q", "--detach")
 	gitT(t, "-C", wt, "commit", "-q", "--allow-empty", "-m", "on no branch")
 	detached := gitT(t, "-C", wt, "rev-parse", "HEAD")
-	where, err := r.rescueBranch("bob", wt)
+	where, err := r.rescueBranch("bob", "", wt)
 	if err != nil || !strings.HasPrefix(where, "the local branch rescue/bob-") {
 		t.Fatalf("a detached HEAD's commit was not rescued: %q %v", where, err)
 	}

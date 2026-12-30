@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/workbundle"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -16,6 +17,33 @@ import (
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 )
+
+func TestALocalCommitHookCannotCopyAnUnstartedMovedClaim(t *testing.T) {
+	r := newRig(t)
+	if _, err := db.AddEventAt(r.db, 1, "a1", "task_begin", db.KV{K: "task_id", V: r.task}); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.NoteCopied(r.db, r.task, 0, "pinned", r.main, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.Close(r.db, r.task, 0, "pinned", 2); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.db, "UPDATE tasks SET claim = 1, device = 'm0' WHERE id = ?", r.task)
+	if _, _, _, _, err := workrefs.Current(r.db, r.task); err != nil {
+		t.Fatal(err)
+	}
+	if err := KeepLocalLocked(r.db, "a1", r.task, 1, "m0", r.main, r.main, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	row, err := workrefs.CurrentRow(r.db, r.task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.SHA != "" {
+		t.Fatalf("copied an unstarted claim: %+v", row)
+	}
+}
 
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
@@ -66,6 +94,9 @@ func newRig(t *testing.T) *rig {
 	} {
 		storetest.Exec(t, d, q)
 	}
+	if _, err := db.AddEventAt(d, 1, "a1", "task_begin", db.KV{K: "task_id", V: 1}); err != nil {
+		t.Fatal(err)
+	}
 	storetest.Exec(t, d, "INSERT INTO workspace_copies(workspace, node, folders, copied_at) VALUES(1, 'r1', ?, 1)", `{"`+r.main+`":"`+r.theirs+`"}`)
 	r.task = 1
 	r.claim, r.ref, _, _, err = workrefs.Current(d, 1)
@@ -102,6 +133,25 @@ func TestAQueuedPullCannotWriteAfterTheClaimMoves(t *testing.T) {
 	}
 	if sha := r.heldSHA(t); sha != "" {
 		t.Fatalf("the closed claim was changed to %s", sha)
+	}
+}
+
+func TestAnExplicitPullCopiesTheCurrentHeadEvenWhenTheReportIsOlder(t *testing.T) {
+	r := newRig(t)
+	old := commit(t, r.wt, "old")
+	var calls atomic.Int32
+	p := r.puller(t, "", &calls)
+	row := workrefs.Row{Task: r.task, Claim: r.claim, Ref: r.ref, ReportedAgent: "a1", ReportedNode: "r1", ReportedDir: r.theirs, ReportedSHA: old}
+	if err := p.Pull(row); err != nil {
+		t.Fatal(err)
+	}
+	newest := commit(t, r.wt, "new")
+	row.SHA = old
+	if err := p.Pull(row); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.heldSHA(t); got != newest {
+		t.Fatalf("copied %s, want current head %s", got, newest)
 	}
 }
 

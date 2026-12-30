@@ -199,8 +199,8 @@ func RefreshSent(q Q, tid int64) error {
 	return err
 }
 
-// RefreshSentOfRequest runs RefreshSent on every task request rid is linked to.
-func RefreshSentOfRequest(q Q, rid int64) error {
+// refreshSentOfRequest runs RefreshSent on every task request rid is linked to.
+func refreshSentOfRequest(q Q, rid int64) error {
 	tids, err := IDs(q, "SELECT task_id FROM task_requests WHERE request_id = ?", rid)
 	if err != nil {
 		return err

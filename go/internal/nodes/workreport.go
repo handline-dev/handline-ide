@@ -1,34 +1,77 @@
 package nodes
 
 import (
+	"context"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/nodesessions"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/workbundle"
+	"github.com/handline/handline/go/kit/lock"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// noteWorks keeps the work each session placed on node (placed: agent to handle) reports.
-func (r *Registry) noteWorks(node string, sessions []runner.BeatSession, placed map[string]string) {
+type placedSession struct{ handle, session string }
+
+func (p placedSession) matches(s runner.BeatSession) bool {
+	return p.handle == s.Handle && (s.Session == "" || p.session == s.Session)
+}
+
+// noteWorks keeps the work each session placed on node reports.
+func (r *Registry) noteWorks(c *rpc.Conn, node string, sessions []runner.BeatSession) {
 	for _, s := range sessions {
-		if placed[s.Agent] == s.Handle {
-			r.noteWork(node, s)
-		}
+		r.noteWork(c, node, s)
 	}
 }
 
 // noteWork keeps what a session placed on node says it has committed as the work its claim's copy is pulled to (workcopy.Puller): the task
 // the agent holds now, at its claim.
-func (r *Registry) noteWork(node string, s runner.BeatSession) {
+func (r *Registry) noteWork(c *rpc.Conn, node string, s runner.BeatSession) {
 	if s.Work == nil || s.Work.Repo == "" || !workbundle.ObjectName(s.Work.SHA) {
 		return
 	}
-	task, held, err := db.CurrentTask(r.DB, s.Agent)
+	tx, err := r.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		r.log("nodes: the work %s reported could not be checked: %v", s.Agent, err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	r.mu.Lock()
+	current := r.links[node] == c.Root()
+	r.mu.Unlock()
+	if !current {
+		return
+	}
+	placedNode, handle, session, err := nodesessions.Placed(tx, s.Agent)
+	if err != nil || placedNode != node || !(placedSession{handle, session}).matches(s) {
+		return
+	}
+	task, held, err := db.CurrentTask(tx, s.Agent)
 	if err != nil || !held || task == 0 {
 		return
 	}
-	claim, _, _, _, err := workrefs.Current(r.DB, task)
+	begun, err := workrefs.Begun(tx, s.Agent, task)
+	if err != nil {
+		r.log("nodes: the work %s reported could not be checked: %v", s.Agent, err)
+		return
+	}
+	if !begun {
+		return
+	}
+	terminal := lock.TakeTerminal(r.Home, s.Agent)
+	if terminal == nil {
+		return
+	}
+	terminal.Release()
+	claim, _, _, _, err := workrefs.Current(tx, task)
 	if err == nil {
-		err = workrefs.NoteReported(r.DB, task, claim, node, s.Agent, s.Work.Repo, s.Work.SHA)
+		err = workrefs.NoteReported(tx, task, claim, node, s.Agent, s.Work.Repo, s.Work.SHA)
+	}
+	if err == nil {
+		err = nodesessions.SetClaim(tx, s.Session, node, s.Agent, task, claim)
+	}
+	if err == nil {
+		err = tx.Commit()
 	}
 	if err != nil {
 		r.log("nodes: the work %s reported was not kept: %v", s.Agent, err)
@@ -43,45 +86,56 @@ type Rescue struct {
 	Repo, SHA   string
 }
 
-// noteRescues keeps the rescues node's heartbeat lists, each with the claim its agent's work was last reported for (else the claim of the
-// task the agent holds), and returns the commits the main computer already holds under that claim's ref, which the runner then forgets.
-func (r *Registry) noteRescues(node string, listed []runner.BeatRescue) []string {
+// noteRescues keeps each rescue with the claim recorded for its session.
+func (r *Registry) noteRescues(c *rpc.Conn, node string, listed []runner.BeatRescue) []runner.HeldRescue {
 	var keep []Rescue
-	held := []string{}
+	held := []runner.HeldRescue{}
 	for _, e := range listed {
 		if e.Repo == "" || !workbundle.ObjectName(e.SHA) {
 			continue
 		}
-		task, claim, found, err := workrefs.ClaimReportedBy(r.DB, node, e.Agent)
-		if err == nil && !found {
-			var cur int64
-			if t, held, cerr := db.CurrentTask(r.DB, e.Agent); cerr == nil && held && t != 0 {
-				if cur, _, _, _, err = workrefs.Current(r.DB, t); err == nil {
-					task, claim, found = t, cur, true
-				}
-			}
-		}
-		if err != nil || !found {
-			continue // nothing says whose work it is: the machine keeps it
-		}
-		row, err := workrefs.RescueRow(r.DB, task, claim)
+		row, found, err := r.rescueClaim(e.Session, node, e.Agent)
 		if err != nil {
 			r.log("nodes: the rescue of %s was not looked up: %v", e.Agent, err)
 			continue
 		}
-		if row.SHA == e.SHA {
-			held = append(held, e.SHA)
+		if !found {
 			continue
 		}
-		keep = append(keep, Rescue{Task: task, Claim: claim, Node: node, Agent: e.Agent, Repo: e.Repo, SHA: e.SHA})
+		if row.SHA == e.SHA {
+			held = append(held, runner.HeldRescue{Session: e.Session, SHA: e.SHA})
+			continue
+		}
+		keep = append(keep, Rescue{Task: row.Task, Claim: row.Claim, Node: node, Agent: e.Agent, Repo: e.Repo, SHA: e.SHA})
 	}
 	r.mu.Lock()
+	if r.links[node] != c.Root() {
+		r.mu.Unlock()
+		return nil
+	}
 	if r.rescues == nil {
 		r.rescues = map[string][]Rescue{}
 	}
 	r.rescues[node] = keep
 	r.mu.Unlock()
 	return held
+}
+
+func (r *Registry) rescueClaim(session, node, agent string) (workrefs.Row, bool, error) {
+	tx, err := r.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		return workrefs.Row{}, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	task, claim, found, err := nodesessions.Claim(tx, session, node, agent)
+	if err != nil || !found {
+		return workrefs.Row{}, false, err
+	}
+	row, err := workrefs.RescueRow(tx, task, claim)
+	if err == nil {
+		err = tx.Commit()
+	}
+	return row, err == nil, err
 }
 
 // Rescues are the rescues still to be copied to the main computer, of every machine.

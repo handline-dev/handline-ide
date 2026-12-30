@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"strings"
 
@@ -455,6 +456,73 @@ func MarkDelivered(q Q, rid int64) (bool, error) {
 	return true, holdDelivered(q, rid, target)
 }
 
+// HoldHead makes an eligible queue head current when the agent's way is free.
+func HoldHead(q Q, agent string) error {
+	return holdHead(q, agent, nil)
+}
+
+func holdHead(q Q, agent string, afterRead func()) error {
+	const setCurrent = true
+	id, err := eligibleHead(q, agent)
+	if err != nil || id == 0 {
+		return err
+	}
+	if database, ok := q.(*sql.DB); ok {
+		if afterRead != nil {
+			afterRead()
+		}
+		return holdHeadTx(database, agent)
+	}
+	return SetCurrentTask(q, agent, id, setCurrent)
+}
+
+func holdHeadTx(database *sql.DB, agent string) error {
+	const setCurrent = true
+	tx, err := database.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	id, err := eligibleHead(tx, agent)
+	if err != nil {
+		return err
+	}
+	if id != 0 {
+		if err := SetCurrentTask(tx, agent, id, setCurrent); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func eligibleHead(q Q, agent string) (int64, error) {
+	if free, err := wayFree(q, agent); err != nil || !free {
+		return 0, err
+	}
+	head, err := EffectiveTaskHead(q, agent)
+	if err != nil || head == nil {
+		return 0, err
+	}
+	tasks, err := TasksForRequest(q, head.ID)
+	if err != nil {
+		return 0, err
+	}
+	for _, task := range tasks {
+		if task.Acting != agent || task.Ended() {
+			continue
+		}
+		waits, err := TaskWaits(q, task.ID)
+		if err != nil {
+			return 0, err
+		}
+		if waits {
+			continue
+		}
+		return task.ID, nil
+	}
+	return 0, nil
+}
+
 // holdDelivered makes the task rid delivers its agent's current one when wayFree.
 func holdDelivered(q Q, rid int64, agent string) error {
 	if free, err := wayFree(q, agent); err != nil || !free {
@@ -508,7 +576,7 @@ func MarkLanded(q Q, rid int64) error {
 	if n, err := res.RowsAffected(); err != nil {
 		return err
 	} else if n > 0 {
-		if err := RefreshSentOfRequest(q, rid); err != nil { // no longer queued, so its task may be sent no more
+		if err := refreshSentOfRequest(q, rid); err != nil { // no longer queued, so its task may be sent no more
 			return err
 		}
 	}
@@ -620,7 +688,7 @@ func withdrawUndeliveredNotice(q Q, rid int64, verdict string) (bool, error) {
 			return false, err
 		}
 	}
-	return true, RefreshSentOfRequest(q, rid)
+	return true, refreshSentOfRequest(q, rid)
 }
 
 // CloseIfQueued closes a request still open, delivered or not, atomically, keeping verdict as
@@ -653,7 +721,7 @@ func closeWhere(q Q, rid int64, state, verdict string, and sqltext.SQL) (bool, e
 			return false, err
 		}
 	}
-	return true, RefreshSentOfRequest(q, rid)
+	return true, refreshSentOfRequest(q, rid)
 }
 
 // ClosedUnder is whether the request was closed out from under its target rather than answered by it.

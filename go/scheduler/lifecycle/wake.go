@@ -189,6 +189,7 @@ const StartCause = "start"
 // that will never check out would otherwise be retried every tick for ever. At verdict.MaxTries it stalls and says so.
 func (m *Manager) StartForWork(agent string) (said string, err error) {
 	defer catch(&err)
+	check(db.HoldHead(m.Q, agent))
 	row := must(db.GetAgentState(m.Q, agent))
 	if m.ResumableWithoutTerminal(row) {
 		// The caller wakes it, opening the terminal and resuming the session; starting it here would lose that.
@@ -234,12 +235,13 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 	// Its own worktree, with its branch checked out (Desks). Without a pool: the worktree its row records while it is there, else
 	// a spawn, which says why it cannot start.
 	wt, gone := "", ""
+	var started *claimStart
 	if m.Desks != nil {
 		recorded := ""
 		if row != nil {
 			recorded = m.Spawn.WorktreePath(row.Worktree.String)
 		}
-		if wt, gone = m.takeDesk(agent); wt == "" && gone == "" {
+		if wt, gone, started = m.takeDesk(agent); wt == "" && gone == "" {
 			wt = recorded
 		}
 	} else if row != nil {
@@ -260,6 +262,9 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 	}
 	// A start that could not be tried (git cannot run, no descriptors) is no failed start of the agent's own: it is not counted.
 	check(err)
+	if !ok && hold.Waiting(said) {
+		m.undoStart(started)
+	}
 	if !ok {
 		said = m.waitIfHeld(agent, said)
 	}
@@ -363,6 +368,7 @@ func (m *Manager) wakeAgent(agent string, o WakeOpts) (bool, string) {
 	}
 	switch {
 	case closed:
+		check(db.HoldHead(m.Q, agent))
 		return m.wakeClosed(agent, row, wt, o)
 	case must(db.GetHandoff(m.Q, agent)) == "":
 		return false, "no handoff to resume from"
@@ -406,14 +412,40 @@ func (m *Manager) continuesWork(agent string, row *db.AgentState) bool {
 
 // takeDesk is agent's own worktree to start in (Desks.Take over its workspace's folder), and why there is none. "" with no why: it has
 // no workspace folder, and starts where its row says.
-func (m *Manager) takeDesk(agent string) (desk, why string) {
+type claimStart struct{ task, claim, at int64 }
+
+func (m *Manager) undoStart(start *claimStart) {
+	if start != nil {
+		check(workrefs.Unstart(m.Q, start.task, start.claim, start.at))
+	}
+}
+
+func (m *Manager) takeDesk(agent string) (desk, why string, start *claimStart) {
+	task, held, err := db.CurrentTask(m.Q, agent)
+	check(err)
+	var claim int64
+	if held && task != 0 {
+		row, readErr := db.GetTask(m.Q, task)
+		check(readErr)
+		if row != nil && !row.Ended() {
+			claim = row.Claim
+		} else {
+			held = false
+		}
+	}
+	at := m.now()
+	if held && task != 0 && must(workrefs.Unstarted(m.Q, task, claim)) {
+		start = &claimStart{task: task, claim: claim, at: at}
+	}
 	repo := m.Agents.RepoOf(agent)
 	if repo == "" {
-		return "", ""
+		if held && task != 0 {
+			check(workrefs.Start(m.Q, task, claim, agent, at))
+		}
+		return "", "", start
 	}
 	pin, owed := m.pinOwed(agent)
 	var t worktreepool.Taken
-	var err error
 	if owed { // a task that moved here starts at the commit its work was copied at, never at the default branch
 		t, why, err = m.Desks.TakeAt(agent, expandUser(repo), worktreepool.PinAt{Ref: pin.Ref, SHA: pin.SHA, Keep: pin.Keep})
 	} else {
@@ -421,21 +453,27 @@ func (m *Manager) takeDesk(agent string) (desk, why string) {
 	}
 	check(err)
 	if hold.WaitingOnDevice(why) { // its project's machine cannot be reached: a wait, not a failed start
-		return "", why
+		return "", why, nil
 	}
 	if why != "" {
 		why = fmt.Sprintf("%s: no worktree to start in - %s", addr.Ref(agent), why)
 		must(db.AddEvent(m.Q, agent, db.NoWorktree, db.KV{K: "why", V: why}))
 		m.refreshView(agent)
-		return "", why
+		return "", why, nil
 	}
-	if owed {
-		m.notePinStart(agent, pin, t)
+	if owed && t.Repo != "" {
+		start = nil
+		if must(workrefs.Unstarted(m.Q, pin.Task, pin.Claim)) {
+			start = &claimStart{task: pin.Task, claim: pin.Claim, at: at}
+		}
+		m.notePinStart(agent, pin, t, at)
+	} else if held && task != 0 {
+		check(workrefs.Start(m.Q, task, claim, agent, at))
 	}
 	for _, s := range append(t.Said, takeBeside(m.Desks, m.Roster, agent, t.Branch)...) {
 		m.Log("  %s: %s", agent, s)
 	}
-	return t.Path, ""
+	return t.Path, "", start
 }
 
 // pinOwed is the pin agent's current task owes its start: the commit the claim before it left off at, when this claim has not been
@@ -454,17 +492,9 @@ func (m *Manager) pinOwed(agent string) (workrefs.Pin, bool) {
 	return pin, owed
 }
 
-// notePinStart records that the claim started at its pin, in the step that took the desk, so a later start does not reset it again: what
-// the main computer holds when it ran here, what the runner reports when it ran there (its pull then finds nothing new).
-func (m *Manager) notePinStart(agent string, pin workrefs.Pin, t worktreepool.Taken) {
-	if t.Repo == "" { // a plain folder has no commits
-		return
-	}
-	if t.Node == "" {
-		check(workrefs.NoteCopied(m.Q, pin.Task, pin.Claim, pin.SHA, t.Repo, m.now()))
-		return
-	}
-	check(workrefs.NoteReported(m.Q, pin.Task, pin.Claim, t.Node, agent, t.Repo, pin.SHA))
+// notePinStart records that the claim started at its pin, so a later start does not reset it again. A runner reports after opening.
+func (m *Manager) notePinStart(agent string, pin workrefs.Pin, t worktreepool.Taken, at int64) {
+	check(workrefs.StartPinned(m.Q, pin, at, t.Node, agent, t.Repo))
 }
 
 // recordUnlessKept takes the handoff record of session unless agent has one; gapped opens the log line for a record with gaps.
@@ -562,8 +592,10 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	if wait != "" {
 		return false, wait
 	}
+	var started *claimStart
 	if m.Desks != nil {
-		desk, why := m.takeDesk(agent)
+		desk, why, took := m.takeDesk(agent)
+		started = took
 		if hold.WaitingOnDevice(why) {
 			m.wakeDropped(agent, why)
 			return false, why
@@ -579,7 +611,7 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	if cold && cause == "" {
 		cause = CacheExpiredCause
 	}
-	c := closed2{force, s.Warm, cause, restartedBy, at.to, at.move, cold, o.Stopped, o.Applying}
+	c := closed2{force, s.Warm, cause, restartedBy, at.to, at.move, cold, o.Stopped, o.Applying, started}
 	return m.launchClosed(agent, row, wt, at.session, c)
 }
 
@@ -681,6 +713,7 @@ type closed2 struct {
 	cold               bool      // too_big_to_read: a fresh start, the record taken from the session on the row
 	stopped            string    // WakePromptIn.Stopped
 	applying           []string
+	started            *claimStart
 }
 
 // moveWhy is WakePromptIn.MoveWhy: the reason of the move this wake made, "" for none or the usage limit.
@@ -892,6 +925,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 			check(waiting.Back())
 		}
 		if hold.Waiting(why) { // no terminal opened: the next try resumes as this one would have
+			m.undoStart(c.started)
 			break
 		}
 		// A session held at the folder-trust screen writes no session file, so its launch never reads as started, and the failed wake told

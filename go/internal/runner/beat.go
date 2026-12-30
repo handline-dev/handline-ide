@@ -63,7 +63,8 @@ func (r *Runner) SendBeat() error {
 	}
 	r.endGone()
 	r.beatMu.Lock()
-	got, err := l.Call("node.heartbeat", r.Beat(), r.cfg.Waits.Beat)
+	beat, sessions := r.beat()
+	got, err := l.Call("node.heartbeat", beat, r.cfg.Waits.Beat)
 	r.beatMu.Unlock()
 	if err != nil {
 		if e := (*rpc.Error)(nil); !errors.As(err, &e) { // no answer: the network is gone with no word, or the master hangs
@@ -109,7 +110,9 @@ func (r *Runner) SendBeat() error {
 	stop, _ := got["stop"].([]any)
 	for _, v := range stop {
 		if agent, _ := v.(string); agent != "" {
-			r.startRescue(agent)
+			if observed, ok := sessions[agent]; ok {
+				r.startRescue(agent, observed)
+			}
 		}
 	}
 	return nil
@@ -218,6 +221,11 @@ func (r *Runner) beatSoon() {
 
 // Beat is this runner's heartbeat now, as node.heartbeat's params.
 func (r *Runner) Beat() map[string]any {
+	beat, _ := r.beat()
+	return beat
+}
+
+func (r *Runner) beat() (map[string]any, map[string]session) {
 	b := Beat{Version: r.cfg.Sha, Wire: Wire, MinWire: MinWire, Platform: Platform(), Schema: store.LatestVersion(), Boot: bootID(), Accounts: r.accounts(), Has: r.has(), Battery: r.cfg.Battery(), Door: r.door(),
 		GitHub: r.githubConnections()}
 	if s, ok := joined.SetAsideOf(r.cfg.Home); ok {
@@ -249,13 +257,13 @@ func (r *Runner) Beat() map[string]any {
 	b.Origins, b.Unpushed = r.originsNow(folders)
 	b.Rescued = r.rescuedNow()
 	for a, s := range sessions {
-		bs := BeatSession{Agent: a, Handle: s.Handle, Servers: r.procs.ServersOf(a)}
+		bs := BeatSession{Agent: a, Handle: s.Handle, Session: s.Session, Servers: r.procs.ServersOf(a)}
 		if s.Committed != "" && s.Repo != "" {
 			bs.Work = &BeatWork{Repo: s.Repo, SHA: s.Committed}
 		}
 		b.Sessions = append(b.Sessions, bs)
 	}
-	return toParams(b)
+	return toParams(b), sessions
 }
 
 // LoadOf is the machine m with the CPU and the agents' memory of procs' newest sample.
@@ -281,15 +289,15 @@ func (r *Runner) endGone() {
 		return
 	}
 	r.mu.Lock()
-	var gone []string
+	gone := map[string]session{}
 	for a, s := range r.sessions {
 		if !live[s.Handle] {
-			gone = append(gone, a)
+			gone[a] = s
 		}
 	}
 	r.mu.Unlock()
-	for _, a := range gone {
-		r.startRescue(a)
+	for a, observed := range gone {
+		r.startRescue(a, observed)
 	}
 }
 
@@ -297,7 +305,7 @@ func (r *Runner) endGone() {
 const rescueTries = 3
 
 // startRescue rescues agent's session beside the heartbeats, which a slow push must not hold up; one rescue an agent at a time.
-func (r *Runner) startRescue(agent string) {
+func (r *Runner) startRescue(agent string, observed session) {
 	r.mu.Lock()
 	if r.stopped || r.rescuing[agent] {
 		r.mu.Unlock()
@@ -308,7 +316,7 @@ func (r *Runner) startRescue(agent string) {
 	r.mu.Unlock()
 	go func() {
 		defer r.wg.Done()
-		r.rescue(agent)
+		r.rescue(agent, observed)
 		r.mu.Lock()
 		delete(r.rescuing, agent)
 		r.mu.Unlock()
@@ -341,8 +349,11 @@ func (r *Runner) rescueNow(agent string) (left string) {
 		delete(r.rescuing, agent)
 		r.mu.Unlock()
 	}()
-	for i := 0; i < rescueTries && r.holds(agent); i++ {
-		if f := r.rescue(agent); f != "" {
+	r.mu.Lock()
+	observed, ok := r.sessions[agent]
+	r.mu.Unlock()
+	for i := 0; ok && i < rescueTries && r.holds(agent); i++ {
+		if f := r.rescue(agent, observed); f != "" {
 			left = f
 		}
 	}
@@ -360,15 +371,17 @@ func (r *Runner) holds(agent string) bool {
 // rescue commits what agent's worktree holds that its branch's remote does not, staged or not, on rescue/<agent>-<date> kept in the project (never
 // pushed: the main computer copies it), then closes agent's session here and forgets it. Its branch is left
 // as it was. left is the worktree whose work is held only here: rescued, not yet copied elsewhere, or not rescued.
-func (r *Runner) rescue(agent string) (left string) {
+func (r *Runner) rescue(agent string, observed session) (left string) {
+	unlock := r.lockSession(agent)
+	defer unlock()
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
 	r.mu.Unlock()
-	if !ok {
+	if !ok || !s.same(observed) {
 		return ""
 	}
 	if s.Folder != "" && !s.Rescued {
-		where, err := r.rescueBranch(agent, s.Folder)
+		where, err := r.rescueBranch(agent, s.Session, s.Folder)
 		r.mu.Lock()
 		if err != nil {
 			r.rescueFails[agent]++
@@ -387,7 +400,7 @@ func (r *Runner) rescue(agent string) (left string) {
 			left = s.Folder
 		}
 		delete(r.rescueFails, agent)
-		if cur, ok := r.sessions[agent]; ok && cur.Handle == s.Handle {
+		if cur, ok := r.sessions[agent]; ok && cur.same(s) {
 			cur.Rescued = true // rescued once: a close that fails is tried again without another rescue
 			r.sessions[agent] = cur
 		}
@@ -398,7 +411,7 @@ func (r *Runner) rescue(agent string) (left string) {
 		}
 	}
 	if r.cfg.Term != nil && r.cfg.Term.ListTerminals()[s.Handle] {
-		if _, err := r.close(agent, s.Handle); err != nil {
+		if _, err := r.closeLocked(agent, s.Handle); err != nil {
 			r.cfg.Log("runner: %s: its session %s did not stop: %v", agent, s.Handle, err)
 		}
 		return left
@@ -413,7 +426,7 @@ func (r *Runner) rescue(agent string) (left string) {
 // It is kept on a local branch of the repository here, with the tree's changes and the commits no branch here holds (a detached HEAD's),
 // and never pushed: the session reports its commit like any other, and the main computer copies it over the direct machine link. The
 // rescue commit is made from a scratch index on top of HEAD, so the worktree, its index and its branch stay as they were.
-func (r *Runner) rescueBranch(agent, folder string) (string, error) {
+func (r *Runner) rescueBranch(agent, sessionID, folder string) (string, error) {
 	if _, err := os.Stat(folder); err != nil {
 		return "", nil // the worktree is gone with what it held
 	}
@@ -445,7 +458,7 @@ func (r *Runner) rescueBranch(agent, folder string) (string, error) {
 	if err := r.git("-C", folder, "branch", "--no-track", branch, commit); err != nil {
 		return "", err
 	}
-	r.keepRescuedBranch(agent, folder, branch)
+	r.keepRescuedBranch(agent, sessionID, folder, branch)
 	return "the local branch " + branch, nil
 }
 

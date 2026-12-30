@@ -223,7 +223,7 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 				return err
 			}
 			if _, err := tx.Exec(`INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES(?, ?, ?, ?)
-				ON CONFLICT(agent) DO UPDATE SET node = excluded.node, handle = excluded.handle, opened_at = excluded.opened_at`,
+				ON CONFLICT(agent) DO UPDATE SET node = excluded.node, handle = excluded.handle, session = '', opened_at = excluded.opened_at`,
 				h.agent, p.From, h.handle, now.Unix()); err != nil {
 				return err
 			}

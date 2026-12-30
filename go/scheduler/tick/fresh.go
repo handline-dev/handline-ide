@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/sqltext"
 )
@@ -24,7 +25,7 @@ const cacheLive = false
 // an edge: due on every tick until a handoff or a new session comes after the close; the delivery holds the head while it is due
 // (FreshHeld), so the task goes to the new session.
 func FreshDue(q db.Q, agent string, row *db.AgentState, largeContext func() bool) bool {
-	return row != nil && !closedAt(row) && (freshOwed(q, agent, cacheLive, largeContext) || personOwed(q, agent))
+	return row != nil && !closedAt(row) && (movedOwed(q, agent) || freshOwed(q, agent, cacheLive, largeContext) || personOwed(q, agent))
 }
 
 // PlaceDue is whether this agent's idle session ends before its next task, which starts on another machine than the one the session
@@ -49,8 +50,26 @@ func PlaceHeld(q db.Q, agent string, applies func(*db.AgentState) bool, relocate
 // FreshOwed is FreshDue for a closed agent's wake: the wake starts the new session rather than resume the one that closed the task.
 // cacheGone is whether the closed session's prompt cache has run out (the wake's own reading).
 func FreshOwed(q db.Q, agent string, cacheGone bool, largeContext func() bool) (owed bool, err error) {
-	err = guard(func() { owed = freshOwed(q, agent, cacheGone, largeContext) || personOwed(q, agent) })
+	err = guard(func() {
+		owed = movedOwed(q, agent) || freshOwed(q, agent, cacheGone, largeContext) || personOwed(q, agent)
+	})
 	return owed, err
+}
+
+// movedOwed ends an old session before a moved claim takes its first worktree.
+func movedOwed(q db.Q, agent string) bool {
+	task, held := must2(db.CurrentTask(q, agent))
+	if !held || task == 0 {
+		return false
+	}
+	return movedTaskOwed(q, agent, must(db.GetTask(q, task)))
+}
+
+func movedTaskOwed(q db.Q, agent string, task *db.Task) bool {
+	if task == nil || task.Ended() || task.Acting != agent || must(db.TaskWaits(q, task.ID)) {
+		return false
+	}
+	return must(workrefs.NeedsStart(q, task.ID))
 }
 
 // personOwed is whether the task at the head of agent's queue runs as another person than the one its session's account is held by: an

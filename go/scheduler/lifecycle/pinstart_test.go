@@ -1,13 +1,47 @@
 package lifecycle
 
 import (
+	"database/sql"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/nodesessions"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/hold"
+	"github.com/handline/handline/go/scheduler/tick"
 )
+
+type failHeadWrite struct{ db.Q }
+
+func (q failHeadWrite) Exec(query string, args ...any) (sql.Result, error) {
+	if strings.HasPrefix(query, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES") {
+		return nil, errors.New("head write failed")
+	}
+	return q.Q.Exec(query, args...) //nolint:gocritic // passes the caller's statement through
+}
+
+func TestWakeReturnsHeadWriteErrorWithoutCountingAFailedStart(t *testing.T) {
+	const clearCurrent = false
+	m, _, _ := closedWithDesk(t, "/wt")
+	task := movedTask(t, m)
+	ok(t, db.SetCurrentTask(m.Q, "a", 0, clearCurrent))
+	rid, err := db.AddRequest(m.Q, db.NewRequest{Requester: "x", Target: "a", Body: "work", Kind: "task"})
+	ok(t, err)
+	ok(t, db.LinkRequest(m.Q, task, rid))
+	m.Q = failHeadWrite{m.Q}
+	if woke, _, err := m.WakeAgent("a", WakeOpts{Force: true}); woke || err == nil || !strings.Contains(err.Error(), "head write failed") {
+		t.Fatalf("wake: %v %v", woke, err)
+	}
+	row, err := db.GetAgentState(m.Q, "a")
+	ok(t, err)
+	if row.StopTries != 0 {
+		t.Fatalf("counted as a failed start: %d", row.StopTries)
+	}
+}
 
 // movedTask gives agent "a" an open task whose first claim left off at "pinned", and a second claim that has started nothing.
 func movedTask(t *testing.T, m *Manager) int64 {
@@ -35,10 +69,106 @@ func movedTask(t *testing.T, m *Manager) int64 {
 	return task
 }
 
+func TestWakeClaimsMovedHeadBeforeStartingAtItsPin(t *testing.T) {
+	const clearCurrent, setCurrent, cacheGone = false, true, false
+	for _, previous := range []string{"none", "ended", "waiting"} {
+		t.Run(previous, func(t *testing.T) {
+			m, tm, desks := closedWithDesk(t, "/wt")
+			m.FreshOwed = tick.FreshOwed
+			task := movedTask(t, m)
+			_, err := m.Q.Exec("UPDATE tasks SET device = 'runner' WHERE id = ?", task)
+			ok(t, err)
+			place := &placeAtWake{}
+			m.Launch = place
+			ok(t, db.SetCurrentTask(m.Q, "a", 0, clearCurrent))
+			if previous != "none" {
+				old, err := db.NewTask(m.Q, "old", "a", "x", 0, db.DefaultPriority, "", 0, "")
+				ok(t, err)
+				ok(t, db.SetCurrentTask(m.Q, "a", old, setCurrent))
+				if previous == "ended" {
+					_, err = m.Q.Exec("UPDATE tasks SET done_evidence = 'done' WHERE id = ?", old)
+				} else {
+					blocker, e := db.NewTask(m.Q, "blocker", "x", "x", 0, db.DefaultPriority, "", 0, "")
+					ok(t, e)
+					_, err = m.Q.Exec("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(?, ?, 1)", old, blocker)
+				}
+				ok(t, err)
+			}
+			rid, err := db.AddRequest(m.Q, db.NewRequest{Requester: "x", Target: "a", Body: "work", Kind: "task"})
+			ok(t, err)
+			ok(t, db.LinkRequest(m.Q, task, rid))
+			if woke, why, err := m.WakeAgent("a", WakeOpts{Force: true}); err != nil || !woke {
+				t.Fatalf("wake: %v %q %v", woke, why, err)
+			}
+			if current, _, err := db.CurrentTask(m.Q, "a"); err != nil || current != task {
+				t.Fatalf("current %d: %v", current, err)
+			}
+			if place.seen.Task != task || place.seen.Device != "runner" {
+				t.Fatalf("placement saw %+v", place.seen)
+			}
+			if len(desks.pinned) != 1 || desks.pinned[0].SHA != "pinned" || strings.Contains(tm.relaunched[0], "--resume") {
+				t.Fatalf("pins %+v launches %v", desks.pinned, tm.relaunched)
+			}
+			if owed, err := tick.FreshOwed(m.Q, "a", cacheGone, nil); err != nil || owed {
+				t.Fatalf("fresh still owed: %v %v", owed, err)
+			}
+			if needed, err := workrefs.NeedsStart(m.Q, task); err != nil || needed {
+				t.Fatalf("start still needed: %v %v", needed, err)
+			}
+			var started int64
+			if err := m.Q.QueryRow("SELECT started_at FROM task_refs WHERE task = ? AND claim = 1", task).Scan(&started); err != nil || started == 0 {
+				t.Fatalf("started_at %d: %v", started, err)
+			}
+			if held, err := tick.FreshHeld(m.Q, "a", rid, func(*db.AgentState) bool { return true }, nil); err != nil || held {
+				t.Fatalf("delivery still held: %v %v", held, err)
+			}
+			ok(t, db.SetClosed(m.Q, "a", "new-session"))
+			if woke, why, err := m.WakeAgent("a", WakeOpts{Force: true}); err != nil || !woke {
+				t.Fatalf("second wake: %v %q %v", woke, why, err)
+			}
+			if len(desks.pinned) != 1 || !strings.Contains(tm.relaunched[len(tm.relaunched)-1], "--resume new-session") {
+				t.Fatalf("second wake pinned again or did not resume: %+v %v", desks.pinned, tm.relaunched)
+			}
+		})
+	}
+}
+
+type placeAtWake struct {
+	fakeLaunch
+	seen team.TaskPlace
+}
+
+func (l *placeAtWake) WorkspaceWait(q db.Q, agent string) *WakeWait {
+	l.seen, _ = team.TaskPlaceOf(q, agent)
+	return nil
+}
+
+func TestStartForWorkClaimsMovedHeadBeforeTakingItsDesk(t *testing.T) {
+	const clearCurrent = false
+	m, _, _ := newManager(t)
+	desks := &fakeDesks{give: "/wt", q: m.Q}
+	m.Desks, m.Agents = desks, fakeAgents{repo: "/repo"}
+	m.Spawn.(*fakeSpawn).ok = true
+	task := movedTask(t, m)
+	ok(t, db.SetCurrentTask(m.Q, "a", 0, clearCurrent))
+	rid, err := db.AddRequest(m.Q, db.NewRequest{Requester: "x", Target: "a", Body: "work", Kind: "task"})
+	ok(t, err)
+	ok(t, db.LinkRequest(m.Q, task, rid))
+	if said, err := m.StartForWork("a"); err != nil || !strings.Contains(said, "started for work waiting") {
+		t.Fatalf("start: %q %v", said, err)
+	}
+	if len(desks.pinned) != 1 || desks.pinned[0].SHA != "pinned" {
+		t.Fatalf("pin %+v", desks.pinned)
+	}
+	if needed, err := workrefs.NeedsStart(m.Q, task); err != nil || needed {
+		t.Fatalf("start still needed: %v %v", needed, err)
+	}
+}
+
 func TestAMovedTaskStartsAtItsPinOnTheMainComputerAndRecordsItOnce(t *testing.T) {
 	m, _, desks := closedWithDesk(t, "/wt")
 	task := movedTask(t, m)
-	if _, why := m.takeDesk("a"); why != "" {
+	if _, why, _ := m.takeDesk("a"); why != "" {
 		t.Fatal(why)
 	}
 	if len(desks.pinned) != 1 || desks.pinned[0].SHA != "pinned" || !strings.HasSuffix(desks.pinned[0].Ref, "-0") || !strings.HasSuffix(desks.pinned[0].Keep, "-1") || len(desks.asked) != 1 {
@@ -55,27 +185,121 @@ func TestAMovedTaskStartsAtItsPinOnTheMainComputerAndRecordsItOnce(t *testing.T)
 		t.Fatalf("the main computer's record: %q %q", held, folder)
 	}
 	// a second start (a restart before the first commit) goes on from where the work is, not back to the pin
-	if _, why := m.takeDesk("a"); why != "" || len(desks.pinned) != 1 || len(desks.asked) != 2 {
+	if _, why, _ := m.takeDesk("a"); why != "" || len(desks.pinned) != 1 || len(desks.asked) != 2 {
 		t.Fatalf("a second start: %q, pinned %d, asked %v", why, len(desks.pinned), desks.asked)
 	}
 }
 
-func TestAMovedTaskOnARunnerReportsItsPinFromThatMachine(t *testing.T) {
+func TestAMovedTaskOnARunnerDoesNotReportUntilTheSessionOpens(t *testing.T) {
 	m, _, desks := closedWithDesk(t, "/wt")
 	desks.node = "node-1"
 	task := movedTask(t, m)
-	if _, why := m.takeDesk("a"); why != "" {
+	if _, why, _ := m.takeDesk("a"); why != "" {
 		t.Fatal(why)
 	}
 	var sha, node, agent, dir string
-	if err := m.Q.QueryRow("SELECT reported_sha, reported_node, reported_agent, reported_folder FROM task_refs WHERE task = ? AND claim = 1", task).Scan(&sha, &node, &agent, &dir); err != nil {
+	if err := m.Q.QueryRow("SELECT COALESCE(reported_sha, ''), COALESCE(reported_node, ''), COALESCE(reported_agent, ''), COALESCE(reported_folder, '') FROM task_refs WHERE task = ? AND claim = 1", task).Scan(&sha, &node, &agent, &dir); err != nil {
 		t.Fatal(err)
 	}
-	if sha != "pinned" || node != "node-1" || agent != "a" || dir != "/repo" {
+	if sha != "" || node != "" || agent != "" || dir != "" {
 		t.Fatalf("reported %q %q %q %q", sha, node, agent, dir)
+	}
+	pending, err := workrefs.Pending(m.Q)
+	if err != nil || len(pending) != 0 {
+		t.Fatalf("pending before session: %+v %v", pending, err)
+	}
+	_, _, found, err := nodesessions.Claim(m.Q, "missing", "node-1", "a")
+	if err != nil || found {
+		t.Fatalf("reported claim before session: %v %v", found, err)
 	}
 	if _, owed, _ := workrefs.PinOwed(m.Q, task); owed {
 		t.Fatal("still owed")
+	}
+}
+
+func TestPlacementWaitLeavesOnlyANewClaimUnstarted(t *testing.T) {
+	for _, mode := range []string{"wake", "work"} {
+		for _, prior := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/prior=%v", mode, prior), func(t *testing.T) {
+				m, _, _ := closedWithDesk(t, "/wt")
+				task := movedTask(t, m)
+				if prior {
+					ok(t, workrefs.Start(m.Q, task, 1, "a", 3))
+				}
+				wait := hold.Reason{Kind: hold.DeviceUnfit, Cause: "waiting for a device"}.Text()
+				if mode == "wake" {
+					ok(t, db.SetTerminal(m.Q, "a", "", "/wt"))
+					spawn := m.Spawn.(*fakeSpawn)
+					spawn.ok, spawn.said = false, wait
+					_, _, err := m.WakeAgent("a", WakeOpts{Force: true})
+					ok(t, err)
+					if len(spawn.startedIn) != 1 {
+						t.Fatal("the wake was not attempted")
+					}
+				} else {
+					_, err := m.Q.Exec("UPDATE agent_state SET terminal = NULL, closed_at = NULL, resume_session = NULL WHERE agent = 'a'")
+					ok(t, err)
+					spawn := m.Spawn.(*fakeSpawn)
+					spawn.ok, spawn.said = false, wait
+					_, err = m.StartForWork("a")
+					ok(t, err)
+					if len(spawn.startedIn) != 1 {
+						t.Fatal("the start was not attempted")
+					}
+				}
+				needed, err := workrefs.NeedsStart(m.Q, task)
+				if err != nil || needed == prior {
+					t.Fatalf("needed %v prior %v: %v", needed, prior, err)
+				}
+			})
+		}
+	}
+}
+
+func TestFailedLaunchAfterTerminalOpenedKeepsClaimStart(t *testing.T) {
+	m, _, _ := closedWithDesk(t, "/wt")
+	task := movedTask(t, m)
+	ok(t, db.SetTerminal(m.Q, "a", "", "/wt"))
+	spawn := m.Spawn.(*fakeSpawn)
+	spawn.ok, spawn.said = false, "started in terminal, but no session was confirmed"
+	_, _, err := m.WakeAgent("a", WakeOpts{Force: true})
+	ok(t, err)
+	if len(spawn.startedIn) == 0 {
+		t.Fatal("launch was not attempted")
+	}
+	needed, err := workrefs.NeedsStart(m.Q, task)
+	if err != nil || needed {
+		t.Fatalf("needed %v: %v", needed, err)
+	}
+}
+
+type switchTaskOnRepo struct {
+	fakeAgents
+	q    db.Q
+	task int64
+}
+
+func (a switchTaskOnRepo) RepoOf(agent string) string {
+	const setCurrent = true
+	_ = db.SetCurrentTask(a.q, agent, a.task, setCurrent)
+	return a.fakeAgents.RepoOf(agent)
+}
+
+func TestPlacementWaitUndoesTheClaimActuallyStarted(t *testing.T) {
+	const setCurrent = true
+	m, _, _ := closedWithDesk(t, "/wt")
+	first := movedTask(t, m)
+	second := movedTask(t, m)
+	ok(t, db.SetCurrentTask(m.Q, "a", first, setCurrent))
+	m.Agents = switchTaskOnRepo{fakeAgents: fakeAgents{repo: "/repo"}, q: m.Q, task: second}
+	_, why, started := m.takeDesk("a")
+	if why != "" {
+		t.Fatal(why)
+	}
+	m.undoStart(started)
+	needed, err := workrefs.NeedsStart(m.Q, second)
+	if err != nil || !needed {
+		t.Fatalf("second claim remains started: %v %v", needed, err)
 	}
 }
 
@@ -83,7 +307,7 @@ func TestAMovedTaskWaitsWhenItsCommitsCannotBeBroughtAndNeverStartsFromTheDefaul
 	m, _, desks := closedWithDesk(t, "/wt")
 	task := movedTask(t, m)
 	desks.why = hold.Reason{Kind: hold.DeviceUnfit, Cause: "waiting for a direct link to the main computer to bring T7's commits"}.Text()
-	if desk, why := m.takeDesk("a"); desk != "" || !hold.WaitingOnDevice(why) {
+	if desk, why, _ := m.takeDesk("a"); desk != "" || !hold.WaitingOnDevice(why) {
 		t.Fatalf("desk %q why %q: want a wait", desk, why)
 	}
 	if len(desks.asked) != 1 || len(desks.pinned) != 1 {
@@ -94,7 +318,7 @@ func TestAMovedTaskWaitsWhenItsCommitsCannotBeBroughtAndNeverStartsFromTheDefaul
 	}
 	// the link is back: the next wake brings it and starts
 	desks.why = ""
-	if desk, why := m.takeDesk("a"); desk != "/wt" || why != "" {
+	if desk, why, _ := m.takeDesk("a"); desk != "/wt" || why != "" {
 		t.Fatalf("desk %q why %q", desk, why)
 	}
 }
@@ -103,7 +327,7 @@ func TestAMovedTaskWhoseCommitIsMissingOnTheMainComputerIsAFailedStart(t *testin
 	m, _, desks := closedWithDesk(t, "/wt")
 	movedTask(t, m)
 	desks.why = "the commit pinned its work was copied at is not in /repo"
-	desk, why := m.takeDesk("a")
+	desk, why, _ := m.takeDesk("a")
 	if desk != "" || hold.WaitingOnDevice(why) || !strings.Contains(why, "no worktree to start in - the commit") {
 		t.Fatalf("desk %q why %q", desk, why)
 	}
@@ -123,7 +347,33 @@ func TestATaskWithNoPinStartsFromTheDefaultBranch(t *testing.T) {
 	if err := db.SetCurrentTask(m.Q, "a", task, start); err != nil {
 		t.Fatal(err)
 	}
-	if _, why := m.takeDesk("a"); why != "" || len(desks.pinned) != 0 || len(desks.asked) != 1 {
+	if _, why, _ := m.takeDesk("a"); why != "" || len(desks.pinned) != 0 || len(desks.asked) != 1 {
 		t.Fatalf("why %q pinned %v asked %v", why, desks.pinned, desks.asked)
+	}
+}
+
+func TestAMovedTaskWithNoRepositoryOrAPlainFolderStartsOnlyOnce(t *testing.T) {
+	for _, repo := range []string{"", "/plain"} {
+		t.Run(repo, func(t *testing.T) {
+			m, _, _ := closedWithDesk(t, "/folder")
+			m.Agents = fakeAgents{repo: repo}
+			task, err := db.NewTask(m.Q, "work", "a", "x", 0, db.DefaultPriority, "", 0, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			const current = true
+			if err := db.SetCurrentTask(m.Q, "a", task, current); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := m.Q.Exec("UPDATE tasks SET claim = 1 WHERE id = ?", task); err != nil {
+				t.Fatal(err)
+			}
+			if _, why, _ := m.takeDesk("a"); why != "" {
+				t.Fatal(why)
+			}
+			if needed, err := workrefs.NeedsStart(m.Q, task); err != nil || needed {
+				t.Fatalf("start still needed: %v %v", needed, err)
+			}
+		})
 	}
 }

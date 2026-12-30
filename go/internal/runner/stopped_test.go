@@ -49,6 +49,12 @@ func TestAStoppedSessionsFolderIsPulledUntilItIsReleasedOrOpenedAgain(t *testing
 	head := gitT(t, "-C", src, "rev-parse", "HEAD")
 
 	open(src)
+	r.mu.Lock()
+	reported := r.sessions["bob"]
+	r.mu.Unlock()
+	if reported.Committed != head || reported.Repo == "" {
+		t.Fatalf("open did not report the base commit and repository: %+v", reported)
+	}
 	stop()
 	if got := pulled(); got != head {
 		t.Fatalf("after a stop: %q, want %s", got, head)

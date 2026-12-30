@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/hold"
@@ -412,5 +413,67 @@ func TestATaskTypedBehindTheHeadIsStartedWhenTheHeadEnds(t *testing.T) {
 	r.must(err)
 	if typed := r.named(strings.Join(r.term.typed, "\n")); !strings.Contains(typed, "is your task now") {
 		t.Fatalf("the next task was never started: %q", typed)
+	}
+}
+
+func TestAMovedTaskToldInABatchWaitsForItsFreshSession(t *testing.T) {
+	r := newRig(t)
+	agent := r.k("bob")
+	r.agentUp(agent)
+	first := r.task(agent, r.k("alice"), "first")
+	second := r.task(agent, r.k("alice"), "moved")
+	if sent, err := r.DeliverQueued(r.DB, agent); err != nil || !sent {
+		t.Fatalf("initial batch: %v %v", sent, err)
+	}
+	r.must(db.MarkLanded(r.DB, first))
+	r.must(db.MarkLanded(r.DB, second))
+	tasks, err := db.TasksForRequest(r.DB, second)
+	r.must(err)
+	_, err = r.exec("UPDATE tasks SET claim = 1 WHERE id = ?", tasks[0].ID)
+	r.must(err)
+	_, err = r.exec("UPDATE tasks SET done_evidence = 'done' WHERE title = 'first'")
+	r.must(err)
+	r.FreshHeld = func(q db.Q, agent string, rid int64) (bool, error) {
+		task, _, err := db.CurrentTask(q, agent)
+		if err != nil {
+			return false, err
+		}
+		return workrefs.NeedsStart(q, task)
+	}
+	r.term.typed = nil
+	if sent, err := r.DeliverQueued(r.DB, agent); err != nil || sent || len(r.term.typed) != 0 {
+		t.Fatalf("old session received task: %v %v %v", sent, err, r.term.typed)
+	}
+	if id, _, err := db.CurrentTask(r.DB, agent); err != nil || id != tasks[0].ID {
+		t.Fatalf("current %d: %v", id, err)
+	}
+	if cursor, err := db.Cursor(r.DB, "notify:"+agent); err != nil || cursor == second {
+		t.Fatalf("cursor advanced to held request: %d %v", cursor, err)
+	}
+}
+
+func TestAnUnstartedMovedTaskAtTheHeadWaitsForAFreshSession(t *testing.T) {
+	r := newRig(t)
+	agent := r.k("bob")
+	r.agentUp(agent)
+	rid := r.task(agent, r.k("alice"), "moved")
+	tasks, err := db.TasksForRequest(r.DB, rid)
+	r.must(err)
+	_, err = r.exec("UPDATE tasks SET claim = 1 WHERE id = ?", tasks[0].ID)
+	r.must(err)
+	r.FreshHeld = func(q db.Q, agent string, rid int64) (bool, error) {
+		task, _, err := db.CurrentTask(q, agent)
+		if err != nil {
+			return false, err
+		}
+		return workrefs.NeedsStart(q, task)
+	}
+	if sent, err := r.DeliverQueued(r.DB, agent); err != nil || sent || len(r.term.typed) != 0 {
+		t.Fatalf("delivery: %v %v %v", sent, err, r.term.typed)
+	}
+	row, err := db.GetAgentState(r.DB, agent)
+	r.must(err)
+	if row.CurrentTask.Int64 != tasks[0].ID {
+		t.Fatalf("current %v", row.CurrentTask)
 	}
 }

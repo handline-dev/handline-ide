@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/nodesessions"
 	"github.com/handline/handline/go/kit/store"
 )
 
@@ -32,6 +33,42 @@ func seedTask(t *testing.T, q db.Q, owner, opener string) int64 {
 	tid, err := db.NewTask(q, "work", owner, opener, 0, db.DefaultPriority, "", 0, "")
 	ok(t, err)
 	return tid
+}
+
+func TestSessionClaimsIdentifyTheSessionAndSurviveMoves(t *testing.T) {
+	q := open(t)
+	first := seedTask(t, q, "a", "x")
+	second := seedTask(t, q, "a", "x")
+	ok(t, nodesessions.SetClaim(q, "one", "n", "a", first, 0))
+	ok(t, nodesessions.SetClaim(q, "two", "n", "a", second, 0))
+	_, err := q.Exec("UPDATE tasks SET claim = 1 WHERE id = ?", first)
+	ok(t, err)
+	task, claim, found, err := nodesessions.Claim(q, "one", "n", "a")
+	if err != nil || !found || task != first || claim != 0 {
+		t.Fatalf("moved claim: %d %d %v %v", task, claim, found, err)
+	}
+	for _, session := range []string{"", "missing"} {
+		_, _, found, err = nodesessions.Claim(q, session, "n", "a")
+		if err != nil || found {
+			t.Fatalf("unknown session: %v %v", found, err)
+		}
+	}
+	_, _, found, err = nodesessions.Claim(q, "two", "other", "a")
+	if err != nil || found {
+		t.Fatalf("wrong node: %v %v", found, err)
+	}
+	_, err = q.Exec("UPDATE tasks SET done_evidence = 'done' WHERE id = ?", first)
+	ok(t, err)
+	_, _, found, err = nodesessions.Claim(q, "one", "n", "a")
+	if err != nil || found {
+		t.Fatalf("ended task: %v %v", found, err)
+	}
+	ok(t, nodesessions.ClearEnded(q))
+	var count int
+	ok(t, q.QueryRow("SELECT COUNT(*) FROM session_claims WHERE session = 'one'").Scan(&count))
+	if count != 0 {
+		t.Fatal("ended claim remained")
+	}
 }
 
 func TestWorkRefsPinTheMovedClaimAndIgnoreLateCopies(t *testing.T) {
@@ -179,15 +216,15 @@ func TestAPinIsOwedUntilTheStartThatKeepsItAndASecondMoveKeepsTheFirstClaimsPin(
 	if pin, owed, err = PinOwed(q, task); err != nil || !owed || pin.SHA != "pinned" || pin.Ref != firstRef || pin.Claim != 2 {
 		t.Fatalf("second move: %+v owed %v: %v", pin, owed, err)
 	}
-	// started at it: reported (a runner) or held (the main computer), and it is owed no more
+	// A report before the new claim starts must not make its pin disappear.
 	ok(t, NoteReported(q, task, 2, "node", "a1", "/runner/repo", "pinned"))
+	if _, owed, err = PinOwed(q, task); err != nil || !owed {
+		t.Fatalf("a premature report removed the pin: %v %v", owed, err)
+	}
+	_, err = q.Exec("UPDATE task_refs SET started_at = 13 WHERE task = ? AND claim = 2", task)
+	ok(t, err)
 	if _, owed, err = PinOwed(q, task); err != nil || owed {
 		t.Fatalf("owed again after the start: %v %v", owed, err)
-	}
-	ok(t, NoteReported(q, task, 2, "", "", "", ""))
-	ok(t, NoteCopied(q, task, 2, "pinned", "/repo", 13))
-	if _, owed, err = PinOwed(q, task); err != nil || owed {
-		t.Fatalf("owed again after the copy: %v %v", owed, err)
 	}
 }
 

@@ -575,7 +575,8 @@ func stepBack(t *testing.T, p string) {
 		"ALTER TABLE task_refs DROP COLUMN reported_node", "ALTER TABLE task_refs DROP COLUMN reported_agent", "ALTER TABLE task_refs DROP COLUMN reported_folder",
 		"ALTER TABLE task_refs DROP COLUMN removed_at",
 		"ALTER TABLE nodes ADD COLUMN keep_copy INTEGER NOT NULL DEFAULT 1 CHECK (keep_copy IN (0, 1))",
-		"ALTER TABLE nodes DROP COLUMN cellular_limit")
+		"ALTER TABLE nodes DROP COLUMN cellular_limit", "DROP TABLE session_claims", "ALTER TABLE node_sessions DROP COLUMN session",
+		"ALTER TABLE task_refs DROP COLUMN started_at")
 }
 
 // undo makes what step dropped, or drops what a later step added (the statements), and forgets the step and every one after it.

@@ -39,24 +39,76 @@ type Pin struct {
 	Folder      string
 }
 
-// PinOwed is the pin the task's current claim has not started at yet: it holds no copy and reports none, and a claim before it left a
-// sha. ok is false for a task with no pin, or one already started at it. Call in a transaction when the task's claim can change
+// PinOwed is the pin the task's current claim has not started at yet, when a claim before it left a sha.
+// Call in a transaction when the task's claim can change
 // concurrently. sql.ErrNoRows: the task is closed.
 func PinOwed(q db.Q, task int64) (pin Pin, ok bool, err error) {
 	claim, keep, sha, folder, err := Current(q, task)
 	if err != nil || sha == "" {
 		return Pin{}, false, err
 	}
-	var held, reported, ref string
-	if err = q.QueryRow("SELECT c.sha, c.reported_sha, COALESCE((SELECT p.ref FROM task_refs p WHERE p.task = c.task AND p.claim = "+
+	var started sql.NullInt64
+	var ref string
+	if err = q.QueryRow("SELECT c.started_at, COALESCE((SELECT p.ref FROM task_refs p WHERE p.task = c.task AND p.claim = "+
 		"(SELECT MAX(claim) FROM task_refs WHERE task = c.task AND claim < c.claim AND closed_at IS NOT NULL AND sha != '')), '') "+
-		"FROM task_refs c WHERE c.task = ? AND c.claim = ?", task, claim).Scan(&held, &reported, &ref); err != nil {
+		"FROM task_refs c WHERE c.task = ? AND c.claim = ?", task, claim).Scan(&started, &ref); err != nil {
 		return Pin{}, false, err
 	}
-	if held != "" || reported != "" {
+	if started.Valid {
 		return Pin{}, false, nil
 	}
 	return Pin{Task: task, Claim: claim, Ref: ref, SHA: sha, Keep: keep, Folder: folder}, true, nil
+}
+
+// NeedsStart reports whether a moved claim has yet to take its own worktree.
+func NeedsStart(q db.Q, task int64) (bool, error) {
+	var claim int64
+	var started sql.NullInt64
+	err := q.QueryRow("SELECT t.claim, r.started_at FROM tasks t LEFT JOIN task_refs r ON r.task = t.id AND r.claim = t.claim WHERE t.id = ? AND t.done_evidence IS NULL AND t.discarded_by IS NULL", task).Scan(&claim, &started)
+	if err != nil {
+		return false, err
+	}
+	return claim > 0 && !started.Valid, nil
+}
+
+// Begun is whether this holder has the task and its current claim has started.
+func Begun(q db.Q, agent string, task int64) (bool, error) {
+	needed, err := NeedsStart(q, task)
+	if err != nil || needed {
+		return false, err
+	}
+	return db.InHand(q, agent, task)
+}
+
+// Start records the current claim once its worktree has been taken.
+func Start(q db.Q, task, claim int64, agent string, at int64) error {
+	_, err := q.Exec("INSERT INTO task_refs(task, claim, ref, started_at) SELECT id, claim, ? || id || '-' || claim, ? FROM tasks WHERE id = ? AND claim = ? AND done_evidence IS NULL AND discarded_by IS NULL AND EXISTS (SELECT 1 FROM agent_state WHERE agent = ? AND current_task = tasks.id) ON CONFLICT(task, claim) DO UPDATE SET started_at = COALESCE(task_refs.started_at, excluded.started_at) WHERE task_refs.closed_at IS NULL", Prefix, at, task, claim, agent)
+	return err
+}
+
+// StartPinned records the claim's start and the pin it started at in one write.
+// If the task is no longer eligible, the next session still starts at its pin.
+func StartPinned(q db.Q, pin Pin, at int64, node, agent, folder string) error {
+	_, err := q.Exec("UPDATE task_refs SET started_at = ?, sha = CASE WHEN ? = '' THEN ? ELSE sha END, folder = CASE WHEN ? = '' THEN ? ELSE folder END, copied_at = CASE WHEN ? = '' THEN ? ELSE copied_at END, removed_at = CASE WHEN ? = '' THEN NULL ELSE removed_at END "+
+		"WHERE task = ? AND claim = ? AND closed_at IS NULL AND started_at IS NULL AND EXISTS (SELECT 1 FROM tasks t JOIN agent_state a ON a.current_task = t.id WHERE t.id = ? AND t.claim = ? AND t.done_evidence IS NULL AND t.discarded_by IS NULL AND a.agent = ?)",
+		at, node, pin.SHA, node, folder, node, at, node, pin.Task, pin.Claim, pin.Task, pin.Claim, agent)
+	return err
+}
+
+// Unstarted reports whether this claim has no recorded start.
+func Unstarted(q db.Q, task, claim int64) (bool, error) {
+	var started sql.NullInt64
+	err := q.QueryRow("SELECT r.started_at FROM tasks t LEFT JOIN task_refs r ON r.task = t.id AND r.claim = t.claim WHERE t.id = ? AND t.claim = ? AND t.done_evidence IS NULL AND t.discarded_by IS NULL", task, claim).Scan(&started)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return !started.Valid, err
+}
+
+// Unstart withdraws a start made by a wake that placement held before opening a terminal.
+func Unstart(q db.Q, task, claim, at int64) error {
+	_, err := q.Exec("UPDATE task_refs SET started_at = NULL WHERE task = ? AND claim = ? AND started_at = ? AND closed_at IS NULL", task, claim, at)
+	return err
 }
 
 // NoteReported keeps what the machine node says the current claim's work is at: the sha, and the folder of its repository as that
@@ -157,16 +209,6 @@ func Closed(q db.Q) ([]Row, error) {
 func MarkRemoved(q db.Q, task, claim, at int64) error {
 	_, err := q.Exec("UPDATE task_refs SET sha = '', reported_sha = '', removed_at = ? WHERE task = ? AND claim = ?", at, task, claim)
 	return err
-}
-
-// ClaimReportedBy is the task and claim whose work node last reported for agent (task_refs's reported_*), the newest row if several;
-// found is false when it reported none.
-func ClaimReportedBy(q db.Q, node, agent string) (task, claim int64, found bool, err error) {
-	err = q.QueryRow("SELECT task, claim FROM task_refs WHERE reported_node = ? AND reported_agent = ? AND reported_sha != '' ORDER BY rowid DESC LIMIT 1", node, agent).Scan(&task, &claim)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, false, nil
-	}
-	return task, claim, err == nil, err
 }
 
 // RescueRow is the copy record of claim of task, whatever its state: made when the claim has none, so a rescue of work the machine never

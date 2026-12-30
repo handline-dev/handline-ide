@@ -19,6 +19,124 @@ func ask(t *testing.T, q Q, from, to, body, kind string) int64 {
 	return rid
 }
 
+func TestHoldHeadMakesOnlyAnEligibleHeadCurrent(t *testing.T) {
+	const setCurrent = true
+	q := open(t)
+	_, err := q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'one', 'b', 'a', 1), (2, 'two', 'b', 'a', 1)")
+	must(t, err)
+	rid := ask(t, q, "a", "b", "work", "task")
+	must(t, LinkRequest(q, 1, rid))
+	must(t, SetCurrentTask(q, "b", 2, setCurrent))
+	must(t, HoldHead(q, "b"))
+	if id, _, _ := CurrentTask(q, "b"); id != 2 {
+		t.Fatalf("replaced open current task: %d", id)
+	}
+	_, err = q.Exec("UPDATE tasks SET done_evidence = 'done', done_at = 1 WHERE id = 2")
+	must(t, err)
+	must(t, HoldHead(q, "b"))
+	if id, _, _ := CurrentTask(q, "b"); id != 1 {
+		t.Fatalf("did not hold head: %d", id)
+	}
+}
+
+func TestChangingCurrentTaskForgetsOnlyTheOpenSessionsClaim(t *testing.T) {
+	const setCurrent, clearCurrent = true, false
+	q := open(t)
+	_, err := q.Exec("INSERT INTO nodes(id, joined_at) VALUES('n', 1)")
+	must(t, err)
+	_, err = q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'one', 'b', 'a', 1), (2, 'two', 'b', 'a', 1)")
+	must(t, err)
+	_, err = q.Exec("INSERT INTO node_sessions(agent, node, handle, opened_at, session) VALUES('b', 'n', 'h', 1, 's')")
+	must(t, err)
+	_, err = q.Exec("INSERT INTO session_claims(session, node, agent, task, claim) VALUES('s', 'n', 'b', 1, 0)")
+	must(t, err)
+	must(t, SetCurrentTask(q, "b", 1, setCurrent))
+	// The session's original claim was registered before the task became current.
+	_, err = q.Exec("INSERT OR REPLACE INTO session_claims(session, node, agent, task, claim) VALUES('s', 'n', 'b', 1, 0)")
+	must(t, err)
+	must(t, SetCurrentTask(q, "b", 1, setCurrent))
+	var count int
+	must(t, q.QueryRow("SELECT COUNT(*) FROM session_claims WHERE session = 's'").Scan(&count))
+	if count != 1 {
+		t.Fatal("same task forgot its session")
+	}
+	must(t, SetCurrentTask(q, "b", 0, clearCurrent))
+	must(t, q.QueryRow("SELECT COUNT(*) FROM session_claims WHERE session = 's'").Scan(&count))
+	if count != 1 {
+		t.Fatal("clearing current task forgot its session")
+	}
+	must(t, SetCurrentTask(q, "b", 2, setCurrent))
+	must(t, q.QueryRow("SELECT COUNT(*) FROM session_claims WHERE session = 's'").Scan(&count))
+	if count != 0 {
+		t.Fatal("new task kept the old session's claim")
+	}
+}
+
+func TestHoldHeadLosesToAConcurrentTaskChange(t *testing.T) {
+	const setCurrent = true
+	for _, change := range []string{"current", "handoff", "close", "block", "withdraw"} {
+		t.Run(change, func(t *testing.T) {
+			q := open(t)
+			_, err := q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'one', 'b', 'a', 1), (2, 'two', 'b', 'a', 1)")
+			must(t, err)
+			rid := ask(t, q, "a", "b", "work", "task")
+			must(t, LinkRequest(q, 1, rid))
+			tx, err := q.(*sql.DB).Begin()
+			must(t, err)
+			switch change {
+			case "current":
+				must(t, SetCurrentTask(tx, "b", 2, setCurrent))
+			case "handoff":
+				_, err = tx.Exec("UPDATE tasks SET owner = 'c' WHERE id = 1")
+				must(t, err)
+			case "close":
+				_, err = tx.Exec("UPDATE tasks SET done_evidence = 'done' WHERE id = 1")
+				must(t, err)
+			case "block":
+				_, err = tx.Exec("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 2, 1)")
+				must(t, err)
+			case "withdraw":
+				_, err = store.ExecRequests(tx, "UPDATE @requests SET state = 'withdrawn' WHERE id = ?", rid)
+				must(t, err)
+			}
+			finished := make(chan error, 1)
+			read := make(chan struct{})
+			proceed := make(chan struct{})
+			go func() { finished <- holdHead(q, "b", func() { close(read); <-proceed }) }()
+			<-read
+			must(t, tx.Commit())
+			close(proceed)
+			must(t, <-finished)
+			current, held, err := CurrentTask(q, "b")
+			must(t, err)
+			if change == "current" && (!held || current != 2) || change != "current" && held {
+				t.Fatalf("current %d held %v", current, held)
+			}
+		})
+	}
+}
+
+func TestHoldHeadSkipsWaitingTaskEvenWhenItsHeadIsAPersonsAnswer(t *testing.T) {
+	q := open(t)
+	_, err := q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'one', 'b', 'a', 1), (2, 'blocker', 'c', 'a', 1)")
+	must(t, err)
+	_, err = q.Exec("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 2, 1)")
+	must(t, err)
+	rid := ask(t, q, "a", "b", "answer", "task")
+	must(t, LinkRequest(q, 1, rid))
+	_, err = q.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'p1', 'task_turn_pop', ?)", `{"task_id":1,"agent":"p1","request_id":`+itoa(rid)+`}`)
+	must(t, err)
+	head, err := EffectiveTaskHead(q, "b")
+	must(t, err)
+	if head == nil || head.ID != rid {
+		t.Fatalf("answer is not the head: %+v", head)
+	}
+	must(t, HoldHead(q, "b"))
+	if id, held, err := CurrentTask(q, "b"); err != nil || held {
+		t.Fatalf("held waiting task %d: %v", id, err)
+	}
+}
+
 func TestAnAskQueuesInOrderAndASayIsNeverTheHead(t *testing.T) {
 	q := open(t)
 	say := ask(t, q, "a", "b", "psst", "say")

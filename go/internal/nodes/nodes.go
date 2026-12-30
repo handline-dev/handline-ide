@@ -4,8 +4,10 @@ package nodes
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/nodesessions"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/macask"
 	"github.com/handline/handline/go/internal/runner"
@@ -525,6 +528,14 @@ func (r *Runner) Open(agent, folder, command string) (string, error) {
 		}
 		return "", rpc.Refused(fmt.Sprintf("%s moved to %s", addr.Ref(agent), r.reg.movedTo(claim)), "task_moved", "")
 	}
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return "", err
+	}
+	session := hex.EncodeToString(random[:])
+	if err := nodesessions.SetClaim(r.reg.DB, session, r.node, agent, claim.task, claim.claim); err != nil {
+		return "", err
+	}
 	r.reg.mu.Lock()
 	if r.reg.opening[r.node] == nil {
 		r.reg.opening[r.node] = map[string]openClaim{}
@@ -536,16 +547,19 @@ func (r *Runner) Open(agent, folder, command string) (string, error) {
 		delete(r.reg.opening[r.node], agent)
 		r.reg.mu.Unlock()
 	}()
-	got, err := r.c.Call("runner.terminal.open", map[string]any{"agent": agent, "folder": folder, "command": runner.LaunchForShell(command)}, CallWait)
+	got, err := r.c.Call("runner.terminal.open", map[string]any{"agent": agent, "session": session, "folder": folder, "command": runner.LaunchForShell(command)}, CallWait)
 	if err != nil {
+		if clearErr := nodesessions.OpenEnded(r.reg.DB, agent, session, claim.task); clearErr != nil {
+			return "", errors.Join(err, clearErr)
+		}
 		return "", err
 	}
 	handle, _ := got["handle"].(string)
 	if handle == "" {
-		return "", errors.New("the runner opened no terminal")
+		return "", errors.Join(errors.New("the runner opened no terminal"), nodesessions.OpenEnded(r.reg.DB, agent, session, claim.task))
 	}
 	stop := func() { _, _ = r.c.Call("runner.stop", map[string]any{"agent": agent, "handle": handle}, CallWait) } // not kept, so not left open
-	kept, err := r.reg.keepSession(agent, r.node, handle, claim)
+	kept, err := r.reg.keepSession(agent, r.node, handle, session, claim)
 	if err != nil {
 		stop()
 		return "", err

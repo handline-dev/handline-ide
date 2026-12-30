@@ -30,18 +30,19 @@ type testPorts struct {
 	finish  chan struct{}
 	drains  atomic.Int64
 	denied  atomic.Bool
+	commits atomic.Int64
 }
 
 func (p *testPorts) Prepare(in Request) (Plan, error) {
 	return Plan{Agent: "a1", Move: taskwrites.DeviceMove{Task: in.Task, Person: in.Person, From: in.From, To: in.To, Holder: "a1"}}, nil
 }
-func (p *testPorts) Drain(_ Plan, pin func(bool) error) (func(), error) {
+func (p *testPorts) Drain(_ Plan, pin func() error) (func(), error) {
 	p.drains.Add(1)
 	close(p.entered)
 	<-p.finish
-	return func() {}, pin(false)
+	return func() {}, pin()
 }
-func (*testPorts) Pin(Plan, bool) (string, error) { return "Moved.", nil }
+func (*testPorts) Pin(Plan) (string, error) { return "Moved.", nil }
 func (p *testPorts) CheckTarget(Plan) error {
 	if p.denied.Load() {
 		return errors.New("the machine is no longer shared with you")
@@ -49,7 +50,7 @@ func (p *testPorts) CheckTarget(Plan) error {
 	return nil
 }
 func (*testPorts) Teller() taskwrites.Teller             { return nil }
-func (*testPorts) Committed(Plan)                        {}
+func (p *testPorts) Committed(Plan)                      { p.commits.Add(1) }
 func (*testPorts) Aborted(Plan, error)                   {}
 func (*testPorts) Finished(Plan, taskwrites.DeviceMoved) {}
 
@@ -93,7 +94,7 @@ func TestMoveResendsAndConcurrentPressesDoNotDrainTwice(t *testing.T) {
 	close(ports.finish)
 	m.Wait()
 	row, err := actions.Get(q, first.ID)
-	if err != nil || row.State != actions.Done || ports.drains.Load() != 1 {
+	if err != nil || row.State != actions.Done || ports.drains.Load() != 1 || ports.commits.Load() != 1 {
 		t.Fatalf("action: %+v, drains %d, error %v", row, ports.drains.Load(), err)
 	}
 	var device string
@@ -169,6 +170,9 @@ func TestARevokedTargetFailsTheActionWithoutMovingTheTask(t *testing.T) {
 	row, err = actions.Get(q, row.ID)
 	if err != nil || row.State != actions.Failed {
 		t.Fatalf("action: %+v %v", row, err)
+	}
+	if ports.commits.Load() != 0 {
+		t.Fatal("a refused move was reported committed")
 	}
 	var device string
 	if err := q.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "old" {

@@ -17,10 +17,11 @@ import (
 
 // rescuedWork is one rescue: the agent that made the work, the repository folder as this machine has it, the branch and its commit.
 type rescuedWork struct {
-	Agent  string `json:"agent"`
-	Repo   string `json:"repo"`
-	Branch string `json:"branch"`
-	SHA    string `json:"sha"`
+	Agent   string `json:"agent"`
+	Session string `json:"session,omitempty"`
+	Repo    string `json:"repo"`
+	Branch  string `json:"branch"`
+	SHA     string `json:"sha"`
 }
 
 // RescuedFile is where a runner keeps the rescues the main computer has not copied yet.
@@ -64,15 +65,17 @@ func (r *Runner) keepRescued(w rescuedWork) {
 	r.beatSoon()
 }
 
-// dropRescued forgets the rescues the main computer says it holds (by commit). The branch stays in the repository.
-func (r *Runner) dropRescued(held []string) {
+// dropRescued forgets the rescues the main computer says it holds. The branch stays in the repository.
+func (r *Runner) dropRescued(held []HeldRescue) {
 	if len(held) == 0 {
 		return
 	}
 	r.mu.Lock()
 	r.loadedRescues()
 	before := len(r.rescued)
-	r.rescued = slices.DeleteFunc(r.rescued, func(w rescuedWork) bool { return slices.Contains(held, w.SHA) })
+	r.rescued = slices.DeleteFunc(r.rescued, func(w rescuedWork) bool {
+		return w.Session != "" && slices.Contains(held, HeldRescue{Session: w.Session, SHA: w.SHA})
+	})
 	var err error
 	if len(r.rescued) != before {
 		err = r.saveRescued()
@@ -112,12 +115,12 @@ func (r *Runner) rescueOf(agent, sha string) (rescuedWork, bool) {
 }
 
 // keepRescuedBranch records branch, the rescue of folder, to be copied to the main computer by its commit.
-func (r *Runner) keepRescuedBranch(agent, folder, branch string) {
+func (r *Runner) keepRescuedBranch(agent, sessionID, folder, branch string) {
 	sha, err := r.gitOut("-C", folder, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch+"^{commit}")
 	if err == nil && sha != "" {
 		var common string
 		if common, err = r.gitOut("-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil && common != "" {
-			r.keepRescued(rescuedWork{Agent: agent, Repo: filepath.Dir(common), Branch: branch, SHA: sha})
+			r.keepRescued(rescuedWork{Agent: agent, Session: sessionID, Repo: filepath.Dir(common), Branch: branch, SHA: sha})
 			return
 		}
 	}
@@ -131,7 +134,7 @@ func (r *Runner) rescuedNow() []BeatRescue {
 	r.loadedRescues()
 	var out []BeatRescue
 	for _, w := range r.rescued {
-		out = append(out, BeatRescue{Agent: w.Agent, Repo: w.Repo, SHA: w.SHA})
+		out = append(out, BeatRescue{Agent: w.Agent, Session: w.Session, Repo: w.Repo, SHA: w.SHA})
 	}
 	return out
 }
@@ -139,10 +142,14 @@ func (r *Runner) rescuedNow() []BeatRescue {
 // keepRescuesHeld forgets the rescues a heartbeat's answer says the main computer holds.
 func (r *Runner) keepRescuesHeld(raw any) {
 	list, _ := raw.([]any)
-	var held []string
+	var held []HeldRescue
 	for _, v := range list {
-		if sha, _ := v.(string); sha != "" {
-			held = append(held, sha)
+		if entry, ok := v.(map[string]any); ok {
+			session, _ := entry["session"].(string)
+			sha, _ := entry["sha"].(string)
+			if session != "" && sha != "" {
+				held = append(held, HeldRescue{Session: session, SHA: sha})
+			}
 		}
 	}
 	r.dropRescued(held)

@@ -6,11 +6,33 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
 const cacheServes = false
+
+func TestMovedHeadIsHeldByTheRealDeliveryAndFreshRule(t *testing.T) {
+	ft := newFakeTerminals()
+	p, _, env, _ := wiredWith(t, ft)
+	agent := teamtest.Key(t, p.home, "alice")
+	task := heldTask(t, p.db, agent, "p1")
+	storetest.Exec(t, p.db, "UPDATE tasks SET claim = 1 WHERE id = ?", task)
+	storetest.Exec(t, p.db, "UPDATE agent_state SET state = 'IDLE', terminal = '%1', closed_at = NULL WHERE agent = ?", agent)
+	sent, err := env.DeliverQueued(p.db, agent)
+	if err != nil || sent {
+		t.Fatalf("delivery: %v %v", sent, err)
+	}
+	current, held, err := db.CurrentTask(p.db, agent)
+	if err != nil || !held || current != task {
+		t.Fatalf("current: %d %v %v", current, held, err)
+	}
+	owed, err := p.LC.Manager.FreshOwed(p.db, agent, cacheServes, nil)
+	if err != nil || !owed {
+		t.Fatalf("fresh owed: %v %v", owed, err)
+	}
+}
 
 // The delivery and the wake ask the tick whether bob's next task, which only agents gave him, waits for a fresh session.
 func TestTheDeliveryAndTheWakeAskWhetherANextTaskWaitsForAFreshSession(t *testing.T) {

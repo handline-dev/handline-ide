@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/nodesessions"
 )
 
 // openClaim is the task an agent's session is being opened for and the claim that task was at when Open began; task 0 is an agent that
@@ -46,14 +47,25 @@ func (r *Registry) CompleteTaskMove(node, agent string) {
 
 // keepSession writes agent's session on node as one statement that holds only while c's task is still at its claim and kept there:
 // false, with nothing written, when it moved since, so the old machine's row is never recreated.
-func (r *Registry) keepSession(agent, node, handle string, c openClaim) (bool, error) {
-	res, err := r.DB.ExecContext(context.Background(), `INSERT INTO node_sessions(agent, node, handle, opened_at)
-		SELECT ?, ?, ?, ? WHERE ? = 0 OR EXISTS (SELECT 1 FROM tasks WHERE id = ? AND claim = ? AND (device IS NULL OR device = ?))
-		ON CONFLICT(agent) DO UPDATE SET node = excluded.node, handle = excluded.handle, opened_at = excluded.opened_at`,
-		agent, node, handle, time.Now().Unix(), c.task, c.task, c.claim, node)
+func (r *Registry) keepSession(agent, node, handle, session string, c openClaim) (bool, error) {
+	tx, err := r.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(context.Background(), `INSERT INTO node_sessions(agent, node, handle, opened_at, session)
+		SELECT ?, ?, ?, ?, ? WHERE ? = 0 OR EXISTS (SELECT 1 FROM tasks WHERE id = ? AND claim = ? AND (device IS NULL OR device = ?))
+		ON CONFLICT(agent) DO UPDATE SET node = excluded.node, handle = excluded.handle, opened_at = excluded.opened_at, session = excluded.session`,
+		agent, node, handle, time.Now().Unix(), session, c.task, c.task, c.claim, node)
 	if err != nil {
 		return false, err
 	}
 	n, err := res.RowsAffected()
-	return n > 0, err
+	if err != nil {
+		return false, err
+	}
+	if err = nodesessions.OpenEnded(tx, agent, session, c.task); err != nil {
+		return false, err
+	}
+	return n > 0, tx.Commit()
 }

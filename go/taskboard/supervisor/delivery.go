@@ -107,9 +107,13 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 		e.forgetHeld(agent)
 		return false, nil
 	}
+	check(db.HoldHead(q, agent))
 	changed := e.sessionChanged(q, agent)
 	headDue := must(db.Cursor(q, "notify:"+agent)) != head.ID || changed
 	if headDue && !changed && head.State == "landed" {
+		if e.FreshHeld != nil && must(e.FreshHeld(q, agent, head.ID)) {
+			return e.holdBack(agent, head, "held for the fresh session that starts before it"), nil
+		}
 		// Already typed into the running session. A send-now task was told as the one to do, so becoming the head is not news; one told
 		// only in a batch behind an earlier head was told as queued, so its turn comes with a word that it is now the one to start.
 		check(db.SetCursor(q, "notify:"+agent, head.ID))

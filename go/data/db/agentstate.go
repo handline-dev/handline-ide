@@ -1,10 +1,12 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 
+	"github.com/handline/handline/go/data/nodesessions"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 )
@@ -85,7 +87,25 @@ func nullInt(n int64, set bool) any {
 // SetCurrentTask records the one board task the agent holds now. Giving it a task ends the idle spell its
 // agent-level progress note was written in. Passing set false clears it.
 func SetCurrentTask(q Q, agent string, tid int64, set bool) error {
+	if database, ok := q.(*sql.DB); ok {
+		tx, err := database.BeginTx(context.Background(), nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := setCurrentTask(tx, agent, tid, set); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	return setCurrentTask(q, agent, tid, set)
+}
+
+func setCurrentTask(q Q, agent string, tid int64, set bool) error {
 	if set {
+		if err := nodesessions.TaskGiven(q, agent, tid); err != nil {
+			return err
+		}
 		if _, err := q.Exec("INSERT INTO meta(name, value, updated) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated=excluded.updated",
 			AgentProgressKey(agent), nil, Now()); err != nil {
 			return err

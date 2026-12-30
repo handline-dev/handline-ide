@@ -14,6 +14,81 @@ import (
 
 const taskCurrent = true
 
+func TestDeviceMoveKeepsPreviousPinWhenTheSourceHasNotStartedTheTask(t *testing.T) {
+	home := t.TempDir()
+	q := teamtest.Seed(t, home, "gp", "gp/worker")
+	worker := teamtest.Key(t, home, "gp/worker")
+	if _, err := q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(1, 'work', ?, 'p1', 0, 'old')", worker); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetCurrentTask(q, worker, 1, taskCurrent); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := workrefs.Current(q, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.NoteCopied(q, 1, 0, "previous", "folder", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.Close(q, 1, 0, "previous", 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec("UPDATE tasks SET claim = 1 WHERE id = 1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := workrefs.Current(q, 1); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := q.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = CommitDeviceMove(tx, &fakeTeller{db: q}, dropForMove, DeviceMove{Task: 1, Claim: 1, From: "old", To: "new", Person: "p1", Holder: worker, At: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	_, _, sha, _, err := workrefs.Current(q, 1)
+	if err != nil || sha != "previous" {
+		t.Fatalf("pin %q, error %v", sha, err)
+	}
+}
+
+func TestDeviceMoveKeepsTheCurrentClaimCopyBeforeTheNewHolderIsTold(t *testing.T) {
+	home := t.TempDir()
+	q := teamtest.Seed(t, home, "gp", "gp/worker")
+	worker := teamtest.Key(t, home, "gp/worker")
+	if _, err := q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(1, 'work', ?, 'p1', 0, 'old')", worker); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetCurrentTask(q, worker, 1, taskCurrent); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := workrefs.Current(q, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.NoteCopied(q, 1, 0, "prior-holder", "folder", 1); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := q.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = CommitDeviceMove(tx, &fakeTeller{db: q}, dropForMove, DeviceMove{Task: 1, From: "old", To: "new", Person: "p1", Holder: worker, At: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	_, _, sha, _, err := workrefs.Current(q, 1)
+	if err != nil || sha != "prior-holder" {
+		t.Fatalf("pin %q: %v", sha, err)
+	}
+}
+
 func dropForMove(tx *sql.Tx, agent, node string) error {
 	_, err := tx.Exec("DELETE FROM node_sessions WHERE agent = ? AND node = ?", agent, node)
 	return err

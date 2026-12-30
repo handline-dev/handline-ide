@@ -55,6 +55,12 @@ type Beat struct {
 	Author *BeatAuthor `json:"author,omitempty"`
 }
 
+// HeldRescue identifies a rescue the main computer has copied.
+type HeldRescue struct {
+	Session string `json:"session"`
+	SHA     string `json:"sha"`
+}
+
 // The marks a machine's network may carry (Beat.Mark).
 const (
 	MarkCellular = "cellular" // a phone's hotspot or tether
@@ -118,6 +124,7 @@ type Load struct {
 type BeatSession struct {
 	Agent   string            `json:"agent"`
 	Handle  string            `json:"handle"`
+	Session string            `json:"session,omitempty"`
 	Servers []procload.Server `json:"servers,omitempty"`
 	// Work is the commit its worktree last made and the repository folder as this machine has it: the main computer copies it.
 	Work *BeatWork `json:"work,omitempty"`
@@ -125,9 +132,10 @@ type BeatSession struct {
 
 // BeatRescue is the work of a taken-back session kept on a branch of the repository folder Repo: the commit the main computer copies.
 type BeatRescue struct {
-	Agent string `json:"agent"`
-	Repo  string `json:"repo"`
-	SHA   string `json:"sha"`
+	Agent   string `json:"agent"`
+	Session string `json:"session,omitempty"`
+	Repo    string `json:"repo"`
+	SHA     string `json:"sha"`
 }
 
 // BeatWork is the work a session has committed.

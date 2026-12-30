@@ -38,31 +38,49 @@ func (r *Runner) committed(c *rpc.Conn, p map[string]any) (any, error) {
 	if !ok || s.Folder == "" || !sameFolder(folder, s.Folder) {
 		return nil, rpc.Refused(folder+" is not the folder of "+c.Caller.Key+"'s session here", "folder", "")
 	}
-	r.noteCommit(c.Caller.Key, s.Folder)
+	r.noteCommit(c.Caller.Key, s)
 	return map[string]any{"accepted": true}, nil
 }
 
 // noteCommit keeps the commit agent's worktree is at and the repository folder it belongs to on its session, and has the heartbeat tell the
 // main computer now: it copies the commits (workcopy). A worktree with no commit tells nothing.
-func (r *Runner) noteCommit(agent, folder string) {
-	sha, err := r.gitOut("-C", folder, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+func (r *Runner) noteCommit(agent string, expected session) {
+	r.noteCommitWith(agent, expected, r.gitOut)
+}
+
+func (r *Runner) noteCommitWith(agent string, expected session, git func(...string) (string, error)) {
+	r.mu.Lock()
+	s, ok := r.sessions[agent]
+	if !ok || !s.same(expected) {
+		r.mu.Unlock()
+		return
+	}
+	r.commitRead++
+	read := r.commitRead
+	r.mu.Unlock()
+	sha, err := git("-C", expected.Folder, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
 	if err != nil || sha == "" {
 		return
 	}
-	common, err := r.gitOut("-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	common, err := git("-C", expected.Folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil || common == "" {
 		return
 	}
 	r.mu.Lock()
-	if s, ok := r.sessions[agent]; ok {
+	written := false
+	if s, ok := r.sessions[agent]; ok && s.same(expected) && read > s.commitRead {
 		s.Committed, s.Repo = sha, filepath.Dir(common)
+		s.commitRead = read
 		r.sessions[agent] = s
+		written = true
 		if err := r.save(); err != nil {
 			r.cfg.Log("runner: the commit of %s could not be kept: %v", agent, err)
 		}
 	}
 	r.mu.Unlock()
-	r.beatSoon()
+	if written {
+		r.beatSoon()
+	}
 }
 
 func sameFolder(a, b string) bool {

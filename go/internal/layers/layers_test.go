@@ -94,6 +94,7 @@ var layer = map[string]int{
 	"claudetrust":            0,
 	"contracttest":           0,
 	"data/config":            0,
+	"data/nodesessions":      0,
 	"data/rowstate":          0,
 	"data/promptrows":        0,
 	"data/transcriptrows":    0,

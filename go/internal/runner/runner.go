@@ -165,6 +165,8 @@ type Runner struct {
 	takeoverSaid string    // why this machine last said it does not take over; only keepLinked's goroutine reads it
 
 	mu          sync.Mutex
+	openLocks   sync.Map      // one terminal open at a time per agent
+	commitRead  uint64        // orders commit reads before they leave the session lock
 	removal     *doorRemoval  // the master refused this pairing with removal facts
 	rescued     []rescuedWork // rescues not yet copied to the main computer (rescued.go); read from the file on first use
 	rescuedRead sync.Once
@@ -235,9 +237,10 @@ type Runner struct {
 // session is an agent's terminal the runner opened, kept in runner.json. Agent is the agent's folder under the home once a launch there
 // named it: its memory and handoff note go up to the master as they change.
 type session struct {
-	Handle string `json:"handle"`
-	Pid    int    `json:"pid"`
-	Agent  string `json:"agent,omitempty"`
+	Handle  string `json:"handle"`
+	Session string `json:"session,omitempty"`
+	Pid     int    `json:"pid"`
+	Agent   string `json:"agent,omitempty"`
 	// Memory is the memory folder under the home its launch named: the agent's own, or a temp's agent's; "" for Agent's own.
 	Memory string `json:"memory,omitempty"`
 	Folder string `json:"folder,omitempty"` // the folder it was opened in: the agent's worktree, whose commits the main computer copies
@@ -245,10 +248,15 @@ type session struct {
 	Rescued bool `json:"rescued,omitempty"`
 	// Committed is the commit its worktree's HEAD last stood at when the post-commit hook ran, and Repo the repository folder the
 	// worktree belongs to: what the heartbeat tells the main computer, which copies the commits (workcopy).
-	Committed string `json:"committed,omitempty"`
-	Repo      string `json:"repo,omitempty"`
+	Committed  string `json:"committed,omitempty"`
+	Repo       string `json:"repo,omitempty"`
+	commitRead uint64 // the last commit read written for this session
 	// Stopped marks a session that ended, of which only Folder is kept (stopped.go).
 	Stopped bool `json:"stopped,omitempty"`
+}
+
+func (s session) same(other session) bool {
+	return s.Handle == other.Handle && s.Session == other.Session && s.Pid == other.Pid
 }
 
 // Client is the client a runner's hello names on its link: the master takes only that connection for the runner's link.
@@ -455,7 +463,7 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 		session := r.sessions[c.Caller.Key]
 		r.mu.Unlock()
 		if session.Folder != "" {
-			r.noteCommit(c.Caller.Key, session.Folder)
+			r.noteCommit(c.Caller.Key, session)
 			sha, err := r.gitOut("-C", session.Folder, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
 			if err == nil && sha != "" {
 				branch, _ := r.gitOut("-C", session.Folder, "symbolic-ref", "--short", "-q", "HEAD")
@@ -814,6 +822,8 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 			return nil, rpc.Refused(rpc.SameNetworkOnly, "relay", "")
 		}
 		switch method { // a stream's notices go up this link, and end with it
+		case "runner.terminal.open":
+			return r.openOnLink(l, p)
 		case "runner.attach":
 			return r.attach(p, l.Notify)
 		case "runner.chat.read":
@@ -897,6 +907,15 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 	return true, err
 }
 
+func (r *Runner) openOnLink(link *rpc.Link, p map[string]any) (any, error) {
+	agent, _ := p["agent"].(string)
+	command, _ := p["command"].(string)
+	session, _ := p["session"].(string)
+	folder, _ := p["folder"].(string)
+	args, _ := launchArguments(command)
+	return r.open(link, agent, session, folder, r.localLaunch(agent, args, command))
+}
+
 // serve is a call the master sends on the link.
 func (r *Runner) serve(method string, p map[string]any) (any, error) {
 	str := func(k string) string { s, _ := p[k].(string); return s }
@@ -919,7 +938,7 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 	case "runner.terminal.open":
 		agent, command := str("agent"), str("command")
 		args, _ := launchArguments(command)
-		return r.open(agent, str("folder"), r.localLaunch(agent, args, command))
+		return r.open(nil, agent, str("session"), str("folder"), r.localLaunch(agent, args, command))
 	case "runner.keys":
 		enter, _ := p["enter"].(bool)
 		paste, _ := p["paste"].(bool)
@@ -1123,7 +1142,28 @@ func (r *Runner) attach(p map[string]any, notify func(string, map[string]any) bo
 
 // open opens agent's terminal in folder with command typed at its shell, and records its shell as the agent's session: what runs
 // there descends from it, which is what the local socket proves.
-func (r *Runner) open(agent, folder, command string) (any, error) {
+func (r *Runner) open(link *rpc.Link, agent, sessionID, folder, command string) (any, error) {
+	unlock := r.lockSession(agent)
+	defer unlock()
+	if link != nil {
+		r.mu.Lock()
+		current := r.link == link
+		r.mu.Unlock()
+		if !current {
+			return nil, rpc.Refused("the main computer link was replaced", "link", "")
+		}
+	}
+	return r.openLocked(agent, sessionID, folder, command)
+}
+
+func (r *Runner) lockSession(agent string) func() {
+	value, _ := r.openLocks.LoadOrStore(agent, &sync.Mutex{})
+	openLock := value.(*sync.Mutex)
+	openLock.Lock()
+	return openLock.Unlock
+}
+
+func (r *Runner) openLocked(agent, sessionID, folder, command string) (any, error) {
 	if agent == "" || folder == "" {
 		return nil, rpc.BadRequestError("agent and folder are strings", "agent", rpc.InvalidParams)
 	}
@@ -1131,7 +1171,9 @@ func (r *Runner) open(agent, folder, command string) (any, error) {
 	old, had := r.sessions[agent]
 	r.mu.Unlock()
 	if had { // one session an agent: the one before it no longer proves itself the agent's
-		r.close(agent, old.Handle)
+		if _, err := r.closeLocked(agent, old.Handle); err != nil {
+			return nil, err
+		}
 	}
 	if err := r.hookUp(folder); err != nil { // a session whose commits would not be pushed is not opened
 		return nil, fmt.Errorf("the hooks of %s could not be set: %w", folder, err)
@@ -1151,7 +1193,8 @@ func (r *Runner) open(agent, folder, command string) (any, error) {
 	r.mu.Lock()
 	ended, stopped := r.ended[agent]
 	delete(r.ended, agent)
-	r.sessions[agent] = session{Handle: handle, Pid: pid, Folder: folder}
+	opened := session{Handle: handle, Session: sessionID, Pid: pid, Folder: folder}
+	r.sessions[agent] = opened
 	r.mu.Unlock()
 	if ok, why := r.cfg.Term.Send(handle, command, true); !ok {
 		r.cfg.Tokens.Forget(agent, pid)
@@ -1173,11 +1216,18 @@ func (r *Runner) open(agent, folder, command string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	r.noteCommit(agent, opened)
 	r.beatSoon() // the master hears of what it holds now
 	return map[string]any{"handle": handle}, nil
 }
 
 func (r *Runner) close(agent, handle string) (any, error) {
+	unlock := r.lockSession(agent)
+	defer unlock()
+	return r.closeLocked(agent, handle)
+}
+
+func (r *Runner) closeLocked(agent, handle string) (any, error) {
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
 	r.mu.Unlock()
@@ -1195,7 +1245,7 @@ func (r *Runner) close(agent, handle string) (any, error) {
 func (r *Runner) forgetSession(agent string, s session) error {
 	r.cfg.Tokens.Forget(agent, s.Pid)
 	r.mu.Lock()
-	if r.sessions[agent] == s {
+	if current, ok := r.sessions[agent]; ok && current.same(s) {
 		delete(r.sessions, agent)
 		r.keepStopped(agent, s)
 	}
@@ -1224,6 +1274,14 @@ func (r *Runner) respawn(handle string) (any, error) {
 	if agent == "" {
 		return nil, rpc.NotFoundError("no session " + handle + " here")
 	}
+	unlock := r.lockSession(agent)
+	defer unlock()
+	r.mu.Lock()
+	current, exists := r.sessions[agent]
+	r.mu.Unlock()
+	if !exists || !current.same(s) {
+		return nil, rpc.NotFoundError("no session " + handle + " here")
+	}
 	if ok, why := r.cfg.Term.RespawnTerminal(handle); !ok {
 		return nil, fmt.Errorf("could not restart the shell of %s: %s", handle, why)
 	}
@@ -1235,7 +1293,8 @@ func (r *Runner) respawn(handle string) (any, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.sessions[agent] != s { // opened again or stopped meanwhile: that call's record stands
+	current, ok := r.sessions[agent]
+	if !ok || !current.same(s) { // opened again or stopped meanwhile: that call's record stands
 		return map[string]any{"accepted": true}, nil
 	}
 	if !recorded {
@@ -1243,7 +1302,8 @@ func (r *Runner) respawn(handle string) (any, error) {
 		r.keepStopped(agent, s)
 		return nil, errors.Join(fmt.Errorf("the new shell of %s could not be recorded, so its terminal is closed", agent), r.save())
 	}
-	r.sessions[agent] = session{Handle: handle, Pid: pid, Agent: s.Agent, Memory: s.Memory, Folder: s.Folder}
+	current.Pid = pid
+	r.sessions[agent] = current
 	return map[string]any{"accepted": true}, r.save()
 }
 

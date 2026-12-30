@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/data/nodesessions"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/workbundle"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -14,6 +15,9 @@ import (
 // A level trigger: every pass takes the closed tasks' refs not yet removed. A repository that is gone has nothing left to remove; one
 // that could not be written is left for the next pass.
 func RemoveClosed(db *sql.DB, now time.Time, log func(format string, a ...any)) error {
+	if err := nodesessions.ClearEnded(db); err != nil {
+		return err
+	}
 	closed, err := workrefs.Closed(db)
 	if err != nil {
 		return err

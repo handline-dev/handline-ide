@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/actions"
@@ -14,7 +15,9 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/internal/taskmove"
+	"github.com/handline/handline/go/internal/workbundle"
 	"github.com/handline/handline/go/internal/workcopy"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 	"github.com/handline/handline/go/taskboard/taskwrites"
@@ -97,7 +100,7 @@ func (p *taskMovePorts) Places(task int64, person string) (taskmove.Places, erro
 	})
 }
 
-func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func(bool) error) (func(), error) {
+func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func() error) (func(), error) {
 	held, ok := p.p.HeldPorts()
 	if !ok || p.p.LC == nil {
 		return nil, fmt.Errorf("the daemon is still starting; try the move again")
@@ -107,12 +110,17 @@ func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func(bool) error) (func(),
 			return p.placer.HoldAgent(plan.Agent, fmt.Sprintf("T%d is moving to %s", plan.Move.Task, p.reg.NodeName(plan.Move.To)))
 		},
 		Unhold:  func(plan taskmove.Plan) { p.placer.Unhold(plan.Agent) },
-		Picking: p.placer.Picking, Alive: held.Alive, Idle: held.Idle, Close: held.Close, Fence: p.reg.Fence,
+		Picking: p.placer.Picking, TakeTerminal: p.p.LC.Manager.Typing.TakeTerminal,
+		Alive: held.Alive, Idle: held.Idle, Close: held.Close, Fence: p.reg.Fence,
 		BeforeClose: func(plan taskmove.Plan) error {
-			if plan.Move.From == p.reg.Self || p.p.LC.roster.RepoOf(plan.Agent) == "" {
+			started, err := p.startedSource(plan)
+			if err != nil {
+				return err
+			}
+			if !started || plan.Move.From == p.reg.Self || p.p.LC.roster.RepoOf(plan.Agent) == "" {
 				return nil
 			}
-			_, err := p.remoteSource(plan)
+			_, err = p.remoteSource(plan)
 			return err
 		},
 		Gone: func(plan taskmove.Plan) (bool, error) {
@@ -130,9 +138,9 @@ func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func(bool) error) (func(),
 		},
 	}
 	var unlock func()
-	release, err := d.Drain(plan, func(hadSession bool) error {
+	release, err := d.Drain(plan, func() error {
 		unlock = workcopy.LockTask(plan.Move.Task)
-		return pin(hadSession)
+		return pin()
 	})
 	if release == nil {
 		return nil, err
@@ -141,23 +149,42 @@ func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func(bool) error) (func(),
 		if unlock != nil {
 			unlock()
 		}
-		if !plan.SourceOffline && plan.Move.From != p.reg.Self {
-			_, _ = p.reg.Call(plan.Move.From, "runner.work.release", map[string]any{"agent": plan.Agent})
-		}
 		release()
 	}, err
 }
 
-func (p *taskMovePorts) Pin(plan taskmove.Plan, hadSession bool) (string, error) {
+func (p *taskMovePorts) Pin(plan taskmove.Plan) (string, error) {
 	if _, _, _, _, err := workrefs.Current(p.p.db, plan.Move.Task); err != nil {
 		return "", err
 	}
-	if hadSession && !plan.SourceOffline {
+	started, err := p.startedSource(plan)
+	if err != nil {
+		return "", err
+	}
+	if started {
 		if err := p.copySession(plan); err != nil {
 			return "", err
 		}
 	}
 	return fmt.Sprintf("Moved from %s to %s to run on %s. Uncommitted edits stay on %s.", p.reg.NodeName(plan.Move.From), p.reg.NodeName(plan.Move.To), plan.Move.Person, p.reg.NodeName(plan.Move.From)), nil
+}
+
+func (p *taskMovePorts) startedSource(plan taskmove.Plan) (bool, error) {
+	if plan.SourceOffline {
+		return false, nil
+	}
+	started, err := workrefs.Begun(p.p.db, plan.Agent, plan.Move.Task)
+	if err != nil || !started {
+		return false, err
+	}
+	node, err := team.SessionNodeOf(p.p.db, plan.Agent)
+	if err != nil {
+		return false, err
+	}
+	if node == "" {
+		node = p.reg.Self
+	}
+	return node == plan.Move.From, nil
 }
 
 func (p *taskMovePorts) copySession(plan taskmove.Plan) error {
@@ -173,7 +200,22 @@ func (p *taskMovePorts) copySession(plan taskmove.Plan) error {
 		if state == nil || state.Worktree.String == "" {
 			return fmt.Errorf("the agent's worktree is not recorded")
 		}
-		return workcopy.KeepLocalLocked(p.p.db, plan.Agent, plan.Move.Task, plan.Move.Claim, p.reg.Self, repo, worktreepaths.RecordedPath(state.Worktree.String), time.Now())
+		folder := worktreepaths.RecordedPath(state.Worktree.String)
+		head := gitrun.RunTimeout(folder, workbundle.Limit, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+		if head.RC != 0 || strings.TrimSpace(head.Stdout) == "" {
+			return fmt.Errorf("the agent's worktree has no readable commit")
+		}
+		if err := workcopy.KeepLocalLocked(p.p.db, plan.Agent, plan.Move.Task, plan.Move.Claim, p.reg.Self, repo, folder, time.Now()); err != nil {
+			return err
+		}
+		row, err := workrefs.CurrentRow(p.p.db, plan.Move.Task)
+		if err != nil {
+			return err
+		}
+		if row.SHA != strings.TrimSpace(head.Stdout) {
+			return fmt.Errorf("the agent's commit was not copied")
+		}
+		return nil
 	}
 	row, err := p.remoteSource(plan)
 	if err != nil {
@@ -201,6 +243,9 @@ func (p *taskMovePorts) remoteSource(plan taskmove.Plan) (workrefs.Row, error) {
 
 func (p *taskMovePorts) Teller() taskwrites.Teller { return p.p.LC.Env }
 func (p *taskMovePorts) Committed(plan taskmove.Plan) {
+	if !plan.SourceOffline && plan.Move.From != p.reg.Self {
+		_, _ = p.reg.Call(plan.Move.From, "runner.work.release", map[string]any{"agent": plan.Agent})
+	}
 	p.reg.CompleteTaskMove(plan.Move.From, plan.Agent)
 }
 func (p *taskMovePorts) Aborted(plan taskmove.Plan, err error) {

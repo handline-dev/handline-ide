@@ -31,8 +31,8 @@ type Plan struct {
 // Ports validate a move, drain and fence the old session, and read the exact remote SHA.
 type Ports interface {
 	Prepare(Request) (Plan, error)
-	Drain(Plan, func(bool) error) (release func(), err error)
-	Pin(Plan, bool) (note string, err error)
+	Drain(Plan, func() error) (release func(), err error)
+	Pin(Plan) (note string, err error)
 	CheckTarget(Plan) error
 	Teller() taskwrites.Teller
 	Committed(Plan)
@@ -102,12 +102,12 @@ func (m *Mover) run(id int64, plan Plan) {
 		return
 	}
 	var note string
-	release, err := m.Ports.Drain(plan, func(hadSession bool) error {
+	release, err := m.Ports.Drain(plan, func() error {
 		if err := actions.Stage(m.DB, id, "reading", m.now()); err != nil {
 			return err
 		}
 		var err error
-		note, err = m.Ports.Pin(plan, hadSession)
+		note, err = m.Ports.Pin(plan)
 		return err
 	})
 	if release != nil {

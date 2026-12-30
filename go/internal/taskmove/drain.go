@@ -13,41 +13,43 @@ var ErrStray = errors.New("a second session is still running outside its termina
 
 // Drainer holds one agent while its old session closes and its last commit is copied.
 type Drainer struct {
-	Hold        func(Plan) bool
-	Unhold      func(Plan)
-	Picking     func(string) bool
-	Alive       func(string) bool
-	Idle        func(string) bool
-	Gone        func(Plan) (bool, error)
-	Close       func(string) (bool, string)
-	BeforeClose func(Plan) error
-	LetGo       func(string) (bool, string)
-	Fence       func(string) (func(), error)
-	Wait        time.Duration
-	Poll        time.Duration
+	Hold         func(Plan) bool
+	Unhold       func(Plan)
+	Picking      func(string) bool
+	TakeTerminal func(string) (func(), bool)
+	Alive        func(string) bool
+	Idle         func(string) bool
+	Gone         func(Plan) (bool, error)
+	Close        func(string) (bool, string)
+	BeforeClose  func(Plan) error
+	LetGo        func(string) (bool, string)
+	Fence        func(string) (func(), error)
+	Wait         time.Duration
+	Poll         time.Duration
 }
 
 // Drain keeps the hold and fence until the caller releases them after its transaction.
-func (d Drainer) Drain(plan Plan, copyWork func(bool) error) (func(), error) {
+func (d Drainer) Drain(plan Plan, copyWork func() error) (func(), error) {
 	if !d.Hold(plan) {
 		return nil, fmt.Errorf("the task or its workspace is moving already")
 	}
 	var unfence func()
+	var unlock func()
 	release := func() {
 		if unfence != nil {
 			unfence()
 		}
+		if unlock != nil {
+			unlock()
+		}
 		d.Unhold(plan)
 	}
-	hadSession := false
-	if !plan.SourceOffline {
-		var err error
-		hadSession, err = d.closeSource(plan)
-		if err != nil {
-			return release, err
-		}
+	var err error
+	unlock, err = d.closeSource(plan)
+	if err != nil {
+		return release, err
 	}
-	if err := copyWork(hadSession); err != nil {
+	if err := copyWork(); err != nil {
 		return release, err
 	}
 	if !plan.SourceOffline {
@@ -55,12 +57,11 @@ func (d Drainer) Drain(plan Plan, copyWork func(bool) error) (func(), error) {
 			return release, fmt.Errorf("the agent could not let go: %s", said)
 		}
 	}
-	var err error
 	unfence, err = d.Fence(plan.Agent)
 	return release, err
 }
 
-func (d Drainer) closeSource(plan Plan) (bool, error) {
+func (d Drainer) closeSource(plan Plan) (func(), error) {
 	wait, poll := d.Wait, d.Poll
 	if wait == 0 {
 		wait = outcome.Limit
@@ -69,29 +70,66 @@ func (d Drainer) closeSource(plan Plan) (bool, error) {
 		poll = time.Second
 	}
 	deadline := time.Now().Add(wait)
-	for d.Picking(plan.Agent) || d.Alive(plan.Agent) && !d.Idle(plan.Agent) {
+	for !plan.SourceOffline && (d.Picking(plan.Agent) || d.Alive(plan.Agent) && !d.Idle(plan.Agent)) {
 		if !time.Now().Before(deadline) {
-			return false, fmt.Errorf("the agent is still working; move it again when it finishes")
+			return nil, fmt.Errorf("the agent is still working; move it again when it finishes")
 		}
 		time.Sleep(poll)
 	}
+	take := func() (func(), error) {
+		for {
+			if unlock, ok := d.TakeTerminal(plan.Agent); ok {
+				return unlock, nil
+			}
+			if !time.Now().Before(deadline) {
+				return nil, fmt.Errorf("the agent is starting; move it again in a moment")
+			}
+			time.Sleep(poll)
+		}
+	}
+	unlock, err := take()
+	if err != nil {
+		return nil, err
+	}
+	if plan.SourceOffline {
+		return unlock, nil
+	}
+	for d.Picking(plan.Agent) || d.Alive(plan.Agent) && !d.Idle(plan.Agent) {
+		unlock()
+		if !time.Now().Before(deadline) {
+			return nil, fmt.Errorf("the agent is still working; move it again when it finishes")
+		}
+		time.Sleep(poll)
+		unlock, err = take()
+		if err != nil {
+			return nil, err
+		}
+	}
 	hadSession := d.Alive(plan.Agent)
+	if hadSession {
+		unlock()
+		unlock = nil
+	}
 	if hadSession && d.BeforeClose != nil {
 		if err := d.BeforeClose(plan); err != nil {
-			return false, err
+			return nil, err
 		}
 	}
 	if hadSession {
 		if ok, said := d.Close(plan.Agent); !ok {
-			return false, fmt.Errorf("the agent could not close: %s", said)
+			return nil, fmt.Errorf("the agent could not close: %s", said)
+		}
+		unlock, err = take()
+		if err != nil {
+			return nil, err
 		}
 	}
 	gone, err := d.Gone(plan)
 	if err != nil {
-		return false, err
+		return unlock, err
 	}
 	if !gone {
-		return false, ErrStray
+		return unlock, ErrStray
 	}
-	return hadSession, nil
+	return unlock, nil
 }

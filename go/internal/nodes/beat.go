@@ -619,6 +619,10 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	accounts := newest.live(r.accountKeys())
 	loggedIn := r.Accounts(node)
 	r.mu.Lock()
+	if r.links[node] != c.Root() {
+		r.mu.Unlock()
+		return nil, rpc.Refused("node.heartbeat is a runner's own call, on its link", "node", "")
+	}
 	before := r.beats[node]
 	r.keep(node, newest)
 	opening := map[string]bool{}
@@ -644,15 +648,16 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		r.GitHubChanged()
 	}
 	r.logOutLeft(node, retryLogout)
-	placed := map[string]string{}
-	rs, err := r.DB.Query("SELECT agent, handle FROM node_sessions WHERE node = ?", node)
+	placed := map[string]placedSession{}
+	rs, err := r.DB.QueryContext(context.Background(), "SELECT agent, handle, session FROM node_sessions WHERE node = ?", node)
 	if err != nil {
 		return nil, err
 	}
 	for rs.Next() {
-		var a, h string
-		if rs.Scan(&a, &h) == nil {
-			placed[a] = h
+		var a string
+		var session placedSession
+		if rs.Scan(&a, &session.handle, &session.session) == nil {
+			placed[a] = session
 		}
 	}
 	if err := errors.Join(rs.Err(), rs.Close()); err != nil {
@@ -660,16 +665,16 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	stop := []string{}
 	for _, s := range b.Sessions {
-		if placed[s.Agent] != s.Handle && !opening[s.Agent] {
+		if !placed[s.Agent].matches(s) && !opening[s.Agent] {
 			stop = append(stop, s.Agent)
 		}
 	}
-	r.noteWorks(node, b.Sessions, placed)
+	r.noteWorks(c, node, b.Sessions)
 	if r.CopiesChanged != nil && r.PullReach(node) != "" && !slices.Equal(commitsOf(before.beat), commitsOf(b)) {
 		r.CopiesChanged() // after noteWorks: a re-read must find the work
 	}
 	meter := r.meterFolders(node, b, accounts)
-	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire, "rescue_held": r.noteRescues(node, b.Rescued),
+	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire, "rescue_held": r.noteRescues(c, node, b.Rescued),
 		"cellular_limit": r.cellularLimit(node)}
 	r.sayReach(reply)
 	if key, known := r.LoginOwnerOf(node); known {

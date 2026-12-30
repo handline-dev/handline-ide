@@ -49,6 +49,10 @@ func KeepLocalLocked(db *sql.DB, agent string, expectedTask, expectedClaim int64
 	if row.Ended() || row.Claim != expectedClaim || node != "" && row.Device.String != "" && row.Device.String != node {
 		return nil
 	}
+	begun, err := workrefs.Begun(tx, agent, task)
+	if err != nil || !begun {
+		return err
+	}
 	claim, ref, _, _, err := workrefs.Current(tx, task)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil

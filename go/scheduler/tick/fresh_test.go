@@ -5,8 +5,38 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/actor"
 )
+
+func TestAMovedCurrentTaskStartsAFreshSessionEvenWhenAlreadyInHand(t *testing.T) {
+	const told, cacheGone = true, false
+	tk, world := freshWorld(t)
+	task := taskOf(t, tk, "a", 0, 0)
+	current(t, tk, "a", task, told)
+	if _, err := tk.Q.Exec("UPDATE tasks SET claim = 1 WHERE id = ?", task); err != nil {
+		t.Fatal(err)
+	}
+	row, err := db.GetAgentState(tk.Q, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !FreshDue(tk.Q, "a", row, nil) {
+		t.Fatal("an open session was kept for an unstarted moved task")
+	}
+	if owed, err := FreshOwed(tk.Q, "a", cacheGone, nil); err != nil || !owed {
+		t.Fatalf("fresh start: %v %v", owed, err)
+	}
+	if actions := supervise(tk, "a"); !world.did("handoff a task_done") {
+		t.Fatalf("the prior session did not end: %v", actions)
+	}
+	if err := workrefs.Start(tk.Q, task, 1, "a", 100); err != nil {
+		t.Fatal(err)
+	}
+	if FreshDue(tk.Q, "a", row, nil) {
+		t.Fatal("the claim started but still needs a fresh session")
+	}
+}
 
 // taskOf writes a task of owner's under parent (0: none), done at doneAt (0: open), and answers its id.
 func taskOf(t *testing.T, tk *Tick, owner string, doneAt, parent int64) int64 {
