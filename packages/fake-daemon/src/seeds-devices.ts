@@ -1,6 +1,7 @@
 // Machines for Settings › Devices: a Mac On holding the site workspace, one of whose agents it cannot run (its app a release newer than the
 // master's), a server Off, a Mac on the master's build, a Mac offline since a while ago, and another Mac Off. The master's own Mac stays first,
 // with the seeded phones after.
+import type { MachineNeed, SlowSpell } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
 import { needItem } from '#src/disklow.ts';
 import { LOGIN_SEEDS } from '#src/seeds-logins.ts';
@@ -24,7 +25,6 @@ function siteOn(d: FakeDaemon, node: string, agents: string[]) {
   d.spaces.putOn('site', node);
 }
 
-/** What stops the site agents on a machine where the one account logged in, beta, is left out by their workspace's rule. */
 /** A spell of slow requests on the master, as the daemon says it. */
 const slowSeed =
   (causes: ('busy' | 'locked' | 'handline')[], programs: string[]): Seed =>
@@ -36,9 +36,40 @@ const slowSeed =
       slow: { device: 'mac', seconds: 4.1, causes, programs },
     };
     d.admin.machineNeeds = [need];
+    d.admin.slowSpells = [spellOf(need.since, need.slow)];
     d.emit('for_you', 'for_you.opened', { title: need.text, data: needItem(need) });
   };
 
+/** The spell behind that need, still on, its first, worst and latest minute alike. */
+function spellOf(since: string, { seconds, causes, programs }: NonNullable<MachineNeed['slow']>): SlowSpell {
+  const minute = {
+    at: since,
+    load: 12.3,
+    cores: 10,
+    daemon_cpu_pct: 8,
+    slow_tick: '',
+    locked: causes.includes('locked') ? 3 : 0,
+    top: programs.map((name) => ({ name, cpu: 90 })),
+    methods: [{ method: 'tasks.list', n: 12, avg_ms: Math.round(seconds * 1000), max_ms: Math.round(seconds * 2000) }],
+  };
+  return {
+    id: 1,
+    started_at: since,
+    last_slow_at: ago(0),
+    ended_at: null,
+    quiet: false,
+    seconds,
+    causes,
+    programs,
+    start: minute,
+    worst: minute,
+    latest: minute,
+    worst_seconds: seconds,
+    profile: '',
+  };
+}
+
+/** What stops the site agents on a machine where the one account logged in, beta, is left out by their workspace's rule. */
 const notInRule = () =>
   ({
     kind: 'account',

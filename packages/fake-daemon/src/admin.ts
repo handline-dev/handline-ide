@@ -10,6 +10,7 @@ import {
   type ConnectionAddresses,
   type Device,
   type MachineNeed,
+  type SlowSpell,
   type Settings,
   type SettingsChanges,
   type Timestamp,
@@ -30,7 +31,7 @@ type Accepted = (said: string) => unknown;
 
 /** The methods this answers. */
 const ADMIN =
-  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master|rename|notices|push_token)|daemon\.(pause|resume)|task\.send_now)/;
+  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master|rename|notices|push_token)|daemon\.(pause|resume|slow)|task\.send_now)/;
 
 export class FakeAdmin {
   readonly worktrees: FakeWorktrees;
@@ -47,6 +48,9 @@ export class FakeAdmin {
 
   /** The machine's own needs-you items in daemon.status (a full disk). */
   machineNeeds: MachineNeed[] = [];
+
+  /** daemon.slow: the spells of slow requests kept, newest first. */
+  slowSpells: SlowSpell[] = [];
 
   /** DaemonStatus.missing_tools: the tools agents need that this machine lacks; the first-run seed sets them. */
   missingTools: { tool: string; fix: string }[] = [];
@@ -229,6 +233,8 @@ export class FakeAdmin {
     switch (method) {
       case 'stats.get':
         return statsOf(this.now(), p.window === '7d' ? '7d' : '24h');
+      case 'daemon.slow':
+        return { spells: this.slowSpells };
       case 'connection.addresses':
         return this.addresses();
       case 'settings.get':
