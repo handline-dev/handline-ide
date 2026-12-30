@@ -1,4 +1,4 @@
-// Requests' list keeps its place: Your turn and Done headers stay in view (pinned at the top, or at the foot while their rows are
+// Requests' list keeps its place: In progress, Your turn and Done headers stay in view (pinned at the top, or at the foot while their rows are
 // below) with an arrow toward their rows when none is in view; a press on a header goes to the top of its section; what comes or goes
 // above the rows being looked at moves nothing; a new tab opens with Your turn at the top.
 import { useKept } from '@handline/app-react';
@@ -12,19 +12,20 @@ type Arrows = Partial<Record<PinName, Arrow>>;
 const HEADER = 36;
 export const HEADER_REM = '2.25rem';
 
-/** Where a header sticks: Your turn at the top, Done under it; with their rows below, Done at the foot and Your turn above it. In
- * progress does not stick: it scrolls away above. */
-export const PIN_STYLE: Record<PinName, CSSProperties | undefined> = {
-  progress: undefined,
-  turn: { top: 0, bottom: HEADER_REM },
-  done: { top: HEADER_REM, bottom: 0 },
+/** Where a header sticks: In progress at the top, Your turn under it, Done under that; with their rows below, Done at the foot and
+ * Your turn above it. */
+export const PIN_STYLE: Record<PinName, CSSProperties> = {
+  progress: { top: 0 },
+  turn: { top: HEADER_REM, bottom: HEADER_REM },
+  done: { top: `calc(${HEADER_REM} * 2)`, bottom: 0 },
 };
 /** How far down from the list's top a header sits once it is pinned there. */
-const PIN_TOP: Record<PinName, number> = { progress: 0, turn: 0, done: HEADER };
+const PIN_TOP: Record<PinName, number> = { progress: 0, turn: HEADER, done: HEADER * 2 };
 /** What the headers take of the view above and below a section's rows. */
-const INSET: Record<'turn' | 'done', { top: number; bottom: number }> = {
-  turn: { top: HEADER, bottom: HEADER * 2 },
-  done: { top: HEADER * 2, bottom: HEADER },
+const INSET: Record<PinName, { top: number; bottom: number }> = {
+  progress: { top: HEADER, bottom: HEADER * 2 },
+  turn: { top: HEADER * 2, bottom: HEADER * 2 },
+  done: { top: HEADER * 3, bottom: HEADER },
 };
 
 const PinCtx = createContext<{ arrows: Arrows; go: (name: PinName) => void }>({ arrows: {}, go: () => undefined });
@@ -54,7 +55,7 @@ export function ListPlace({ always, children }: { always: boolean; children: Rea
     const rows = (n: PinName) => area.querySelector<HTMLElement>(`[data-pin-rows="${n}"]`);
     const topOf = (el: HTMLElement) => el.getBoundingClientRect().top - area.getBoundingClientRect().top;
     /** Whether a row of the section is in view, between the headers; null when it has none. */
-    const view = (n: 'turn' | 'done'): Arrow | 'in' | null => {
+    const view = (n: PinName): Arrow | 'in' | null => {
       const r = rows(n);
       if (!r || r.offsetHeight === 0) return null;
       const a = area.getBoundingClientRect();
@@ -66,10 +67,12 @@ export function ListPlace({ always, children }: { always: boolean; children: Rea
     let anchor: { name: PinName; at: number } | null = null;
     let entering = false;
     const read = () => {
+      const progress = view('progress');
       const turn = view('turn');
       const done = view('done');
-      const next: Arrows = { turn: turn === 'in' ? null : turn, done: done === 'in' ? null : done };
-      setArrows((was) => (was.turn === next.turn && was.done === next.done ? was : next));
+      const arrow = (v: typeof turn): Arrow => (v === 'in' ? null : v);
+      const next: Arrows = { progress: arrow(progress), turn: arrow(turn), done: arrow(done) };
+      setArrows((was) => (was.progress === next.progress && was.turn === next.turn && was.done === next.done ? was : next));
       const name: PinName | null = turn === 'in' ? 'turn' : done === 'in' ? 'done' : null;
       const el = name && sentinel(name);
       anchor = name && el ? { name, at: topOf(el) } : null;
@@ -98,7 +101,7 @@ export function ListPlace({ always, children }: { always: boolean; children: Rea
       const timer = setInterval(() => {
         tries += 1;
         const turn = sentinel('turn');
-        if (!moved && turn && Math.abs(topOf(turn)) > 1) area.scrollTop += topOf(turn);
+        if (!moved && turn && Math.abs(topOf(turn) - PIN_TOP.turn) > 1) area.scrollTop += topOf(turn) - PIN_TOP.turn;
         if (moved || tries >= 20) {
           entering = false;
           clearInterval(timer);
@@ -129,7 +132,7 @@ export function ListPlace({ always, children }: { always: boolean; children: Rea
   }, []);
   return (
     <PinCtx.Provider value={{ arrows, go }}>
-      <div ref={content} className="flex flex-col pb-4 text-sm" style={{ '--stick': `calc(${HEADER_REM} * 2)` } as CSSProperties}>
+      <div ref={content} className="flex flex-col pb-4 text-sm" style={{ '--stick': `calc(${HEADER_REM} * 3)` } as CSSProperties}>
         {children}
       </div>
     </PinCtx.Provider>

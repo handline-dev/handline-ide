@@ -41,7 +41,7 @@ export function Section({
   action?: ReactNode;
   fold?: Fold;
   /** One of the three main sections: its header has the icon, an arrow toward its rows and a press that goes to its top, and Your
-   * turn and Done stick to the list's top or foot. */
+   * turn and Done stick to the list's top or foot, In progress to its top. */
   pin?: PinName;
   icon?: ReactNode;
   children?: ReactNode;
@@ -59,7 +59,7 @@ export function Section({
   const head = (
     // The section's name stays under the tab bar while its rows pass below it.
     <h2
-      className={`flex min-h-9 items-center gap-2.5 border-b border-border bg-bg px-2 text-sm font-medium text-fg ${pin && PIN_STYLE[pin] ? 'sticky z-30' : pin ? '' : 'sticky z-20'}`}
+      className={`flex min-h-9 items-center gap-2.5 border-b border-border bg-bg px-2 text-sm font-medium text-fg sticky ${pin ? 'z-30' : 'z-20'}`}
       style={pin ? PIN_STYLE[pin] : { top: 'var(--stick, 0px)' }}
     >
       {fold && (

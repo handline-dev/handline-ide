@@ -19,13 +19,14 @@ import { Covers } from '#src/tools/coversWord.tsx';
 import { wordOf, type Word } from '#src/tools/storyWords.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Face, FaceName } from '#src/ui/Face.tsx';
-import { look } from '#src/ui/taskLook.tsx';
+import { look, STATE } from '#src/ui/taskLook.tsx';
+import type { Work } from '#src/tools/WorkLines.tsx';
 
 const TONE = { merged: 'text-muted', you: 'text-warning-text', working: 'text-success', waiting: 'text-muted', draft: 'text-muted' };
 /** A new tab shows the rows, not the graph. */
 const GRAPH_FIRST = false;
 
-export function PlanStrip({ t, waited = [] }: { t: TaskDetail; waited?: number[] }) {
+export function PlanStrip({ t, waited = [], work = [] }: { t: TaskDetail; waited?: number[]; work?: Work[] }) {
   const me = useMe();
   const kids = useTasks({ parent: t.id, all: true, limit: MOST_SUBTASKS }).data?.items ?? [];
   const subOf = new Map(t.subtasks.map((x) => [x.id, x]));
@@ -91,7 +92,7 @@ export function PlanStrip({ t, waited = [] }: { t: TaskDetail; waited?: number[]
       <div className="grid" style={{ gridTemplateRows: isOpen ? '1fr' : '0fr', transition: 'grid-template-rows 200ms ease' }}>
         <div className="min-h-0 overflow-hidden" inert={!isOpen}>
           {t.lines && <DoneLines lines={t.lines} titles={new Map(t.subtasks.map((x) => [x.id, x.title]))} />}
-          {graph ? <PlanGraph parent={t.id} coversOf={coversOf} /> : <Rows rows={rows} coversOf={coversOf} waited={waited} />}
+          {graph ? <PlanGraph parent={t.id} coversOf={coversOf} /> : <Rows rows={rows} coversOf={coversOf} waited={waited} work={work} />}
         </div>
       </div>
     </section>
@@ -111,7 +112,7 @@ function step(e: KeyboardEvent<HTMLDivElement>) {
 
 type CoversOf = (id: number) => number[] | undefined;
 
-function Rows({ rows, coversOf, waited }: { rows: PlanRow[]; coversOf: CoversOf; waited: number[] }) {
+function Rows({ rows, coversOf, waited, work }: { rows: PlanRow[]; coversOf: CoversOf; waited: number[]; work: Work[] }) {
   const [mergedOpen, setMergedOpen] = useState(false);
   return (
     <div role="list" onKeyDown={step} className="max-h-150 overflow-y-auto">
@@ -150,6 +151,7 @@ function Rows({ rows, coversOf, waited }: { rows: PlanRow[]; coversOf: CoversOf;
             tone={TONE[r.group]}
             covers={coversOf(r.task.id)}
             waitedOn={waited.includes(r.task.id)}
+            halt={work.find((w) => w.task === r.task.id && (w.mark === 'stopped' || w.mark === 'paused'))}
           />
         ),
       )}
@@ -157,18 +159,31 @@ function Rows({ rows, coversOf, waited }: { rows: PlanRow[]; coversOf: CoversOf;
   );
 }
 
-function Row({ t, word, tone, covers, waitedOn }: { t: Task; word: Word; tone: string; covers?: number[]; waitedOn: boolean }) {
+function Row(props: { t: Task; word: Word; tone: string; covers?: number[]; waitedOn: boolean; halt?: Work }) {
+  const { t, word, tone, covers, waitedOn, halt } = props;
   const me = useMe();
   const s = look(t, me);
   const mark = t.state === 'done' ? <Check size={14} /> : <s.icon size={14} />;
-  const state = (
-    <span className={`flex shrink-0 items-center gap-1.5 text-xs @[40rem]:w-52 @[40rem]:text-sm ${tone}`}>
-      {mark}
-      <span className="truncate">
-        {t.state === 'done' ? 'Merged' : word.after ? <TaskRefs lead="Waiting on" ids={word.after} plain /> : word.text}
+  // A task that cannot go on says why where its state word stands.
+  const Halt = halt && STATE[halt.mark].icon;
+  const state =
+    halt && Halt ? (
+      <span
+        className={`flex shrink-0 items-center gap-1.5 text-xs @[40rem]:w-52 @[40rem]:text-sm ${halt.red ? 'text-danger' : 'text-muted'}`}
+      >
+        <Halt size={14} />
+        <span className="truncate" title={halt.note}>
+          {halt.note}
+        </span>
       </span>
-    </span>
-  );
+    ) : (
+      <span className={`flex shrink-0 items-center gap-1.5 text-xs @[40rem]:w-52 @[40rem]:text-sm ${tone}`}>
+        {mark}
+        <span className="truncate">
+          {t.state === 'done' ? 'Merged' : word.after ? <TaskRefs lead="Waiting on" ids={word.after} plain /> : word.text}
+        </span>
+      </span>
+    );
   return (
     <button
       type="button"

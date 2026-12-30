@@ -1,4 +1,4 @@
-import { Check, CircleDot, Clock, Hand, Hourglass, Layers, LoaderCircle, X, type LucideProps } from 'lucide-react';
+import { Check, CircleAlert, CircleDot, Clock, Hand, Hourglass, Layers, LoaderCircle, Pause, X, type LucideProps } from 'lucide-react';
 import { isPersonKey } from '@handline/app-core/shared';
 import { useMe } from '@handline/app-react';
 import { failedLine, stateKey, STATE_WORD, type Lookable } from '@handline/app-core/tasks';
@@ -22,6 +22,9 @@ export const STATE: Record<string, { icon: (p: LucideProps) => ReactNode; tone: 
   done: { icon: Check, tone: QUIET, word: STATE_WORD.done },
   discarded: { icon: X, tone: QUIET, word: STATE_WORD.discarded },
   failed: { icon: X, tone: 'bg-danger text-accent-fg', word: STATE_WORD.failed },
+  // A request's work, not one task's: none of it can go on.
+  stopped: { icon: CircleAlert, tone: 'bg-danger text-accent-fg', word: STATE_WORD.stopped },
+  paused: { icon: Pause, tone: QUIET, word: STATE_WORD.paused },
 };
 export { failedLine, type Lookable };
 

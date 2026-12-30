@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react';
 import { Hand } from 'lucide-react';
 import { useInTown } from '#src/layout/appMode.ts';
 import { useNow } from '@handline/app-react';
+import { requestsInProgress } from '@handline/app-data';
 import type { PendingRequest } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
 import { PromptView } from '#src/requests/PromptView.tsx';
@@ -27,7 +28,7 @@ import { Decided } from '#src/requests/Decided.tsx';
 import { Done, type EndedAt } from '#src/requests/Done.tsx';
 import { BackToList } from '#src/requests/BackToList.tsx';
 import { Section } from '#src/requests/Sections.tsx';
-import { InProgress, useOpenRequests } from '#src/requests/OpenRequests.tsx';
+import { InProgress } from '#src/requests/OpenRequests.tsx';
 import { ListPlace } from '#src/requests/listPlace.tsx';
 import { TopRow, useWorkspaceFilter } from '#src/requests/TopRow.tsx';
 import { ShareAskRows, useShareAsks } from '#src/requests/ShareAskRows.tsx';
@@ -99,11 +100,10 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   const boxWidth = useSize(box, (el) => el.clientWidth, Infinity);
   const split = boxWidth >= 48 * parseFloat(getComputedStyle(document.documentElement).fontSize);
   const pick = usePick();
-  const requested = useOpenRequests(new Set(r.turn.flatMap((x) => (x.p.task === null ? [] : [x.p.task]))));
-  const { workspace, setWorkspace, inWorkspace, inWorkspaceRow, inWorkspaceTask } = useWorkspaceFilter();
+  const { workspace, setWorkspace, inWorkspace, inWorkspaceRow } = useWorkspaceFilter();
   const turn = r.turn.filter((x) => inWorkspaceRow(x.p));
   const running = r.running.filter((x) => inWorkspaceRow(x.p));
-  const progress = requested.items.filter(inWorkspaceTask);
+  const progress = requestsInProgress(own?.inProgress ?? []).filter((x) => !workspace || x.workspace === workspace);
   const ended: EndedAt[] = all.flatMap((a) => a.data.ended.map((e) => ({ r: e, cluster: a.cluster })));
   // Folded at start, as Decided is: what is put off is out of the way until it is back, the choice kept.
   const [laterOpen, setLaterOpen] = usePersisted('requests/later-open', SHUT_AT_FIRST);
@@ -225,7 +225,6 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
           <ListPlace always={town}>
             {r.loaded && (
               <InProgress
-                requested={requested}
                 items={progress}
                 painted={(id) => isPainted(chosenKey, `requested:${id}`)}
                 onPick={(id) => click({ key: `requested:${id}`, task: id }, () => asked(id))}

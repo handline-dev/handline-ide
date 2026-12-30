@@ -1,5 +1,4 @@
 import { useBoxHand } from '#src/tools/boxNote.ts';
-import { RunAsk } from '#src/chat/RunAsk.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { ResultCommit } from '#src/tools/ResultCommit.tsx';
 import { outsideBlockers } from '#src/tools/subtasks.ts';
@@ -12,16 +11,26 @@ import {
   pendingVerdictRow,
   taskOutcome,
   turnChain,
-  type ActivityItem,
   type TaskReply,
   withOpenTurn,
   waitCause,
 } from '@handline/app-core/tasks';
-import { useLeaseWaits, useNameOf, usePendingVerdicts, useRead, useTaskHistory, useTaskSeen, useDraft } from '@handline/app-data';
-import { CommentRow, EventRow, LaterTurn, type Turn } from '#src/tools/TaskEvents.tsx';
+import {
+  progressMark,
+  progressWork,
+  useLeaseWaits,
+  useNameOf,
+  usePendingVerdicts,
+  useRead,
+  useRequests,
+  useTaskSeen,
+  useDraft,
+} from '@handline/app-data';
+import { LaterTurn } from '#src/tools/TaskEvents.tsx';
 import { useMe, useNow } from '@handline/app-react';
 import { Clock, Play } from 'lucide-react';
 import { WaitingLine } from '#src/tools/WaitingLine.tsx';
+import { WorkLines } from '#src/tools/WorkLines.tsx';
 import { waitedIds, waitingLine } from '#src/ui/waitWords.ts';
 import { TaskNumber } from '#src/tools/TaskNumber.tsx';
 import { Verbs } from '#src/tools/TaskVerbs.tsx';
@@ -40,17 +49,17 @@ import { TaskPull } from '#src/tools/TaskPull.tsx';
 import { toBottom } from '#src/tools/TaskTurn.ts';
 import { useKeepEnd } from '#src/tools/useKeepEnd.ts';
 import { useTurnJumps } from '#src/tools/turnJumps.ts';
-import { showHistory, type Version } from '#src/tools/TaskDiff.tsx';
 import { CommentBox } from '#src/tools/TaskComment.tsx';
 import { TaskScreen } from '#src/tools/TaskScreen.tsx';
 import { ChangeSize } from '#src/tools/TaskCode.tsx';
 import { PlanStrip } from '#src/tools/PlanStrip.tsx';
+import { TaskActivity } from '#src/tools/TaskActivity.tsx';
+import { Section } from '#src/tools/TaskSection.tsx';
 import { CoversOfParent } from '#src/tools/coversWord.tsx';
 import { QuoteTo, TaskQuotable, useTaskQuote } from '#src/tools/taskQuote.tsx';
 import { DraftRun } from '#src/tools/RunPlan.tsx';
 import { Verdict } from '#src/tools/Verdict.tsx';
 import { Result } from '#src/tools/Review.tsx';
-import type { Summary } from '#src/tools/ReadySummary.tsx';
 import { ReadyCard } from '#src/tools/ReadyCard.tsx';
 import { useAttachments } from '#src/chat/attachments.tsx';
 import { FileDropArea } from '#src/ui/fileDrop.tsx';
@@ -91,6 +100,7 @@ function TaskPage({ id, request, back }: TaskProps) {
   const nameOf = useNameOf();
   const given = usePendingVerdicts().get(id);
   const putOff = useTaskLater(id);
+  const inProgress = useRequests().inProgress;
   useTaskSeen(id);
   const scroller = useRef<HTMLDivElement>(null);
   // The comment the box below answers, picked by Reply or a comment's Reference.
@@ -116,7 +126,11 @@ function TaskPage({ id, request, back }: TaskProps) {
   const why = lease ? null : t.blockers.length ? null : (t.waiting?.text ?? t.block_reason ?? t.hold_reason ?? seat?.waits);
   const mine = open && foundersTurn(t, me);
   const later = mine ? putOff : null;
-  const s = later?.state ? { ...STATE.queued, icon: Clock, word: later.state } : look(t, me);
+  // A request with work given out says the state of all of it, as its row in progress does.
+  const row = mine ? undefined : inProgress.find((r) => r.task === t.id && progressMark(r));
+  const mark = row && progressMark(row);
+  const work = row ? progressWork(row, nameOf) : [];
+  const s = later?.state ? { ...STATE.queued, icon: Clock, word: later.state } : mark ? STATE[mark] : look(t, me);
   // The founder's turn is its row in Activity; here only what else the task waits on.
   const waits = open
     ? [
@@ -147,7 +161,7 @@ function TaskPage({ id, request, back }: TaskProps) {
   const items = pending ? [...read, pending] : read;
   const askRow = askRowOf(items, t.review?.comment);
   const activity = (bare = false) => (
-    <Activity
+    <TaskActivity
       bare={bare}
       task={t.id}
       open={openRow}
@@ -184,7 +198,7 @@ function TaskPage({ id, request, back }: TaskProps) {
   // A verdict takes the line above the title, so the title keeps the full width.
   const stack = Boolean(back) || Boolean(t.review);
   // A task that waits on others says so as its request row does, naming the first task it waits on.
-  const waited = waitedIds(open && !mine ? waitingLine(t) : null);
+  const waited = waitedIds(open && !mine && !row ? waitingLine(t) : null);
   const stateMark = (
     <span className={`mr-2 inline-flex h-6 items-center gap-1 rounded-md px-2 align-middle text-xs font-medium ${s.tone}`}>
       <s.icon size={12} strokeWidth={3} />
@@ -220,6 +234,11 @@ function TaskPage({ id, request, back }: TaskProps) {
               <Verbs id={t.id} open={open} state={t.state} later={later} />
             </Page>
             <Appearing key={t.id}>
+              {work.length > 0 && (
+                <Page>
+                  <WorkLines work={work} />
+                </Page>
+              )}
               {waited.length > 0 && waits.length === 0 && (
                 <Page>
                   <WaitingLine first={waited[0]} />
@@ -256,7 +275,8 @@ function TaskPage({ id, request, back }: TaskProps) {
                   )}
                   <div className="flex flex-col gap-0.5 empty:hidden">
                     {!request && <Fields t={t} open={open} seat={seat} waits={waits} />}
-                    {request && waits.length > 0 && (
+                    {/* A request in progress says what it waits on in its own lines. */}
+                    {request && !row && waits.length > 0 && (
                       <FieldList>
                         <WaitingOn waits={waits} />
                       </FieldList>
@@ -281,7 +301,7 @@ function TaskPage({ id, request, back }: TaskProps) {
                     </Clamped>
                   </Flash>
                 )}
-                {t.subtasks.length > 0 && <PlanStrip t={t} waited={waited} />}
+                {t.subtasks.length > 0 && <PlanStrip t={t} waited={waited} work={work} />}
                 {t.review
                   ? !askRow && (
                       <Section title="Result">
@@ -323,15 +343,6 @@ function Flash({ text, children }: { text: string; children: ReactNode }) {
   );
 }
 
-function Section({ title, children }: { title: string | null; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2">
-      {title && <h2 className="text-sm font-semibold text-muted">{title}</h2>}
-      {children}
-    </section>
-  );
-}
-
 /** A task by its number and title, its state pill first when given; a click opens it. */
 function TaskLink({ id, title, state }: { id: number; title?: string; state?: Lookable }) {
   return (
@@ -340,90 +351,5 @@ function TaskLink({ id, title, state }: { id: number; title?: string; state?: Lo
       <span className="text-accent">T{id}</span>
       {title && <span className="ml-1 text-fg">{title}</span>}
     </button>
-  );
-}
-
-/** A line's key: a comment by its number and words, so an edit draws it again; an event by its time and words. */
-const keyOf = (i: ActivityItem) => (i.kind === 'comment' ? `c${i.comment}:${i.note}` : `e${i.at}${i.line}`);
-
-/** Comments and changes in one list, oldest first, all shown; the page opens at the newest. */
-function Activity({
-  task,
-  items,
-  open,
-  turn,
-  onReply,
-  bare,
-  okFrom,
-  verdict,
-}: {
-  /** The row that asks to finish the task, and what stands under it. */
-  verdict?: { row: ActivityItem; node: ReactNode; summary?: Summary };
-  /** No Activity heading: the story's chat is only this. */
-  bare?: boolean;
-  task: number;
-  /** The founder's comment its agent took as their OK, merge. */
-  okFrom?: number;
-  items: ActivityItem[];
-  /** The row of the founder's open turn. */
-  open?: ActivityItem;
-  turn?: Turn;
-  onReply: (comment: number) => void;
-}) {
-  // The texts an edited comment had: its history rows. Its 'edited' mark opens them in a window.
-  const rows = useTaskHistory(task).data?.rows;
-  const earlierOf = (comment?: number | null) =>
-    (rows ?? []).filter((r) => r.field === 'comment' && r.comment === comment && r.was && r.now).sort((a, b) => a.at.localeCompare(b.at));
-  // A comment an agent revised (--revises) shows once, as its newest version; its earlier ones open from 'edited' with in-place edits.
-  const byId = new Map(items.flatMap((i) => (i.comment != null ? [[i.comment, i] as const] : [])));
-  const revised = new Set(items.flatMap((i) => (i.revises != null ? [i.revises] : [])));
-  const own = (c: ActivityItem): Version[] => {
-    const e = earlierOf(c.comment);
-    if (!e.length) return [{ text: c.note, at: c.at, by: c.who }];
-    return [{ text: e[0].was, at: c.at, by: c.who }, ...e.map((r) => ({ text: r.now, at: r.at, by: r.by }))];
-  };
-  const versionsOf = (i: ActivityItem): Version[] => {
-    const all: Version[] = [];
-    for (let c: ActivityItem | undefined = i; c; c = c.revises != null ? byId.get(c.revises) : undefined) all.unshift(...own(c));
-    return all;
-  };
-  // What was there when the task opened just shows; a comment or event that comes later, or a comment's new words, flash.
-  const [first] = useState(() => new Set(items.map(keyOf)));
-  const fresh = (i: ActivityItem) => (first.has(keyOf(i)) ? '' : 'just-changed');
-  const isOpen = (i: ActivityItem) => i === open;
-  if (!items.length) return null;
-  return (
-    <Section title={bare ? null : 'Activity'}>
-      <div className="flex flex-col">
-        {items.map((i) =>
-          i.comment != null && revised.has(i.comment) ? null : i.kind === 'run' && i.proposal ? (
-            <RunAsk key={keyOf(i)} p={i.proposal} who={i.who} at={i.at} turn={isOpen(i)} />
-          ) : i.kind === 'comment' ? (
-            <CommentRow
-              key={i.comment != null ? `c${i.comment}` : keyOf(i)}
-              i={versionsOf(i).length > 1 ? { ...i, edited: true } : i}
-              fresh={fresh(i)}
-              turn={isOpen(i)}
-              quoted={i.replyTo != null ? (items.find((r) => r.comment === i.replyTo)?.note ?? '(deleted)') : undefined}
-              onReply={onReply}
-              task={task}
-              okTaken={okFrom != null && i.comment === okFrom}
-              verdict={verdict?.row === i ? verdict.node : undefined}
-              summary={verdict?.row === i ? verdict.summary : undefined}
-              onEdited={versionsOf(i).length > 1 ? () => showHistory('Versions of this comment', versionsOf(i)) : undefined}
-            />
-          ) : (
-            <EventRow
-              key={keyOf(i)}
-              i={i}
-              fresh={fresh(i)}
-              turn={isOpen(i) ? turn : undefined}
-              verdict={verdict?.row === i ? verdict.node : undefined}
-              summary={verdict?.row === i ? verdict.summary : undefined}
-            />
-          ),
-        )}
-      </div>
-    </Section>
   );
 }

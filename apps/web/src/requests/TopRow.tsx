@@ -55,7 +55,5 @@ export function useWorkspaceFilter() {
     setWorkspace,
     inWorkspace: (agent: string | null | undefined) => !workspace || workspaceOf(agent) === workspace,
     inWorkspaceRow: (p: PendingRequest) => !workspace || (p as RequestsViewRow).workspace === workspace,
-    inWorkspaceTask: (t: { to: string | null; from: string | null }) =>
-      !workspace || (workspaceOf(t.to) || workspaceOf(t.from)) === workspace,
   };
 }
