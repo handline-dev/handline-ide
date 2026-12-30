@@ -40,14 +40,16 @@ test("a move with stop_sharing is the main person's own, and turns the main comp
 });
 
 test("the main computer's Share is turned off unless its person has a shared device of their own to make the main one", async (t) => {
-  const { daemon, client } = setup();
-  t.after(() => client.close());
+  const { daemon, client, net } = setup();
+  const member = second(daemon, net, { role: 'member', person: 'p1' });
+  const other = second(daemon, net, { role: 'owner', person: 'p3' });
+  t.after(() => [client, member, other].forEach((c) => c.close()));
   daemon.admin.lend({ id: 'd-theirs', name: 'Theirs', kind: 'mac', on: true, person: 'p3' });
   daemon.admin.lend({ id: 'd-mine', name: 'Mine', kind: 'mac', on: true, person: 'p1' });
   daemon.admin.shares.set({ key: 'share', node: 'n-d-theirs' }, 'team', 'p3');
   const approved = true;
   daemon.admin.shares.decide('n-d-theirs', approved, 'p1');
-  await client.start();
+  await Promise.all([client.start(), member.start(), other.start()]);
   const set = (value: 'off' | 'team', request_id: string) =>
     client.call('setting.set', { key: 'share', device: 'm-fake', value, request_id });
   await set('team', 'so-1');
@@ -55,4 +57,11 @@ test("the main computer's Share is turned off unless its person has a shared dev
   await set('team', 'so-3');
   daemon.admin.shares.set({ key: 'share', node: 'n-d-mine' }, 'team', 'p1');
   await assert.rejects(set('off', 'so-4'), (e: RpcError) => e.data?.gate === 'share');
+  // Without the owner role their person cannot move the data, so the Share goes off.
+  await member.call('setting.set', { key: 'share', device: 'm-fake', value: 'off', request_id: 'so-5' });
+  // Another owner with a shared device of their own is refused for the main computer, not for the person.
+  await assert.rejects(
+    other.call('setting.set', { key: 'share', device: 'm-fake', value: 'off', request_id: 'so-6' }),
+    (e: RpcError) => e.data?.gate === 'share',
+  );
 });

@@ -121,11 +121,7 @@ function shareSetting({ d, c, method, p, ok }: Call): { value: unknown } | null 
   if (method !== 'setting.set' || (p.key !== 'share' && p.key !== 'share_with') || p.device == null) return null;
   if ((p.reset === true) === (p.value !== undefined && p.value !== null)) throw badRequest('give value or reset, not both', 'value');
   const node = String(p.device);
-  const said = d.admin.shares.set(
-    { key: p.key, node },
-    p.reset === true ? null : p.value,
-    c.caller.kind === 'agent' ? OWNER : c.caller.key,
-  );
+  const said = d.admin.shares.set({ key: p.key, node }, p.reset === true ? null : p.value, askerOf(c));
   d.emit('device_asks', 'device.ask_changed', { agent: OWNER });
   const lent = [...d.admin.lent].find(([, l]) => l.node === node)?.[0];
   if (lent) d.emit('devices', 'device.changed', { data: d.admin.device(lent) });

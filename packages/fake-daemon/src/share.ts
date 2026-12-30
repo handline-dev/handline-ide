@@ -1,6 +1,8 @@
 // A machine's Share this Mac (whether it keeps the team's data and takes other people's work), set by its own person only, off by default.
 // It takes effect once an owner approved it. The main computer's is not turned off while its person may make another shared device of theirs main.
-import type { Device, Methods, Timestamp } from '@handline/contract';
+import { METHODS, type Device, type Methods, type Timestamp } from '@handline/contract';
+import { mayCall } from '#src/core.ts';
+import type { Asker } from '#src/devicemay.ts';
 import { badRequest, Failure, refused } from '#src/errors.ts';
 import { OWNER } from '#src/names.ts';
 
@@ -93,11 +95,18 @@ export class FakeShare {
     return { ...r, value, default: def, differs: value !== def, changed_by: own?.by ?? null, changed_at: own?.at ?? null };
   }
 
-  /** setting.set of share or share_with at node by person, null a reset; refused (gate person) for another person's machine. */
-  set(of: { key: 'share' | 'share_with'; node: string }, value: unknown, person: string): string {
+  /** setting.set of share or share_with at node by a caller (a person's key alone is an owner), null a reset; refused (gate person) for another person's machine. */
+  set(of: { key: 'share' | 'share_with'; node: string }, value: unknown, by: string | Asker): string {
     const { key, node } = of;
+    const { person, role } = typeof by === 'string' ? { person: by, role: 'owner' as const } : by;
     const whose = this.personOf(node);
     if (whose === undefined) throw new Failure('not_found', `no such device: ${node}`, { what: 'device' });
+    const off = key === 'share' && (value === null || value === 'off');
+    const mayMove = mayCall(role, METHODS['device.make_master'].role);
+    const movable = ([n, a]: [string, Asked]) => mayMove && !this.main(n) && a.state === 'approved' && this.personOf(n) === person;
+    // Before the person check, as the live daemon has it: another owner with a device to move the data to is told of the main computer.
+    if (off && this.main(node) && [...this.asked].some(movable))
+      throw refused({ gate: 'share', reason: 'this is the main computer: make another shared device the main one first' });
     if (whose !== person) throw refused({ gate: 'person', reason: 'only the person whose device it is sets it' });
     const at = Math.floor(Date.parse(this.now()) / 1000);
     if (key === 'share_with') {
@@ -109,10 +118,6 @@ export class FakeShare {
     }
     if (value !== null && !SHARE_CHOICES.includes(value as Share))
       throw badRequest("share is off, team or people; reset it for its person's default", 'value');
-    const off = value === null || value === 'off';
-    const movable = ([n, a]: [string, Asked]) => !this.main(n) && a.state === 'approved' && person === OWNER && this.personOf(n) === person;
-    if (off && this.main(node) && [...this.asked].some(movable))
-      throw refused({ gate: 'share', reason: 'this is the main computer: make another shared device the main one first' });
     if (value !== null && value === (this.shares.get(node)?.value ?? this.defaultOf())) return 'share is so already';
     if (value === null) this.shares.delete(node);
     else this.shares.set(node, { value: value as Share, by: person, at });
