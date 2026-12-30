@@ -142,8 +142,8 @@ const ShareShape = () => (
     <View style={s.asker}>
       <SkeletonLine width={140} kind="sub" />
     </View>
-    <View style={s.lines}>
-      {[300, 320, 210].map((width) => (
+    <View style={s.points}>
+      {[340, 210, 180].map((width) => (
         <SkeletonLine key={width} width={width} />
       ))}
     </View>
@@ -163,18 +163,22 @@ function Asker({ person, at }: { person: string | null; at?: string }) {
 }
 
 /* eslint-disable handline/copy -- the owner-approved words */
-/** What approving means; the device that keeps the team's data already gets no copy. */
+/** What approving means, point by point; the device that keeps the team's data already gets no copy. */
 function Meaning({ ask, keeps }: { ask: { name: string; person: string | null }; keeps?: boolean }) {
   const nameOf = useNameOf();
   const reader = ask.person && nameOf(ask.person).split(' ')[0];
-  const copies = `It will keep a copy of everyone’s chats and the team’s data${reader ? `, and ${reader} can read them` : ''}.`;
+  const points = keeps
+    ? [`Teammates’ agents can run on ${ask.name} too`, 'It already keeps the team’s tasks and chats']
+    : ['It keeps a copy of everyone’s chats and the team’s data', reader && `${reader} can read that copy`, 'It runs the team’s work'];
   return (
-    <>
-      <Txt style={s.center}>{keeps ? `Teammates’ agents can run on ${ask.name} too.` : copies}</Txt>
-      <Txt tone="muted" style={s.center}>
-        {keeps ? 'It already keeps the team’s tasks and chats.' : 'It will also run the team’s work.'}
-      </Txt>
-    </>
+    <View style={s.points}>
+      {points.filter(Boolean).map((point) => (
+        <View key={point} style={s.point}>
+          <Txt>•</Txt>
+          <Txt style={s.text}>{point}</Txt>
+        </View>
+      ))}
+    </View>
   );
 }
 /* eslint-enable handline/copy */
@@ -183,5 +187,7 @@ const s = StyleSheet.create({
   body: { paddingHorizontal: SIDE, paddingTop: 32, paddingBottom: 32, gap: 10, alignItems: 'center' },
   center: { textAlign: 'center' },
   asker: { paddingBottom: 12 },
-  lines: { alignItems: 'center' },
+  points: { alignSelf: 'stretch', gap: 6 },
+  point: { flexDirection: 'row', gap: 8 },
+  text: { flex: 1 },
 });
