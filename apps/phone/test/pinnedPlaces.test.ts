@@ -27,3 +27,25 @@ test('with nothing in progress Your turn is the first', () => {
   expect(p.turn.y).toBe(0);
   expect(p.covered.top).toBe(40);
 });
+
+test('Your turn is held whole above Done as soon as its own place would go under it', () => {
+  const list = { ...ys, turn: 530 };
+  expect(at(0, list).turn).toEqual({ y: 520, arrow: 'down' });
+  expect(at(0, list).done).toEqual({ y: 560, arrow: 'down' });
+  expect(at(0, list).covered.bottom).toBe(80);
+  // At its slot the list's own header takes over, at the same spot.
+  expect(at(10, list).turn).toEqual({ y: -1000, arrow: 'none' });
+  expect(at(10, list).covered.bottom).toBe(40);
+});
+
+test('with no Done, Your turn is held at the bottom of the view', () => {
+  const list = { ...ys, turn: 570, done: -1 };
+  expect(at(0, list).turn).toEqual({ y: 560, arrow: 'down' });
+  expect(at(10, list).turn).toEqual({ y: -1000, arrow: 'none' });
+  expect(at(0, { ...list, turn: 530 }).turn).toEqual({ y: -1000, arrow: 'none' });
+});
+
+test('Done is held whole at the bottom of the view, never half shown', () => {
+  expect(at(660).done).toEqual({ y: 560, arrow: 'down' });
+  expect(at(680).done).toEqual({ y: -1000, arrow: 'none' });
+});

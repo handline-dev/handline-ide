@@ -39,7 +39,8 @@ export function pinnedPlaces(at: { scrolled: number; inset: number; viewHeight: 
   hold('turn', ys.done);
   hold('done', ys.end);
   const holdBelow = (section: Section) => {
-    if (ys[section] < 0 || ys[section] <= seenBottom - 1) return;
+    // Held from where its own place would go below its slot: under the header held there already, or out of the view.
+    if (ys[section] < 0 || ys[section] <= seenBottom - places.covered.bottom - head) return;
     places.covered.bottom += head;
     places[section] = { y: viewHeight - places.covered.bottom, arrow: 'down' };
   };
