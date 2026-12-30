@@ -3,9 +3,11 @@ package phone
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net"
 	"slices"
+	"syscall"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -42,6 +44,31 @@ func (c *Client) dialNear(id string, m joined.Master) (*websocket.Conn, error) {
 		c.keepFound(id, m.Token, found)
 	}
 	return ws, err
+}
+
+// Until the person answers iOS's Local Network question, which the first dial on the network raises, every such dial fails at once with
+// "no route to host". A join waits this long for the answer, dialling again.
+const (
+	allowWait  = 30 * time.Second
+	allowEvery = time.Second
+)
+
+// onceAllowed is join, run again while its dial fails with no route to host and wait has not passed. Only the dial: an error past it may
+// come after the code was spent. A link with a relay ticket is run once: it has another way to the computer, and an attempt may spend
+// the ticket.
+func onceAllowed(pairing string, wait, every time.Duration, join func() (joined.Master, error)) (joined.Master, error) {
+	end := time.Now().Add(wait)
+	for {
+		m, err := join()
+		var op *net.OpError
+		if !errors.As(err, &op) || op.Op != "dial" || !errors.Is(op, syscall.EHOSTUNREACH) || time.Now().After(end) {
+			return m, err
+		}
+		if l, lerr := hlclient.ReadLink(pairing); lerr != nil || l.Ticket != "" {
+			return m, err
+		}
+		time.Sleep(every)
+	}
 }
 
 // heardOn is lan as a browser: what it heard at addresses an announcement may name.

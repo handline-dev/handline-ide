@@ -188,7 +188,9 @@ func (c *Client) Join(pairing, name string) (string, error) {
 	if err := c.edit(func(list []cluster) []cluster { return append(list, cluster{ID: id, Left: true}) }); err != nil {
 		return "", err
 	}
-	m, err := hlclient.Join(id, pairing, name, "ios", "", "", c.signedInAt()...)
+	m, err := onceAllowed(pairing, allowWait, allowEvery, func() (joined.Master, error) {
+		return hlclient.Join(id, pairing, name, "ios", "", "", c.signedInAt()...)
+	})
 	if err != nil {
 		return "", errors.Join(err, c.forgetListed(id))
 	}

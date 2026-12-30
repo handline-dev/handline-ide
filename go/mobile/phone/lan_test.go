@@ -2,8 +2,13 @@ package phone
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net"
 	"slices"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/kit/joined"
 )
@@ -48,6 +53,38 @@ func TestAPhoneLooksOnTheNetworkWhenNoStoredAddressAnswers(t *testing.T) {
 	hello(t, c, n)
 	if fp := next(t, lan.asked, "a look on the network"); fp != pinned {
 		t.Fatalf("looked for %q, want %q", fp, pinned)
+	}
+}
+
+// The first join on a network fails while iOS asks about it, and goes through once allowed.
+func TestAJoinWaitsForTheLocalNetworkAnswer(t *testing.T) {
+	const wifi = "https://192.168.0.7:5/#pair=c&fp=" + pinned + "&sg=" + pinned
+	blocked := fmt.Errorf("cannot reach: %w", &net.OpError{Op: "dial", Err: syscall.EHOSTUNREACH})
+	midway := fmt.Errorf("join again: %w", &net.OpError{Op: "read", Err: syscall.EHOSTUNREACH})
+	for name, tc := range map[string]struct {
+		link  string
+		wait  time.Duration
+		fails []error
+		tries int
+		ok    bool
+	}{
+		"allowed":        {wifi, time.Minute, []error{blocked, blocked}, 3, true},
+		"another error":  {wifi, time.Minute, []error{errors.New("refused")}, 1, false},
+		"after the dial": {wifi, time.Minute, []error{midway}, 1, false},
+		"never allowed":  {wifi, 0, []error{blocked, blocked}, 1, false},
+		"a relay ticket": {wifi + "&tk=t", time.Minute, []error{blocked}, 1, false},
+	} {
+		tries := 0
+		_, err := onceAllowed(tc.link, tc.wait, time.Millisecond, func() (joined.Master, error) {
+			tries++
+			if tries <= len(tc.fails) {
+				return joined.Master{}, tc.fails[tries-1]
+			}
+			return joined.Master{}, nil
+		})
+		if tries != tc.tries || (err == nil) != tc.ok {
+			t.Errorf("%s: %d tries, %v", name, tries, err)
+		}
 	}
 }
 
