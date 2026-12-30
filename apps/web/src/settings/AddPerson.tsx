@@ -11,6 +11,7 @@ import { openModal } from '#src/ui/modal.tsx';
 import { StepModal, StepPart } from '#src/ui/StepModal.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { useCopy } from '#src/ui/copy.ts';
+import { useFirstInvite } from '#src/settings/FirstInvite.tsx';
 import { useMasterSignIn } from '#src/settings/data/signIn.ts';
 import { SignInButtons } from '#src/settings/SignInButtons.tsx';
 import { PersonPreview } from '#src/settings/PersonFace.tsx';
@@ -57,23 +58,27 @@ function RoleStep({ made }: { made: (link: string) => void }) {
   const [role, setRole] = useKept<Person['role']>('add-person:role', 'member');
   const w = usePeopleWrites();
   const call = useAction();
+  const first = useFirstInvite();
+  const create = () =>
+    first
+      .apply()
+      .then(() => w.invite(role))
+      .then((r) => made(r.link));
   return (
     <StepPart
       footer={
         <>
           <span className="flex-1" />
-          <Button
-            variant="primary"
-            icon={<Link2 />}
-            busy={call.busy}
-            onClick={() => void call.go(() => w.invite(role).then((r) => made(r.link)))}
-          >
+          <Button variant="primary" icon={<Link2 />} busy={call.busy} onClick={() => void call.go(create)}>
             Create link
           </Button>
         </>
       }
     >
-      <ChoiceList label="Role" rows={ROLES} value={role} onPick={setRole} />
+      <div className="flex flex-col gap-3">
+        <ChoiceList label="Role" rows={ROLES} value={role} onPick={setRole} />
+        {first.words}
+      </div>
     </StepPart>
   );
 }

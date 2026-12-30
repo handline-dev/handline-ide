@@ -19,6 +19,9 @@ export type Item =
 /** A copy that is not stopped keeps up, or is held by the daemon on its own: it counts. */
 const counts = (c: Copy) => c.state !== 'stopped';
 
+/** The tasks and chats are on one machine while another of the team's could be shared to keep a copy. */
+export const lacksCopy = (status: Status) => status.shareable && status.chats.filter(counts).length < 2;
+
 export const copiesWord = (n: number) => (n === 1 ? '1 copy' : `${n} copies`);
 export const branchesWord = (n: number) => (n === 1 ? '1 branch' : `${n} branches`);
 const foldersWord = (n: number) => (n === 1 ? '1 folder' : `${n} folders`);

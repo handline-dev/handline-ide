@@ -8,6 +8,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useInstalls } from '#src/install/InstallModal.tsx';
 import { InstallAlertRow } from '#src/requests/InstallAlertRow.tsx';
 import { MacAlertRow } from '#src/requests/MacAlertRow.tsx';
+import { NoCopyRow, useNoCopy } from '#src/requests/NoCopyRow.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
 import { ServiceRow, useServiceDown } from '#src/requests/ServiceRow.tsx';
 import { useAllRequests } from '#src/requests/shared.tsx';
@@ -22,7 +23,8 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
   const rows = all.flatMap((a) => a.data.alerts.map((p) => ({ cluster: a.cluster, p, key: `${a.cluster}/${p.source}:${p.id ?? p.task}` })));
   const byCluster = new Map(all.map((a) => [a.cluster, a.data.alerts.flatMap((p) => clearable(p) ?? [])]));
   const failedInstalls = useInstalls().failed;
-  const count = rows.length + failedInstalls.length + (down ? 1 : 0);
+  const noCopy = useNoCopy();
+  const count = rows.length + failedInstalls.length + (down ? 1 : 0) + (noCopy ? 1 : 0);
   const running = useRunningActions();
   return (
     <Popover
@@ -50,6 +52,7 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
         </div>
         {count === 0 && <p className="px-2 py-1.5 text-muted">No alerts</p>}
         {down && <ServiceRow />}
+        {noCopy && <NoCopyRow onOpened={() => setShown(false)} />}
         {failedInstalls.map((i) => (
           <InstallAlertRow key={i.tool} tool={i.tool} onOpened={() => setShown(false)} />
         ))}
