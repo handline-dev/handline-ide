@@ -1,35 +1,45 @@
-// One agent's settings, the same page from its tab and from Settings: its spend and own values, what it learned (each lesson removable),
-// its schedules, what its sandbox allows and what it reaches.
+// One agent's settings, the same page from its tab and from Settings: its spend and own values, its memory and what it learned (a row each,
+// opening the list in the page's place), its schedules, what its sandbox allows and what it reaches.
 import { Linked } from '#src/ui/Markdown.tsx';
 import { count, day } from '@handline/app-core/shared';
-import type { ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import { undoable, useLessons, useWrite } from '@handline/app-data';
 import { ChevronDown, Lightbulb, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Block } from '#src/settings/Meter.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { Memory, Role } from '#src/settings/AgentContext.tsx';
+import { ListRows, Memory, Role, type AgentList } from '#src/settings/AgentContext.tsx';
 import { AllowRules } from '#src/settings/AllowRules.tsx';
 import { Sandbox } from '#src/settings/SandboxBlock.tsx';
 import { Schedules } from '#src/settings/Schedules.tsx';
 import { AgentReach, AgentValues } from '#src/settings/AgentSettings.tsx';
 import { DeviceLine } from '#src/settings/DeviceControls.tsx';
 import { useAgentDevice } from '#src/settings/data/devices.ts';
+import { BackLink, SettingsBar } from '#src/settings/SettingsBar.tsx';
+import { useKept } from '@handline/app-react';
 
 /** Lessons shown before the rest fold into "N more". */
 const SHOWN = 8;
 
-/** `bar`: Settings' navigation bar over the page. */
-export function AgentPage({ agent, bar }: { agent: string; bar?: ReactNode }) {
+/** `bar`: Settings' navigation bar over the page, its title the agent's name; over an open list a link by that name leads to the page. */
+export function AgentPage({ agent, bar }: { agent: string; bar?: ComponentProps<typeof SettingsBar> & { title: string } }) {
   const device = useAgentDevice(agent);
+  const [list, setList] = useKept<AgentList | undefined>(`settings-list:${agent}`, undefined);
+  const close = () => setList(undefined);
+  if (list)
+    return (
+      <SettingsPage key={list} keep={`settings-agent-${agent}-${list}`} bar={<BackLink to={bar?.title ?? 'Settings'} back={close} />}>
+        {list === 'memory' ? <Memory agent={agent} /> : <Lessons agent={agent} />}
+      </SettingsPage>
+    );
   return (
-    <SettingsPage keep={`settings-agent-${agent}`} bar={bar}>
+    <SettingsPage key="page" keep={`settings-agent-${agent}`} bar={bar && <SettingsBar {...bar} />} top={bar ? 'pt-3' : 'pt-6'}>
       {device && <DeviceLine device={device} />}
       <AgentValues agent={agent} />
-      <Role agent={agent} />
-      <Memory agent={agent} />
-      <Lessons agent={agent} />
+      <Role agent={agent}>
+        <ListRows agent={agent} open={setList} />
+      </Role>
       <Schedules agent={agent} />
       <AllowRules agent={agent} />
       <Sandbox agent={agent} />

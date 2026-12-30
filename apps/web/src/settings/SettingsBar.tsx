@@ -23,16 +23,7 @@ export function SettingsBar({
 }) {
   return (
     <div className="flex w-full flex-col items-start gap-1">
-      <span className="-ml-1 flex min-w-0">
-        <button
-          type="button"
-          onClick={back}
-          className="app-no-drag flex min-w-0 items-center gap-0.5 rounded-md py-1 pr-2 text-sm text-accent hover:text-fg"
-        >
-          <ChevronLeft size={18} className="shrink-0" />
-          <span className="truncate">{backTo}</span>
-        </button>
-      </span>
+      <BackLink to={backTo} back={back} />
       <span className="flex w-full min-w-0 items-center gap-2">
         <span className="flex min-w-0 flex-1 items-center gap-2 font-semibold text-fg">
           {icon}
@@ -42,5 +33,21 @@ export function SettingsBar({
         {end}
       </span>
     </div>
+  );
+}
+
+/** "‹ Devices": back to where a detail page was opened from. */
+export function BackLink({ to, back }: { to: string; back: () => void }) {
+  return (
+    <span className="-ml-1 flex min-w-0">
+      <button
+        type="button"
+        onClick={back}
+        className="app-no-drag flex min-w-0 items-center gap-0.5 rounded-md py-1 pr-2 text-sm text-accent hover:text-fg"
+      >
+        <ChevronLeft size={18} className="shrink-0" />
+        <span className="truncate">{to}</span>
+      </button>
+    </span>
   );
 }

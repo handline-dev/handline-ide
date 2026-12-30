@@ -19,7 +19,6 @@ import { SettingsMenu } from '#src/settings/SettingsMenu.tsx';
 import { SettingsSelect } from '#src/settings/SettingsSelect.tsx';
 import { WorkspaceSettings } from '#src/settings/WorkspaceSettings.tsx';
 import { AgentPage } from '#src/settings/AgentPage.tsx';
-import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { Bot } from 'lucide-react';
 import { OfflineCluster } from '#src/settings/OfflineCluster.tsx';
 import type { Section, SettingsTarget } from '#src/settings/open.ts';
@@ -106,7 +105,7 @@ function AgentInSettings({ agent, ws, back }: { agent: string; ws: string; back:
   return (
     <AgentPage
       agent={agent}
-      bar={<SettingsBar title={nameOf(agent)} icon={<Bot size={16} className="shrink-0 text-muted" />} back={back} backTo={wsName} />}
+      bar={{ title: nameOf(agent), icon: <Bot size={16} className="shrink-0 text-muted" />, back, backTo: wsName }}
     />
   );
 }
