@@ -29,6 +29,7 @@ export const SETTINGS = {
   "fold_required": { label: "Fold redone commits", group: "Review", scopes: ["cluster","workspace"], kind: "bool", default: null, effect: "told" },
   "land_by": { label: "Merged by", group: "Review", scopes: ["cluster","workspace"], kind: "text", default: null, effect: "told" },
   "land_check": { label: "Merge check", group: "Review", scopes: ["cluster","workspace"], kind: "text", default: null, effect: "told" },
+  "handoff_check": { label: "Handoff check", group: "Review", scopes: ["cluster","workspace"], kind: "text", default: null, effect: "told" },
   "screen_check_by": { label: "Screen checked by", group: "Review", scopes: ["cluster","workspace"], kind: "text", default: null, effect: "told" },
   "office_arrange": { label: "Who else arranges the office", group: "Town", scopes: ["cluster","workspace"], kind: "choice", choices: ["lead","team"], default: null, effect: "told" },
   "office_hang": { label: "Team hangs things in the office", group: "Town", scopes: ["cluster","workspace"], kind: "bool", default: null, effect: "told" },

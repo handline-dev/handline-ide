@@ -46,6 +46,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `screen.icon` | member |  | `bundle` | `{mime, data}` | `not_found`, `bad_request` |  | not cached |
 | `screen.always` | member |  | none | `{apps}` | `bad_request` |  | `screen-always`, fed by agents |
 | `screen.always_remove` | owner | yes | `bundle`, `request_id` | `Accepted & {removed}` | `refused`, `bad_request` | role | authored: remove always-allowed app |
+| `land.handoff` | agent (only agent) |  | `agent`, `task`, `to` | `{command}` | `refused`, `bad_request` | not_self | not cached |
 | `land.check` | agent (only agent) |  | `agent`, `tip` | `{ok, why}` | `refused`, `bad_request` | not_self | not cached |
 
 ### `hello`
@@ -211,6 +212,10 @@ The apps a person answered Always allow for, newest first: any agent captures th
 ### `screen.always_remove`
 
 A person takes an app off the always list: its next capture is asked again. An app not on the list is accepted with removed false, so a retried tap is no error. An agent or member caller is refused, gate role. Emits screen.always_changed on the agents topic when the list changed.
+
+### `land.handoff`
+
+The command hl runs before the agent hands the task to `to`: the workspace's handoff_check when `to` is the task's land_by agent, and the agent neither lands nor holds the task's open screen check; else empty. It runs at the top of the agent's repository with the commit handed on in HANDLINE_HANDOFF_TIP; exit 0 hands the task on, 125 to 127 or a run past 110 seconds hands it on unchecked, and any other exit refuses the handoff.
 
 ### `land.check`
 

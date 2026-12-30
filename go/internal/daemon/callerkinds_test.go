@@ -36,6 +36,7 @@ func TestAPairedDeviceIsRefusedTheMethodsOfAnAgentsOwnSession(t *testing.T) {
 			"screen.see":     screen,
 			"screen.control": screen,
 			"land.check":     fmt.Sprintf(`{"agent":%q,"tip":"abc1234"}`, bob),
+			"land.handoff":   fmt.Sprintf(`{"agent":%q,"task":1,"to":"lander"}`, bob),
 			"task.progress":  `{"note":"x","request_id":"p1"}`,
 			"progress.get":   `{}`,
 			"lesson.add":     `{"text":"x","task":1,"request_id":"l1"}`,

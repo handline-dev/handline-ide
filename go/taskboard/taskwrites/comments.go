@@ -103,6 +103,7 @@ func Register(s *rpc.Server, home string, tell Teller, decide CardDecider, pages
 	s.Register("progress.get", rpc.Method{Handler: progressGet})
 	s.Register("task.begin", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) { return begin(c, p) }})
 	s.Register("task.handoff", rpc.Method{Waits: true, Handler: handoffMethod(home, tell)})
+	s.Register("land.handoff", rpc.Method{Read: true, Handler: landHandoffMethod})
 	s.Register("task.turn.pop", rpc.Method{Waits: true, Handler: turnPopMethod(home, tell)})
 	s.Register("task.new", rpc.Method{Waits: true, Handler: newMethod(home, tell)})
 	s.Register("task.edit", rpc.Method{Waits: true, Handler: editMethod(home, tell)})

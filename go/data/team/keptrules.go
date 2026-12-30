@@ -30,6 +30,8 @@ const (
 	RuleFoldRequired  = "fold_required"
 	RuleLandBy        = "land_by"
 	RuleLandCheck     = "land_check"
+	// RuleHandoffCheck is the command hl runs, where the work was done, before it is handed to land_by: a failure keeps it there.
+	RuleHandoffCheck = "handoff_check"
 	// RuleScreenCheckBy is the agent a finish with screen work goes to for a design check before it is Ready for the founder: it passes the
 	// finish on or sends it back to its maker. "" for no check.
 	RuleScreenCheckBy = "screen_check_by"
@@ -52,7 +54,7 @@ var ModeOrder = []string{"plan", "default", "acceptEdits", "auto"}
 
 // ruleOrder is the order rules are listed and rendered in.
 var ruleOrder = []string{RuleAccounts, RuleAgentCap, RuleToolsDeny, RuleModeMax, RuleReviewRequired, RuleSummaryRequired, RuleFoldRequired, RuleLandBy,
-	RuleLandCheck, RuleScreenCheckBy, RuleOfficeArrange, RuleOfficeHang}
+	RuleLandCheck, RuleHandoffCheck, RuleScreenCheckBy, RuleOfficeArrange, RuleOfficeHang}
 
 // atNextStart are the rules a running session keeps until its next start.
 var atNextStart = []string{RuleToolsDeny, RuleModeMax}
@@ -116,7 +118,7 @@ func ParseRule(key string, v any) (any, error) {
 			}
 		}
 		return out, nil
-	case key == RuleLandBy || key == RuleLandCheck || key == RuleScreenCheckBy:
+	case key == RuleLandBy || key == RuleLandCheck || key == RuleHandoffCheck || key == RuleScreenCheckBy:
 		s, ok := v.(string)
 		if !ok {
 			return nil, fmt.Errorf("%s is text, empty for no rule", key)

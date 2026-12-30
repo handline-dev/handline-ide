@@ -103,6 +103,8 @@ export const NOT_QUERIES = [
   'permission.ask',
   // `hl land check`: a workspace's land_check before a push.
   'land.check',
+  // `hl task handoff`: the check its workspace runs before work goes to the lander.
+  'land.handoff',
   // `hl traffic`: what the network doors carried per kind of device. No screen reads it.
   'traffic.get',
   // `hl chats`: the person's own Claude Code and Codex chats on a machine. No screen reads them.

@@ -35,6 +35,7 @@ const KINDS: Record<Key, { valid: (v: unknown) => boolean; kind: string; on: (v:
   land_by: { valid: (v) => typeof v === 'string', kind: "an agent's name or key (its key is kept)", on: (v) => v !== '' },
   screen_check_by: { valid: (v) => typeof v === 'string', kind: "an agent's name or key (its key is kept)", on: (v) => v !== '' },
   land_check: { valid: (v) => typeof v === 'string', kind: 'a shell command', on: (v) => v !== '' },
+  handoff_check: { valid: (v) => typeof v === 'string', kind: 'a shell command', on: (v) => v !== '' },
   office_arrange: {
     valid: (v) => v === '' || ARRANGERS.includes(v as string),
     kind: `empty, ${ARRANGERS.join(' or ')}`,

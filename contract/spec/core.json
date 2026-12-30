@@ -7912,6 +7912,66 @@
    "description": "An app not on the list is accepted with removed false, so a retried tap is no error. An agent or member caller is refused, gate role. Emits screen.always_changed on the agents topic when the list changed."
   },
   {
+   "name": "land.handoff",
+   "summary": "The command hl runs before the agent hands the task to `to`: the workspace's handoff_check when `to` is the task's land_by agent, and the agent neither lands nor holds the task's open screen check; else empty. It runs at the top of the agent's repository with the commit handed on in HANDLINE_HANDOFF_TIP; exit 0 hands the task on, 125 to 127 or a run past 110 seconds hands it on unchecked, and any other exit refuses the handoff.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/Who"
+     }
+    },
+    {
+     "name": "task",
+     "required": true,
+     "schema": {
+      "type": "integer"
+     }
+    },
+    {
+     "name": "to",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "command": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "command"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "not_self"
+   ],
+   "x-callers": [
+    "agent"
+   ],
+   "x-app-cache": false
+  },
+  {
    "name": "land.check",
    "summary": "Whether what the agent would push to the default branch (its commit tip) lands only screen work an OK was given for; the workspace's land_check runs it as hl land check before a push. why is the refusal, or on a pass in a workspace with no land gate, that it has none.",
    "paramStructure": "by-name",

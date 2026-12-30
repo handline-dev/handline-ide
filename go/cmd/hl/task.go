@@ -408,6 +408,9 @@ func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
 	if v, given := p.opt("--no-screen"); given {
 		params["no_screen"] = v
 	}
+	if branch, _ := p.opt("--branch"); !handoffCheck(c, tid, p.pos[1], branch) {
+		return 1, true
+	}
 	return said(c.Write("task.handoff", params)), true
 }
 

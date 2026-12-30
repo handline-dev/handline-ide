@@ -3,7 +3,8 @@
 # Usage: tools/check.sh [--group apps|files|go|go-lint|contract|fakes|secrets|app-smoke|skew] [--shard <go-shard.sh name>] [--plan] [<base>]
 # (base: origin/main when it exists, else main). The last line is `check.sh: PASS` or `check.sh: FAIL <groups>`.
 # A local run with no group does the quick checks first (files, lint of the changed files, duplicate code, layers) and stops there when one
-# fails, before the long suites; CHECK_ALL=1 runs everything anyway.
+# fails, before the long suites; CHECK_ALL=1 runs everything anyway. CHECK_QUICK=1 runs the quick checks alone (tools/handoff-check.sh),
+# exit 125 when it cannot start them.
 
 # No group runs all of them on the change against <base>; Go groups run for a change outside docs/ and design/. go tests only the modules
 # tools/go-modules.py selects (a shard of another module says so and passes); without --shard, the packages the change reaches in them
@@ -19,6 +20,8 @@ while [ $# -gt 0 ]; do
         *) break ;;
     esac
 done
+# Read once and not passed on: the tests this runs start check.sh themselves.
+quick="${CHECK_QUICK:-}"; unset CHECK_QUICK
 if [ $# -ge 1 ]; then base="$1"
 elif git rev-parse --verify -q origin/main >/dev/null; then base=origin/main
 else base=main; fi
@@ -49,7 +52,7 @@ if [ -n "$plan" ]; then printf 'kind=%s\napps=%s\n' "$kind" "$apps"; exit 0; fi
 # A local run of everything on a clean tree that already passed is not run again: the lander's rebase often leaves the tree its builder
 # checked. The record is per tree and plan (tools/check_passed.py).
 remember=""
-if [ -z "$group" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "$(git status --porcelain)" ]; then
+if [ -z "$group$quick" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "$(git status --porcelain)" ]; then
     remember="kind=$kind,apps=$apps,full=${CHECK_FULL:-}"
     if when="$(tools/check_passed.py lookup "$remember" 2>/dev/null)"; then echo "check.sh: PASS (this tree passed at $when)" >&2; exit 0; fi
 fi
@@ -64,6 +67,7 @@ if [ "$kind" = go ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
     free_gb="$(df -Pk "${TMPDIR:-/tmp}" | awk 'NR==2 {printf "%d", $4 / 1048576}')"
     if [ "${free_gb:-0}" -lt "${CHECK_MIN_FREE_GB:-5}" ]; then
         echo "tools/check.sh: only ${free_gb} GB free (floor ${CHECK_MIN_FREE_GB:-5} GB): not starting. Free space (tools/gocache_prune.py --cap-gb 10, old worktrees: tools/prune_worktrees.py) and run again." >&2
+        [ -z "$quick" ] || exit 125
         exit 1
     fi
 fi
@@ -72,7 +76,8 @@ want() { [ -z "$group" ] || [ "$group" = "$1" ]; }
 # A Go group has nothing to run for a change that is not Go.
 golike() { [ "$kind" = go ] && { want go || want go-lint || want contract || want fakes || [ "$group" = skew ]; }; }
 # The heavy children of a local run wait for a slot on the machine and run niced and narrower than its cores (tools/checkgate.py); CI runs them as they are.
-heavy() { tools/checkgate.py run "$@"; }
+# The quick checks alone take no slot, as the commit hook: a handoff does not wait for another worktree's full check.
+heavy() { if [ -n "$quick" ]; then "$@"; else tools/checkgate.py run "$@"; fi; }
 gotest() {
     if [ -n "${GITHUB_ACTIONS:-}" ]; then tools/leakcheck.py run --dir "$RUNNER_TEMP/hlc" tools/test-go.sh "$@"
     else heavy tools/test-go.sh "$@"; fi
@@ -125,7 +130,8 @@ group_files() {
     [ -n "$base" ] || return "$r"
     python3 tools/pr_checks.py files "$base" || r=1
     # Before the push: a commit not by the account gh pushes as. CI reads its event's account instead (commit-identity.yml, pr-rules.yml).
-    [ -n "${GITHUB_ACTIONS:-}" ] || python3 tools/localrefs.py authors "$base..HEAD" || r=1
+    # The quick checks leave it to the push: it asks GitHub, and a session that cannot would be refused its handoff.
+    [ -n "${GITHUB_ACTIONS:-}$quick" ] || python3 tools/localrefs.py authors "$base..HEAD" || r=1
     # Nor one without its Release-note line; CI reads the pushed range instead (commit-identity.yml).
     [ -n "${GITHUB_ACTIONS:-}" ] || python3 tools/release_notes.py --check "$base..HEAD" || r=1
     pretty="$(git diff --name-only --no-renames --diff-filter=AM "$base...HEAD" |
@@ -248,7 +254,7 @@ if golike; then
 fi
 if [ "$kind" = none ]; then echo "nothing changed against $base: no tests to run" >&2; fi
 want secrets && { group_secrets || fail secrets; }
-if [ "$group" = app-smoke ] || { [ -z "$group" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ "$(uname -s)" = Darwin ] &&
+if [ "$group" = app-smoke ] || { [ -z "$group$quick" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ "$(uname -s)" = Darwin ] &&
     grep -qE '^apps/electron/src/(main|owner|own|follow|follow-app|leftovers|relaunch|window-place)\.ts$|^apps/electron/(launch|build)\.ts$|^tools/app-smoke\.mjs$' <<< "$changed"; }; then
     group_smoke || fail app-smoke
 fi
@@ -258,7 +264,8 @@ if [ -z "$group" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "${CHECK_ALL:-}" ] &&
     [ "$apps" != turbo ] || tools/dupes.sh || fail apps
     [ ${#failed[@]} != 0 ] || quick_go || fail go
 fi
-if [ ${#failed[@]} != 0 ] && [ -z "$group" ] && [ -z "${CHECK_ALL:-}" ]; then
+if [ -n "$quick" ]; then :
+elif [ ${#failed[@]} != 0 ] && [ -z "$group" ] && [ -z "${CHECK_ALL:-}" ]; then
     echo "check.sh: a quick check failed: the long suites are not run (CHECK_ALL=1 runs them anyway)" >&2
 else
     if [ "$kind" = go ] && [ -z "$group" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "${CHECK_GATE_HELD:-}" ]; then

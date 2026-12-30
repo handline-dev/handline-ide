@@ -52,7 +52,16 @@ const env = (name: string, value: string): Item => ({
 /** The registry's settings the fake does not list; every other one is a row, so a new setting is listed. */
 const UNLISTED = new Set<RegistryKey>([
   ...(['default_model_codex', 'default_effort_codex', 'recent_asks', 'network_addresses', 'dev_mode', 'read_deadline'] as const),
-  ...(['fold_required', 'land_check', 'screen_check_by', 'office_arrange', 'office_hang', 'mode_max', 'tools_deny'] as const),
+  ...([
+    'fold_required',
+    'land_check',
+    'handoff_check',
+    'screen_check_by',
+    'office_arrange',
+    'office_hang',
+    'mode_max',
+    'tools_deny',
+  ] as const),
   ...(['browser', 'sandbox', 'sandbox_allow', 'session_mode', 'repo', 'account_split', 'accounts', 'agent_cap', 'cluster_name'] as const),
   ...(['icon', 'tint', 'on', 'label', 'recover', 'paused', 'cycle', 'cycle_end', 'plan_fee'] as const),
 ]);

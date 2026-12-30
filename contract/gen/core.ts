@@ -1656,6 +1656,13 @@ export interface CoreMethods {
     /** false when the app was not on the list. */
     removed: boolean;
   } };
+  "land.handoff": { params: {
+  agent: Who;
+  task: number;
+  to: string;
+}; result: {
+    command: string;
+  } };
   "land.check": { params: {
   agent: Who;
   tip: string;
@@ -1707,11 +1714,12 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "screen.icon": { role: "member", callers: null, write: false, since: 1 },
   "screen.always": { role: "member", callers: null, write: false, since: 1 },
   "screen.always_remove": { role: "owner", callers: null, write: true, since: 1 },
+  "land.handoff": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "land.check": { role: "agent", callers: ["agent"], write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.slow" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "work.committed" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.see" | "screen.control" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.slow" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "work.committed" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.see" | "screen.control" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.handoff" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
@@ -1740,6 +1748,7 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
   "screen.picture": false,
   "screen.icon": false,
   "screen.always": {"resource": "screen-always", "feed": "agents"},
+  "land.handoff": false,
   "land.check": false,
 };
 
