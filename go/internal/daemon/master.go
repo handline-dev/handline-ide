@@ -287,6 +287,7 @@ func (d *Daemon) outrankedBy(doors []runner.NodeDoor) bool {
 // has main stop the tick and start it again: as a runner, which sets this board aside unchanged.
 func (d *Daemon) becomeRunner(m joined.Master) {
 	d.master.hold(d.ownName() + " is no longer the main computer: it joins the main computer at " + m.First())
+	d.replaceRunnerSessions()
 	m.Keys = d.relayKeys()
 	if err := joined.KeepSetAside(d.cfg.Home, joined.SetAside{Since: time.Now().Unix(), Master: m.Number}); err != nil {
 		d.cfg.Log("master: the set-aside board was not noted: %v", err)

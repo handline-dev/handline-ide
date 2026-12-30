@@ -388,6 +388,14 @@ func (r *Runner) rescue(agent string, observed session) (left string) {
 	if !ok || !s.same(observed) {
 		return ""
 	}
+	var live map[string]bool
+	if r.cfg.Term != nil {
+		live = r.cfg.Term.ListTerminals()
+		if live == nil {
+			r.cfg.Log("runner: %s: terminal list unavailable, rescue waits for the next look", agent)
+			return s.Folder
+		}
+	}
 	if s.Folder != "" && !s.Rescued {
 		where, err := r.rescueBranch(agent, s.Session, s.Folder)
 		r.mu.Lock()
@@ -418,11 +426,13 @@ func (r *Runner) rescue(agent string, observed session) (left string) {
 			r.cfg.Log("runner: %s: %v", agent, err)
 		}
 	}
-	if r.cfg.Term != nil && r.cfg.Term.ListTerminals()[s.Handle] {
-		if _, err := r.closeLocked(agent, s.Handle); err != nil {
-			r.cfg.Log("runner: %s: its session %s did not stop: %v", agent, s.Handle, err)
+	if r.cfg.Term != nil {
+		if live[s.Handle] {
+			if _, err := r.closeLocked(agent, s.Handle); err != nil {
+				r.cfg.Log("runner: %s: its session %s did not stop: %v", agent, s.Handle, err)
+			}
+			return left
 		}
-		return left
 	}
 	if err := r.forgetSession(agent, s); err != nil {
 		r.cfg.Log("runner: %s: %v", agent, err)

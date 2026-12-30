@@ -370,6 +370,11 @@ func TestLaunchForwardsTheRunnersCLIPathsAndCodexVersion(t *testing.T) {
 	if _, err := runner.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": home, "command": "claude"}); err != nil {
 		t.Fatal(err)
 	}
+	runner.mu.Lock()
+	kept := runner.sessions["bob"]
+	kept.MemoryUnknown = true
+	runner.sessions["bob"] = kept
+	runner.mu.Unlock()
 	dir := paths.AccountsDir(home)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -390,6 +395,12 @@ func TestLaunchForwardsTheRunnersCLIPathsAndCodexVersion(t *testing.T) {
 	result, err := runner.launch(link, "bob", nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	runner.mu.Lock()
+	unknown := runner.sessions["bob"].MemoryUnknown
+	runner.mu.Unlock()
+	if unknown {
+		t.Fatal("launch did not clear unknown memory")
 	}
 	argv, _ := result.(map[string]any)["argv"].([]any)
 	if len(argv) != 2 || argv[0] != filepath.Join(dir, "codex") || argv[1] != filepath.Join(paths.AccountsDir(accountsHome), "settings") {

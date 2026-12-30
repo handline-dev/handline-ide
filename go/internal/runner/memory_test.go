@@ -1,6 +1,38 @@
 package runner
 
-import "testing"
+import (
+	"encoding/json"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+func TestAgentFilesWithUnknownAndLegacyMemory(t *testing.T) {
+	home := t.TempDir()
+	r := &Runner{cfg: Config{Home: home}}
+	for _, test := range []struct {
+		name, stored string
+		want         []string
+	}{
+		{"unknown", `{"agent":"agents/a2","memory_unknown":true}`, []string{"agents/a2/handoff.md"}},
+		{"legacy", `{"agent":"agents/a2"}`, []string{"agents/a2/memory", "agents/a2/handoff.md"}},
+		{"shared", `{"agent":"agents/a2","memory":"agents/a1/memory"}`, []string{"agents/a1/memory", "agents/a2/handoff.md"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var saved session
+			if err := json.Unmarshal([]byte(test.stored), &saved); err != nil {
+				t.Fatal(err)
+			}
+			want := make([]string, len(test.want))
+			for i, path := range test.want {
+				want[i] = filepath.Join(home, path)
+			}
+			if got := r.agentFiles(saved); !reflect.DeepEqual(got, want) {
+				t.Fatalf("agent files = %v, want %v", got, want)
+			}
+		})
+	}
+}
 
 // A temp's memory is its agent's folder: it goes up as memory/<file>, its note as its own, and a launch on that folder sees the agent's
 // session working in it.

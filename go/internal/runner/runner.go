@@ -237,8 +237,9 @@ type session struct {
 	Pid     int    `json:"pid"`
 	Agent   string `json:"agent,omitempty"`
 	// Memory is the memory folder under the home its launch named: the agent's own, or a temp's agent's; "" for Agent's own.
-	Memory string `json:"memory,omitempty"`
-	Folder string `json:"folder,omitempty"` // the folder it was opened in: the agent's worktree, whose commits the main computer copies
+	Memory        string `json:"memory,omitempty"`
+	MemoryUnknown bool   `json:"memory_unknown,omitempty"`
+	Folder        string `json:"folder,omitempty"` // the folder it was opened in: the agent's worktree, whose commits the main computer copies
 	// Rescued is that what its worktree held was put on a rescue branch: the master no longer places it here.
 	Rescued bool `json:"rescued,omitempty"`
 	// Committed is the commit its worktree's HEAD last stood at when the post-commit hook ran, and Repo the repository folder the
@@ -328,6 +329,7 @@ func Start(cfg Config) (*Runner, error) {
 		}
 		r.splitStopped()
 	}
+	savedSessions := maps.Clone(r.sessions)
 	r.local = rpc.NewServer(cfg.Auth, cfg.Sha, 0, "local", cfg.Log)
 	r.local.Register("work.committed", rpc.Method{Role: "agent", Handler: r.committed})
 	r.local.Register("node.promote", rpc.Method{Waits: true, Handler: r.promote})
@@ -355,6 +357,12 @@ func Start(cfg Config) (*Runner, error) {
 		go r.accept()
 	}
 	r.openRelayDoor()
+	for agent, session := range savedSessions {
+		if session.Folder != "" {
+			r.wg.Add(1)
+			go func() { defer r.wg.Done(); r.noteCommit(agent, session) }()
+		}
+	}
 	r.wg.Add(11)
 	go func() { defer r.wg.Done(); r.procs.Run(r.stop) }()
 	go r.devicesLoop()
@@ -1335,7 +1343,7 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
 	if ok {
-		s.Agent, s.Memory = dir, memory
+		s.Agent, s.Memory, s.MemoryUnknown = dir, memory, false
 		r.sessions[agent] = s
 		err = r.save()
 	}
@@ -1518,6 +1526,9 @@ func (r *Runner) memoryInUse(agent, memory string) bool {
 
 // agentFiles are the files of a session's agent that go up: its memory and its handoff note.
 func (r *Runner) agentFiles(s session) []string {
+	if s.MemoryUnknown {
+		return []string{filepath.Join(r.cfg.Home, s.Agent, "handoff.md")}
+	}
 	return []string{filepath.Join(r.cfg.Home, s.memory()), filepath.Join(r.cfg.Home, s.Agent, "handoff.md")}
 }
 
@@ -1599,8 +1610,12 @@ func (r *Runner) save() error {
 // sessionPid is the process of agent's session here, 0 for none: its exit ends the session's turn.
 func (r *Runner) sessionPid(agent string) int {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.sessions[agent].Pid
+	s, ok := r.sessions[agent]
+	r.mu.Unlock()
+	if ok && s.Pid == 0 && r.cfg.Term != nil {
+		return r.cfg.Term.PanePid(s.Handle)
+	}
+	return s.Pid
 }
 
 // linked is the link to the master, nil while it is not reached.
