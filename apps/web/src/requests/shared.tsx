@@ -1,5 +1,6 @@
 // The founder's requests across every cluster, read once at the app's top, outside any pane's cluster: the Requests row, the Alerts bell and the
 // Requests tab both read this one copy, so their numbers cannot drift apart.
+import { useShareAsks } from '#src/requests/ShareAskRows.tsx';
 import { useStore } from '@handline/app-react';
 import { toast } from '#src/ui/toast.tsx';
 import { aboutOf, useWarningAction } from '#src/requests/warningAction.tsx';
@@ -71,11 +72,16 @@ export const useAllRequests = () => useContext(Ctx);
 
 /** The one number of what waits on the founder, the daemon's count summed over clusters; every surface shows it. */
 export function useTurnCount(): number {
-  return (useAllRequests() ?? []).reduce((n, a) => n + a.data.count, 0);
+  const asks = useShareAsks().length;
+  return (useAllRequests() ?? []).reduce((n, a) => n + a.data.count, asks);
 }
 
 /** That count by what each row asks, summed over clusters. */
-export const useTurnByNeed = () => sumNeeds((useAllRequests() ?? []).map((a) => a.data.by));
+export function useTurnByNeed() {
+  const asks = useShareAsks().length;
+  const by = sumNeeds((useAllRequests() ?? []).map((a) => a.data.by));
+  return { ...by, approval: by.approval + asks };
+}
 
 /** A finished request the founder has not opened yet, in any cluster: the Requests row's dot. */
 export const useRequestsUnseen = () => (useAllRequests() ?? []).some((a) => a.data.unseen > 0);

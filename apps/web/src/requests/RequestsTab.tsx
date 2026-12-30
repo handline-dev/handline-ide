@@ -30,6 +30,9 @@ import { Section } from '#src/requests/Sections.tsx';
 import { InProgress, useOpenRequests } from '#src/requests/OpenRequests.tsx';
 import { ListPlace } from '#src/requests/listPlace.tsx';
 import { TopRow, useWorkspaceFilter } from '#src/requests/TopRow.tsx';
+import { ShareAskRows, useShareAsks } from '#src/requests/ShareAskRows.tsx';
+import { ShareAskView } from '#src/requests/ShareAskView.tsx';
+import { shareKey } from '#src/requests/shareAsk.ts';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
@@ -90,6 +93,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   // The task view shows beside the list only from 48rem; narrower, a chosen row takes the list's place, with a way back. This one
   // measure decides both columns: a CSS container query beside it reads the unrounded width and could hide the detail it makes room for.
   const box = useRef<HTMLDivElement>(null);
+  const shareAsks = useShareAsks();
   // The list's width beside the task, dragged on the handle between them; kept with the tab.
   const [listWidth, setListWidth] = useKept('list-width', 416);
   const boxWidth = useSize(box, (el) => el.clientWidth, Infinity);
@@ -151,9 +155,15 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   const shown = chosen ? chosen.p.task : chosenProposal !== undefined ? null : chosenTask;
   const shownPrompt = chosen ? promptOf(chosen.p) : chosenPrompt && { ...chosenPrompt, gone: true };
   const shownIn = chosen?.cluster ?? chosenCluster;
+  // An ask to share a device is no request row of the daemon's: its key names it, and with nothing else to show it shows first.
+  const shareRow = [routed, chosenKey].find((k) => k?.startsWith('share:'));
+  const sharing = shareRow?.slice('share:'.length) ?? (showable.length === 0 ? shareAsks[0]?.device : undefined);
+  const pickShare = (device: string) => chooseRow({ key: shareKey(device), at: lastAt, task: null, cluster: '' });
   // The row shown first counts as chosen, so it too stays when answered (set while rendering: it adjusts state, no effect).
   const first = showable[0];
   if (chosenKey === null && first) showFirst(rowOf(first, 0));
+  const ask = shareAsks[0]?.device;
+  if (chosenKey === null && !first && ask) showFirst({ key: shareKey(ask), at: 0, task: null, cluster: '' });
   // A row the address named without a choice in this tab (a link, the Town's board) is kept as the list has it, so it too stays.
   const named = unknown ? showable.findIndex((x) => keyOf(x) === routed) : -1;
   if (named >= 0) adopt(rowOf(showable[named], named));
@@ -179,7 +189,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
           until={until}
           full
           word={several && <HereWord />}
-          chosen={!!chosen && isPainted(keyOf(chosen), keyOf(x))}
+          chosen={!sharing && !!chosen && isPainted(keyOf(chosen), keyOf(x))}
           onPick={
             x.p.task !== null
               ? () =>
@@ -229,9 +239,10 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                 pin="turn"
                 icon={<Hand size={14} aria-hidden className="shrink-0 text-waiting" />}
                 rows={rows.turn}
-                count={workspace ? turn.length : turnCount}
-                empty={running.length ? '' : 'Nothing'}
+                count={workspace ? turn.length + shareAsks.length : turnCount}
+                empty={running.length || shareAsks.length ? '' : 'Nothing'}
               >
+                <ShareAskRows chosen={sharing ?? null} pick={pickShare} />
                 {inTurnOrder(foldTurn(turn), running).map((f) =>
                   'one' in f ? (
                     line(f.one)
@@ -301,10 +312,12 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
         />
       )}
       <div className={`min-w-0 flex-1 flex-col ${split || alone ? 'flex' : 'hidden'}`}>
-        {alone && shown === null && <BackToList onBack={close} />}
+        {alone && (shown === null || !!sharing) && <BackToList onBack={close} />}
         <InCluster id={shownIn}>
           <DetailOpens>
-            {left && chosenProposal !== undefined ? (
+            {sharing ? (
+              <ShareAskView key={sharing} device={sharing} />
+            ) : left && chosenProposal !== undefined ? (
               <ProposalView key={chosenProposal} id={chosenProposal} />
             ) : chosen && isProposal(chosen.p) ? (
               <ProposalView key={chosen.p.id} id={Number(chosen.p.id)} />

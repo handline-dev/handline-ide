@@ -1,4 +1,5 @@
 import { NewMacAsk } from '#src/connection/NewMacAsk.tsx';
+import { ShareAsk } from '#src/connection/ShareAsk.tsx';
 import { OlderBuild } from '#src/connection/OlderBuild.tsx';
 import { useWindowKeys } from '#src/ui/windows.ts';
 import { useShortcut } from '#src/ui/shortcut.ts';
@@ -266,6 +267,7 @@ createRoot(document.getElementById('root')!).render(
         <Navigations />
         <ModalHost />
         <NewMacAsk />
+        <ShareAsk />
         <ConfirmAtHost />
         <StoreToasts />
         <ToastNames />
