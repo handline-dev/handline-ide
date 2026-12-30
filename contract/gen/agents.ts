@@ -168,6 +168,25 @@ export type AgentView = {
     /** While `saving`, what the move waits for before it begins, in words; null when nothing is known, and for any other phase. */
     waits?: string | null;
   } | null;
+  /** The agent waits at a usage limit and what can be done about it; set exactly when status.reason is `wall`. A slot or a paused account (reason `full`) is not this wait. null when none. Absent from a daemon that does not serve it. */
+  limit_wait?: {
+    /** The account it waits on. */
+    account: AccountRef;
+    /** Since when it waits. */
+    since: Timestamp;
+    /** When `account` has no full window left, the latest of its full ones; null when not known. status.until is the same moment. The agent may start sooner on another account, so this is the account's reset, not the wake. */
+    until: Timestamp | null;
+    /** The accounts agent.switch_now takes now, best first; never one with nothing left. Empty when the agent is pinned or no switch can be made. */
+    accounts: AccountRef[];
+    /** When `accounts` is empty, one account with room of each other tool, for agent.move with a model. Empty when the agent is pinned. */
+    other_tools: AccountRef[];
+    /** The first account to be free, set only when every account of its tool that it may use is at its limit; a paused or logged-out one is not. */
+    first_reset: {
+      account: AccountRef;
+      /** When it is free, null when not known. */
+      until: Timestamp | null;
+    } | null;
+  } | null;
   /** A person's move (agent.move on an agent mid-turn, or agent.move_now) that has not begun; once it begins it is `account_switch`. It is stored, so it outlives a daemon restart. null when none. Absent from a daemon that does not serve it. */
   pending_move?: {
     /** The account it moves to. */

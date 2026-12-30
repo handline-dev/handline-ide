@@ -48,15 +48,22 @@ func (p *Parts) localTerminals() map[string]bool {
 	return p.LC.term.LocalTerminals()
 }
 
-// offerOf is the card for an agent parked at its wall because no account has room: it goes to the closest one if a person says so, and
-// goes on waiting if nobody does. Asked live, so the account offered is one that can take it now.
-func offerOf(mover *lifecycle.Mover, agent string) *agentview.NeedsYou {
-	to, since, err := mover.SwitchOffer(agent)
-	if err != nil || to == "" {
+// limitWaitOf is the view's copy of the wait at a usage limit, with the card for the offer: it goes to the closest account if a person says
+// so, and goes on waiting if nobody does.
+func limitWaitOf(mover *lifecycle.Mover, w *lifecycle.LimitWait) *agentview.LimitWait {
+	if w == nil {
 		return nil
 	}
-	return &agentview.NeedsYou{Kind: dialogs.SwitchOffer, Source: "daemon", Since: since, Account: to, Title: "Every account is at its limit",
-		Text: mover.OfferWords(to)}
+	out := &agentview.LimitWait{Account: w.Account, Cause: w.Cause, Since: w.Since, Until: w.Until, Text: w.Text, Accounts: w.Accounts,
+		OtherTools: w.OtherTools}
+	if w.First != nil {
+		out.First = &agentview.AccountReset{Account: w.First.Account, Until: w.First.Until}
+	}
+	if w.Offer != "" {
+		out.Offer = &agentview.NeedsYou{Kind: dialogs.SwitchOffer, Source: "daemon", Since: w.Since, Account: w.Offer,
+			Title: "Every account is at its limit", Text: mover.OfferWords(w.Offer)}
+	}
+	return out
 }
 
 // needsYou is where an agent's need of a person comes from, never the screen: its session file saying waiting (terminalSession, the one

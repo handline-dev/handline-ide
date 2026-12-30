@@ -117,6 +117,10 @@ type Launch interface {
 	PlaceFit(agent string, exclude map[string]string) (account, why string)
 	// Closest is, when no account has room, the account a person is offered: Place's ranking over those with no wall and not paused.
 	Closest(agent string, exclude map[string]string) string
+	// FullWait is acct's limit as it holds agent, the full window that lifts last; nil when no window is full.
+	FullWait(agent, acct string) *WakeWait
+	// LimitChoices is what an agent at a usage limit can do (Launcher.LimitChoices).
+	LimitChoices(agent string, exclude map[string]string, noSwitch bool) LimitChoices
 	// WorthRepick is whether agent's cold wake should land on to instead of own, its own account: to's week gap beats own's by
 	// usage.RepickGain points per hour, or own's cannot be read.
 	WorthRepick(agent, own, to string) bool

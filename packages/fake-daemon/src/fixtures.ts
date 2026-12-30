@@ -37,6 +37,7 @@ export interface AgentFixture {
       | 'state_detail'
       | 'handoff'
       | 'account_switch'
+      | 'limit_wait'
       | 'compact_waiting_since'
       | 'cache_expired'
       | 'pending_move'

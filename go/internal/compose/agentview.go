@@ -69,22 +69,16 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 				}
 				return why, login
 			},
-			SwitchOffer: func(agent string) *agentview.NeedsYou {
-				if m := mover(); m != nil {
-					return offerOf(m, agent)
-				}
-				return nil
-			},
-			ClosedWait: func(agent string, row *db.AgentState) (*db.AccountSwitch, int64) {
+			LimitWait: func(agent string, row *db.AgentState) *agentview.LimitWait {
 				m := mover()
 				if m == nil {
-					return nil, 0
+					return nil
 				}
-				wait, until, err := m.ClosedWait(agent, row)
+				wait, err := m.LimitWait(agent, row)
 				if err != nil {
 					cfg.Log("  agent view: %s: %v", agent, err)
 				}
-				return wait, until
+				return limitWaitOf(m, wait)
 			},
 		}
 	}
@@ -103,15 +97,14 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 		HeldOn:   func(agent string) any { return p.heldOn(cfg.Nodes, agent) },
 		Away:     awayOf(cfg.Nodes),
 		Q:        q, Home: home,
-		Sessions:    rowSessions{p, terminals},
-		Background:  lc.Env,
-		Wakes:       lc.Manager,
-		Prompts:     &prompts.Env{DB: p.db, Home: home, Now: nowOf(cfg.Now)},
-		NeedsYou:    p.needsYou(),
-		SwitchOffer: live.SwitchOffer,
-		ClosedWait:  live.ClosedWait,
-		Agents:      func() []string { return p.tickAgents(terminals) },
-		Registered:  func() []string { return paths.ListAgents(home) },
+		Sessions:   rowSessions{p, terminals},
+		Background: lc.Env,
+		Wakes:      lc.Manager,
+		Prompts:    &prompts.Env{DB: p.db, Home: home, Now: nowOf(cfg.Now)},
+		NeedsYou:   p.needsYou(),
+		LimitWait:  live.LimitWait,
+		Agents:     func() []string { return p.tickAgents(terminals) },
+		Registered: func() []string { return paths.ListAgents(home) },
 		Config: func(agent string) (string, string, bool) {
 			c, err := lc.roster.Read(agent)
 			if err != nil {

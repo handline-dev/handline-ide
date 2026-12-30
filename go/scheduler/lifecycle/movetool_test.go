@@ -142,3 +142,24 @@ func TestADaemonHandoffTakesAKeptMoveToAnotherToolWithItsModel(t *testing.T) {
 		t.Fatalf("the kept model outlived its move: %q", m)
 	}
 }
+
+// An agent parked until its limit resets, moved to another tool's account, wakes now and waits at no limit.
+func TestAMoveOfAnAgentParkedAtItsLimitWakesItNow(t *testing.T) {
+	g, _ := toolMoveRig(t)
+	g.l.dest, g.l.why = "", "no account can take one more agent"
+	if _, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "wall"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if w := limitOf(t, g); w == nil {
+		t.Fatalf("not waiting: %+v", g.row(t))
+	}
+	if ok, said, _ := g.v.ForceMove("a", "beta", "gpt-5", "human"); !ok {
+		t.Fatalf("refused: %q", said)
+	}
+	if yes, err := g.m.WouldWake(g.row(t)); !yes || err != nil {
+		t.Fatalf("no wake: %v %+v", err, g.row(t))
+	}
+	if w := limitOf(t, g); w != nil {
+		t.Fatalf("still waiting: %+v", w)
+	}
+}

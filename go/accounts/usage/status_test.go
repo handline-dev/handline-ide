@@ -308,3 +308,18 @@ func TestARefusedTurnStandsForTheShortestWindowUnlessTheLongestReadNearItsEnd(t 
 		t.Errorf("with no window known it ends: %+v", w)
 	}
 }
+
+// With both windows full the account is free only when the later one lifts.
+func TestAWallNamesTheFullWindowThatLiftsLater(t *testing.T) {
+	full := 100
+	collected := int64(1000)
+	st := &AccountStatus{Clock: func() float64 { return 1000 }, CollectedAt: &collected, Exists: true, Short: AcctWindow{Minutes: 300, Pct: &full, Reset: 5000},
+		Long: AcctWindow{Minutes: 10080, Pct: &full, Reset: 90000}}
+	if w := st.AtWall(); w == nil || w.Reset != 5000 || w.Longer == nil || w.Longer.Reset != 90000 {
+		t.Fatalf("%+v", w)
+	}
+	st.Long.Reset = 4000
+	if w := st.AtWall(); w == nil || w.Longer != nil {
+		t.Fatalf("%+v", w)
+	}
+}

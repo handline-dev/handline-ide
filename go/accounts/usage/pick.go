@@ -305,6 +305,8 @@ type Wall struct {
 	Refused bool
 	// Until is when a refusal with no known reset stops holding the account, 0 otherwise.
 	Until int64
+	// Longer is the other full window when it lifts after this one, so the account is free only then; nil else.
+	Longer *Wall
 }
 
 // Words is the wall as the reason an account is not started on.
@@ -324,6 +326,20 @@ func (w *Wall) Words() string {
 // session about to start writes a fresh one. The start, the wake's wait, the
 // pick and a launch by hand all ask it.
 func (s *AccountStatus) AtWall() *Wall {
+	short, long := s.shortWall(), s.longWall()
+	switch {
+	case short == nil && long == nil:
+		return s.refusedWall()
+	case short == nil:
+		return long
+	case long != nil && short.Reset != 0 && (long.Reset == 0 || long.Reset > short.Reset):
+		short.Longer = long
+	}
+	return short
+}
+
+// shortWall is the shortest window when it is full, nil else.
+func (s *AccountStatus) shortWall() *Wall {
 	if pct := s.ShortTrusted(); pct != nil && *pct >= ShortBlock {
 		return &Wall{Pct: *pct, Label: s.Short.Label(), Reset: s.Short.Reset}
 	}
@@ -339,10 +355,15 @@ func (s *AccountStatus) AtWall() *Wall {
 			return &Wall{Pct: *s.Short.Pct, Label: s.Short.Label(), Reset: s.Short.Reset}
 		}
 	}
+	return nil
+}
+
+// longWall is the longest window when it is full, nil else.
+func (s *AccountStatus) longWall() *Wall {
 	if week := s.LongTrusted(); week != nil && *week >= LongBlock {
 		return &Wall{Pct: *week, Label: s.Long.Label(), Reset: s.Long.Reset, Long: true}
 	}
-	return s.refusedWall()
+	return nil
 }
 
 // refusedLongPct is how full the longest window must have read for a refusal to be put down to it: a session fills the shortest window

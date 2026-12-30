@@ -59,6 +59,23 @@ func (l *moveLaunch) Closest(_ string, ex map[string]string) string {
 	l.excludedClosest = ex
 	return l.closest
 }
+
+// FullWait is the wait's window on whichever account is asked about.
+func (l *moveLaunch) FullWait(_, acct string) *WakeWait {
+	if l.wait == nil {
+		return nil
+	}
+	w := *l.wait
+	w.Account = acct
+	return &w
+}
+func (l *moveLaunch) LimitChoices(_ string, ex map[string]string, noSwitch bool) LimitChoices {
+	l.excludedClosest = ex
+	if noSwitch || l.closest == "" {
+		return LimitChoices{}
+	}
+	return LimitChoices{Accounts: []string{l.closest}}
+}
 func (l *moveLaunch) CanChoose(string, string) Verdict { return verdictOf(l.roomOn + l.pastFit) }
 func (l *moveLaunch) CanChooseModel(agent, acct, model string) Verdict {
 	runs, other := l.otherTool[acct]

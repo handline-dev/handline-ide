@@ -12,7 +12,7 @@ import (
 )
 
 // status is the view's x-status, from the wire word and its detail and the facts they were made from.
-func (e *Env) status(holdsOf func(string, *db.AgentState) hold.List, agent string, row *db.AgentState, state, detail string, handoff any, now int64) status.Status {
+func (e *Env) status(holdsOf func(string, *db.AgentState) hold.List, wait *LimitWait, agent string, row *db.AgentState, state, detail string, handoff any, now int64) status.Status {
 	var since int64
 	if row != nil {
 		since = row.Updated
@@ -28,11 +28,11 @@ func (e *Env) status(holdsOf func(string, *db.AgentState) hold.List, agent strin
 		}
 		return all
 	}
-	// loadHeld is the reasons that hold a start; walled the reason a wake that is due waits on an account or a slot.
+	// loadHeld is the reasons that hold a start; full the reason a wake that is due waits on a slot.
 	loadHeld := func() hold.List { return holds().Without(hold.UsageWall, hold.SlotFull, hold.BlockedBy) }
-	walled := func() (hold.Reason, bool) {
+	full := func() (hold.Reason, bool) {
 		for _, r := range holds() {
-			if r.Kind == hold.UsageWall || r.Kind == hold.SlotFull {
+			if r.Kind == hold.SlotFull {
 				return r, true
 			}
 		}
@@ -57,15 +57,16 @@ func (e *Env) status(holdsOf func(string, *db.AgentState) hold.List, agent strin
 		st.Since = since
 		return st
 	}
-	if w, ok := walled(); row != nil && ok {
+	w, slot := full()
+	if row != nil && (wait != nil || slot) {
 		if why := loadHeld(); len(why) > 0 { // the wake asks the load before an account
 			return held(why)
 		}
-		if w.Kind == hold.SlotFull {
+		if wait == nil {
 			return at(status.Stopped, status.Full, w.Text())
 		}
-		s := at(status.Stopped, status.Wall, w.Text())
-		s.Until = w.Until
+		s := at(status.Stopped, status.Wall, wait.Text)
+		s.Until = wait.Until
 		return s
 	}
 	switch state {

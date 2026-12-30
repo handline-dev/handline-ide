@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/addr"
@@ -255,6 +256,7 @@ func (v *Mover) moveIdle(agent, dest, model, by string, row *db.AgentState) (boo
 	// A closed agent has nothing to end: the move is owed to the next wake, which starts fresh on dest.
 	if isClosed(row) {
 		must(db.AddEvent(m.Q, agent, MoveOwedKind, db.KV{K: "to", V: dest}, db.KV{K: "by", V: by}))
+		v.wakeFromLimit(agent, row)
 		m.refreshView(agent)
 		return true, fmt.Sprintf("%s is closed: its next wake starts it on %s (moved by %s)", addr.Ref(agent), m.name(dest), addr.Ref(by))
 	}
@@ -269,6 +271,14 @@ func (v *Mover) moveIdle(agent, dest, model, by string, row *db.AgentState) (boo
 	}
 	must(db.AddEvent(m.Q, agent, "forced_move", db.KV{K: "from", V: here}, db.KV{K: "to", V: dest}, db.KV{K: "by", V: by}))
 	return true, fmt.Sprintf("%s moved %s -> %s (forced by %s)", addr.Ref(agent), m.name(here), m.name(dest), addr.Ref(by))
+}
+
+// wakeFromLimit brings forward the wake of an agent parked until its account's limit resets: moved, it waits for that reset no more.
+func (v *Mover) wakeFromLimit(agent string, row *db.AgentState) {
+	m := v.M
+	if verdict.ParkReason(row.ParkReason.String) == verdict.ParkWall && row.WakeAt.Int64 > m.now() {
+		check(db.SetParked(m.Q, agent, row.State, m.now(), string(verdict.ParkMoving), states.MovingMark))
+	}
 }
 
 // writeModel writes the model a person's move names, by who made the move, and what puts back what it ran (its model, tool, effort and

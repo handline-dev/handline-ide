@@ -130,7 +130,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const to = typeof p.account === 'string' && p.account ? p.account : (offer?.account ?? 'beta');
     s.fx.account = to;
     // The wall was the old account's: it holds the agent no longer.
-    const { needs_you: _offer, status: _wall, ...view } = s.fx.view ?? {};
+    const { needs_you: _offer, status: _wall, limit_wait: _limit, ...view } = s.fx.view ?? {};
     s.fx.view = { ...view, account_switch: { ...sw, phase: 'switching', to, until: null, since: new Date().toISOString() } };
     script.setState(s, s.state, actor);
     return script.accepted('Switched.');

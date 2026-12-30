@@ -123,15 +123,17 @@ func (f *fakeTerm) Relaunch(_, cmd string, started func() bool) (bool, string) {
 
 type fakeLaunch struct{ Launch }
 
-func (fakeLaunch) ManualSplit(string) bool                         { return false }
-func (fakeLaunch) AccountUsage(string) AccountStatus               { return AccountStatus{} }
-func (fakeLaunch) AccountLabel(acct string) string                 { return acct }
-func (fakeLaunch) WakeWait(db.Q, string, *db.AgentState) *WakeWait { return nil }
-func (fakeLaunch) WorkspaceWait(db.Q, string) *WakeWait            { return nil }
-func (fakeLaunch) CanTake(string, string, Asker) Verdict           { return Verdict{OK: true} }
-func (fakeLaunch) CanChoose(string, string) Verdict                { return Verdict{OK: true} }
-func (fakeLaunch) CanChooseModel(string, string, string) Verdict   { return Verdict{OK: true} }
-func (fakeLaunch) ChooseAccount(db.Q, string) bool                 { return true }
+func (fakeLaunch) FullWait(string, string) *WakeWait                         { return nil }
+func (fakeLaunch) LimitChoices(string, map[string]string, bool) LimitChoices { return LimitChoices{} }
+func (fakeLaunch) ManualSplit(string) bool                                   { return false }
+func (fakeLaunch) AccountUsage(string) AccountStatus                         { return AccountStatus{} }
+func (fakeLaunch) AccountLabel(acct string) string                           { return acct }
+func (fakeLaunch) WakeWait(db.Q, string, *db.AgentState) *WakeWait           { return nil }
+func (fakeLaunch) WorkspaceWait(db.Q, string) *WakeWait                      { return nil }
+func (fakeLaunch) CanTake(string, string, Asker) Verdict                     { return Verdict{OK: true} }
+func (fakeLaunch) CanChoose(string, string) Verdict                          { return Verdict{OK: true} }
+func (fakeLaunch) CanChooseModel(string, string, string) Verdict             { return Verdict{OK: true} }
+func (fakeLaunch) ChooseAccount(db.Q, string) bool                           { return true }
 func (fakeLaunch) Place(string, map[string]string, Asker) (string, string) {
 	return "", "no account can take one more agent"
 }

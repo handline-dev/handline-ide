@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -97,6 +98,14 @@ func newRig(t *testing.T, structured ...string) *rig {
 			t.Fatal(err)
 		}
 		return append(out, blocked...)
+	}
+	r.env.LimitWait = func(agent string, _ *db.AgentState) *LimitWait {
+		if r.wall != nil {
+			if w := r.wall(agent); w != nil && !w.Slot {
+				return &LimitWait{Account: "a", Cause: "usage", Since: 4990, Until: w.Reset, Text: w.Text}
+			}
+		}
+		return nil
 	}
 	return r
 }
@@ -908,8 +917,9 @@ func TestAnOfferToSwitchKeepsTheWaitsStateAndNamesItsAccount(t *testing.T) {
 	if err := db.SetParked(r.env.Q, "a", states.Parked, 9000, string(verdict.ParkWall), "usage"); err != nil {
 		t.Fatal(err)
 	}
-	r.env.NeedsYou = func(string) *NeedsYou {
-		return &NeedsYou{Kind: dialogs.SwitchOffer, Source: "daemon", Since: 4000, Title: "No account has room to spare", Text: "beta", Account: "beta"}
+	r.env.LimitWait = func(string, *db.AgentState) *LimitWait {
+		return &LimitWait{Account: "alpha", Cause: "usage", Since: 4000, Offer: &NeedsYou{Kind: dialogs.SwitchOffer, Source: "daemon", Since: 4000,
+			Title: "No account has room to spare", Text: "beta", Account: "beta"}}
 	}
 	r.env.RefreshOne("a")
 	v := r.stored(t, "a")
@@ -949,12 +959,16 @@ func TestTheViewCarriesTheAccountSwitchWhileItIsLive(t *testing.T) {
 	}
 	db.SetParked(r.env.Q, "a", states.Parked, 9000, string(verdict.ParkWall), "usage")
 	db.SetSwitch(r.env.Q, db.AccountSwitch{Agent: "a", Cause: "usage", From: "alpha", Phase: db.SwitchWaiting, Since: 4990})
+	r.env.LimitWait = func(string, *db.AgentState) *LimitWait {
+		return &LimitWait{Account: "alpha", Cause: "usage", Since: 4990, Until: 9000}
+	}
 	r.env.RefreshOne("a")
 	s = r.stored(t, "a")["account_switch"].(map[string]any)
 	if s["to"] != nil || s["until"] != "1970-01-01T02:30:00Z" || s["phase"] != "waiting" {
 		t.Fatalf("%v", s)
 	}
 	db.ClearSwitch(r.env.Q, "a")
+	r.env.LimitWait = nil
 	r.env.RefreshOne("a")
 	if v := r.stored(t, "a"); v["account_switch"] != nil {
 		t.Fatalf("%v", v["account_switch"])
@@ -964,8 +978,10 @@ func TestTheViewCarriesTheAccountSwitchWhileItIsLive(t *testing.T) {
 func TestAnOfferStandsOnlyWhenNoOtherNeedDoesButSurvivesTheDialogItsWaitHides(t *testing.T) {
 	offer := &NeedsYou{Kind: dialogs.SwitchOffer, Source: "daemon", Since: 4000, Title: "t", Account: "beta"}
 	r := newRig(t, "a")
-	r.state(t, "a", states.Running, "")
-	r.env.SwitchOffer = func(string) *NeedsYou { return offer }
+	if err := db.SetParked(r.env.Q, "a", states.Parked, 9000, string(verdict.ParkWall), "usage"); err != nil {
+		t.Fatal(err)
+	}
+	r.env.LimitWait = func(string, *db.AgentState) *LimitWait { return &LimitWait{Account: "alpha", Offer: offer} }
 	r.env.NeedsYou = func(string) *NeedsYou { return &NeedsYou{Kind: "permission", Source: "hook", Since: 4000} }
 	r.env.RefreshOne("a")
 	if n := r.stored(t, "a")["needs_you"].(map[string]any); n["kind"] != "permission" {
@@ -1097,5 +1113,26 @@ func TestTheViewServesWhetherTheCacheHasLapsed(t *testing.T) {
 	r.env.RefreshOne("a")
 	if got := r.stored(t, "a")["cache_expired"]; got != true {
 		t.Fatalf("lapsed: %v", got)
+	}
+}
+
+func TestLimitWaitIsSetExactlyWhenTheStatusIsTheWall(t *testing.T) {
+	r := newRig(t, "a")
+	r.state(t, "a", states.Queued, "")
+	r.env.LimitWait = func(string, *db.AgentState) *LimitWait {
+		return &LimitWait{Account: "alpha", Cause: "usage", Since: 4000, Until: 9000, Text: "waiting for alpha",
+			Accounts: []string{"beta"}, First: &AccountReset{Account: "alpha"}}
+	}
+	r.env.RefreshOne("a")
+	v := r.stored(t, "a")
+	want := map[string]any{"account": "alpha", "since": "1970-01-01T01:06:40Z", "until": "1970-01-01T02:30:00Z", "accounts": []any{"beta"},
+		"other_tools": []any{}, "first_reset": map[string]any{"account": "alpha", "until": nil}}
+	if st := v["status"].(map[string]any); st["reason"] != "wall" || st["until"] != "1970-01-01T02:30:00Z" || !reflect.DeepEqual(v["limit_wait"], want) {
+		t.Fatalf("%v %v", st, v["limit_wait"])
+	}
+	r.load = func(string) hold.List { return busy("9% of memory free, limit 10%") }
+	r.env.RefreshOne("a")
+	if v := r.stored(t, "a"); v["limit_wait"] != nil || v["account_switch"] != nil || v["status"].(map[string]any)["reason"] != "load" {
+		t.Fatalf("outranked: %v", v)
 	}
 }

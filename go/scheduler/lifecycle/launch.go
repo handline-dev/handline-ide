@@ -832,9 +832,9 @@ func (l *Launcher) freesFirst(m machine, agent string) *WakeWait {
 		if l.Ports.Usage.NotFor(a, vendor) {
 			continue
 		}
-		w := l.wallOf(a, agent, measured)
+		w := l.pausedOf(a, measured)
 		if w == nil {
-			w = l.pausedOf(a, false)
+			w = l.FullWait(agent, a) // ranked by when it is free, not by its first window to lift
 		}
 		if w != nil && (best == nil || rank(w) < rank(best)) {
 			best = w
@@ -915,10 +915,10 @@ func (l *Launcher) WakeWait(q db.Q, agent string, row *db.AgentState) *WakeWait 
 		if !ok {
 			return nil
 		}
-		if w := l.wall(acct, agent, source == "assumed"); w != nil {
+		if w := l.paused(acct, source == "assumed"); w != nil { // a full one that is paused too does not start at its reset
 			return w
 		}
-		return l.paused(acct, source == "assumed")
+		return l.wall(acct, agent, source == "assumed")
 	}
 	if l.ChooseAccount(agent, false, "") != "" {
 		return nil
@@ -2092,6 +2092,12 @@ func (p LaunchPort) HeldByVendor(agent string) bool { return p.L.HeldByVendor(ag
 func (p LaunchPort) AccountUsage(acct string) AccountStatus { return p.L.Ports.Usage.Read(acct) }
 
 func (p LaunchPort) AccountLabel(acct string) string { return p.L.Ports.Usage.Label(acct) }
+
+func (p LaunchPort) FullWait(agent, acct string) *WakeWait { return p.L.FullWait(agent, acct) }
+
+func (p LaunchPort) LimitChoices(agent string, exclude map[string]string, noSwitch bool) LimitChoices {
+	return p.L.LimitChoices(agent, exclude, noSwitch)
+}
 
 func (p LaunchPort) WorthRepick(agent, own, to string) bool { return p.L.WorthRepick(agent, own, to) }
 
