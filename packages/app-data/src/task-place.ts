@@ -73,7 +73,7 @@ export function useAgentPlace(agent: string) {
   const waits = (x: typeof a) => !!need && x?.needs_login?.machine === need.machine && x.needs_login.vendor === need.vendor;
   const device = need && nodes?.find((n) => n.id === need.machine)?.name;
   const others = agents?.filter((x) => x.key !== agent && waits(x)).length ?? 0;
-  return { at, loginOn: many && device ? { device, others } : null };
+  return { at, task: id, loginOn: many && device ? { device, others } : null };
 }
 
 /** The tasks of the agents' current work whose move to another machine runs now, each with the machine it goes to and its stage. */

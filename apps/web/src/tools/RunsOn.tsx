@@ -45,13 +45,17 @@ export function MoveMenu({
   place,
   runOn,
   trigger,
+  side,
+  foot,
 }: {
   task: number;
   place: Place;
   runOn: RunOn;
   trigger: React.ReactElement<{ onClick?: () => void }>;
+  side?: 'top';
+  foot?: string;
 }) {
-  if (place.held?.kind !== 'offline') return <RunOnMenu runOn={runOn} trigger={trigger} />;
+  if (place.held?.kind !== 'offline') return <RunOnMenu runOn={runOn} trigger={trigger} side={side} foot={foot} />;
   return cloneElement(trigger, { onClick: () => void openTakeOver([{ task, from: place.node }]) });
 }
 
