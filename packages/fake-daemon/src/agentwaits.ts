@@ -37,7 +37,8 @@ export function waitsOn({
       add(t, acting(t), t.id);
       continue;
     }
-    const kids = live.filter((r) => r.parent === t.id).sort((a, b) => (a.priority ?? 2) - (b.priority ?? 2) || a.id - b.id);
+    // a story waits on the work under it only through its recorded waits
+    const kids = live.filter((r) => r.parent === t.id && !t.ownPart).sort((a, b) => (a.priority ?? 2) - (b.priority ?? 2) || a.id - b.id);
     const on = [
       ...t.blockers
         .map((b) => b.task)

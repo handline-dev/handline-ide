@@ -96,7 +96,11 @@ export class FakeTasks extends TaskReviews {
       throw new TaskFailure('refused', "only an agent's task can be a draft: a draft waits for someone to queue it");
     this.images({ text: String(p.body ?? ''), was: '', field: 'body', agent });
     const tags = tagsOf(p.tags, 'tags');
+    const place = this.placement(p, person, agent);
+    const blocker = typeof p.blocked_by === 'number' ? this.find(p.blocked_by).id : null;
+    if (blocker !== null) this.refuseStoryWait(place.request, blocker);
     const id = this.nextId++;
+    const request = place.story ? id : place.request;
     this.seed({
       id,
       from: person,
@@ -104,7 +108,9 @@ export class FakeTasks extends TaskReviews {
       to: owner,
       own: !agent && owner === 'human',
       // As the daemon: a task the owner opens with no parent is a request of its own.
-      my_request: !agent && typeof p.parent !== 'number',
+      my_request: !!place.story,
+      ...(request !== null && { request }),
+      ...(place.story && { ownPart: 'open' as const }),
       requested_by: agent ? null : OWNER,
       title: p.title,
       ...(tags.length ? { tags } : {}),
@@ -114,12 +120,13 @@ export class FakeTasks extends TaskReviews {
       clock: { length_s: 7200, default: p.time_box === undefined, start: null, end: null, overdue_since: null, told: 0, left_s: null },
       priority: (p.priority as 1 | 2 | 3 | undefined) ?? undefined,
       estimate: typeof p.estimate === 'number' ? p.estimate : null,
-      parent: typeof p.parent === 'number' ? p.parent : null,
-      blockers: typeof p.blocked_by === 'number' ? [{ task: this.find(p.blocked_by).id, reason: '', at: this.now() }] : [],
+      parent: place.parent,
+      blockers: blocker === null ? [] : [{ task: blocker, reason: '', at: this.now() }],
     });
     this.find(id).history![0].by = person;
     const made = this.find(id);
     this.emit(this.view(made));
+    this.placed(made, place);
     return id;
   }
 
@@ -165,7 +172,11 @@ export class FakeTasks extends TaskReviews {
       throw new TaskFailure('refused', `task T${t.id} is not waiting on T${removeWait}`);
     const blockers = removeWait === null ? t.blockers : t.blockers.filter((b) => b.task !== removeWait);
     const parent = typeof p.parent === 'number' ? this.find(p.parent).id : p.no_parent === true ? null : undefined;
+    if (waitOn !== null) this.refuseStoryWait(t.request, waitOn);
+    if (typeof p.request === 'number') this.serveRequest(t, p.request);
     if (parent !== undefined) this.reparent(t, parent);
+    const next = typeof parent === 'number' ? this.find(parent) : undefined;
+    const movedStory = parent !== undefined && !!(this.storyOf(t) ?? this.storyOf(next));
     this.change(t, {
       ...(parent !== undefined ? { parent } : {}),
       ...(removeWait !== null || waitOn !== null
@@ -180,6 +191,10 @@ export class FakeTasks extends TaskReviews {
       ...(p.owner !== undefined ? { to: String(p.owner) } : {}),
       ...fieldsOf(p),
     });
+    if (movedStory) {
+      this.takeRequest(t, next?.request ?? null);
+      this.movedUnder(this.storyOf(next));
+    }
     this.retag(t, added, removed);
     if (waitOn !== null && this.blocks(waitOn)) this.takeBack(t.id, `waits on T${waitOn}: ${this.find(waitOn).title}`);
   }
@@ -195,18 +210,17 @@ export class FakeTasks extends TaskReviews {
     (t.history ??= []).push(...gone.map((x) => row(x, '')), ...fresh.map((x) => row('', x)));
   }
 
-  /** As the daemon: the old parent stops waiting on t, an open new one waits on an open t. */
+  /** As the daemon: the old parent stops waiting on t, and the new one waits on it as on a child named under it. */
   private reparent(t: Row, parent: number | null): void {
     if (parent === t.parent) throw new TaskFailure('refused', `task T${t.id} already sits there - nothing to move`);
     if (parent !== null && this.below(t.id, this.find(parent)))
       throw new TaskFailure('refused', `task T${t.id} cannot go under T${parent}: it is that task or sits above it`);
-    const open = (r: Row) => r.state !== 'done' && r.state !== 'discarded';
     const p = parent === null ? undefined : this.find(parent);
     if (p?.state === 'discarded') throw new TaskFailure('refused', `task T${p.id} is discarded - a task cannot go under it`);
+    this.refuseDiscardedStory(p);
     const old = t.parent === null ? undefined : this.find(t.parent);
     if (old) this.change(old, { blockers: old.blockers.filter((b) => b.task !== t.id) });
-    if (p && open(p) && open(t) && !p.blockers.some((b) => b.task === t.id))
-      this.change(p, { blockers: [...p.blockers, { task: t.id, reason: '', at: this.now() }] });
+    if (p) this.waitOnChild(p, t);
   }
 }
 

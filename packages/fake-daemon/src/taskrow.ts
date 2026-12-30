@@ -49,6 +49,8 @@ export type Row = Omit<Task, 'decided'> & {
   answers?: LineAnswer[];
   /** The node id its session starts on, kept once; task.get serves it, null until placed. */
   device?: string | null;
+  /** A new request's own task, a story (taskstory.ts): whether its own part is still to do. Unset on every other task. */
+  ownPart?: 'open' | 'done';
   /** Whose account runs it on that machine, when not its holder's owner: runs_on's person. */
   run_as?: string;
 };
@@ -82,6 +84,7 @@ export function taskFields(row: Row): Task {
     answers: _answers,
     device: _device,
     run_as: _runAs,
+    ownPart: _ownPart,
     decided,
     ...t
   } = row;

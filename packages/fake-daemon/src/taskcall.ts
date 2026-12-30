@@ -117,7 +117,7 @@ export function taskCall({ tasks, method, p, person, agent, script, callerNode, 
         return ok(said, { comment });
       }
       case 'task.done':
-        return ok(tasks.done(p));
+        return ok(tasks.done(p, { agent, person }));
       case 'task.discard':
         if (Array.isArray(p.tasks)) discardAll(tasks, p);
         else tasks.discard(p);

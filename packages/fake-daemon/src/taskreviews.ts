@@ -2,12 +2,12 @@
 // Send back returns it to its assignee with a note. The fake serves no agent's handoff, so a seed makes a task Ready.
 import { Failure, invalidParams, settled } from '#src/errors.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
-import { TaskVerbs } from '#src/taskverbs.ts';
+import { TaskStories } from '#src/taskstory.ts';
 import { agentOf } from '#src/tempview.ts';
 
 type ReadyReview = NonNullable<Row['review']>;
 
-export class TaskReviews extends TaskVerbs {
+export class TaskReviews extends TaskStories {
   private readonly readyFinishers = new WeakMap<ReadyReview, string>();
 
   seedReady(task: number, review: ReadyReview, finisher: string): void {
