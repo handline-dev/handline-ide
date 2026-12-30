@@ -39,10 +39,10 @@ export function withWeekOutlook<W extends Window | null>(w: W, runsOut: number |
 const PACE_TARGET = 98;
 const PACE_BURST = 10;
 
-/** An account's pace as the daemon computes it for a weekly reading of `used` percent that resets `resetIn` hours from now, at the default settings. */
-export function paceOf(used: number, resetIn: number): NonNullable<Account['pace']> {
-  const week = 168;
-  const line = (PACE_TARGET * (week - resetIn)) / week;
+/** An account's pace as the daemon computes it for a weekly reading of `used` percent that resets `resetIn` hours from now, at the default
+ * settings. The week is `week` hours long: less than 168 for one reset early. */
+export function paceOf(used: number, resetIn: number, week = 168): NonNullable<Account['pace']> {
+  const line = PACE_TARGET * Math.min(1, Math.max(0, (week - resetIn) / week));
   const ahead = used - line;
   const state = ahead <= 0 ? 'behind' : ahead <= PACE_BURST ? 'ahead' : 'over';
   return {
@@ -51,4 +51,20 @@ export function paceOf(used: number, resetIn: number): NonNullable<Account['pace
     used_pct: used,
     rate_pct_h: Math.max(0, (PACE_TARGET - used) / resetIn),
   };
+}
+
+/** `patch` over an account holding `held` as its weekly reading, as the live daemon records and paces it (usage.earlyStart,
+ * usage.PaceOf): a fall of 5 points under a kept reset time, over an hour before it, starts the week `at` the reading, later readings of
+ * that week keep the start, and the pace follows the reading unless the patch says the pace itself. */
+export function weekPatch(held: Window | null, patch: Partial<Account>, at: string): Partial<Account> {
+  const nowMs = Date.parse(at);
+  const next = patch.weekly;
+  if (!next) return patch;
+  const reset = next.resets_at ? Date.parse(next.resets_at) : 0;
+  const same = !!held?.resets_at && Math.abs(Date.parse(held.resets_at) - reset) <= 60_000;
+  const early = same && held.used_pct - next.used_pct >= 5 && reset - nowMs > MIN_SPAN_S * 1000;
+  const started = next.started_at ?? (early ? new Date(nowMs).toISOString() : same ? held.started_at : undefined);
+  const week = started ? (reset - Date.parse(started)) / 3_600_000 : undefined;
+  const pace = reset > nowMs ? paceOf(next.used_pct, (reset - nowMs) / 3_600_000, week) : null;
+  return { pace, ...patch, weekly: started ? { ...next, started_at: started } : next };
 }

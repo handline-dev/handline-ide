@@ -390,7 +390,7 @@ export const SEEDS: Record<string, Seed> = {
     const week = { used_pct: 40, resets_at: h(90), source: 'measured' };
     d.accounts.add({ name: 'delta', age_s: 14 * 60, five_hour: { used_pct: 23, resets_at: h(3), source: 'measured' }, weekly: week });
     d.accounts.add({ name: 'theta', age_s: 30, five_hour: { used_pct: 96, resets_at: h(-0.2), source: 'measured' }, weekly: week });
-    d.accounts.add({ name: 'kappa', age_s: 30, five_hour: null, weekly: week });
+    d.accounts.add({ name: 'kappa', age_s: 30, five_hour: null, weekly: { ...week, started_at: h(-30) } }); // as stats.outlook draws it
   },
 
   /** The account beta stalled on a billing error: its row shows STALLED and a founder can Wake it. */

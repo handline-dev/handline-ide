@@ -5,7 +5,7 @@ import { usageRows } from '#src/account-usage.ts';
 import { OWNER } from '#src/names.ts';
 import { loginMove, loginPage } from '#src/login-page.ts';
 import { FakePlacement } from '#src/placement.ts';
-import { FIVE_S, paceOf, withOutlook, withWeekOutlook } from '#src/pace-outlook.ts';
+import { FIVE_S, paceOf, weekPatch, withOutlook, withWeekOutlook } from '#src/pace-outlook.ts';
 import { RUNNER_NODE, SELF_NODE, weekRunsOutAt } from '#src/usage.ts';
 
 /** The code a test daemon's login takes as right; any other ends the login failed. */
@@ -72,7 +72,7 @@ export class FakeAccounts {
    * accounts.list {usage, roster} shows it, without the email every role would see. */
   usageMoved(name: string, patch: Partial<Account>): void {
     const r = this.find(name);
-    Object.assign(r, patch);
+    Object.assign(r, weekPatch(r.weekly, patch, this.now()));
     const { email: _e, ...row } = this.view(r);
     this.host.emit('accounts', 'account.changed', { title: r.label, data: row });
   }
@@ -104,7 +104,8 @@ export class FakeAccounts {
       cycle: { on: false, end: null, end_is_default: true },
       ...a,
     };
-    this.rows.push(row);
+    // A week seeded as reset early is paced from then.
+    this.rows.push(Object.assign(row, a.weekly?.started_at ? weekPatch(null, a, this.now()) : {}));
     return row;
   }
 

@@ -56,6 +56,20 @@ test('a move in an account usage is an account.changed with the usage fields and
   client.close();
 });
 
+test('a weekly reading that falls under a kept reset time is paced from then, as is the next one of that week', async () => {
+  const { daemon } = setup();
+  const row = () => daemon.accounts.list().accounts.find((a) => a.name === 'alpha')!;
+  const resets_at = row().weekly!.resets_at;
+  const read = (used_pct: number) => daemon.accounts.usageMoved('alpha', { weekly: { used_pct, resets_at, source: 'measured' } });
+  read(0);
+  const started = row().weekly!.started_at;
+  assert.ok(started);
+  assert.deepEqual([row().pace!.line_pct, row().pace!.state], [0, 'behind']);
+  read(3);
+  assert.equal(row().weekly!.started_at, started);
+  assert.deepEqual([row().pace!.used_pct, row().pace!.state], [3, 'ahead']);
+});
+
 test('setting.set of an account cycle_end turns the month cycle on, and its reset turns it off with no last day', async () => {
   const { client, daemon } = setup();
   await client.start();
