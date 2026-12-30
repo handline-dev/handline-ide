@@ -14,12 +14,16 @@ export function DeviceChoice({ choice, here }: { choice: RunOn['shared'][number]
         </span>
       )}
       {here && <span className="shrink-0 text-xs text-muted">this Mac</span>}
-      {choice.loginMissing && (
-        <span className="flex shrink-0 items-center gap-1 text-xs text-warning-text">
-          <KeyRound size={12} aria-hidden />
-          Not logged in
-        </span>
-      )}
+      {choice.loginMissing && <NotLoggedIn />}
+    </span>
+  );
+}
+
+export function NotLoggedIn() {
+  return (
+    <span className="flex shrink-0 items-center gap-1 text-xs text-warning-text">
+      <KeyRound size={12} aria-hidden />
+      Not logged in
     </span>
   );
 }

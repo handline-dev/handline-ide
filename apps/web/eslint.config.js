@@ -171,7 +171,7 @@ const KEY_OWNERS = [
   'src/layout/paneGrip.tsx',
   'src/models/EffortRow.tsx',
   'src/palette/Palette.tsx',
-  'src/requests/rows.tsx',
+  'src/requests/Line.tsx',
   'src/settings/AgentSecrets.tsx',
   'src/ui/SecretValue.tsx',
   'src/settings/ClusterList.tsx',

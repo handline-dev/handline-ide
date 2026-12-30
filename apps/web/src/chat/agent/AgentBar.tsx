@@ -31,7 +31,7 @@ import { Button, useAction } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { uuid } from '#src/ui/uuid.ts';
 import { LoginActions } from '#src/usage/LoginNeed.tsx';
-import { RunOnMenu } from '#src/tools/RunsOn.tsx';
+import { MoveMenu } from '#src/tools/RunsOn.tsx';
 
 const TONE = {
   stop: 'border-danger/30 bg-danger/10',
@@ -194,8 +194,10 @@ function Action({
       <Button icon={<X />} onClick={action === 'dismiss_move' ? dismiss.move : dismiss.taskMove}>
         Dismiss
       </Button>
-    ) : action === 'take_over' && at ? (
-      <RunOnMenu
+    ) : action === 'take_over' && at && view.task ? (
+      <MoveMenu
+        task={view.task.id}
+        place={at.place}
         runOn={at.runOn}
         trigger={
           <Button variant="primary" icon={<ArrowLeftRight />} disabled={at.runOn.moving}>

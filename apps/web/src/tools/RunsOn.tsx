@@ -1,10 +1,12 @@
 // A task's Runs on row: the machine it runs on, what holds it there, and the Run on menu that moves it.
-import { useTaskPlace, type RunOn } from '@handline/app-data';
+import { useTaskPlace, type RunOn, type useAgentPlace } from '@handline/app-data';
 import type { TaskDetail } from '@handline/client';
 import { ArrowLeftRight, Server } from 'lucide-react';
+import { cloneElement } from 'react';
 import { useDevices } from '#src/settings/data/devices.ts';
 import { DeviceChoice } from '#src/tools/DeviceChoice.tsx';
 import { Label, ValueButton } from '#src/tools/TaskFields.tsx';
+import { openTakeOver } from '#src/tools/TakeOverDialog.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '#src/ui/Menu.tsx';
@@ -35,6 +37,24 @@ export function RunOnMenu({ runOn, trigger, side, foot }: { runOn: RunOn; trigge
   );
 }
 
+type Place = NonNullable<ReturnType<typeof useAgentPlace>['at']>['place'];
+
+/** What moves a task: the Run on menu, or while its device is offline the take-over dialog, which says what is lost. */
+export function MoveMenu({
+  task,
+  place,
+  runOn,
+  trigger,
+}: {
+  task: number;
+  place: Place;
+  runOn: RunOn;
+  trigger: React.ReactElement<{ onClick?: () => void }>;
+}) {
+  if (place.held?.kind !== 'offline') return <RunOnMenu runOn={runOn} trigger={trigger} />;
+  return cloneElement(trigger, { onClick: () => void openTakeOver([{ task, from: place.node }]) });
+}
+
 /** Where the task runs; nothing for one machine and one person, and once it has no machine or has ended. */
 export function RunsOn({ t, open }: { t: TaskDetail; open: boolean }) {
   const at = useTaskPlace(t);
@@ -53,14 +73,16 @@ export function RunsOn({ t, open }: { t: TaskDetail; open: boolean }) {
       <Label icon={<Server size={14} />}>Runs on</Label>
       <dd className="flex flex-wrap items-center gap-x-3">
         {picks ? (
-          <RunOnMenu runOn={runOn} trigger={<ValueButton shown>{value}</ValueButton>} />
+          <MoveMenu task={t.id} place={place} runOn={runOn} trigger={<ValueButton shown>{value}</ValueButton>} />
         ) : (
           <span className="flex h-7 items-center text-fg">{value}</span>
         )}
         {place.state?.kind === 'moving' && <Spinner size={14} />}
         {line && <span className={`text-xs ${line.tone === 'wait' ? 'text-warning-text' : 'text-muted'}`}>{line.text}</span>}
         {line?.action === 'take_over' && (
-          <RunOnMenu
+          <MoveMenu
+            task={t.id}
+            place={place}
             runOn={runOn}
             trigger={
               <Button variant="primary" size="sm" icon={<ArrowLeftRight />} disabled={runOn.moving}>
