@@ -1659,7 +1659,7 @@ export interface CoreMethods {
   "land.handoff": { params: {
   agent: Who;
   task: number;
-  to: string;
+  to: Who;
 }; result: {
     command: string;
   } };

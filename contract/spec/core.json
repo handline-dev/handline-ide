@@ -7933,7 +7933,7 @@
      "name": "to",
      "required": true,
      "schema": {
-      "type": "string"
+      "$ref": "#/components/schemas/Who"
      }
     }
    ],
