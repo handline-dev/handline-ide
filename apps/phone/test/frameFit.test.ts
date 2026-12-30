@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keepLook, pointOf, WHOLE } from '#src/browser/frameFit.ts';
+import { buttonsBeside, dragPoint, keepLook, pointOf, WHOLE } from '#src/browser/frameFit.ts';
 
 const frame = { width: 400, height: 800 };
 const box = { width: 400, height: 600 };
@@ -20,5 +20,13 @@ describe('a page in its box', () => {
     const look = keepLook({ zoom: 2, x: 999, y: 999 }, frame, box);
     expect(look.x).toBe(100);
     expect(look.y).toBe(300);
+  });
+  it('holds a dragging finger at the edge of the frame it left', () => {
+    expect(dragPoint({ px: 200, py: 300 }, { look: WHOLE, frame, box })).toEqual({ x: 200, y: 400 });
+    expect(dragPoint({ px: 0, py: 700 }, { look: WHOLE, frame, box })).toEqual({ x: 0, y: 800 });
+  });
+  it('puts the buttons beside a tall device and under a wide one', () => {
+    expect(buttonsBeside({ width: 393, height: 852 }, { width: 393, height: 620 })).toBe(true);
+    expect(buttonsBeside({ width: 852, height: 393 }, { width: 393, height: 620 })).toBe(false);
   });
 });

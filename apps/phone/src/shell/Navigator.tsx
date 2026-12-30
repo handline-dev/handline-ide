@@ -92,7 +92,7 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
             />
             <Stack.Screen
               name="Browser"
-              getId={({ params }) => params.agent}
+              getId={({ params }) => `${params.agent}/${params.source}`}
               component={BrowserScreen}
               options={{ headerShown: false, presentation: 'fullScreenModal', statusBarStyle: 'light' }}
             />

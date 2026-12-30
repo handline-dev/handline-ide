@@ -19,15 +19,22 @@ const views = new Map<string, number>();
 
 const EMPTY: Watched = { frame: null, holder: null, action: null, ended: false, failed: '' };
 
-export function useScreen(agent: string, source: ScreenSource | null): Watched {
+/** `attempt`: a new number watches afresh, from nothing. */
+export function useScreen(agent: string, source: ScreenSource | null, attempt = 0): Watched {
   const store = useStore();
   const [w, setW] = useState<Watched & { key: string }>({ ...EMPTY, key: '' });
   const key = source ? `${agent}/${source}` : '';
+  const shown = `${key}#${attempt}`;
   useEffect(() => {
     if (!source) return;
     let live = true;
     let n = 0;
-    const set = (f: (w: Watched) => Partial<Watched>) => live && setW((p) => ({ ...p, ...f(p), key }));
+    const set = (f: (w: Watched) => Partial<Watched>) =>
+      live &&
+      setW((p) => {
+        const was = p.key === shown ? p : EMPTY;
+        return { ...was, ...f(was), key: shown };
+      });
     const off = store.client.screen.add((e) => {
       if (e.agent !== agent || e.source !== source) return;
       if (e.kind === 'screen_frame') set(() => ({ frame: { data: e.data, width: e.width, height: e.height } }));
@@ -60,8 +67,8 @@ export function useScreen(agent: string, source: ScreenSource | null): Watched {
         void store.client.call('screen.detach', { agent, source }).catch(() => {});
       }
     };
-  }, [store, agent, source, key]);
-  return w.key === key ? w : EMPTY;
+  }, [store, agent, source, key, shown]);
+  return w.key === shown ? w : EMPTY;
 }
 
 /** screen.input for the person who holds the source; a refusal is left to the holder notice. */

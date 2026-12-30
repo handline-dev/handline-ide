@@ -221,7 +221,8 @@ function Talk({
         bar={
           <>
             {answer}
-            <BrowserRow agent={agent} />
+            <BrowserRow agent={agent} source="browser" />
+            <BrowserRow agent={agent} source="sim" />
             {box}
           </>
         }

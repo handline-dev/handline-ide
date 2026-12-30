@@ -3,26 +3,25 @@ import { StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } 
 import { Image } from 'expo-image';
 import type { ScreenFrame, ScreenInput } from '@handline/client';
 import { fitScale, keepLook, pointOf, WHOLE, type Box, type Look } from '#src/browser/frameFit.ts';
+import { MOVED, spread, useFinger } from '#src/browser/useFinger.ts';
 import { useTheme } from '#src/ui/theme.ts';
 
-const MOVED = 8; // points a finger travels before a press is a drag
 const SPOT = 44;
 
-type Touches = GestureResponderEvent['nativeEvent']['touches'];
-const spread = (t: Touches) => Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
-
 /** A page's picture in its box. Held (`send` given): a press is a click, a drag scrolls the page, two fingers zoom the picture, and a
- *  zoomed picture is dragged to look around. Not held: the picture only, whole. `onBox` is told the box's size. */
+ *  zoomed picture is dragged to look around. `finger`: a device, where one finger is the finger on it. Not held: the picture only, whole. `onBox` is told the box's size. */
 export function PageTouch({
   frame,
   send,
   edge,
+  finger = false,
   onBox,
 }: {
   frame: ScreenFrame;
   send?: (event: ScreenInput) => void;
   edge: boolean;
-  onBox: (box: Box) => void;
+  finger?: boolean;
+  onBox?: (box: Box) => void;
 }) {
   const theme = useTheme();
   const [box, setBox] = useState<Box>({ width: 0, height: 0 });
@@ -32,11 +31,19 @@ export function PageTouch({
   const ref = useRef<ComponentRef<typeof View>>(null);
   const gesture = useRef({ x: 0, y: 0, moved: false, spread: 0, zoom: 1, look: WHOLE, wheelAt: 0 });
   const held = !!send;
+  if (!held && look !== WHOLE) setLook(WHOLE); // given back: nobody here can zoom it out again
+  const mark = (x: number, y: number) => {
+    const n = Date.now();
+    setSpot({ x, y, n });
+    setTimeout(() => setSpot((p) => (p?.n === n ? null : p)), 450);
+  };
+  const measure = () => ref.current?.measureInWindow((x, y) => (origin.current = { x, y }));
+  const touch = useFinger({ of: { look, frame, box }, origin, measure, setLook, mark, send });
   const start = (e: GestureResponderEvent) => {
     const t = e.nativeEvent.touches;
     if (t.length === 1) {
       gesture.current = { x: t[0].pageX, y: t[0].pageY, moved: false, spread: 0, zoom: look.zoom, look, wheelAt: 0 };
-      ref.current?.measureInWindow((x, y) => (origin.current = { x, y }));
+      measure();
     } else if (t.length === 2) {
       gesture.current.moved = true;
       gesture.current.spread = spread(t);
@@ -84,9 +91,7 @@ export function PageTouch({
     const py = e.nativeEvent.changedTouches[0].pageY - origin.current.y;
     const at = pointOf({ px, py }, { look, frame, box });
     if (!at) return;
-    const n = Date.now();
-    setSpot({ x: px, y: py, n });
-    setTimeout(() => setSpot((p) => (p?.n === n ? null : p)), 450);
+    mark(px, py);
     send?.({ kind: 'mouse', action: 'move', ...at });
     send?.({ kind: 'mouse', action: 'down', button: 'left', clicks: 1, ...at });
     send?.({ kind: 'mouse', action: 'up', button: 'left', clicks: 1, ...at });
@@ -94,17 +99,19 @@ export function PageTouch({
   const layout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
     setBox({ width, height });
-    onBox({ width, height });
+    onBox?.({ width, height });
   };
+  const on = finger ? touch : { start, move, end };
   const scale = fitScale(frame, box);
   return (
     <View
       ref={ref}
       onLayout={layout}
       style={s.box}
-      onTouchStart={held ? start : undefined}
-      onTouchMove={held ? move : undefined}
-      onTouchEnd={held ? end : undefined}
+      onTouchStart={held ? on.start : undefined}
+      onTouchMove={held ? on.move : undefined}
+      onTouchEnd={held ? on.end : undefined}
+      onTouchCancel={held && finger ? touch.cancel : undefined}
     >
       {box.width > 0 && (
         <View

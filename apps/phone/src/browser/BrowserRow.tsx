@@ -1,37 +1,40 @@
 import { useNavigation } from '@react-navigation/native';
 import { Image } from 'expo-image';
-import { ChevronRight, Globe } from 'lucide-react-native';
+import { ChevronRight, Globe, Smartphone } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SAME_NETWORK_ONLY } from '@handline/client';
 import { useOpenedPage, useScreen } from '@handline/app-data';
-import { actWord, useBrowser } from '#src/browser/useBrowser.ts';
+import { actWord, nameOf, useAgentScreen, type Shown } from '#src/browser/useAgentScreen.ts';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 const THUMB_WIDE = 56;
 const THUMB_HIGH = 40;
 
-/** The row over an agent's message box while it uses a page: a live thumbnail and what it does; a press opens the page full screen. */
-export function BrowserRow({ agent }: { agent: string }) {
+/** The row over an agent's message box while it uses a page or a simulator: a live thumbnail and what it does; a press opens it full
+ *  screen. */
+export function BrowserRow({ agent, source }: { agent: string; source: Shown }) {
   const nav = useNavigation();
   const theme = useTheme();
-  const browser = useBrowser(agent);
+  const screen = useAgentScreen(agent, source);
   const opened = useOpenedPage();
-  const shown = !!browser && (browser.in_use || browser.holder?.kind === 'device' || opened.page?.agent === agent);
-  const watched = useScreen(agent, shown ? 'browser' : null);
+  const shown = !!screen && (screen.in_use || screen.holder?.kind === 'device' || (source === 'browser' && opened.page?.agent === agent));
+  const watched = useScreen(agent, shown ? source : null);
   if (!shown) return null;
   const relay = watched.failed === SAME_NETWORK_ONLY;
   const open = () => {
-    opened.dismiss();
+    if (source === 'browser') opened.dismiss();
     if (relay) nav.navigate('Relay');
-    else nav.navigate('Browser', { agent });
+    else nav.navigate('Browser', { agent, source });
   };
   const by = watched.holder?.kind === 'device' ? 'You have it' : actWord(watched.action?.kind);
   const frame = watched.frame;
+  const name = nameOf(source, screen);
+  const Icon = source === 'sim' ? Smartphone : Globe;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={relay ? 'Browser, same network only' : 'Open the browser'}
+      accessibilityLabel={relay ? `${name}, same network only` : source === 'sim' ? `Open ${name}` : 'Open the browser'}
       onPress={open}
       style={[s.row, { borderColor: theme.line, backgroundColor: theme.bg }]}
     >
@@ -40,12 +43,12 @@ export function BrowserRow({ agent }: { agent: string }) {
           <Image source={{ uri: `data:image/jpeg;base64,${frame.data}` }} contentFit="cover" contentPosition="top" style={s.picture} />
         ) : (
           <View style={s.fill}>
-            <Globe size={18} color={theme.muted} />
+            <Icon size={18} color={theme.muted} />
           </View>
         )}
       </View>
       <Txt numberOfLines={1} style={s.words}>
-        <Txt bold>Browser</Txt>
+        <Txt bold>{name}</Txt>
         <Txt tone="muted">{relay ? ' · same network only' : ` · ${by}`}</Txt>
       </Txt>
       <ChevronRight size={18} color={theme.muted} />

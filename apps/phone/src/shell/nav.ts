@@ -4,6 +4,7 @@ import { Linking } from 'react-native';
 import type { LoginNeed, Waits } from '@handline/app-data';
 import type { Part } from '#src/agent/AgentPart.tsx';
 import { inviteLinkOf, isPairingLink } from '#src/pairingLink.ts';
+import type { Shown } from '#src/browser/useAgentScreen.ts';
 import type { SettingsScreens } from '#src/settings/SettingsStack.tsx';
 
 /** Town's one screen, on the workspace picked: by its own name menu, or by what opened it. */
@@ -42,7 +43,7 @@ export type Screens = {
   /** An agent's localhost page, by its address. */
   Page: { agent: string; url: string };
   /** An agent's browser page, full screen. */
-  Browser: { agent: string };
+  Browser: { agent: string; source: Shown };
   /** `box`: the message box a picture marked up here goes to, when the screen it was opened from has one; `pen`: opens ready to mark. */
   Pictures: { ids: string[]; at: number; box?: string; pen?: boolean };
   Settings: NavigatorScreenParams<SettingsScreens> | undefined;

@@ -1,18 +1,24 @@
 import { Keyboard } from 'lucide-react-native';
 import { useRef, type ComponentRef } from 'react';
-import { Pressable, StyleSheet, TextInput } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import type { ScreenInput } from '@handline/client';
+import { RoundButton } from '#src/ui/Button.tsx';
 import { useTheme } from '#src/ui/theme.ts';
+
+/** The look of a round button on the black ground beside a held device. */
+export const BESIDE = { size: 44, ground: '#2a2a2d', ink: '#ffffff' };
 
 const key = (name: string): ScreenInput[] => [
   { kind: 'key', action: 'down', key: name, code: name },
   { kind: 'key', action: 'up', key: name, code: name },
 ];
 
-/** The keyboard button over a held page: it brings up the phone's keyboard, and what is typed goes into the page. */
-export function TypeKeys({ send }: { send: (event: ScreenInput) => void }) {
+/** The keyboard button over a held page, or `beside` a held device: it brings up the phone's keyboard (beside a device, puts it away
+ *  too), and what is typed goes in. */
+export function TypeKeys({ send, beside = false }: { send: (event: ScreenInput) => void; beside?: boolean }) {
   const theme = useTheme();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const flip = () => (input.current?.isFocused() ? input.current.blur() : input.current?.focus());
   return (
     <>
       <TextInput
@@ -26,20 +32,27 @@ export function TypeKeys({ send }: { send: (event: ScreenInput) => void }) {
         onSubmitEditing={() => key('Enter').forEach(send)}
         style={s.hidden}
       />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Keyboard"
-        onPress={() => input.current?.focus()}
-        style={[s.button, { backgroundColor: theme.bg, borderColor: theme.line }]}
-      >
-        <Keyboard size={22} color={theme.ink} />
-      </Pressable>
+      {beside ? (
+        <View style={s.beside}>
+          <RoundButton {...BESIDE} icon={Keyboard} label="Keyboard" onPress={flip} />
+        </View>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Keyboard"
+          onPress={() => input.current?.focus()}
+          style={[s.button, { backgroundColor: theme.bg, borderColor: theme.line }]}
+        >
+          <Keyboard size={22} color={theme.ink} />
+        </Pressable>
+      )}
     </>
   );
 }
 
 const s = StyleSheet.create({
   hidden: { position: 'absolute', width: 1, height: 1, opacity: 0 },
+  beside: { position: 'absolute', right: 4, bottom: 16 },
   button: {
     position: 'absolute',
     right: 16,
