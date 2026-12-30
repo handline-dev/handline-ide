@@ -94,8 +94,8 @@ export function BarView({ agent, state }: { agent: string; state: BarState }) {
       style={[s.bar, { borderColor: tint ? `${tint}4d` : theme.line, backgroundColor: tint ? wash(tint) : 'transparent' }]}
     >
       {bar.tone === 'busy' ? <ActivityIndicator size="small" /> : <Mark size={16} color={tint ?? theme.muted} />}
-      {/* Why a task did not move is read whole, beside its two buttons. */}
-      <Txt kind="sub" numberOfLines={bar.kind === 'task_move_failed' ? undefined : 2} style={s.fill}>
+      {/* Why a task did not move, and which limit holds the agent until when, are read whole. */}
+      <Txt kind="sub" numberOfLines={bar.kind === 'task_move_failed' || bar.kind === 'limit' ? undefined : 2} style={s.fill}>
         {bar.subject}
         {bar.reason && <Txt kind="sub" tone="muted">{` · ${bar.reason}`}</Txt>}
       </Txt>
@@ -122,9 +122,16 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
   if (action === 'retry') return <Pill primary label="Restart" busy={unstalling} onPress={() => void unstall().catch(() => undefined)} />;
   if ((action === 'login' || action === 'connect') && login)
     return <Pill primary label={login.accounts.length ? 'Log in' : 'Add account'} onPress={() => nav.navigate('Login', { need: login })} />;
-  // Accounts live in Settings.
+  if (action === 'switch_tool') return <Pill primary label="Switch" onPress={() => nav.navigate('AgentAccount', { agent })} />;
+  // The person's accounts are on their own page in Settings, opened with Settings to go back to.
   if (action === 'login' || action === 'accounts')
-    return <Pill primary label={action === 'login' ? 'Log in' : 'Accounts'} onPress={() => nav.navigate('Settings')} />;
+    return (
+      <Pill
+        primary
+        label={action === 'login' ? 'Log in' : 'Accounts'}
+        onPress={() => nav.navigate('Settings', { screen: 'You', initial: false })}
+      />
+    );
   if (action === 'switch' && spare)
     return (
       <Pill

@@ -39,5 +39,13 @@ export function PillFace({ label, busy, disabled, primary }: Look) {
 }
 
 const s = StyleSheet.create({
-  pill: { height: 32, borderRadius: 16, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', minWidth: 44 },
+  pill: {
+    minHeight: 32,
+    paddingVertical: 4,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 44,
+  },
 });

@@ -4,6 +4,7 @@ import { Linking } from 'react-native';
 import type { LoginNeed } from '@handline/app-data';
 import type { Part } from '#src/agent/AgentPart.tsx';
 import { inviteLinkOf, isPairingLink } from '#src/pairingLink.ts';
+import type { SettingsScreens } from '#src/settings/SettingsStack.tsx';
 
 /** Town's one screen, on the workspace picked: by its own name menu, or by what opened it. */
 export type TownScreens = { 'Town list': { workspace: string } | undefined };
@@ -42,7 +43,7 @@ export type Screens = {
   Browser: { agent: string };
   /** `box`: the message box a picture marked up here goes to, when the screen it was opened from has one; `pen`: opens ready to mark. */
   Pictures: { ids: string[]; at: number; box?: string; pen?: boolean };
-  Settings: undefined;
+  Settings: NavigatorScreenParams<SettingsScreens> | undefined;
   Scan: undefined;
   Paste: { link?: string } | undefined;
   /** A person invite link, as `inviteLinkOf` gives it. */
