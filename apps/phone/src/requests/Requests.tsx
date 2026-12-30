@@ -7,6 +7,7 @@ import { askerName, foldTurn, GROUP_LABEL, turnKey, waitingMark } from '@handlin
 import { agoOrDate, count, findImageRefs, laterWhen, promptHead, previewText, YOUR_TURN, type LaterAt } from '@handline/app-core/shared';
 import {
   agentsWait,
+  requestsInProgress,
   showMoreDecided,
   useDirectory,
   useLoginNeed,
@@ -17,7 +18,7 @@ import {
   type LoginNeed,
 } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
-import type { DeviceAsk, EndedRequest, RequestsDecision, RequestsViewRow } from '@handline/client';
+import type { DeviceAsk, EndedRequest, InProgressRequest, RequestsDecision, RequestsViewRow } from '@handline/client';
 import { LaterSwipe } from '#src/requests/LaterSwipe.tsx';
 import { NeedRow } from '#src/requests/NeedRow.tsx';
 import { OfflineRow } from '#src/requests/OfflineRow.tsx';
@@ -26,14 +27,13 @@ import { MacDecidedRow, macKey, MacRow, useMacAsks } from '#src/requests/MacAsk.
 import { ShareDecidedRow, ShareRow, useSharesDecided, useSharesWaiting, type ShareAsk } from '#src/requests/ShareAsk.tsx';
 import { shareKey, type ShareEnd } from '#src/requests/shareAsks.ts';
 import { decidedKey, DecidedRow } from '#src/requests/Decided.tsx';
-import { EndedRowView, OpenRowView, useOpenRequests } from '#src/requests/OpenRequests.tsx';
+import { EndedRowView, OpenRowView } from '#src/requests/OpenRequests.tsx';
 import { Cell, Marked, ScrollingList } from '#src/requests/LineCell.tsx';
 import { PinnedHeads } from '#src/requests/PinnedHeads.tsx';
 import { setRequestsBar } from '#src/requests/requestsBar.ts';
 import { SectionHead, type Section } from '#src/requests/SectionHead.tsx';
 import { requestLayout, RequestsShape } from '#src/requests/Shapes.tsx';
 import { isMark, MARK, useSectionScroll, type Mark } from '#src/requests/useSectionScroll.ts';
-import type { OpenRow as OpenListed } from '#src/requests/openRequestRows.ts';
 import { CancelLogin, LoginButton } from '#src/login/LoginCard.tsx';
 import { picturesOf } from '#src/task/taskPictures.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -52,7 +52,7 @@ type Listed =
   | { row: RequestsViewRow }
   | { decided: RequestsDecision }
   | { off: RequestsViewRow; at: LaterAt }
-  | { open: OpenListed }
+  | { open: InProgressRequest }
   | { ended: EndedRequest }
   | Mark
   | 'later'
@@ -62,7 +62,7 @@ type Listed =
 const keyOf = (x: Listed) => {
   if (typeof x === 'string') return x;
   if ('off' in x) return `later:${turnKey(x.off)}`;
-  if ('open' in x) return `open:${x.open.task.id}`;
+  if ('open' in x) return `open:${x.open.task}`;
   if ('ended' in x) return `ended:${x.ended.task}`;
   if ('group' in x) return `group:${x.group.kind}`;
   if ('mac' in x) return macKey(x.mac);
@@ -83,8 +83,7 @@ export function Requests() {
   const [workspace, setWorkspace] = useState<string | null>(null);
   const inWorkspace = (agent: string | undefined, key?: string) =>
     !workspace || (key ?? dir.agents.find((a) => a.key === agent)?.workspace) === workspace;
-  const onTurn = new Set(r.turn.flatMap((p) => (p.task === null ? [] : [p.task])));
-  const progress = useOpenRequests(onTurn).filter((o) => inWorkspace(o.task.to));
+  const progress = requestsInProgress(r.inProgress).filter((o) => inWorkspace(undefined, o.workspace ?? undefined));
   const ended = r.ended.filter((e) => inWorkspace(e.by));
   const turn = r.turn.filter((p) => inWorkspace(undefined, p.workspace ?? undefined));
   const allAnswered = !r.turn.length && !devicesWait;

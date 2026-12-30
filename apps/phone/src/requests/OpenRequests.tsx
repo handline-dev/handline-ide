@@ -2,72 +2,56 @@
 import { useNavigation } from '@react-navigation/native';
 import { X, Check } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { agoOrDate, nameOf, plainRefs, type Directory } from '@handline/app-core/shared';
-import { useDirectory, useTasks } from '@handline/app-data';
-import { useMe, useNow } from '@handline/app-react';
-import type { EndedRequest, Task } from '@handline/client';
-import { openRows, type OpenRow as OpenListed } from '#src/requests/openRequestRows.ts';
-import { StateMark } from '#src/task/State.tsx';
-import { waitWhy } from '#src/task/waitWhy.ts';
+import { agoOrDate, nameOf, plainRefs } from '@handline/app-core/shared';
+import { progressLine, progressMark, useDirectory } from '@handline/app-data';
+import { useNow } from '@handline/app-react';
+import type { EndedRequest, InProgressRequest } from '@handline/client';
+import { MarkOf } from '#src/task/State.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-/** The rows to list, `turn` being the tasks already on the person's turn. */
-export function useOpenRequests(turn: ReadonlySet<number>): OpenListed[] {
-  const me = useMe();
-  const now = useNow(60_000 * 10).valueOf();
-  const open = useTasks({ state: 'open', my_requests: true }).data?.items ?? [];
-  return openRows({ open, turn, me, now });
-}
-
-/** Where it stands, as the Mac app's line says it. */
-function lineOf(r: OpenListed, dir: Directory, now: number): string {
-  const t = r.task;
-  if (r.group === 'doing') return `${nameOf(dir, t.to)} is working on it`;
-  if (r.group === 'hold') return `Paused · nothing moved for ${agoOrDate(t.delivered ?? t.created, now)}`;
-  return (
-    waitWhy(dir, t)
-      ?.split(/[,;(]/)[0]
-      ?.trim()
-      .replace(/^blocked by\b/i, 'Waiting on') || 'Waiting'
-  );
-}
-
-export function OpenRowView({ r }: { r: OpenListed }) {
+/** A request whose work goes on: how all of it stands, in one line. */
+export function OpenRowView({ r }: { r: InProgressRequest }) {
   const nav = useNavigation();
   const theme = useTheme();
   const dir = useDirectory();
   const now = useNow(60_000);
-  const t: Task = r.task;
-  const workspaceKey = dir.agents.find((a) => a.key === t.to)?.workspace;
-  const workspace = dir.workspaces.find((w) => w.key === workspaceKey)?.name ?? workspaceKey;
-  const line = lineOf(r, dir, now);
+  const workspace = dir.workspaces.find((w) => w.key === r.workspace)?.name ?? r.workspace;
+  const { text, stop } = progressLine(r, (agent) => nameOf(dir, agent));
+  const line = [text, stop?.text].filter(Boolean).join(' · ');
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${t.title}, ${line}`}
-      onPress={() => nav.navigate('Task', { task: t.id })}
+      accessibilityLabel={`${r.title}, ${line}`}
+      onPress={() => nav.navigate('Task', { task: r.task })}
       style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
     >
       <View style={s.mark}>
-        <StateMark t={t} size={20} />
+        <MarkOf state={progressMark(r) ?? 'waiting'} size={20} />
       </View>
       <View style={s.fill}>
         <View style={s.title}>
           <Txt kind="head" numberOfLines={1} style={s.fill}>
-            {t.title}
+            {r.title}
           </Txt>
           {!!workspace && (
             <Txt kind="meta" tone="muted" numberOfLines={1} style={s.workspace}>
               {workspace}
             </Txt>
           )}
-          <Txt kind="meta" tone="muted" style={s.figures}>
-            {agoOrDate(t.delivered ?? t.created, now)}
-          </Txt>
+          {!!r.since && (
+            <Txt kind="meta" tone="muted" style={s.figures}>
+              {agoOrDate(r.since, now)}
+            </Txt>
+          )}
         </View>
-        <Txt kind="sub" tone="muted" numberOfLines={1}>
-          {line}
+        <Txt kind="sub" tone="muted" numberOfLines={2}>
+          {!!text && stop ? `${text} · ` : text}
+          {stop && (
+            <Txt kind="sub" style={{ color: stop.red ? theme.block : theme.muted }}>
+              {stop.text}
+            </Txt>
+          )}
         </Txt>
       </View>
     </Pressable>
