@@ -81,7 +81,7 @@ export function ShareItem({ device }: { device: string }) {
   }, [nav]);
   const end = row && shareEnd(row);
   const ask = kept ?? end;
-  // The devices name the main computer the text needs, so nothing is asked before both are read.
+  // The devices say which one keeps the team's data, which the text needs, so nothing is asked before both are read.
   const loaded = asks.data && devices.data;
   if (!ask || !loaded) {
     const retry = () => void Promise.all([asks.refetch(), devices.refetch()]);
@@ -124,11 +124,7 @@ export function ShareItem({ device }: { device: string }) {
           {titleOf(ask)}
         </Txt>
         <Asker person={ask.person} at={kept?.at} />
-        <Txt style={s.center}>
-          {/* eslint-disable-next-line handline/copy -- the owner-approved words */}
-          {`Everyone’s chats and the team’s tasks, files and agent memory are copied to ${ask.name}. Whoever administers that Mac can read them.`}
-        </Txt>
-        <Takeover main={devices.data?.devices.find((d) => d.master)} device={device} />
+        <Meaning ask={ask} keeps={devices.data?.devices.find((d) => d.id === device)?.master} />
       </ScrollView>
     </Screen>
   );
@@ -162,11 +158,22 @@ function Asker({ person, at }: { person: string | null; at?: string }) {
   );
 }
 
-function Takeover({ main, device }: { main: { id: string; name: string } | undefined; device: string }) {
-  const takes = main && main.id !== device ? `, and takes over if ${main.name} stops` : '';
-  // eslint-disable-next-line handline/copy -- the owner-approved words
-  return <Txt tone="muted" style={s.center}>{`It also runs the team’s work${takes}.`}</Txt>;
+/* eslint-disable handline/copy -- the owner-approved words */
+/** What approving means; the device that keeps the team's data already gets no copy. */
+function Meaning({ ask, keeps }: { ask: { name: string; person: string | null }; keeps?: boolean }) {
+  const nameOf = useNameOf();
+  const reader = ask.person && nameOf(ask.person).split(' ')[0];
+  const copies = `It will keep a copy of everyone’s chats and the team’s data${reader ? `, and ${reader} can read them` : ''}.`;
+  return (
+    <>
+      <Txt style={s.center}>{keeps ? `Teammates’ agents can run on ${ask.name} too.` : copies}</Txt>
+      <Txt tone="muted" style={s.center}>
+        {keeps ? 'It already keeps the team’s tasks and chats.' : 'It will also run the team’s work.'}
+      </Txt>
+    </>
+  );
 }
+/* eslint-enable handline/copy */
 
 const s = StyleSheet.create({
   body: { paddingHorizontal: SIDE, paddingTop: 32, paddingBottom: 32, gap: 10, alignItems: 'center' },
