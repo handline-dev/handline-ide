@@ -155,6 +155,209 @@ func TestAnExplicitPullCopiesTheCurrentHeadEvenWhenTheReportIsOlder(t *testing.T
 	}
 }
 
+func TestRemoteWorkspaceCommitsAreKeptInMirror(t *testing.T) {
+	r := newRig(t)
+	storetest.Exec(t, r.db, "UPDATE workspaces SET machine = 'r1', folder = ? WHERE id = 1", r.theirs)
+	var calls atomic.Int32
+	p := r.puller(t, "", &calls)
+	first := commit(t, r.wt, "one")
+	row := workrefs.Row{Task: r.task, Claim: r.claim, Ref: r.ref, ReportedAgent: "a1", ReportedNode: "r1", ReportedDir: r.theirs, ReportedSHA: first}
+	if err := p.Pull(row); err != nil {
+		t.Fatal(err)
+	}
+	var folder, held string
+	if err := r.db.QueryRow("SELECT folder, sha FROM task_refs WHERE task = ? AND claim = ?", r.task, r.claim).Scan(&folder, &held); err != nil {
+		t.Fatal(err)
+	}
+	if folder != workbundle.MirrorRepo(p.Home) || held != first || git(t, folder, "rev-parse", r.ref) != first {
+		t.Fatalf("copy: %s %s", folder, held)
+	}
+	second := commit(t, r.wt, "two")
+	call := p.Call
+	p.Call = func(node, method string, params map[string]any) (map[string]any, error) {
+		if !containsCommit(params["have"].([]string), first) {
+			t.Fatal("mirror ref was not offered as a prerequisite")
+		}
+		return call(node, method, params)
+	}
+	row.ReportedSHA = second
+	if err := p.Pull(row); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, folder, "rev-parse", r.ref); got != second || r.heldSHA(t) != second {
+		t.Fatalf("second copy: %s", got)
+	}
+	storetest.Exec(t, r.db, "UPDATE tasks SET done_evidence = 'x' WHERE id = 1")
+	if err := RemoveClosed(r.db, p.Home, time.Unix(3100, 0), nil); err != nil {
+		t.Fatal(err)
+	}
+	if gitrun.Run(folder, "rev-parse", "--verify", "--quiet", r.ref).RC == 0 {
+		t.Fatal("closed ref remains")
+	}
+}
+
+func TestLocalCommitClearsTheOldRemoteReport(t *testing.T) {
+	r := newRig(t)
+	storetest.Exec(t, r.db, "UPDATE tasks SET device = 'm0' WHERE id = ?", r.task)
+	if err := workrefs.NoteReported(r.db, r.task, r.claim, "r1", "a1", r.theirs, "old-remote"); err != nil {
+		t.Fatal(err)
+	}
+	if err := KeepLocal(r.db, "a1", "m0", r.main, r.main, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := workrefs.Pending(r.db)
+	if err != nil || len(pending) != 0 {
+		t.Fatalf("old report remains pending: %+v, %v", pending, err)
+	}
+}
+
+func TestQueuedRemotePullDoesNotOverwriteANewerLocalCommit(t *testing.T) {
+	r := newRig(t)
+	remote := commit(t, r.wt, "remote")
+	if err := workrefs.NoteReported(r.db, r.task, r.claim, "r1", "a1", r.theirs, remote); err != nil {
+		t.Fatal(err)
+	}
+	row, err := workrefs.CurrentRow(r.db, r.task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	p := r.puller(t, "", &calls)
+	release := LockTask(r.task)
+	done := make(chan struct{})
+	go func() { p.run(row, &try{}, "link"); close(done) }()
+	storetest.Exec(t, r.db, "UPDATE tasks SET device = 'm0' WHERE id = ?", r.task)
+	local := commit(t, r.main, "local")
+	if err := KeepLocalLocked(r.db, "a1", r.task, r.claim, "m0", r.main, r.main, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	<-done
+	if calls.Load() != 0 || r.heldSHA(t) != local {
+		t.Fatalf("stale pull ran %d times; held %s", calls.Load(), r.heldSHA(t))
+	}
+}
+
+func TestChangedReportWithSameCommitIsRetried(t *testing.T) {
+	r := newRig(t)
+	sha := commit(t, r.wt, "remote")
+	if err := workrefs.NoteReported(r.db, r.task, r.claim, "r1", "a1", r.theirs, sha); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.db, "INSERT INTO workspace_copies(workspace, node, folders, copied_at) VALUES(1, 'r2', ?, 1)", `{"`+r.main+`":"`+r.theirs+`"}`)
+	var calls atomic.Int32
+	p := r.puller(t, "", &calls)
+	release := LockTask(r.task)
+	if err := p.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.NoteReported(r.db, r.task, r.claim, "r2", "a1", r.theirs, sha); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	settle(t, p)
+	if err := p.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, p)
+	if got := r.heldSHA(t); got != sha {
+		t.Fatalf("changed report was not copied: %q", got)
+	}
+}
+
+func TestPullAfterWorkspaceMovesOffersOnlyTheDestinationRefs(t *testing.T) {
+	r := newRig(t)
+	first := commit(t, r.wt, "one")
+	var calls atomic.Int32
+	p := r.puller(t, "", &calls)
+	row := workrefs.Row{Task: r.task, Claim: r.claim, Ref: r.ref, ReportedAgent: "a1", ReportedNode: "r1", ReportedDir: r.theirs, ReportedSHA: first}
+	if err := p.Pull(row); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.db, "UPDATE workspaces SET machine = 'r1', folder = ? WHERE id = 1", r.theirs)
+	row.SHA = first
+	row.ReportedSHA = commit(t, r.wt, "two")
+	if err := p.Pull(row); err != nil {
+		t.Fatal(err)
+	}
+	var folder string
+	if err := r.db.QueryRow("SELECT folder FROM task_refs WHERE task = ? AND claim = ?", r.task, r.claim).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	if folder != workbundle.MirrorRepo(p.Home) || git(t, folder, "rev-parse", r.ref) != row.ReportedSHA {
+		t.Fatal("the new mirror did not keep the commit")
+	}
+}
+
+func TestClosingRemovesMirrorAndLocalRefsAfterWorkspaceReturns(t *testing.T) {
+	r := newRig(t)
+	storetest.Exec(t, r.db, "UPDATE workspaces SET machine = 'r1', folder = ? WHERE id = 1", r.theirs)
+	var calls atomic.Int32
+	p := r.puller(t, "", &calls)
+	row := workrefs.Row{Task: r.task, Claim: r.claim, Ref: r.ref, ReportedAgent: "a1", ReportedNode: "r1", ReportedDir: r.theirs, ReportedSHA: commit(t, r.wt, "one")}
+	if err := p.Pull(row); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.db, "UPDATE tasks SET device = 'm0' WHERE id = ?", r.task)
+	if err := KeepLocal(r.db, "a1", "m0", r.main, r.main, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.db, "UPDATE tasks SET done_evidence = 'x' WHERE id = ?", r.task)
+	if err := RemoveClosed(r.db, p.Home, time.Now(), nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, repo := range []string{r.main, workbundle.MirrorRepo(p.Home)} {
+		if gitrun.Run(repo, "rev-parse", "--verify", "--quiet", r.ref).RC == 0 {
+			t.Fatalf("ref remains in %s", repo)
+		}
+	}
+}
+
+func TestPreserveFoldersCopiesEveryClaimBeforeRemoval(t *testing.T) {
+	r := newRig(t)
+	first := commit(t, r.main, "one")
+	git(t, r.main, "update-ref", r.ref, first)
+	if err := workrefs.NoteCopied(r.db, r.task, r.claim, first, r.main, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.Close(r.db, r.task, r.claim, first, 2); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.db, "UPDATE tasks SET claim = 1 WHERE id = ?", r.task)
+	_, ref, _, _, err := workrefs.Current(r.db, r.task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := commit(t, r.main, "two")
+	git(t, r.main, "update-ref", ref, second)
+	if err := workrefs.NoteCopied(r.db, r.task, 1, second, r.main, 3); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	if err := PreserveFolders(r.db, home, []string{r.main}, nil); err != nil {
+		t.Fatal(err)
+	}
+	mirror := workbundle.MirrorRepo(home)
+	for claim, want := range []string{first, second} {
+		var folder, claimRef string
+		if err := r.db.QueryRow("SELECT folder, ref FROM task_refs WHERE task = ? AND claim = ?", r.task, claim).Scan(&folder, &claimRef); err != nil {
+			t.Fatal(err)
+		}
+		if folder != mirror || git(t, mirror, "rev-parse", claimRef) != want {
+			t.Fatalf("claim %d not preserved", claim)
+		}
+	}
+}
+
+func containsCommit(commits []string, want string) bool {
+	for _, commit := range commits {
+		if commit == want {
+			return true
+		}
+	}
+	return false
+}
+
 func TestLocalHookAfterAMoveDoesNotWriteTheNewClaim(t *testing.T) {
 	r := newRig(t)
 	storetest.Exec(t, r.db, "UPDATE tasks SET claim = 1, device = 'r1' WHERE id = ?", r.task)
@@ -177,7 +380,7 @@ func (r *rig) noRemoteRefs(t *testing.T) {
 
 // puller is the main computer's, whose runner answers a pull as a runner does (workbundle.Serve of its worktree), through JSON as a link would.
 func (r *rig) puller(t *testing.T, reach string, calls *atomic.Int32) *Puller {
-	return &Puller{DB: r.db, Self: "m0", Dir: t.TempDir(), Link: func(string) any { return "link" }, Now: func() time.Time { return time.Unix(2000, 0) },
+	return &Puller{DB: r.db, Self: "m0", Home: t.TempDir(), Dir: t.TempDir(), Link: func(string) any { return "link" }, Now: func() time.Time { return time.Unix(2000, 0) },
 		Reach: func(string) string { return reach },
 		Call: func(node, method string, p map[string]any) (map[string]any, error) {
 			calls.Add(1)
@@ -344,11 +547,11 @@ func TestAClosedTasksRefIsRemoved(t *testing.T) {
 	if err := KeepLocal(r.db, "a1", "", r.main, wt, time.Unix(3000, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if err := RemoveClosed(r.db, time.Unix(3100, 0), nil); err != nil || gitrun.Run(r.main, "rev-parse", "--verify", "--quiet", r.ref).RC != 0 {
+	if err := RemoveClosed(r.db, t.TempDir(), time.Unix(3100, 0), nil); err != nil || gitrun.Run(r.main, "rev-parse", "--verify", "--quiet", r.ref).RC != 0 {
 		t.Fatal("an open task's ref was removed", err)
 	}
 	storetest.Exec(t, r.db, "UPDATE tasks SET done_evidence = 'x' WHERE id = 1")
-	if err := RemoveClosed(r.db, time.Unix(3100, 0), nil); err != nil {
+	if err := RemoveClosed(r.db, t.TempDir(), time.Unix(3100, 0), nil); err != nil {
 		t.Fatal(err)
 	}
 	if gitrun.Run(r.main, "rev-parse", "--verify", "--quiet", r.ref).RC == 0 || r.heldSHA(t) != "" {

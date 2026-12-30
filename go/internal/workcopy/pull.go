@@ -2,6 +2,7 @@ package workcopy
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -22,6 +23,7 @@ import (
 type Puller struct {
 	DB   *sql.DB
 	Self string // the main computer's node id
+	Home string // the main computer's home, holding its work mirror
 	// Dir is where pieces of a bundle wait while they arrive.
 	Dir string
 	// Call is a runner's method asked of node over its link.
@@ -51,10 +53,18 @@ type Rescue struct {
 
 // try is what one claim's pull has come to: the last failure, what the report and connection were when it failed.
 type try struct {
-	err      string // the last pull's failure, "" when it went through
-	reported string // the report that pull was for
-	link     any    // the connection it ran on
+	err      string   // the last pull's failure, "" when it went through
+	reported reportID // the report that pull was for
+	link     any      // the connection it ran on
 	running  bool
+}
+
+type reportID struct{ sha, node, agent, folder string }
+
+var errReportChanged = errors.New("the report changed while the pull waited")
+
+func reportOf(w workrefs.Row) reportID {
+	return reportID{w.ReportedSHA, w.ReportedNode, w.ReportedAgent, w.ReportedDir}
 }
 
 func (p *Puller) now() time.Time {
@@ -91,7 +101,7 @@ func (p *Puller) Sweep() error {
 			p.tries[key] = t
 		}
 		link := p.Link(w.ReportedNode)
-		due := !t.running && (t.reported != w.ReportedSHA || t.err != "" && t.link != link)
+		due := !t.running && (t.reported != reportOf(w) || t.err != "" && t.link != link)
 		if due {
 			t.running = true
 		}
@@ -131,7 +141,7 @@ func (p *Puller) sweepRescues() error {
 			p.tries[key] = t
 		}
 		link := p.Link(r.Node)
-		due := !t.running && (t.reported != r.SHA || t.err != "" && t.link != link)
+		due := !t.running && (t.reported != reportOf(w) || t.err != "" && t.link != link)
 		if due {
 			t.running = true
 		}
@@ -144,14 +154,35 @@ func (p *Puller) sweepRescues() error {
 }
 
 // run is one claim's pull, run to its end: for a test, and what Sweep starts.
-func (p *Puller) run(w workrefs.Row, t *try, link any) { p.runWith(w, t, link, p.Pull) }
+func (p *Puller) run(w workrefs.Row, t *try, link any) { p.runWith(w, t, link, p.pullReported) }
+
+// pullReported checks the report again after taking the task lock: local work may have replaced it while this pull waited.
+func (p *Puller) pullReported(w workrefs.Row) error {
+	release := LockTask(w.Task)
+	defer release()
+	current, err := workrefs.CurrentRow(p.DB, w.Task)
+	if err != nil {
+		return err
+	}
+	if current.Claim != w.Claim || reportOf(current) != reportOf(w) {
+		return errReportChanged
+	}
+	if current.ReportedSHA == "" || current.ReportedSHA == current.SHA && current.Folder != "" {
+		return nil
+	}
+	return p.PullLocked(current)
+}
 
 func (p *Puller) runWith(w workrefs.Row, t *try, link any, pull func(workrefs.Row) error) {
 	err := pull(w)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	t.running = false
-	t.reported, t.link, t.err = w.ReportedSHA, link, ""
+	t.reported, t.link, t.err = reportOf(w), link, ""
+	if errors.Is(err, errReportChanged) {
+		t.reported = reportID{}
+		return
+	}
 	if err != nil {
 		t.err = oneLine(err)
 		p.log("workcopy: task %d claim %d from %s: %v", w.Task, w.Claim, w.ReportedNode, err)
@@ -196,9 +227,6 @@ func (p *Puller) pull(w workrefs.Row, rescued string, note func(db.Q, int64, int
 	if err != nil {
 		return err
 	}
-	if site.Machine != "" && site.Machine != p.Self {
-		return fmt.Errorf("%s lives on another machine: the main computer keeps no copy of its commits", site.Name)
-	}
 	repo, ok, err := team.OriginalFolder(p.DB, ws, w.ReportedNode, p.Self, w.ReportedDir)
 	if err != nil {
 		return err
@@ -206,8 +234,14 @@ func (p *Puller) pull(w workrefs.Row, rescued string, note func(db.Q, int64, int
 	if !ok {
 		return fmt.Errorf("%s is not a folder of %s", w.ReportedDir, site.Name)
 	}
-	have := p.have(repo, w.SHA)
+	if site.Machine != "" && site.Machine != p.Self {
+		repo = workbundle.MirrorRepo(p.Home)
+		if err := workbundle.EnsureMirror(repo); err != nil {
+			return err
+		}
+	}
 	old := gitrun.RunTimeout(repo, workbundle.Limit, "rev-parse", "--verify", "--quiet", w.Ref)
+	have := p.have(repo, strings.TrimSpace(old.Stdout))
 	rcv, sha, err := workbundle.Receive(p.Dir, w.Ref, func(offset int64) (workbundle.Answer, error) {
 		got, err := p.Call(w.ReportedNode, "runner.work.pull", map[string]any{"agent": w.ReportedAgent, "have": have, "offset": offset, "rescue": rescued})
 		if err != nil {
@@ -235,7 +269,7 @@ func (p *Puller) have(repo, held string) []string {
 	if held != "" {
 		have = append(have, held)
 	}
-	out := gitrun.RunTimeout(repo, workbundle.Limit, "for-each-ref", "--format=%(objectname)", "--count=64", "--sort=-committerdate", "refs/heads", "refs/remotes")
+	out := gitrun.RunTimeout(repo, workbundle.Limit, "for-each-ref", "--format=%(objectname)", "--count=64", "--sort=-committerdate", "refs/heads", "refs/remotes", workrefs.Prefix)
 	for _, line := range strings.Fields(out.Stdout) {
 		if workbundle.ObjectName(line) {
 			have = append(have, line)

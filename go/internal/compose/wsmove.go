@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/internal/movestate"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/projectdir"
+	"github.com/handline/handline/go/internal/workcopy"
 	"github.com/handline/handline/go/internal/wsmove"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -40,6 +41,7 @@ func (p *Parts) wsMover(cfg Config) *wsmove.Mover {
 		}
 		p.mover = &wsmove.Mover{DB: p.db, Self: reg.Self, Here: here{reg}, State: reg.State, VersionWhy: reg.VersionWhy, Hold: h.Hold, TryHold: h.HoldWorkspace, Unhold: h.Unhold,
 			Machine: reg.Project, Board: movestate.Default, AgentWait: reg.WaitFor, Now: cfg.Now, Log: cfg.Log,
+			PreserveCopies: func(folders []string) error { return workcopy.PreserveFolders(p.db, cfg.Home, folders, cfg.Log) },
 			Reclaim: func(node, why string, agents []string, pushed func(task int64) string) error {
 				_, err := reg.ReclaimOf(node, why, agents, pushed)
 				return err

@@ -133,6 +133,12 @@ func (m *Mover) sweepOldCopies(from string) error {
 		if err != nil {
 			continue
 		}
+		if f.From == m.Self && m.PreserveCopies != nil {
+			if err := m.PreserveCopies(f.OldCopy); err != nil {
+				m.log("wsmove: claim copies not preserved yet: %v", err)
+				continue
+			}
+		}
 		if _, err := on.Project("remove", map[string]any{"paths": f.OldCopy, "keep": f.OldKeep}, projectdir.PieceWait); err != nil {
 			m.log("wsmove: the old folders on %s not removed yet: %v", f.From, err)
 			continue

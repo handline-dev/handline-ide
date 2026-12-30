@@ -72,5 +72,5 @@ func KeepLocalLocked(db *sql.DB, agent string, expectedTask, expectedClaim int64
 	if out := gitrun.RunTimeout(folder, workbundle.Limit, "update-ref", ref, sha, strings.TrimSpace(old.Stdout)); out.RC != 0 {
 		return fmt.Errorf("git update-ref %s: %s", ref, strings.TrimSpace(out.Stderr))
 	}
-	return workrefs.NoteCopied(db, task, claim, sha, repo, now.Unix())
+	return workrefs.NoteLocal(db, task, claim, sha, repo, now.Unix())
 }

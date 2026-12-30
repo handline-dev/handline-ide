@@ -127,6 +127,13 @@ func NoteCopied(q db.Q, task, claim int64, sha, folder string, at int64) error {
 	return err
 }
 
+// NoteLocal records a local commit and forgets a report from the previous device.
+func NoteLocal(q db.Q, task, claim int64, sha, folder string, at int64) error {
+	_, err := q.Exec("UPDATE task_refs SET sha = ?, folder = ?, copied_at = ?, removed_at = NULL, reported_sha = '' WHERE task = ? AND claim = ? AND closed_at IS NULL "+
+		"AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND claim = ? AND done_evidence IS NULL AND discarded_by IS NULL)", sha, folder, at, task, claim, task, claim)
+	return err
+}
+
 // Close pins the sha the main computer holds as the claim is moved. It belongs in the move transaction.
 func Close(q db.Q, task, claim int64, sha string, at int64) error {
 	result, err := q.Exec("UPDATE task_refs SET sha = ?, closed_at = ? WHERE task = ? AND claim = ? AND closed_at IS NULL AND (? = '' OR folder != '')", sha, at, task, claim, sha)
@@ -226,6 +233,12 @@ func RescueRow(q db.Q, task, claim int64) (Row, error) {
 // unlike NoteCopied the claim may have moved or closed, since a rescue is made when its session is taken back.
 func NoteRescued(q db.Q, task, claim int64, sha, folder string, at int64) error {
 	_, err := q.Exec("UPDATE task_refs SET sha = ?, folder = ?, copied_at = ?, removed_at = NULL WHERE task = ? AND claim = ?", sha, folder, at, task, claim)
+	return err
+}
+
+// MoveFolder records the preserved location only if the old location still holds the claim.
+func MoveFolder(q db.Q, task, claim int64, from, to string) error {
+	_, err := q.Exec("UPDATE task_refs SET folder = ? WHERE task = ? AND claim = ? AND folder = ?", to, task, claim, from)
 	return err
 }
 

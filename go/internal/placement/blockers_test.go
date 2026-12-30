@@ -179,7 +179,7 @@ func TestTheRowThatStopsEveryAgentStopsOneNow(t *testing.T) {
 }
 
 // Work a machine reported that the main computer does not hold, on a machine it cannot be pulled from, is one row that stops no start;
-// none once it is copied, and none for a workspace whose repository lives on another machine, which keeps no copy here.
+// none once it is copied, including for a workspace whose repository lives on another machine.
 func TestBlockersSayCommitsNotCopiedYet(t *testing.T) {
 	p, _, _ := rig(t)
 	storetest.Exec(t, p.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(7, 't', 'a1', 'a1', 0)")
@@ -187,8 +187,8 @@ func TestBlockersSayCommitsNotCopiedYet(t *testing.T) {
 	// no workspace is on r1 and it was not heard since the start: the row is there all the same
 	blocks(t, "not copied", p.Blockers("r1", nil), Blocker{Kind: BlockCopy, Text: "Commits only on " + p.name("r1"), Detail: "Copied when it is back online", Agents: []string{}})
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1' WHERE id = 1")
-	if got := p.uncopied("r1"); got != "" {
-		t.Fatalf("a workspace kept there has no copy to wait for: %q", got)
+	if got := p.uncopied("r1"); got != "Copied when it is back online" {
+		t.Fatalf("a workspace kept there still has a copy to wait for: %q", got)
 	}
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = '' WHERE id = 1")
 	storetest.Exec(t, p.DB, "UPDATE task_refs SET sha = 'abc', folder = '/shop'")

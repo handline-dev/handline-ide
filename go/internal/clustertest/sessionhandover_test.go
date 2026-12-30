@@ -112,6 +112,9 @@ func TestFormerMainKeepsAnOpenSessionsWorkAfterHandover(t *testing.T) {
 	}
 	defer q.Close()
 	seedHandoverSession(t, q, repo, c.Master.Home, pane, folder)
+	if _, err := q.Exec("UPDATE workspaces SET machine = ? WHERE id = 91", joined.NodeIDOf(c.Master.Home)); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := next.Hl("node", "promote"); err != nil || !strings.Contains(out, "handed over") {
 		t.Fatalf("promote: %s %v", out, err)
 	}

@@ -108,8 +108,7 @@ var copiedWhen = map[string]string{
 	runner.MarkLowData:  "Copied when it is off Low Data Mode",
 }
 
-// uncopied is when commits node reported are copied to the main computer, "" when none wait or they can be pulled now. A
-// workspace whose repository lives on another machine has no copy here to wait for.
+// uncopied is when commits node reported are copied to the main computer, "" when none wait or they can be pulled now.
 func (p *Placer) uncopied(node string) string {
 	when := copiedWhen[p.Reg.PullWait(node)]
 	if node == p.Reg.Self || when == "" {
@@ -121,15 +120,7 @@ func (p *Placer) uncopied(node string) string {
 		return ""
 	}
 	for _, w := range pending {
-		if w.ReportedNode != node {
-			continue
-		}
-		ws, err := teams.WorkspaceOfAgent(p.DB, w.ReportedAgent)
-		if err != nil || ws == 0 {
-			continue
-		}
-		site, err := teams.SiteOf(p.DB, ws)
-		if err == nil && (site.Machine == "" || site.Machine == p.Reg.Self) {
+		if w.ReportedNode == node {
 			return when
 		}
 	}

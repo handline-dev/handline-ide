@@ -2,6 +2,7 @@ package wsmove
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -307,6 +308,29 @@ func TestTheOldFoldersGoAtTheNextSweepOnceTheMachineIsSet(t *testing.T) {
 	}
 	if err := r.m.Sweep(); err != nil || len(r.mini.gone) != 2 {
 		t.Fatalf("removed again: %v %v", err, r.mini.gone)
+	}
+}
+
+func TestOldFoldersWaitForClaimCopies(t *testing.T) {
+	r := rig(t)
+	if _, err := r.m.Move("shop", "r1"); err != nil {
+		t.Fatal(err)
+	}
+	r.m.PreserveCopies = func([]string) error { return fmt.Errorf("copy failed") }
+	if err := r.m.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	if r.mini.did("remove") {
+		t.Fatal("removed old folders despite failed copy")
+	}
+	r.m.PreserveCopies = func(folders []string) error {
+		if len(folders) == 0 {
+			t.Fatal("old folders were not passed")
+		}
+		return nil
+	}
+	if err := r.m.Sweep(); err != nil || !r.mini.did("remove") {
+		t.Fatalf("did not remove after copying: %v", err)
 	}
 }
 

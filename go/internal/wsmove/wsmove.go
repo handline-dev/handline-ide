@@ -52,6 +52,8 @@ type Mover struct {
 	DB   *sql.DB
 	Self string
 	Here projectdir.Remote
+	// PreserveCopies keeps claim refs before removing old folders on this machine.
+	PreserveCopies func(folders []string) error
 	// Machine is another machine of the cluster, or why it cannot be reached now; State whether it is up (nodes.Registry.State): one
 	// down for nodes.OfflineAfter has a project moved off it without it; nil reads every other machine down, none of them long enough.
 	Machine func(node string) (projectdir.Remote, error)
