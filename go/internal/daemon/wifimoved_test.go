@@ -27,15 +27,23 @@ func TestAWiFiDoorFollowsTheMachineForADevicePairedOverWiFi(t *testing.T) {
 			t.Fatal(err)
 		}
 		serveOn(d, lan("10.9.9.1"), lan("10.9.8.1"), tsName)
-		if _, specs, _, _, _ := d.net.want(); hasDoor(specs, "10.9.8.1") {
+		if specs := wantedDoors(d); hasDoor(specs, "10.9.8.1") {
 			t.Fatalf("%s: another network is served while the paired address is up", dv.kind)
 		}
 		serveOn(d, lan("10.9.9.2"), tsName)
-		_, specs, _, _, _ := d.net.want()
+		specs := wantedDoors(d)
 		if spec, ok := specs["10.9.9.2"]; ok != dv.follows || ok && (!spec.tls || spec.web) {
 			t.Fatalf("%s: door on the new address %v %+v, want %v", dv.kind, ok, spec, dv.follows)
 		}
 	}
+}
+
+// wantedDoors is the doors a running daemon wants now. want reads the board into the doors' cache, which their own relisten does too.
+func wantedDoors(d *Daemon) map[string]doorSpec {
+	d.net.relistening.Lock()
+	defer d.net.relistening.Unlock()
+	_, specs, _, _, _ := d.net.want()
+	return specs
 }
 
 // -advertise may name a private address the machine never holds (a forwarded port): a device paired there opens no Wi-Fi door.
