@@ -7,6 +7,7 @@ import { KIND_ICON } from '#src/settings/DeviceControls.tsx';
 import { Pill, NOTE } from '#src/settings/DataPill.tsx';
 import { type Copy, type FolderRow, type Item } from '#src/settings/data/dataStatus.ts';
 import { type DeviceRow } from '#src/settings/data/devices.ts';
+import { MoveMenu, ShareToCopy } from '#src/settings/DataMoves.tsx';
 import { openSettings } from '#src/settings/open.ts';
 
 /** One ruled line under an open row: its icon and name, then what it says, then what can be pressed. */
@@ -25,7 +26,7 @@ const problem = 'text-danger';
 
 /** A copy's state in words, each with its own mark. */
 function CopyState({ copy, lowData }: { copy: Copy; lowData: boolean }) {
-  if (copy.main) return <>Main · live</>;
+  if (copy.main) return <>Live</>;
   const network = lowData ? 'Low Data Mode' : 'cellular data';
   const why = copy.why === 'cellular' ? network : (copy.why ?? 'away');
   if (copy.state === 'paused') return <>Paused · {why}</>;
@@ -55,10 +56,20 @@ export function ChatsPanel({
   return (
     <div>
       {item.holders.map((c) => (
-        <Line key={c.node} icon={iconOf(c.node)} name={nameOf(c.node)}>
+        <Line key={c.node} icon={iconOf(c.node)} name={nameOf(c.node)} end={c.main && <MoveMenu chats={item.holders} />}>
           <CopyState copy={c} lowData={rows.find((r) => r.node?.id === c.node)?.node?.metered === 'low_data'} />
+          {c.update_needed && (
+            <>
+              <span>·</span>
+              <span className="flex items-center gap-1.5 text-warning-text">
+                <TriangleAlert size={12} />
+                Needs an update to take over
+              </span>
+            </>
+          )}
         </Line>
       ))}
+      <ShareToCopy />
     </div>
   );
 }
@@ -81,8 +92,9 @@ export function FoldersPanel({ folders }: { folders: FolderRow[] }) {
 export function CopyLink({ node }: { node: string | undefined }) {
   const copy = useRead('data.status', {}).data?.chats.find((c) => c.node === node && !c.main);
   if (!copy) return null;
-  const word =
-    copy.state === 'behind'
+  const word = copy.update_needed
+    ? 'needs an update'
+    : copy.state === 'behind'
       ? `${copy.behind_s ?? 0}s behind`
       : copy.state === 'paused'
         ? 'paused'

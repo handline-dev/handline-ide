@@ -32,7 +32,7 @@ export function DeviceFailedLine({ row }: { row: DeviceRow }) {
   );
 }
 
-/** On the device's page above everything else. Try again is offered for an update; a make-main goes through Make main again, with its confirm. */
+/** On the device's page above everything else. Try again is offered for an update; a move is pressed again from Settings > Data, with its window. */
 export function DeviceFailedCard({ row, q }: { row: DeviceRow; q: ReturnType<typeof useDevices> }) {
   const dismiss = useWrite('action.dismiss');
   const failed = failedOn(row);

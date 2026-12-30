@@ -8,6 +8,7 @@ const TONE: Record<Tone, string> = {
 };
 export const NOTE: Record<Tone, string> = { red: 'text-danger', amber: 'text-warning', green: 'text-muted' };
 
-export function Pill({ tone, copies }: { tone: Tone; copies: number }) {
-  return <span className={`shrink-0 rounded-full px-2 text-xs leading-5 ${TONE[tone]}`}>{copiesWord(copies)}</span>;
+/** `word` in place of the count, for what has no copy. */
+export function Pill({ tone, copies, word = copiesWord(copies) }: { tone: Tone; copies: number; word?: string }) {
+  return <span className={`shrink-0 rounded-full px-2 text-xs leading-5 ${TONE[tone]}`}>{word}</span>;
 }

@@ -6,8 +6,6 @@ import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { DeviceAgents } from '#src/settings/DeviceAgents.tsx';
 import { DeviceResources } from '#src/settings/DeviceResources.tsx';
 import { MachineSections } from '#src/settings/MachineSections.tsx';
-import { confirmMakeMaster } from '#src/connection/master.tsx';
-import { useCluster } from '#src/connection/clusters.tsx';
 import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { Blockers } from '#src/settings/DeviceNotes.tsx';
 import { CopyLink } from '#src/settings/DataPanels.tsx';
@@ -75,9 +73,7 @@ function LentSections({ row, q, lit }: { row: DeviceRow; q: Devices; lit?: strin
 export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; back: () => void; lit?: string }) {
   const more = useRef<HTMLButtonElement>(null);
   const Icon = KIND_ICON[row.kind ?? 'desktop'];
-  const owner = useServes('device.make_master').served;
   const renames = useServes('device.rename').served;
-  const cluster = useCluster();
   const update = useDeviceUpdating(row);
   // While it updates, the version it comes from: the app's, which the background service may be ahead of.
   const version = ((update.on && row.node?.app?.version) || row.node?.version)?.split('+')[0];
@@ -132,7 +128,7 @@ export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; 
                   </label>
                 )
               )}
-              {(row.may.includes('make_main') || row.may.includes('remove')) && (
+              {row.may.includes('remove') && (
                 <Menu
                   side="bottom"
                   align="end"
@@ -142,22 +138,12 @@ export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; 
                     </IconButton>
                   }
                 >
-                  {row.may.includes('make_main') && (owner || (row.here && cluster)) && (
-                    <MenuItem
-                      disabled={q.pending !== null || row.state === 'offline' || !row.on}
-                      onClick={() => more.current && confirmMakeMaster(more.current, row.name, () => q.makeMaster(row))}
-                    >
-                      Make main…
-                    </MenuItem>
-                  )}
-                  {row.may.includes('remove') && (
-                    <MenuItem
-                      danger
-                      onClick={() => confirmRevoke({ anchor: more.current, rows: [row], revoke: (id) => q.revoke(id).then(back) })}
-                    >
-                      Remove…
-                    </MenuItem>
-                  )}
+                  <MenuItem
+                    danger
+                    onClick={() => confirmRevoke({ anchor: more.current, rows: [row], revoke: (id) => q.revoke(id).then(back) })}
+                  >
+                    Remove…
+                  </MenuItem>
                 </Menu>
               )}
             </>

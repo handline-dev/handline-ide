@@ -1,3 +1,4 @@
+/* eslint-disable handline/copy -- the owner-approved notes of the Data page, written as sentences */
 // Settings > Data: what data.status says as one list of items (the tasks and chats, then each workspace with its folders), each with its
 // tone, and the worst of them as the page's one verdict line.
 import { useRead } from '@handline/app-data';
@@ -40,13 +41,21 @@ function folderRow(f: Status['workspaces'][number]['folders'][number], where: st
 export function dataItems(status: Status, nameOf: (node: string) => string, workspaceName: (key: string) => string): Item[] {
   const copies = status.chats.filter(counts).length;
   const main = status.chats.find((c) => c.main);
+  // A copy too old to open the data still counts; with no other, nothing takes over until one is updated.
+  const others = status.chats.filter((c) => !c.main && counts(c));
+  const stuck = copies >= 2 && others.length > 0 && others.every((c) => c.update_needed);
   const chats: Item = {
     kind: 'chats',
     key: 'chats',
     name: 'Tasks and chats',
     copies,
-    tone: copies < 2 ? 'red' : 'green',
-    note: copies < 2 && main ? `Only on ${nameOf(main.node)}` : '',
+    tone: copies < 2 ? 'red' : stuck ? 'amber' : 'green',
+    note:
+      copies < 2 && main
+        ? `Only on ${nameOf(main.node)} · nothing takes over if it stops`
+        : stuck
+          ? `Nothing can take over until ${others.length === 1 ? nameOf(others[0].node) : 'a Mac'} is updated`
+          : '',
     holders: status.chats,
   };
   const workspaces = status.workspaces.map((w): Item => {
@@ -68,14 +77,16 @@ export function dataItems(status: Status, nameOf: (node: string) => string, work
   return [chats, ...workspaces];
 }
 
-/** The page's top line: the worst state first, counted in folders. */
+/** The page's top line: the worst state first. The tasks and chats say their own; the rest is counted in folders. */
 export function verdictOf(items: Item[]): { tone: Tone; words: string } {
-  const of = (tone: Tone) =>
-    items.reduce((n, i) => n + (i.kind === 'workspace' ? i.folders.filter((f) => f.tone === tone).length : i.tone === tone ? 1 : 0), 0);
-  const chatsRed = items.some((i) => i.kind === 'chats' && i.tone === 'red');
+  const folders = items.flatMap((i) => (i.kind === 'workspace' ? i.folders : []));
+  const of = (tone: Tone) => folders.filter((f) => f.tone === tone).length;
+  const chats = items.find((i) => i.kind === 'chats')?.tone;
   const red = of('red');
   const amber = of('amber');
-  if (red) return { tone: 'red', words: `${chatsRed ? `${red} with` : `${foldersWord(red)} with`} only 1 copy` };
+  if (chats === 'red') return { tone: 'red', words: 'Tasks and chats have no copy' };
+  if (red) return { tone: 'red', words: `${foldersWord(red)} with only 1 copy` };
+  if (chats === 'amber') return { tone: 'amber', words: 'No device can take over' };
   if (amber) return { tone: 'amber', words: `${foldersWord(amber)} with unpushed branches` };
   return { tone: 'green', words: 'Safe' };
 }

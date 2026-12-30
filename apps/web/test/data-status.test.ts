@@ -43,7 +43,7 @@ describe('Data page items', () => {
 
   it('counts a stopped copy as no copy, and tells where the only one is', () => {
     const [chats] = status([main, { ...air, state: 'stopped' }], []);
-    expect(chats).toMatchObject({ copies: 1, tone: 'red', note: 'Only on Mac mini' });
+    expect(chats).toMatchObject({ copies: 1, tone: 'red', note: 'Only on Mac mini · nothing takes over if it stops' });
   });
 
   it('writes the draft naming each red and amber folder', () => {
