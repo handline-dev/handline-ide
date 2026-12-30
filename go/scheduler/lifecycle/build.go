@@ -637,6 +637,8 @@ func (l *Launcher) dropHold(agent string, why error) error {
 // Prepare builds the launch for site and keeps what it starts with (the session start, the handoff taken, the terminal, the account and
 // the fingerprint); the caller locks the worktree and execs. It returns only a *Refusal, or an error when the launch cannot be built.
 func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool, promptFile, account, why, by string) (got *Prepared, err error) {
+	l.logouts.starting.RLock() // HoldLogout waits for this launch to be kept
+	defer l.logouts.starting.RUnlock()
 	if err := l.refuseOthersPane(site, agent); err != nil {
 		return nil, err
 	}

@@ -186,3 +186,16 @@ test('a running login stays at stage waiting when its code is sent, as the live 
   assert.deepEqual([running.state, running.stage], ['running', 'waiting']);
   assert.deepEqual(loginAction(running, 'code_sent'), running);
 });
+
+test('a logout with stop_agents ends the sessions on the account first, and is refused without it', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const on = () => [...daemon.sessions.values()].filter((s) => s.fx.account === 'alpha' && s.open);
+  assert.ok(on().length > 0);
+  const refused = await client.call('account.logout', { account: 'alpha', request_id: 's1' }).catch((e: RpcError) => e);
+  assert.equal((refused as RpcError).data?.gate, 'state');
+  await client.call('account.logout', { account: 'alpha', stop_agents: true, request_id: 's2' });
+  assert.equal(on().length, 0);
+  assert.equal(daemon.accounts.list().accounts.find((a) => a.name === 'alpha')?.login_state, 'needs_login');
+  client.close();
+});

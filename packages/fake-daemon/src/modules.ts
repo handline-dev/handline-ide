@@ -15,6 +15,7 @@ import type { FakeAttachments } from '#src/attachments.ts';
 import type { FakeChat } from '#src/chat.ts';
 import type { FakeDocs } from '#src/docs.ts';
 import { viewerOf, type Conn } from '#src/conn.ts';
+import { endSessionsOn } from '#src/logout-stops.ts';
 import { dataCopiesOf } from '#src/datacopies.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { Knobs } from '#src/knobs.ts';
@@ -285,6 +286,7 @@ const AREAS: Area[] = [
   ({ d, c, method, p, ok }) => {
     if (method === 'accounts.list' && d.knobs.accounts) return { value: accountsReply(d.knobs.accounts, [...d.sessions.values()]) };
     if (!/^accounts?\./.test(method)) return null;
+    if (method === 'account.logout' && p.stop_agents === true) endSessionsOn(d, d.actor(c), p.account);
     return {
       value: c.role === 'member' ? d.accounts.memberCall(c.caller.key, method, { p, accepted: ok }) : d.accounts.call(method, p, ok),
     };

@@ -25,7 +25,8 @@ func agentRefs(keys []string) string {
 }
 
 // account.logout logs an account out of one machine with the vendor's own logout: this one when no machine is given, else the runner
-// named. The account and its logins on the other machines stay. Refused while an agent of the account has a session on that machine.
+// named. The account and its logins on the other machines stay. Refused while an agent of the account has a session on that machine,
+// unless stop_agents says to end those sessions first.
 func (e *Env) accountLogout(c *rpc.Conn, p map[string]any) (any, error) {
 	acct, err := e.accountNamed(p)
 	if err != nil {
@@ -51,12 +52,20 @@ func (e *Env) accountLogout(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, refused("no other machine is reached from here", "state")
 	}
 	accts := team.Accounts{Home: e.Home}
-	users, err := accts.UsersOn(e.DB, acct, node)
-	if err != nil {
-		return nil, err
-	}
-	if len(users) > 0 {
-		return nil, refused(e.accountLabel(acct)+" has a session open there for "+agentRefs(users)+": close it first", "state")
+	if p["stop_agents"] == true {
+		release, err := e.stopForLogout(accts, node, acct)
+		if err != nil {
+			return nil, e.logoutRefused(acct, err)
+		}
+		defer release() // after the logout, and after this machine's new login state is seen
+	} else {
+		users, err := accts.UsersOn(e.DB, acct, node)
+		if err != nil {
+			return nil, err
+		}
+		if len(users) > 0 {
+			return nil, refused(e.accountLabel(acct)+" has a session open there for "+agentRefs(users)+": close it first", "state")
+		}
 	}
 	if node == "" {
 		run := e.Run
@@ -72,17 +81,40 @@ func (e *Env) accountLogout(c *rpc.Conn, p map[string]any) (any, error) {
 	} else {
 		err = e.LogOutOn(node, acct)
 	}
-	var no *weblogin.Refusal
-	switch {
-	case errors.Is(err, team.ErrNotLoggedInHere):
-		return nil, refused(e.accountLabel(acct)+" is not logged in on "+sysres.OwnName(e.DB, e.Home), "state")
-	case errors.As(err, &no):
-		return nil, refused(no.Reason, "state")
-	case err != nil:
-		return nil, refused(err.Error(), "state")
+	if err != nil {
+		return nil, e.logoutRefused(acct, err)
 	}
 	if node == "" && e.LocalLoggedOut != nil {
 		e.LocalLoggedOut(acct)
 	}
 	return wrote(c, "logged "+e.accountLabel(acct)+" out", nil)
+}
+
+// stopForLogout ends the sessions of acct's agents on node and keeps new ones off it until release. A logout that would be refused is
+// refused first, so no session ends for nothing.
+func (e *Env) stopForLogout(accts team.Accounts, node, acct string) (release func(), err error) {
+	if e.StopForLogout == nil {
+		return nil, errors.New("this daemon runs no agents, so it can stop none")
+	}
+	switch {
+	case node == "":
+		err = accts.CanLogOutHere(acct)
+	case e.CanLogOutOn != nil:
+		err = e.CanLogOutOn(node, acct)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return e.StopForLogout(node, acct)
+}
+
+func (e *Env) logoutRefused(acct string, err error) error {
+	var no *weblogin.Refusal
+	switch {
+	case errors.Is(err, team.ErrNotLoggedInHere):
+		return refused(e.accountLabel(acct)+" is not logged in on "+sysres.OwnName(e.DB, e.Home), "state")
+	case errors.As(err, &no):
+		return refused(no.Reason, "state")
+	}
+	return refused(err.Error(), "state")
 }

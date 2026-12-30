@@ -281,8 +281,26 @@ func (a Accounts) RecordPlan(acct, sub, tier string, said int64) (bool, error) {
 // planMu makes RecordPlan's read and write one step: a runner's beat and this machine's own read can arrive at once.
 var planMu sync.Mutex
 
+// recorded is which of an account's agents recordedOn lists.
+type recorded int
+
+const (
+	openOnly recorded = iota
+	closedToo
+)
+
 // UsersOf are the agents with a session open on the account. A closed agent is not one: it has no session to strand.
 func (a Accounts) UsersOf(db *sql.DB, acct string) ([]string, error) {
+	return a.recordedOn(db, acct, openOnly)
+}
+
+// RecordedOn are the agents whose record names the account, closed ones too: a session being started is recorded before its closed
+// mark goes.
+func (a Accounts) RecordedOn(db *sql.DB, acct string) ([]string, error) {
+	return a.recordedOn(db, acct, closedToo)
+}
+
+func (a Accounts) recordedOn(db *sql.DB, acct string, which recorded) ([]string, error) {
 	var out []string
 	for _, name := range paths.ListAgents(a.Home) {
 		var account sql.NullString
@@ -294,7 +312,7 @@ func (a Accounts) UsersOf(db *sql.DB, acct string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if account.String == acct && closed.Int64 == 0 {
+		if account.String == acct && (which == closedToo || closed.Int64 == 0) {
 			out = append(out, name)
 		}
 	}

@@ -113,6 +113,8 @@ type Config struct {
 	Terminal term.Backend // the host the daemon reads panes from; nil is the configured one (tests give a fake)
 	// Turns, when set, says whether a terminal agent is mid-turn from its hooks and transcript; nil reads its screen (-turns-from-hooks).
 	Turns *turns.Tracker
+	// StopForLogout ends an account's sessions on a machine for a logout (compose.Parts.StopForLogout); nil ends none.
+	StopForLogout func(node, account string) (release func(), err error)
 	// ChatPort reads the streams of the agents in Chat mode; nil knows none.
 	ChatPort func() *chatport.Port
 	// Punch is how the direct path to a runner on another network is found (holepunch): the zero value a real machine's.
@@ -330,12 +332,12 @@ func (d *Daemon) teller() taskwrites.Teller {
 func (d *Daemon) adminEnv() *adminwrites.Env {
 	env := &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, GitHub: d.ghLogins, Changed: d.accountAdded,
 		LocalLoggedOut: d.loginObservations.LoggedOut, NodesChanged: d.nodesChanged, Network: d.networkSetting(), Cancels: &d.cancels,
-		ChannelSet: d.followChannel}
+		ChannelSet: d.followChannel, StopForLogout: d.cfg.StopForLogout}
 	if d.nodes != nil {
 		env.Machine, env.GitHubOn, env.NodeLoggedIn = d.nodes.Project, d.nodes.GitHub, d.nodes.LoggedIn
 		logins := nodes.Logins{R: d.nodes}
 		env.LogOutElsewhere, env.LoginsElsewhere, env.LogOutLeft = logins.LogOut, logins.Of, logins.LogOutLeft
-		env.LogOutOn = logins.LogOutOn
+		env.LogOutOn, env.CanLogOutOn = logins.LogOutOn, logins.CanLogOutOn
 	}
 	return env
 }

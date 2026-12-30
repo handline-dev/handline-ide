@@ -591,6 +591,7 @@ export interface AccountsMethods {
   "account.logout": { params: {
   account: string;
   machine?: string;
+  stop_agents?: boolean;
   request_id: RequestId;
 }; result: Accepted };
   "stats.get": { params: {

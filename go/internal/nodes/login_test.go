@@ -216,3 +216,14 @@ func TestALogoutOfOneRunnerIsRefusedWhereNothingIsLoggedIn(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestAFolderLoggedOutIsNoLongerHeardLoggedIn(t *testing.T) {
+	r := registry(t)
+	storetest.Exec(t, r.DB, "INSERT INTO accounts(name, owner, created_at, folder) VALUES('my-cx', 'p1', 0, 'f1')")
+	r.Hear("n1", runner.Beat{Accounts: []runner.BeatAccount{{Name: "my-cx", Dir: "accounts/k1/.claude"}}}, time.Now())
+	before := r.LoggedIn()
+	r.heardLoggedOut("n1", "my-cx")
+	if !slices.Contains(before["my-cx"], "n1") || len(r.LoggedIn()["my-cx"]) != 0 || r.Accounts("n1")["my-cx"] != "" {
+		t.Fatalf("before %v, after %v %v", before, r.LoggedIn(), r.Accounts("n1"))
+	}
+}

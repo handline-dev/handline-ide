@@ -412,7 +412,7 @@ export class FakeAccounts {
     const here = machine === undefined;
     if (here ? r.login_state !== 'ok' : !r.machines.includes(machine))
       throw new Failure('refused', `${r.name} is not logged in there`, { reason: 'not_logged_in', gate: 'state' });
-    const on = here ? this.agentsOn(r.name) : [];
+    const on = here && p.stop_agents !== true ? this.agentsOn(r.name) : [];
     if (on.length)
       throw new Failure('refused', `${r.name} has a session open there for ${on.join(', ')}`, {
         reason: 'agents_on_account',

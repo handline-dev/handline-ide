@@ -2694,6 +2694,14 @@
      "description": "The machine to log it out of, as a node id (node.status `id`); this daemon's own when absent."
     },
     {
+     "name": "stop_agents",
+     "required": false,
+     "schema": {
+      "type": "boolean"
+     },
+     "description": "End the sessions of the account's agents on that machine first, whatever they are doing (mid-turn, a dialog up, background work), and start none on the account there until it is logged out. Without it a logout is refused while one has a session there."
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {

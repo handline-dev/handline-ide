@@ -186,6 +186,7 @@ type Launcher struct {
 	// cold choice, and the slot of a move or a warm resume, asked again under it (wake.go). Taken after the agent's lock and the terminal lock, never before them; nothing under it makes a
 	// network call or waits, and the only locks it takes are the runners' (DevicesPort: placement's, then the registry's), which take none of the lifecycle's.
 	placeMu sync.Mutex
+	logouts logoutHolds
 }
 
 // Reading is the launcher for a read that asks about many agents in a row (agents.list): the same answers, the usage loads read once for
@@ -320,6 +321,9 @@ func (l *Launcher) nearest(m machine, agent, vendor string) (off team.AccountOff
 // loggedInOn is whether acct is logged in on m, the one machine of team.Logins a start asks: on a runner, its heartbeat names the login
 // good; here, nothing says it is not (Accounts.MayStart). An account added since this machine was last looked at is read now.
 func (l *Launcher) loggedInOn(m machine, acct string) bool {
+	if l.loggingOut(m.node, acct) {
+		return false
+	}
 	if m.node != "" {
 		return m.dirs[acct] != "" && (l.Ports.AccountStalled == nil || !l.Ports.AccountStalled(acct))
 	}

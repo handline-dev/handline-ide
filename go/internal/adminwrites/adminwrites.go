@@ -36,6 +36,11 @@ type Env struct {
 	LogOutElsewhere func(account string) error
 	// LogOutOn logs an account out of the runner node alone (nodes.Logins.LogOutOn); nil logs out of this machine only.
 	LogOutOn func(node, account string) error
+	// CanLogOutOn is why LogOutOn would ask node for no logout (nodes.Logins.CanLogOutOn), asked before sessions are ended for one.
+	CanLogOutOn func(node, account string) error
+	// StopForLogout ends the sessions of account's agents on the machine node, "" for this one, and keeps new ones off it until release
+	// (compose.Parts.StopForLogout); nil ends none.
+	StopForLogout func(node, account string) (release func(), err error)
 	// LocalLoggedOut observes a successful logout on this machine.
 	LocalLoggedOut func(account string)
 	// NodeLoggedIn is, by account, the runners it is logged in on (nodes.Registry.LoggedIn); nil is none.

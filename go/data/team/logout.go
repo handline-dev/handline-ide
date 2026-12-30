@@ -167,14 +167,8 @@ func MachinesInCluster(q db.Q, self string) ([]string, error) {
 // ErrNotLoggedInHere is an account LogOutHere finds with no login on this machine.
 var ErrNotLoggedInHere = errors.New("not logged in here")
 
-// LogOutHere logs account acct out of this machine with the vendor's own logout, run by run as Remove's is, whatever its login state reads
-// (a stalled login still holds its credential). The account, its folder and its logins on other machines stay.
-func (a Accounts) LogOutHere(acct string, run func(argv []string, env map[string]string) int) error {
-	hold := HoldAccountLogin(a.Home, acct)
-	if hold == nil {
-		return errors.New("another account login is being updated")
-	}
-	defer hold.Release()
+// CanLogOutHere is why LogOutHere would run no logout, nil when it would: not logged in here, or a tool with no logout command.
+func (a Accounts) CanLogOutHere(acct string) error {
 	dir, err := AccountConfigDir(a.Home, acct)
 	if err != nil {
 		return err
@@ -183,10 +177,29 @@ func (a Accounts) LogOutHere(acct string, run func(argv []string, env map[string
 	if in, known := CredentialPresent(vendor, dir); known && !in {
 		return ErrNotLoggedInHere
 	}
-	argv := facts(vendor).LogoutArgv()
-	if len(argv) == 0 {
+	if len(facts(vendor).LogoutArgv()) == 0 {
 		return fmt.Errorf("%s has no logout command, so %s stays logged in", vendor, acct)
 	}
+	return nil
+}
+
+// LogOutHere logs account acct out of this machine with the vendor's own logout, run by run as Remove's is, whatever its login state reads
+// (a stalled login still holds its credential). The account, its folder and its logins on other machines stay.
+func (a Accounts) LogOutHere(acct string, run func(argv []string, env map[string]string) int) error {
+	hold := HoldAccountLogin(a.Home, acct)
+	if hold == nil {
+		return errors.New("another account login is being updated")
+	}
+	defer hold.Release()
+	if err := a.CanLogOutHere(acct); err != nil {
+		return err
+	}
+	dir, err := AccountConfigDir(a.Home, acct)
+	if err != nil {
+		return err
+	}
+	vendor := AccountVendor(a.Home, acct)
+	argv := facts(vendor).LogoutArgv()
 	run(argv, a.EnvFor(acct, "")) // its exit says little; the credential after says
 	if in, known := CredentialPresent(vendor, dir); in || !known {
 		return fmt.Errorf("the logout of %s failed, so it is still logged in", acct)
@@ -202,8 +215,8 @@ func (a Accounts) UsersOn(q *sql.DB, acct, node string) ([]string, error) {
 	}
 	var out []string
 	for _, agent := range users {
-		var on string
-		if err := q.QueryRowContext(context.Background(), "SELECT node FROM node_sessions WHERE agent = ?", agent).Scan(&on); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		on, err := SessionMachine(q, agent)
+		if err != nil {
 			return nil, err
 		}
 		if on == node {
@@ -211,4 +224,13 @@ func (a Accounts) UsersOn(q *sql.DB, acct, node string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// SessionMachine is the machine agent's session is on, "" for this one (no session on a runner).
+func SessionMachine(q *sql.DB, agent string) (node string, err error) {
+	err = q.QueryRowContext(context.Background(), "SELECT node FROM node_sessions WHERE agent = ?", agent).Scan(&node)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return node, err
 }

@@ -92,3 +92,36 @@ func TestAccountLogoutIsRefusedWhileAnAgentOfItRunsOnThatMachine(t *testing.T) {
 		}
 	}
 }
+
+func TestAccountLogoutStopsTheAgentsFirstAndReleasesAfter(t *testing.T) {
+	r := newRig(t)
+	var order []string
+	r.e.StopForLogout = func(node, acct string) (func(), error) {
+		order = append(order, "stop "+node+"/"+acct)
+		return func() { order = append(order, "release") }, nil
+	}
+	r.e.CanLogOutOn = func(string, string) error { return &weblogin.Refusal{Reason: "n-off is offline"} }
+	credential := filepath.Join(teamtest.AccountDir(t, r.home, "main"), ".claude", ".credentials.json")
+	r.e.Run = func([]string, map[string]string) int {
+		order = append(order, "logout")
+		os.Remove(credential)
+		return 0
+	}
+	r.e.LogOutOn = func(string, string) error { return nil }
+	// A logout that would be refused ends no session.
+	for params, want := range map[string]string{
+		`{"account":"main","stop_agents":true,"request_id":"s-here"}`:                    "not logged in on ",
+		`{"account":"main","machine":"n-off","stop_agents":true,"request_id":"s-there"}`: "offline",
+	} {
+		if m := r.one("account.logout", params); r.code(m) != "refused" || !strings.Contains(r.reason(m), want) || len(order) != 0 {
+			t.Fatalf("%s: %v, %v", params, m, order)
+		}
+	}
+	r.loggedIn("main")
+	if res := r.result(r.one("account.logout", `{"account":"main","stop_agents":true,"request_id":"s-go"}`)); res["accepted"] != true {
+		t.Fatalf("%v", res)
+	}
+	if !slices.Equal(order, []string{"stop /main", "logout", "release"}) {
+		t.Fatalf("order %v", order)
+	}
+}

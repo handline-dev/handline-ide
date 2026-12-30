@@ -15,7 +15,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `setup.scan` | owner |  | none | `{kinds, recent_asks}` | `refused` |  | not cached |
 | `setup.bring` | owner | yes | `items`, `request_id` | `Accepted & {brought, keys}` | `refused`, `bad_request` | role | decided: bring your setup |
 | `account.remove` | member | yes | `account`, `dry_run?`, `confirm?`, `request_id` | `Accepted & {would_remove, plan}` | `refused`, `not_found`, `bad_request` | role, state, settled | decided: remove |
-| `account.logout` | member | yes | `account`, `machine?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | decided: log out |
+| `account.logout` | member | yes | `account`, `machine?`, `stop_agents?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | decided: log out |
 | `stats.get` | member |  | `window` | `Stats` | `bad_request` |  | `stats`, snapshot |
 | `spend.week` | agent (only agent, member, owner) |  | none | `SpendWeek` |  |  | `spend_week`, snapshot |
 | `report.day` | agent (only agent, member, owner) |  | `day?` | `DayReport` | `bad_request` |  | `report_day`, snapshot |

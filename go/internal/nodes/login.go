@@ -127,17 +127,9 @@ func (l Logins) LogOut(acct string) error {
 // and a login of the machine's own, which only that machine logs out.
 func (l Logins) LogOutOn(node, acct string) error {
 	name := l.R.nodeName(node)
-	if !l.R.State(node).Up {
-		return &weblogin.Refusal{Reason: name + " is offline: log " + team.AccountName(l.R.DB, l.R.Home, acct) + " out there once it is back"}
-	}
-	folders, heard, err := l.R.foldersOf(node, acct)
-	switch {
-	case err != nil:
+	folders, err := l.foldersToLogOut(node, acct)
+	if err != nil {
 		return err
-	case !heard:
-		return &weblogin.Refusal{Reason: name + " has not been heard from yet: try again in a moment"}
-	case !slices.Contains(l.R.LoggedIn()[acct], node): // a folder its heartbeat does not name logged in is gone, or holds no login yet
-		return &weblogin.Refusal{Reason: team.AccountName(l.R.DB, l.R.Home, acct) + " is not logged in on " + name}
 	}
 	for _, folder := range folders {
 		left, err := l.R.logOutFolder(node, folder)
@@ -149,6 +141,29 @@ func (l Logins) LogOutOn(node, acct string) error {
 		}
 	}
 	return nil
+}
+
+// CanLogOutOn is why LogOutOn would ask node for no logout, nil when it would. A login of the machine's own is known only to it.
+func (l Logins) CanLogOutOn(node, acct string) error {
+	_, err := l.foldersToLogOut(node, acct)
+	return err
+}
+
+func (l Logins) foldersToLogOut(node, acct string) ([]string, error) {
+	name := l.R.nodeName(node)
+	if !l.R.State(node).Up {
+		return nil, &weblogin.Refusal{Reason: name + " is offline: log " + team.AccountName(l.R.DB, l.R.Home, acct) + " out there once it is back"}
+	}
+	folders, heard, err := l.R.foldersOf(node, acct)
+	switch {
+	case err != nil:
+		return nil, err
+	case !heard:
+		return nil, &weblogin.Refusal{Reason: name + " has not been heard from yet: try again in a moment"}
+	case !slices.Contains(l.R.LoggedIn()[acct], node): // a folder its heartbeat does not name logged in is gone, or holds no login yet
+		return nil, &weblogin.Refusal{Reason: team.AccountName(l.R.DB, l.R.Home, acct) + " is not logged in on " + name}
+	}
+	return folders, nil
 }
 
 // logOutPlan is, by runner up now, the folders of acct LogOut asks it to log out, and why it cannot be sure of the others.
@@ -310,8 +325,27 @@ func (r *Registry) logOutFolder(node, folder string) (left bool, err error) {
 	r.mu.Lock()
 	delete(r.logins, node+"/"+folder)
 	r.mu.Unlock()
-	left, _ = got["left"].(bool)
+	if left, _ = got["left"].(bool); !left {
+		r.heardLoggedOut(node, folder)
+	}
 	return left, nil
+}
+
+// heardLoggedOut takes folder's login off node's newest heartbeat, so no start goes on it there before the next one says so.
+func (r *Registry) heardLoggedOut(node, folder string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	h, ok := r.beats[node]
+	if !ok {
+		return
+	}
+	h.beat.Accounts = slices.Clone(h.beat.Accounts) // readers hold the old one outside the lock
+	for i := range h.beat.Accounts {
+		if h.beat.Accounts[i].Name == folder {
+			h.beat.Accounts[i].LoginFailed = true
+		}
+	}
+	r.beats[node] = h
 }
 
 // loginErr is a runner's answer to a login call as weblogin takes it: its refusal as a plain reason, a login it does not know as
