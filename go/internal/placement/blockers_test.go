@@ -153,6 +153,9 @@ func TestBlockersSayVersionAccountLoadMove(t *testing.T) {
 	blocks(t, "the one start the limit holds is listed", p.Blockers("m0", all),
 		Blocker{Kind: BlockLoad, Text: "At its CPU limit", Agents: []string{"a1"}},
 		Blocker{Kind: BlockMoving, Text: "plans is moving to MacBook Air", Agents: []string{"a2"}})
+	storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a1', 'IDLE', 1, '%1'), ('a2', 'IDLE', 1, '%2') ON CONFLICT(agent) DO UPDATE SET terminal = excluded.terminal")
+	blocks(t, "every agent has its session: the limit still holds new ones", p.Blockers("m0", all),
+		Blocker{Kind: BlockLoad, Text: "At its CPU limit", Agents: []string{}})
 }
 
 // With no agent able to start, the row said to stop them all is of an agent whose workspace is there, not of one elsewhere.

@@ -66,6 +66,11 @@ func (p *Placer) Blockers(node string, team []string) []Blocker {
 	lacking := func(n need) nodes.Why { return p.lacking(node, n, b, heard) }
 	var needs []need
 	whys := map[string]nodes.Why{} // of the agents read so far, by key
+	if full != "" {
+		// The limit passes by itself and holds only a start that was asked: the row is there while it holds new sessions, naming none
+		// when every agent has its session.
+		rows.row(nodes.Why{Kind: BlockLoad, Text: full})
+	}
 	for _, a := range team {
 		n, err := p.needOf(a)
 		if err != nil {
@@ -87,8 +92,7 @@ func (p *Placer) Blockers(node string, team []string) []Blocker {
 		case moving != "" && n.workspace != "":
 			rows.add(nodes.Why{Kind: BlockMoving, Text: moving}, n.agent)
 		case full != "":
-			// The limit passes by itself and holds only a start that was asked: an idle agent is on the row only once its start is held,
-			// the set the status bar counts, but the row stays to say that new sessions wait.
+			// An idle agent is on the row only once its start is held, the set the status bar counts.
 			row := rows.row(nodes.Why{Kind: BlockLoad, Text: full})
 			if held[n.agent] {
 				row.Agents = append(row.Agents, n.agent)
