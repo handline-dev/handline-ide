@@ -295,6 +295,11 @@ func taskNew(c *hlclient.Client, args []string) (int, bool) {
 		params["covers"] = covers
 	}
 	if say, given := p.opt("--say"); given {
+		say, why := dashText(say, "say")
+		if why != "" {
+			fmt.Println(why)
+			return 1, true
+		}
 		if wantsAnswer(say) {
 			fmt.Println("refused: --say is news for the founder, read once and gone, and this reads as a question. To ask, put the founder on the task: " +
 				"hl task comment T<n> add '<the question>' --turn human")
@@ -440,7 +445,12 @@ func taskNote(c *hlclient.Client, args []string) (int, bool) {
 	if !asking(c, "write a comment") {
 		return 1, true
 	}
-	return said(c.Write("task.comment.add", map[string]any{"task": tid, "text": p.pos[1]})), true
+	text, why := dashText(p.pos[1], "note")
+	if why != "" {
+		fmt.Println(why)
+		return 1, true
+	}
+	return said(c.Write("task.comment.add", map[string]any{"task": tid, "text": text})), true
 }
 
 // commentAddParams is task.comment.add's params from the flags taskComment checked, with the reply and revises ids it read.
@@ -849,11 +859,16 @@ func taskDiscard(c *hlclient.Client, args []string) (int, bool) {
 	if !asking(c, "discard tasks") {
 		return 1, true
 	}
+	shared, why := dashText(p.opts["--why"], "reason")
+	if why != "" {
+		fmt.Println(why)
+		return 1, true
+	}
 	list := make([]any, len(tids))
 	for i, t := range tids {
 		list[i] = t
 	}
-	return said(c.Write("task.discard", map[string]any{"tasks": list, "reason": p.opts["--why"], "reasons": reasons})), true
+	return said(c.Write("task.discard", map[string]any{"tasks": list, "reason": shared, "reasons": reasons})), true
 }
 
 // taskWithReason is a subcommand taking T<n> and a reason, sent as key; with optional the reason may be left out.
@@ -875,7 +890,12 @@ func taskWithReason(c *hlclient.Client, args []string, sub, verb, method, key st
 	}
 	params := map[string]any{"task": tid}
 	if len(p.pos) == 2 {
-		params[key] = p.pos[1]
+		text, why := dashText(p.pos[1], key)
+		if why != "" {
+			fmt.Println(why)
+			return 1, true
+		}
+		params[key] = text
 	}
 	return said(c.Write(method, params)), true
 }

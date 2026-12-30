@@ -56,11 +56,16 @@ func say(c *hlclient.Client, args []string) (int, bool) {
 		fmt.Println("say needs a target and a body\n" + sayUsage)
 		return 1, true
 	}
+	file, _ := p.opt("--file")
+	// A lone word with spaces is the text with its target forgotten: refused before stdin is read, which an open pipe would hold.
+	if len(p.pos) == 1 && file == "" && strings.ContainsFunc(p.pos[0], unicode.IsSpace) {
+		fmt.Println("say needs a target before the text; with spaces in the target's name, give the body as - or --file\n" + sayUsage)
+		return 1, true
+	}
 	var inline *string
 	if len(p.pos) == 2 {
 		inline = &p.pos[1]
 	}
-	file, _ := p.opt("--file")
 	body, why := textArg(inline, file, "body")
 	if why != "" {
 		fmt.Println(why)

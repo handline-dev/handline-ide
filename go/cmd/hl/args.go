@@ -206,6 +206,14 @@ func textArg(inline *string, file, label string) (string, string) {
 	return *inline, ""
 }
 
+// dashText is a text argument taken as typed, but for "-", which is the text on stdin. (text, "") or ("", why not).
+func dashText(text, label string) (string, string) {
+	if text != "-" {
+		return text, ""
+	}
+	return textArg(&text, "", label)
+}
+
 // dashLast moves a "-" among a command's words to the end, where its text goes: "-" is the text on stdin wherever it stands.
 func dashLast(words []string) {
 	if i := slices.Index(words, "-"); i >= 0 {

@@ -39,7 +39,12 @@ func taskPop(outcome string) taskCmd {
 		}
 		params := map[string]any{"task": tid, "outcome": outcome}
 		if len(p.pos) == 2 {
-			params["note"] = p.pos[1]
+			note, why := dashText(p.pos[1], "note")
+			if why != "" {
+				fmt.Println(why)
+				return 1, true
+			}
+			params["note"] = note
 		}
 		return said(c.Write("task.turn.pop", params)), true
 	}
