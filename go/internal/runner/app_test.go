@@ -1,8 +1,10 @@
 package runner
 
 import (
+	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 )
@@ -69,4 +71,24 @@ func TestTheAppInstallsByItselfOnlyWhenNoTurnRuns(t *testing.T) {
 	if got := read(); got != `{"version":"0.1.17"}` {
 		t.Fatalf("idle once a turn started again: %s", got)
 	}
+}
+
+// A change to the shell's file sends a heartbeat at once, so the master does not say the update the app left until the next one.
+func TestAChangeToTheAppsFileSendsAHeartbeatAtOnce(t *testing.T) {
+	t.Parallel()
+	r := &Runner{cfg: Config{Home: t.TempDir()}, stop: make(chan struct{}), beatNow: make(chan struct{}, 1)}
+	r.wg.Add(1)
+	go r.watchApp()
+	defer func() { close(r.stop); r.wg.Wait() }()
+	for i := range 20 { // written until seen: the first write may come before the file's first read
+		if err := os.WriteFile(AppFile(r.cfg.Home), fmt.Appendf(nil, `{"version":"0.%d.0"}`, i), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-r.beatNow:
+			return
+		case <-time.After(appLookEvery):
+		}
+	}
+	t.Fatal("no heartbeat was sent for the change")
 }

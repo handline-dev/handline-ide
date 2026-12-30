@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // App is the Mac app around this runner, as its shell wrote it.
@@ -97,6 +98,29 @@ func appOf(home string) *App {
 		return nil
 	}
 	return &a
+}
+
+// appLookEvery is how often the shell's App file is read for a change.
+const appLookEvery = time.Second
+
+// watchApp has a heartbeat go at once when the shell's file changes: the master says what the last one said, so an app that finished
+// its update would show at its old percent until the next.
+func (r *Runner) watchApp() {
+	defer r.wg.Done()
+	t := time.NewTicker(appLookEvery)
+	defer t.Stop()
+	was, _ := os.ReadFile(AppFile(r.cfg.Home))
+	for {
+		select {
+		case <-r.stop:
+			return
+		case <-t.C:
+		}
+		if is, _ := os.ReadFile(AppFile(r.cfg.Home)); !bytes.Equal(was, is) {
+			was = is
+			r.beatSoon()
+		}
+	}
 }
 
 // appAsk is the master's latest app_update, kept so a turn starting or ending here writes the shell's file again at once.

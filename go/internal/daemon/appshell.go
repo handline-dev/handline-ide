@@ -227,7 +227,8 @@ func (d *Daemon) updateDevice(device string) error {
 		return err
 	}
 	daemon, app := d.versionsOn(node)
-	hold := d.updates.begin(node, daemon, app, time.Now())
+	release := d.releaseAsked(node) // before the ask: the machine may move as soon as it has it
+	hold := d.updates.begin(node, daemon, app, release, time.Now())
 	d.nodesChanged()
 	if node == d.nodes.Self {
 		err = d.app.update(d.newestVersion())
@@ -240,7 +241,7 @@ func (d *Daemon) updateDevice(device string) error {
 	}
 	d.updates.end(node, hold, answer)
 	if err == nil {
-		d.updateAsked(node, daemon, app)
+		d.updateAsked(node, daemon, app, release)
 		carried, cerr := d.nodes.CarryPress(node)
 		if cerr != nil { // the pressed one updates all the same
 			d.cfg.Log("device.update: the press does not reach the person's other machines: %v", cerr)

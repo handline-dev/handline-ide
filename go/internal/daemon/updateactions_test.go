@@ -54,6 +54,7 @@ func TestAnAcceptedUpdateIsAnActionThatEndsWithTheMachinesVersionOrAReason(t *te
 		t.Fatalf("nothing moved yet: %v %+v", err, last())
 	}
 	state(`{"version":"0.43.0","ready":"0.44.0","channel":"stable"}`)
+	d.nodes.Version = "0.43.0+2b3c4d5" // the daemon the new app carries
 	if err := d.settleUpdates(time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -151,6 +152,40 @@ func TestACarriedPressClearsTheOldFailureAndFollowsTheMachinesItAsks(t *testing.
 	}
 	if row := last(); row.State != actions.Done {
 		t.Fatalf("heard on the new version: %+v", row)
+	}
+}
+
+// A press that asks a machine's daemon and app for the release is one action until both run it, whichever is there first.
+func TestOnePressIsOneActionUntilTheDaemonAndTheAppBothRunTheRelease(t *testing.T) {
+	t.Parallel()
+	d, _, _, _ := clusterOf(t)
+	d.nodes.Version = "0.43.0+2b3c4d5"
+	hear := func(daemon, app string) {
+		d.nodes.Hear("n-box", runner.Beat{Version: daemon, App: &runner.App{Version: app, Channel: "stable"}}, time.Now())
+	}
+	settle := func(want string) {
+		t.Helper()
+		if err := d.settleUpdates(time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		row, found, err := actions.LastOf(d.db, "n-box", actions.KindUpdate)
+		if err != nil || !found || row.State != want {
+			t.Fatalf("want %s: %v %v %+v", want, found, err, row)
+		}
+	}
+	hear("0.42.1+1a2b3c4", "0.42.1")
+	d.carriedUpdateAsked("n-box")
+	hear("0.43.0+2b3c4d5", "0.42.1")
+	settle(actions.Running)
+	if got := d.nodeFacts("n-box").Updating; got == nil {
+		t.Fatal("the daemon is there, the app is not: it no longer shows as updating")
+	}
+	d.carriedUpdateAsked("n-box")
+	hear("0.43.0+2b3c4d5", "0.43.0")
+	settle(actions.Done)
+	var rows int
+	if err := d.db.QueryRow("SELECT count(*) FROM actions WHERE kind = 'update' AND subject = 'n-box'").Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("one press, %d actions: %v", rows, err)
 	}
 }
 

@@ -713,11 +713,11 @@
         "type": "null"
        }
       ],
-      "description": "Its Mac app's update in progress, null when none runs. The app's own report when it gives one (app.state's update on the master's own, node.heartbeat's app.update on another); else phase preparing with no fraction, from the moment device.update is asked until the machine is heard on another daemon or app version than it ran (an app not heard, as one quitting to install, is none). That hold also ends when the app reports an update in progress and then reports none on the same version, when the Update is refused and no other Update of the machine was accepted, or 20 minutes pass. A report counts only while the machine is online."
+      "description": "Its Mac app's update in progress, null when none runs. The app's own report when it gives one (app.state's update on the master's own, node.heartbeat's app.update on another). From the moment device.update is asked the machine is held as updating, phase preparing while the app says nothing, its fraction never below one said before in the hold, until it is heard on another daemon or app version than it ran (one that asked its app for a release: until daemon and app both run that release; an app not heard, as one quitting to install, does not). That hold also ends when the app reports an update in progress and then reports none on the same version, when the Update is refused and no other Update of the machine was accepted, or 20 minutes pass. A report counts only while the machine is online."
      },
      "last_action": {
       "$ref": "#/components/schemas/LastAction",
-      "description": "The machine's last Update (kind update) or make-main (make_main) that is not dismissed; absent before the first. An update ends done when the machine is heard on another version, and failed, with why, when its app stopped updating, or it did not come back in 20 minutes; a make-main ends done on the machine that took over, and failed when it refused or did not take over."
+      "description": "The machine's last Update (kind update) or make-main (make_main) that is not dismissed; absent before the first. An update ends done when the machine is heard on another version (one that asked its app for a release: once daemon and app both run it), and failed, with why, when its app stopped updating, or it did not come back in 20 minutes; a make-main ends done on the machine that took over, and failed when it refused or did not take over."
      },
      "copy": {
       "oneOf": [

@@ -25,7 +25,7 @@ func TestAnUpdateHoldsTheMachineAsUpdatingUntilANewVersionIsHeard(t *testing.T) 
 	if got := phase("v1", "1.0", nil, at); got != "" {
 		t.Fatalf("no Update: %q", got)
 	}
-	hold := h.begin("m", "v1", "1.0", at)
+	hold := h.begin("m", "v1", "1.0", "", at)
 	if got := phase("v1", "1.0", nil, at); got != "preparing" {
 		t.Fatalf("asked: %q", got)
 	}
@@ -46,12 +46,12 @@ func TestAnUpdateHoldsTheMachineAsUpdatingUntilANewVersionIsHeard(t *testing.T) 
 	if got := phase("v1", "1.0", nil, minute); got != "" {
 		t.Fatalf("the hold came back: %q", got)
 	}
-	hold = h.begin("m", "v1", "1.0", at)
+	hold = h.begin("m", "v1", "1.0", "", at)
 	h.end("m", hold, updateAccepted)
 	if got := phase("v2", "1.0", nil, minute); got != "" {
 		t.Fatalf("heard on a new daemon version: %q", got)
 	}
-	hold = h.begin("m", "v1", "1.0", at)
+	hold = h.begin("m", "v1", "1.0", "", at)
 	h.end("m", hold, updateAccepted)
 	if got := phase("v1", "1.0", nil, at.Add(updateHoldFor-time.Second)); got != "preparing" {
 		t.Fatalf("just inside the bound: %q", got)
@@ -59,21 +59,21 @@ func TestAnUpdateHoldsTheMachineAsUpdatingUntilANewVersionIsHeard(t *testing.T) 
 	if got := phase("v1", "1.0", nil, at.Add(updateHoldFor)); got != "" {
 		t.Fatalf("the bound passed: %q", got)
 	}
-	hold = h.begin("m", "v1", "1.0", at)
+	hold = h.begin("m", "v1", "1.0", "", at)
 	h.end("m", hold, updateRefused)
 	if got := phase("v1", "1.0", nil, minute); got != "" {
 		t.Fatalf("refused: %q", got)
 	}
-	hold = h.begin("m", "v1", "1.0", at)
+	hold = h.begin("m", "v1", "1.0", "", at)
 	h.end("m", hold, updateAccepted)
-	hold = h.begin("m", "v1", "1.0", minute)
+	hold = h.begin("m", "v1", "1.0", "", minute)
 	h.end("m", hold, updateRefused)
 	if got := phase("v1", "1.0", nil, minute); got != "preparing" {
 		t.Fatalf("a second Update refused after the first was accepted: %q", got)
 	}
 	h.updating("m", "v2", "1.0", nil, minute)
-	first := h.begin("m", "v1", "1.0", at)
-	hold = h.begin("m", "v1", "1.0", at)
+	first := h.begin("m", "v1", "1.0", "", at)
+	hold = h.begin("m", "v1", "1.0", "", at)
 	h.end("m", first, updateRefused)
 	if got := phase("v1", "1.0", nil, minute); got != "preparing" {
 		t.Fatalf("one of two Updates refused, the other still asked: %q", got)
@@ -88,7 +88,7 @@ func TestAnUpdateHoldEndsWhenTheAppReportsItStopped(t *testing.T) {
 	t.Parallel()
 	var holds updateHolds
 	now := time.Unix(1000, 0)
-	hold := holds.begin("mac", "v1", "1.0", now)
+	hold := holds.begin("mac", "v1", "1.0", "", now)
 	holds.appReported("mac", "1.0", nil)
 	if got := holds.updating("mac", "v1", "1.0", nil, now); got == nil || got.Phase != "preparing" {
 		t.Fatalf("the app has yet to start: %v", got)
@@ -103,7 +103,7 @@ func TestAnUpdateHoldEndsWhenTheAppReportsItStopped(t *testing.T) {
 		t.Fatalf("the app stopped updating on the same version: %v", got)
 	}
 
-	retry := holds.begin("mac", "v1", "1.0", now)
+	retry := holds.begin("mac", "v1", "1.0", "", now)
 	holds.end("mac", hold, updateAccepted)
 	holds.end("mac", retry, updateRefused)
 	if got := holds.updating("mac", "v1", "1.0", nil, now); got != nil {
@@ -116,8 +116,8 @@ func TestAppReportsClearUpdateHoldsWithoutAStatusRead(t *testing.T) {
 	daemon, _, _, app := clusterOf(t)
 	now := time.Now()
 	self := daemon.nodes.Self
-	own := daemon.updates.begin(self, daemon.nodes.Version, "1.0", now)
-	remote := daemon.updates.begin("n-box", "v1", "1.0", now)
+	own := daemon.updates.begin(self, daemon.nodes.Version, "1.0", "", now)
+	remote := daemon.updates.begin("n-box", "v1", "1.0", "", now)
 	daemon.updates.end(self, own, updateAccepted)
 	daemon.updates.end("n-box", remote, updateAccepted)
 	daemon.nodes.Hear("n-box", runner.Beat{Version: "v1", App: &runner.App{
@@ -138,6 +138,38 @@ func TestAppReportsClearUpdateHoldsWithoutAStatusRead(t *testing.T) {
 		if facts := daemon.nodeFacts(node); !facts.Online || facts.App == nil || facts.Updating != nil {
 			t.Fatalf("%s after the app stopped updating: %+v", node, facts)
 		}
+	}
+}
+
+// A hold that awaits a release lasts until daemon and app both run it, and says no share behind one it said before.
+func TestAnUpdateHoldAwaitsBothOnTheReleaseAndItsShareNeverGoesDown(t *testing.T) {
+	t.Parallel()
+	var holds updateHolds
+	now := time.Unix(1000, 0)
+	holds.begin("mac", "1.0.0+a", "1.0.0", "1.1.0", now)
+	share := func(daemon, app string, report *runner.AppUpdating) float64 {
+		t.Helper()
+		got := holds.updating("mac", daemon, app, report, now)
+		if got == nil || got.Fraction == nil {
+			t.Fatalf("on %s and %s: %+v", daemon, app, got)
+		}
+		return *got.Fraction
+	}
+	half, low := 0.5, 0.1
+	share("1.0.0+a", "1.0.0", &runner.AppUpdating{Phase: "downloading", Fraction: &half})
+	for _, report := range []*runner.AppUpdating{nil, {Phase: "installing"}, {Phase: "downloading", Fraction: &low}} {
+		if got := share("1.1.0+b", "1.0.0", report); got != half {
+			t.Fatalf("after %v at half: %v", report, got)
+		}
+	}
+	share("1.0.0+a", "1.1.0", nil) // the app first: the daemon is still to come
+	// Asked again while either half is still to come, the app there or quit to install, and no app to ask: the hold keeps waiting.
+	for _, on := range []struct{ daemon, app string }{{"1.0.0+a", "1.1.0"}, {"1.1.0+b", ""}} {
+		holds.begin("mac", on.daemon, on.app, "", now)
+		share(on.daemon, on.app, nil)
+	}
+	if got := holds.updating("mac", "1.1.0+b", "1.1.0", nil, now); got != nil {
+		t.Fatalf("both run it: %+v", got)
 	}
 }
 

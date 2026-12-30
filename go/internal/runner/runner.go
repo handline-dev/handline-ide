@@ -367,10 +367,11 @@ func Start(cfg Config) (*Runner, error) {
 		go r.accept()
 	}
 	r.openRelayDoor()
-	r.wg.Add(10)
+	r.wg.Add(11)
 	go func() { defer r.wg.Done(); r.procs.Run(r.stop) }()
 	go r.devicesLoop()
 	go r.heartbeats()
+	go r.watchApp()
 	durableLogins := r.logins()
 	r.wg.Add(1)
 	go func() {

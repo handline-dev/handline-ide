@@ -10,6 +10,7 @@ import (
 
 	"github.com/handline/handline/go/data/actions"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
 )
 
@@ -74,10 +75,19 @@ func (d *Daemon) nodeLabel(node string) string {
 	return name
 }
 
-// beginUpdateAction records an Update of node that was accepted, as an action that runs until the machine is heard on another version, or
+// releaseAsked is the release an Update of node asks its Mac app to install, "" when it asks no app.
+func (d *Daemon) releaseAsked(node string) string {
+	if node == d.nodes.Self {
+		return d.newestVersion()
+	}
+	return d.nodes.AppBehind(node)
+}
+
+// beginUpdateAction records an Update of node that was accepted, as an action that runs until the machine is heard updated (updatedTo), or
 // it is seen to have stopped. A machine already updating keeps its action.
-func (d *Daemon) beginUpdateAction(node, daemon, app string) {
-	row, created, err := actions.Begin(d.db, actions.KindUpdate, node, "", "preparing", map[string]any{"from_daemon": daemon, "from_app": app}, time.Now().Unix())
+func (d *Daemon) beginUpdateAction(node, daemon, app, release string) {
+	facts := map[string]any{"from_daemon": daemon, "from_app": app, "release": release}
+	row, created, err := actions.Begin(d.db, actions.KindUpdate, node, "", "preparing", facts, time.Now().Unix())
 	if err != nil && !errors.Is(err, actions.ErrRunning) {
 		d.cfg.Log("update: the update of %s was not recorded: %v", node, err)
 		return
@@ -89,8 +99,8 @@ func (d *Daemon) beginUpdateAction(node, daemon, app string) {
 
 // updateAsked follows an Update node was asked and took: its action begins, and its row is looked at again once its hold runs out, as
 // nothing else may tell the master's own row.
-func (d *Daemon) updateAsked(node, daemon, app string) {
-	d.beginUpdateAction(node, daemon, app)
+func (d *Daemon) updateAsked(node, daemon, app, release string) {
+	d.beginUpdateAction(node, daemon, app, release)
 	time.AfterFunc(updateHoldFor, func() {
 		select {
 		case <-d.stop:
@@ -104,8 +114,10 @@ func (d *Daemon) updateAsked(node, daemon, app string) {
 // updating from now, as a pressed one is.
 func (d *Daemon) carriedUpdateAsked(node string) {
 	daemon, app := d.versionsOn(node)
-	d.updates.end(node, d.updates.begin(node, daemon, app, time.Now()), updateAccepted)
-	d.updateAsked(node, daemon, app)
+	release := d.releaseAsked(node)
+	hold := d.updates.begin(node, daemon, app, release, time.Now())
+	d.updates.end(node, hold, updateAccepted)
+	d.updateAsked(node, daemon, app, release)
 	d.nodesChanged()
 }
 
@@ -148,7 +160,7 @@ func (d *Daemon) updateActionsLoop() {
 	}
 }
 
-// settleUpdates ends each running update action whose machine was heard on another version (done), or that was seen to stop or did not
+// settleUpdates ends each running update action whose machine was heard updated (done), or that was seen to stop or did not
 // come back in time (failed with why), and says which stage the others are in.
 func (d *Daemon) settleUpdates(now time.Time) error {
 	d.endOldPairings(now)
@@ -165,16 +177,20 @@ func (d *Daemon) settleUpdates(now time.Time) error {
 		name := d.nodeLabel(node)
 		fromDaemon, _ := row.Facts["from_daemon"].(string)
 		fromApp, _ := row.Facts["from_app"].(string)
+		release, _ := row.Facts["release"].(string)
+		version, there := updatedTo(fromDaemon, fromApp, release, daemon, app)
 		var state, said string
 		switch {
-		case versionMoved(fromDaemon, daemon):
-			state, said = actions.Done, fmt.Sprintf("%s updated to %s.", name, daemon)
-		case versionMoved(fromApp, app):
-			state, said = actions.Done, fmt.Sprintf("%s updated to %s.", name, app)
+		case there:
+			state, said = actions.Done, fmt.Sprintf("%s updated to %s.", name, version)
 		case now.Sub(time.Unix(row.StartedAt, 0)) >= updateHoldFor:
 			state, said = actions.Failed, fmt.Sprintf("%s did not come back on the new version within %d minutes.", name, int(updateHoldFor/time.Minute))
 		case d.updateRows.has(row.ID) && d.updateRows.stoppedFor(row.ID, d.updates.holds(node), now) >= updateStoppedGrace:
-			state, said = actions.Failed, fmt.Sprintf("%s stopped updating and still runs %s.", name, orVersion(daemon, app))
+			old := orVersion(daemon, app)
+			if app != "" && nodes.Newer(release, app) { // the daemon may be there already: the app is what stayed
+				old = app
+			}
+			state, said = actions.Failed, fmt.Sprintf("%s stopped updating and still runs %s.", name, old)
 		}
 		if state == "" {
 			if err := d.countUpdate(row, now); err != nil {

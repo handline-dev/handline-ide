@@ -138,6 +138,15 @@ func (r *Registry) appBehind(b runner.Beat) string {
 	return ""
 }
 
+// AppBehind is the release an Update of node has its Mac app install, "" for none.
+func (r *Registry) AppBehind(node string) string {
+	b, _, ok := r.Heard(node)
+	if !ok {
+		return ""
+	}
+	return r.appBehind(b)
+}
+
 // DefaultUpdateWait is how long an Update waits for its hand-over: a runner beats every 15 s after an answer (runner.BeatEvery).
 const DefaultUpdateWait = 45 * time.Second
 
