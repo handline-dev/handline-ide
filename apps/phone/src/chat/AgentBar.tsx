@@ -10,6 +10,7 @@ import {
   toolName,
   useAccounts,
   useAccountsThere,
+  useAgentDevice,
   useAgentPlace,
   useAgents,
   usePending,
@@ -45,7 +46,7 @@ export function useAgentBar(agent: string) {
   const accounts = useAccounts().data?.accounts;
   const now = useNow();
   const ws = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === a?.workspace);
-  const device = useRead('node.status', {}).data?.nodes.find((n) => n.id === ws?.machine);
+  const device = useAgentDevice(agent);
   const there = useAccountsThere(agent, a?.account_switch?.from);
   const [dismissed, setDismissed] = useState('');
   const [dismissedTask, setDismissedTask] = useState<number | null>(null);
