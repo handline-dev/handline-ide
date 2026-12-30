@@ -91,7 +91,7 @@ function Saved({ owner, secret: s, replace }: { owner: SecretOwner; secret: Secr
       label={named(s.name)}
       end={
         <span className="flex items-center gap-1">
-          <Button onClick={replace}>Replace</Button>
+          <Button onClick={replace}>Edit</Button>
           <IconButton label={`Remove ${s.name}`} className="size-7 rounded-md" onClick={() => setAsking(true)}>
             <Trash2 size={14} />
           </IconButton>
