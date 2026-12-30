@@ -657,6 +657,8 @@ export interface DevicesMethods {
 }; result: {
     /** The master number the runner takes. */
     number: number;
+    /** Each shared device's approval record by node, as node.heartbeat's answer carries it, read once the writes under way have finished: the runner keeps it before it takes over. Absent from an older main computer, and the runner keeps what its last heartbeat told. */
+    share_approvals?: { [key: string]: { [key: string]: unknown } };
   } };
   "node.took_over": { params: { [key: string]: unknown }; result: { [key: string]: unknown } };
   "node.launch": { params: {

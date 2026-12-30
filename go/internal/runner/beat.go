@@ -65,6 +65,9 @@ func (r *Runner) SendBeat() error {
 	r.beatMu.Lock()
 	beat, sessions := r.beat()
 	got, err := l.Call("node.heartbeat", beat, r.cfg.Waits.Beat)
+	if err == nil {
+		r.keepApprovals(got["share_approvals"]) // under beatMu, so an older list never lands over a handover's (keepHandover)
+	}
 	r.beatMu.Unlock()
 	if err != nil {
 		if e := (*rpc.Error)(nil); !errors.As(err, &e) { // no answer: the network is gone with no word, or the master hangs
@@ -86,7 +89,6 @@ func (r *Runner) SendBeat() error {
 	} else {
 		os.Remove(HoldersFile(r.cfg.Home)) // a master that lists none: a list from an earlier one names no one
 	}
-	r.keepApprovals(got["share_approvals"])
 	r.keepAppUpdate(got["app_update"])
 	r.keepCluster(got["cluster"])
 	r.unlimited.Store(got["cellular_limit"] == false)
@@ -147,6 +149,16 @@ func (r *Runner) keepApprovals(raw any) {
 	}
 	if err := owners.ReplaceShares(protected.New(r.cfg.Home), approvals); err != nil {
 		r.cfg.Log("runner: the approvals of shared devices were not kept: %v", err)
+	}
+}
+
+// keepHandover keeps what the handover's answer told of each device's Share: an approval given since the last heartbeat. A master
+// too old to say leaves what that heartbeat told.
+func (r *Runner) keepHandover(got map[string]any) {
+	if raw, ok := got["share_approvals"]; ok {
+		r.beatMu.Lock() // after a heartbeat under way, whose list may be from before the approval
+		defer r.beatMu.Unlock()
+		r.keepApprovals(raw)
 	}
 }
 

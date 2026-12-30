@@ -211,6 +211,42 @@ func TestAPlannedMoveLosesNoWrite(t *testing.T) {
 	waitFor(t, "runner2 linked to runner1", func() bool { rw := row(r1, joined.NodeIDOf(r2.Home)); return rw != nil && rw["online"] == true })
 }
 
+// A device approved just before a planned move, sooner than the new master's next heartbeat, stays approved there and gets its copy.
+func TestAnApprovalGivenJustBeforeAPlannedMoveStays(t *testing.T) {
+	t.Parallel()
+	c := Start(t, Opts{Runners: 2})
+	r1, r2 := c.Runners[0], c.Runners[1]
+	share(t, c.Master, r1)
+	node1, node2 := joined.NodeIDOf(r1.Home), joined.NodeIDOf(r2.Home)
+	waitFor(t, "runner1's copy of the board", func() bool { rw := row(c.Master, node1); return rw != nil && rw["copy"] != nil })
+	waitFor(t, "runner2 told of runner1's door", func() bool {
+		b, _ := os.ReadFile(runner.DoorsFile(r2.Home))
+		return strings.Contains(string(b), node1)
+	})
+	old, _ := r2.Joined()
+	share(t, c.Master, r2)
+	out, err := r1.Hl("node", "promote")
+	if err != nil || !strings.Contains(out, "handed over") {
+		t.Fatalf("promote: %v: %s", err, out)
+	}
+	waitFor(t, "runner1 as main computer number 2", func() bool { return isMaster(r1, node1, 2) })
+	waitFor(t, "runner2's copy from runner1", func() bool { rw := row(r1, node2); return rw != nil && rw["copy"] != nil })
+	got, err := r1.Call("devices.list", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := got["devices"].([]any)
+	for _, v := range list {
+		if dv, _ := v.(map[string]any); dv["id"] == old.Device {
+			if a, _ := dv["share_approval"].(map[string]any); a["state"] != "approved" {
+				t.Fatalf("runner2 on the new master: %v", dv)
+			}
+			return
+		}
+	}
+	t.Fatalf("no device of runner2 on the new master: %v", got)
+}
+
 // The master killed: runner1 made the master takes over from its copy; runner2 and a phone paired with the old master reach it with
 // their tokens, though runner1's protected store was filled once, as a home that ran as a master before it joined; the old master started
 // again becomes its runner, its board set aside.

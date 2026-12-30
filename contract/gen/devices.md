@@ -42,7 +42,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.work.mirror` | member |  | `ref?`, `have?`, `offset?` | `{refs, sha, size, data}` | `refused` | node, owner, off, relay, cellular | not cached |
 | `node.build.read` | member |  | `name`, `offset` | `{data}` | `refused`, `bad_request` | node, build | not cached |
 | `node.promote` | owner |  | none | `{number, handed_over}` | `refused` | board, door, copy | not cached |
-| `node.handover` | member |  | `confirms?` | `{number}` | `refused` | node, copy, door, device | not cached |
+| `node.handover` | member |  | `confirms?` | `{number, share_approvals}` | `refused` | node, copy, door, device | not cached |
 | `node.took_over` | member |  | none | `object` | `refused` | node | not cached |
 | `node.launch` | member |  | `agent`, `params?` | `{binary_local, argv, env, warnings, files, shipped, agent_dir, memory_dir}` | `refused` | node, not_on_node, prompt_file, launch, state | not cached |
 | `node.agent_files` | member |  | `agent`, `files?`, `deleted?` | `Accepted` | `refused`, `bad_request` | node, not_on_node, path | not cached |

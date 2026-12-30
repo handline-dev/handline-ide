@@ -257,6 +257,7 @@ func (r *Runner) takeOver() (map[string]any, error) {
 			if n, ok := rpc.AsInt(got["number"]); ok && n > m.Number {
 				p.Number = n
 			}
+			r.keepHandover(got)
 			handedOver = true // it joins this machine as a runner once told it took over
 		}
 	}

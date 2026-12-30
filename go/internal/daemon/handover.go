@@ -8,6 +8,8 @@ import (
 
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/owners"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -20,7 +22,8 @@ type successor struct {
 }
 
 // handover is node.handover: this master holds its writes, stops its work, syncs its last change into the copy and waits until the
-// calling runner holds it; it answers the number the runner takes, and joins it as a runner once the runner says it took over.
+// calling runner holds it; it answers the number the runner takes and the approvals of shared devices, and joins it as a runner once
+// the runner says it took over.
 func (d *Daemon) handover(c *rpc.Conn, params map[string]any) (any, error) {
 	node := d.nodes.NodeOf(c.Root())
 	if node == "" {
@@ -80,7 +83,8 @@ func (d *Daemon) handover(c *rpc.Conn, params map[string]any) (any, error) {
 	// The runner is gone and may or may not have taken over, as when this machine slept through its wait: the start check finds out.
 	c.IfUnsent(d.master.startAgain)
 	d.cfg.Log("master: handing over to %s as the main computer, number %d", node, number)
-	return map[string]any{"number": number}, nil
+	// Read once no write is under way, so an approval the runner's last heartbeat came before goes with the board.
+	return map[string]any{"number": number, "share_approvals": owners.Shares(protected.New(d.cfg.Home))}, nil
 }
 
 // stepDown joins m as a runner once next says it took over. Its link ending without that, or no word in time, starts this master
