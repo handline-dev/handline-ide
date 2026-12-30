@@ -16,6 +16,8 @@ type Raw struct {
 	Reaped    float64 // CPU time of the children it has reaped, theirs and their own reaped children's
 	Rusage    bool    // CPUSecs and Reaped are the kernel's rusage; false leaves CPUSecs ps's and Reaped 0 (another user's process)
 	Start     int64   // epoch seconds the process began
+	At        float64 // when its CPU time was read, in seconds on a clock that only runs forward; 0 takes the sample's time
+	Listed    float64 // when the ps of its table began, on At's clock: no process missing from the table began before it
 	Cmd       string
 	Exe       string // executable path, separate from the display command
 	Invoked   string // name used to invoke the executable, before Cmd is shortened
@@ -24,22 +26,30 @@ type Raw struct {
 // cmdMax is how many characters of a command a process keeps.
 const cmdMax = 120
 
+// started is the zero of Raw.At.
+var started = time.Now()
+
+func readingTime() float64 { return time.Since(started).Seconds() + 1 }
+
 // psTable reads every process of this machine.
 func psTable() ([]Raw, error) {
+	before := readingTime()
 	out, err := exec.Command("ps", "-axo", "pid=,ppid=,rss=,time=,lstart=,command=").Output()
 	if err != nil {
 		return nil, err
 	}
+	listed := readingTime() // ps's own times, for a process whose rusage is refused
 	rows := parseTable(string(out), time.Local)
 	readExecutables(rows)
 	kept := rows[:0]
 	for _, r := range rows {
+		r.At, r.Listed = listed, before
 		own, reaped, ok, gone := cpuTimes(r.PID)
 		if gone { // ended since ps: left for the next sample to find gone, so its reaper's reading is not taken against a partial one
 			continue
 		}
 		if ok {
-			r.CPUSecs, r.Reaped, r.Rusage = own, reaped, true
+			r.CPUSecs, r.Reaped, r.Rusage, r.At = own, reaped, true, readingTime()
 		}
 		kept = append(kept, r)
 	}

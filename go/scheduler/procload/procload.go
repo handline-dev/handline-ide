@@ -93,12 +93,13 @@ type key struct {
 	start int64
 }
 
-// cpuMark is a process's CPU reading at a sample: its own time, plus its reaped children's when rusage read it.
+// cpuMark is a process's CPU reading at a sample: its own time, its reaped children's when rusage read it, and when it was read.
 type cpuMark struct {
-	secs   float64
-	at     int64
-	rusage bool
-	ppid   int
+	own, reaped float64
+	at          float64 // Raw.At, or the sample's time
+	rusage      bool
+	ppid        int
+	owed        float64 // time of children gone at that sample that its reaped time did not hold yet
 }
 
 type sample struct {
@@ -157,6 +158,7 @@ type Tracker struct {
 	sampleMu  sync.Mutex // serializes sample publication while listener probes run outside mu
 	mu        sync.Mutex // never held across a use of DB that writes: a write transaction may be waiting for it
 	marks     map[key]cpuMark
+	read      float64       // when the last table began to be read (Raw.Listed, else the sample's time)
 	owners    map[key]owner // the environment's answer, kept per process: "" is read and has none
 	sticky    map[key]owner // an owner found once by the tree, kept: a child whose parent ended and was reparented stays its agent's
 	simAsked  map[key]bool  // the simulators SimulatorOf was asked of
@@ -431,32 +433,67 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 	return out
 }
 
-// cpu sets each process's CPU since the last sample from its reading, its own CPU time plus its reaped children's: the change of a
-// process seen at both, all of a process begun since, less the last reading of each process gone since from the live ancestor that
-// reaped it, whose reading now holds all of it. A program that began and ended between two samples so counts for whoever ran it. It
-// keeps the readings of the processes in rows and forgets the rest.
+// cpu sets each process's CPU since its last reading from its own CPU time and its reaped children's: all of a process begun since, less
+// the last reading of each process gone since from the reaped time of the live ancestor that reaped it, so a program that began and ended
+// between two samples counts for whoever ran it. A child can be gone before its reaper's reading holds it (the table is read one process
+// at a time): what the reaped time did not cover comes off at the next sample. The time between readings is the time each was taken, not
+// the samples' own, which a slow ps puts apart. Readings of different moments can add up to more than the machine has, so the shares are
+// scaled down to it. It keeps the readings of the processes in rows and forgets the rest.
 func (t *Tracker) cpu(rows []Raw, out []Proc, live map[key]bool, now int64) {
-	secs := make([]float64, len(rows))
-	at := make(map[int]int, len(rows)) // pid -> its row
+	gone := t.goneUnder(rows, live)
+	table := float64(now)
+	if len(rows) > 0 && rows[0].Listed > 0 {
+		table = rows[0].Listed
+	}
+	var total float64
 	for i := range rows {
 		r := &rows[i]
-		at[r.PID] = i
-		reading := r.CPUSecs + r.Reaped
-		prev, ok := t.marks[key{r.PID, r.Start}]
-		switch {
-		case ok && prev.rusage == r.Rusage && now > prev.at:
-			secs[i] = reading - prev.secs
-		case !ok && t.samples > 0 && r.Start >= t.at && now > t.at:
-			secs[i] = reading
+		k := key{r.PID, r.Start}
+		at := r.At
+		if at == 0 {
+			at = float64(now)
 		}
+		prev, ok := t.marks[k]
+		var own, reaped, since float64
+		switch {
+		case ok && prev.rusage == r.Rusage:
+			own, reaped, since = r.CPUSecs-prev.own, r.Reaped-prev.reaped, at-prev.at
+		case !ok && t.samples > 0 && r.Start >= t.at:
+			own, reaped, since = r.CPUSecs, r.Reaped, at-t.read
+		}
+		left := max(reaped-prev.owed, 0)
+		if since > 0 {
+			if secs := own + max(left-gone[i], 0); secs > 0 {
+				out[i].CPU = secs / since * 100
+				total += out[i].CPU
+			}
+		}
+		t.marks[k] = cpuMark{own: r.CPUSecs, reaped: r.Reaped, at: at, rusage: r.Rusage, ppid: r.PPID, owed: max(gone[i]-left, 0)}
+	}
+	t.read = table
+	if limit := float64(100 * runtime.NumCPU()); total > limit {
+		for i := range out {
+			out[i].CPU *= limit / total
+		}
+	}
+}
+
+// goneUnder is, by row, the last readings of the processes gone since the last sample whose time that row's reaped time takes: the
+// nearest live ancestor of each, which began before it. Their marks are forgotten.
+func (t *Tracker) goneUnder(rows []Raw, live map[key]bool) []float64 {
+	at := make(map[int]int, len(rows)) // pid -> its row
+	for i := range rows {
+		at[rows[i].PID] = i
 	}
 	gone := map[int]cpuMark{}
 	began := map[int]int64{}
 	for k, m := range t.marks {
 		if !live[k] {
 			gone[k.pid], began[k.pid] = m, k.start
+			delete(t.marks, k)
 		}
 	}
+	secs := make([]float64, len(rows))
 	for pid, m := range gone {
 		up := m.ppid
 		for depth := 0; depth < 64; depth++ {
@@ -467,25 +504,10 @@ func (t *Tracker) cpu(rows []Raw, out []Proc, live map[key]bool, now int64) {
 			break
 		}
 		if i, ok := at[up]; ok && up > 1 && rows[i].Rusage && rows[i].Start <= began[pid] {
-			secs[i] -= m.secs
+			secs[i] += m.own + m.reaped + m.owed // what it still owed is in its reaper's reading too
 		}
 	}
-	for k := range t.marks {
-		if !live[k] {
-			delete(t.marks, k)
-		}
-	}
-	for i := range rows {
-		r := &rows[i]
-		since := now - t.at
-		if prev, ok := t.marks[key{r.PID, r.Start}]; ok {
-			since = now - prev.at
-		}
-		if since > 0 && secs[i] > 0 {
-			out[i].CPU = secs[i] / float64(since) * 100
-		}
-		t.marks[key{r.PID, r.Start}] = cpuMark{secs: r.CPUSecs + r.Reaped, at: now, rusage: r.Rusage, ppid: r.PPID}
-	}
+	return secs
 }
 
 // markOwn marks the processes no agent owns that are Handline's: the daemon, the parent of an agent's pane (the terminal server, which
