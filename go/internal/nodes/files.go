@@ -363,10 +363,6 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	person, err := r.personOf(agent)
-	if err != nil {
-		return nil, err
-	}
 	memRel, err := homefiles.Rel(r.Home, memory)
 	if err != nil {
 		return nil, err
@@ -411,7 +407,7 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	argv := homefiles.Swap(got.Argv, r.Home, home).([]string)
-	out := map[string]any{"person": person, "argv": argv, "env": homefiles.Swap(got.Env, r.Home, home),
+	out := map[string]any{"argv": argv, "env": homefiles.Swap(got.Env, r.Home, home),
 		"warnings": homefiles.Swap(got.Warnings, r.Home, home), "trust": got.Trust, "files": homefiles.Wire(inAnswer), "shipped": shipped, "agent_dir": dir,
 		"memory_dir": memRel, "protected": swap(protected.RootFor(r.Home), r.Home, home)} // its key folders, as the swaps left them: the runner names its own
 	if got.RunnerBinary && len(argv) != 0 {
