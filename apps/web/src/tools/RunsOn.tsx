@@ -13,8 +13,8 @@ import { LoginActions } from '#src/usage/LoginNeed.tsx';
 type RunOnChoice = RunOn['shared'][number];
 const ownOf = (c: RunOnChoice, here: boolean): RunOnChoice => (here ? { ...c, title: 'This device', sub: c.sub ?? c.title } : c);
 
-/** The Run on menu's items; `trigger` is what opens it. */
-export function RunOnMenu({ runOn, trigger }: { runOn: RunOn; trigger: React.ReactElement }) {
+/** The Run on menu's items; `trigger` is what opens it, `foot` a note under them. */
+export function RunOnMenu({ runOn, trigger, side, foot }: { runOn: RunOn; trigger: React.ReactElement; side?: 'top'; foot?: string }) {
   const { rows } = useDevices();
   const hereNode = rows.find((r) => r.here)?.node?.id;
   const item = (c: RunOnChoice) => (
@@ -23,11 +23,17 @@ export function RunOnMenu({ runOn, trigger }: { runOn: RunOn; trigger: React.Rea
     </MenuItem>
   );
   return (
-    <Menu trigger={trigger} onOpen={runOn.refresh}>
+    <Menu trigger={trigger} side={side} onOpen={runOn.refresh}>
       <MenuLabel>Run on</MenuLabel>
       {runOn.shared.map(item)}
       {runOn.shared.length > 0 && runOn.own.length > 0 && <MenuSeparator />}
       {runOn.own.map((c) => item(ownOf(c, c.to === hereNode)))}
+      {foot && (
+        <>
+          <MenuSeparator />
+          <p className="max-w-64 px-2 py-1 text-xs text-muted">{foot}</p>
+        </>
+      )}
     </Menu>
   );
 }

@@ -2,7 +2,7 @@
 // with its node (node.status: On or Off, online, what stops it).
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import type { Device, Node, SettingValue } from '@handline/client';
-import { useAgents, usePending, useRead, isSettled, useWrite, why } from '@handline/app-data';
+import { useAgents, usePending, useRead, isSettled, useWrite, why, useTaskDevice } from '@handline/app-data';
 import { passesByItself } from '@handline/app-core/devices';
 import { useHello, useThisDevice } from '@handline/app-react';
 import { useCluster, useJoined, useOwnJoined } from '#src/connection/clusters.tsx';
@@ -262,10 +262,12 @@ export function useDevices() {
   };
 }
 
-/** The device an agent stays on, by its name: online or not, and since when it was last heard. Null on a single Mac, where it says nothing. */
+/** The device an agent stays on (its task's while it has one), by its name: online or not, and since when it was last heard. Null on a single Mac, where it says nothing. */
 export function useAgentDevice(agent: string): { name: string; online: boolean; since: string | null; uncopied: string | null } | null {
   const nodes = useRead('node.status', {}).data?.nodes ?? [];
-  const at = useAgents().data?.agents.find((a) => a.key === agent)?.node;
+  const stays = useAgents().data?.agents.find((a) => a.key === agent)?.node;
+  const task = useTaskDevice(agent);
+  const at = task === undefined ? undefined : (task ?? stays);
   const n = nodes.length > 1 ? nodes.find((x) => x.id === at) : undefined;
   if (!n) return null;
   const copy = n.blockers.find((b) => b.kind === 'copy');

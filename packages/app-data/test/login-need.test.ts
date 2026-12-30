@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Account } from '@handline/client';
-import { loggedInOn, loggingInOn, loginNeedText } from '#src/index.ts';
+import { loggedInOn, loggingInOn, loginNeedText, taskDeviceOf } from '#src/index.ts';
 
 const account = (over: Partial<Account>) =>
   ({ name: 'alpha', machines: [], login_state: 'ok', login: null, ...over }) as unknown as Account;
@@ -29,4 +29,13 @@ test('a missing tool is to be installed; otherwise an account or its login is mi
   });
   expect(loginNeedText(need, 'Mini').missing).toBe('Mini needs a Claude account');
   expect(loginNeedText({ ...need, accounts: ['alpha'] }, 'Mini').needs).toBe('Needs a Claude login');
+});
+
+test("a task's device: none without a task, unknown until read, kept when a reread fails", () => {
+  const read = { data: { device: 'mini' }, isError: false };
+  expect(taskDeviceOf(undefined, read)).toBe(null);
+  expect(taskDeviceOf(1, { isError: false })).toBe(undefined);
+  expect(taskDeviceOf(1, { isError: true })).toBe(null);
+  expect(taskDeviceOf(1, { data: {}, isError: false })).toBe(null);
+  expect(taskDeviceOf(1, { ...read, isError: true })).toBe('mini');
 });

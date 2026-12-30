@@ -3,7 +3,7 @@
 import type { Account, AgentView, Methods, Node } from '@handline/client';
 import { loginRunning } from '@handline/app-core/usage';
 import { useMe } from '@handline/app-react';
-import { useAccounts, useAgents, useRead } from '#src/read.ts';
+import { useAccounts, useAgents, useRead, useTask } from '#src/read.ts';
 import { useWrite } from '#src/write.ts';
 
 /** How many agents a missing login holds: "3 agents wait". */
@@ -28,13 +28,33 @@ const newestOn = (a: Account, node: Pick<Node, 'id' | 'self'>): boolean => (a.lo
 /** Whether a login of the account runs on that device now, whoever started it. */
 export const loggingInOn = (a: Account, node: Pick<Node, 'id' | 'self'>): boolean => loginRunning(a) && newestOn(a, node);
 
-/** The device the agent's workspace is on; undefined until it is read. */
+/** The device of the task the agent works on: null with no task or one that has no device yet, undefined until it is read. */
+export function useTaskDevice(agent: string): string | null | undefined {
+  const id = useAgents().data?.agents.find((a) => a.key === agent)?.task?.id;
+  // With one device there is nothing to tell apart, so no task is read for it.
+  const several = (useRead('node.status', {}).data?.nodes.length ?? 0) > 1;
+  const task = useTask(id ?? 0, { enabled: several && id !== undefined });
+  return taskDeviceOf(several ? id : undefined, task);
+}
+
+/** What was read of task `id` says of its device; a failed reread keeps what the last read said. */
+export function taskDeviceOf(
+  id: number | undefined,
+  task: { data?: { device?: string | null }; isError: boolean },
+): string | null | undefined {
+  if (id === undefined) return null;
+  if (task.data) return task.data.device ?? null;
+  return task.isError ? null : undefined;
+}
+
+/** The device the agent's work is on: its task's, else its workspace's; undefined until it is read. */
 export function useAgentDevice(agent: string): Node | undefined {
   const row = useAgents().data?.agents.find((a) => a.key === agent);
   const workspaces = useRead('workspaces.list', {}).data?.workspaces;
   const nodes = useRead('node.status', {}).data?.nodes;
-  if (!row || !workspaces) return undefined;
-  const machine = workspaces.find((w) => w.key === row.workspace)?.machine;
+  const task = useTaskDevice(agent);
+  if (!row || !workspaces || task === undefined) return undefined;
+  const machine = task ?? workspaces.find((w) => w.key === row.workspace)?.machine;
   return nodes?.find((n) => (machine ? n.id === machine : n.self));
 }
 
