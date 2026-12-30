@@ -1,11 +1,11 @@
-// The agent's account as a line of its Runs on group: its name and what is left of its week, opening the Account screen.
+// The agent's account as a line of its Runs on group: its name and the room it has left, opening the Account screen.
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ChevronRight } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
-import { useAccounts, useAgentDetail } from '@handline/app-data';
+import { accountRoom } from '@handline/app-core/usage';
+import { useAccounts, useAgentDetail, useAgents } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
-import { weekLeft } from '#src/agent/AgentAccount.tsx';
 import { Line } from '#src/settings/Group.tsx';
 import type { Screens } from '#src/shell/nav.ts';
 import { ToolMark } from '#src/ui/ToolMark.tsx';
@@ -18,7 +18,8 @@ export function AccountLine({ agent }: { agent: string }) {
   const name = useAgentDetail(agent).data?.account;
   const account = useAccounts().data?.accounts.find((a) => a.name === name);
   const now = useNow(60_000);
-  const left = account ? weekLeft(account, now) : undefined;
+  const wait = useAgents().data?.agents.find((a) => a.key === agent)?.limit_wait;
+  const room = account ? accountRoom(account, wait, now) : null;
   return (
     <Line
       label="Account"
@@ -29,7 +30,7 @@ export function AccountLine({ agent }: { agent: string }) {
           <Txt tone="muted" numberOfLines={1} style={s.text}>
             {account?.label ?? 'None'}
           </Txt>
-          {left !== undefined && <Txt tone={left < 15 ? 'wait' : 'muted'}>{` · ${left}% left`}</Txt>}
+          {room && <Txt tone={room.low ? 'wait' : 'muted'}>{` · ${room.words}`}</Txt>}
           <ChevronRight size={16} color={theme.muted} />
         </View>
       }

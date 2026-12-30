@@ -4,8 +4,17 @@ import { type StaticScreenProps, useNavigation } from '@react-navigation/native'
 import { Check } from 'lucide-react-native';
 import { ActionSheetIOS, ScrollView, StyleSheet, View } from 'react-native';
 import { modelGroups, modelWord } from '@handline/app-core/shared';
-import { shownLeftOfUsed, shownUsed } from '@handline/app-core/usage';
-import { toolName, useAccounts, useAgentDetail, useAgentOptions, useMoveAccounts, useNameOf, useWrite } from '@handline/app-data';
+import { accountRoom } from '@handline/app-core/usage';
+import {
+  toolName,
+  useAccounts,
+  useAgentDetail,
+  useAgentOptions,
+  useAgents,
+  useMoveAccounts,
+  useNameOf,
+  useWrite,
+} from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { Account } from '@handline/client';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
@@ -14,12 +23,6 @@ import { ToolMark } from '#src/ui/ToolMark.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-/** The room an account has left this week at `now`, as a percent; undefined when it is not read. */
-export const weekLeft = (a: Account, now: number): number | undefined => {
-  const used = shownUsed(a.weekly ?? null, a.age_s, now);
-  return used === null ? undefined : shownLeftOfUsed(used);
-};
-
 export function AgentAccount({ route }: StaticScreenProps<{ agent: string }>) {
   const { agent } = route.params;
   const theme = useTheme();
@@ -27,6 +30,7 @@ export function AgentAccount({ route }: StaticScreenProps<{ agent: string }>) {
   const nameOf = useNameOf();
   const accounts = useAccounts().data?.accounts ?? [];
   const on = useAgentDetail(agent).data?.account;
+  const wait = useAgents().data?.agents.find((a) => a.key === agent)?.limit_wait;
   const now = useNow(60_000);
   const { listed: choices, tools, missing } = useMoveAccounts(agent, on ?? '');
   const options = useAgentOptions(agent).data;
@@ -60,7 +64,7 @@ export function AgentAccount({ route }: StaticScreenProps<{ agent: string }>) {
             <Group>
               {rows.map((a, i) => {
                 const out = missing(a);
-                const left = weekLeft(a, now);
+                const room = out ? null : accountRoom(a, wait, now);
                 return (
                   <Line
                     key={a.name}
@@ -70,7 +74,7 @@ export function AgentAccount({ route }: StaticScreenProps<{ agent: string }>) {
                     onPress={out || move.isPending ? undefined : () => pick(a)}
                     end={
                       <View style={s.end}>
-                        {left !== undefined && !out && <Txt tone={left < 15 ? 'wait' : 'muted'}>{`${left}% left`}</Txt>}
+                        {room && <Txt tone={room.low ? 'wait' : 'muted'}>{room.words}</Txt>}
                         {a.name === on && <Check size={18} color={theme.accent} />}
                       </View>
                     }

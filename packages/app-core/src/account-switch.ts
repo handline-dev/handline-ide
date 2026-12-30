@@ -1,7 +1,7 @@
 // What the chat says while an agent changes accounts at its usage limit, and how the accounts it may go to are ranked: by the room
 // left in the tighter of their two windows. Pure: the page passes the accounts and the time.
 import type { Window } from '@handline/client';
-import { shownLeftOfUsed } from '#src/accounts.ts';
+import { shownLeftOfUsed, windowRead } from '#src/accounts.ts';
 import { clockTime, dateTime, shortSpan } from '#src/time.ts';
 
 export type SwitchPhase = 'saving' | 'switching' | 'starting' | 'waiting';
@@ -67,7 +67,7 @@ export const waitLine = (from: string, until: string | null, now = Date.now()): 
     ? `${from} resets · ${shortSpan(Math.max(60, (Date.parse(until) - now) / 1000))} left`
     : `${from} resets`;
 
-type Acct = { name: string; vendor?: string; five_hour: Window | null; weekly: Window | null };
+type Acct = { name: string; vendor?: string; five_hour: Window | null; weekly: Window | null; age_s?: number | null };
 
 /** One account in the switch list: room left in each window, the tighter of the two, and when the tighter one resets. */
 export type RoomRow = {
@@ -80,22 +80,36 @@ export type RoomRow = {
   tight: 'five' | 'week' | null;
   /** When the tighter window resets, in words, when it is out of room or nearly; else null. */
   resets: string | null;
+  /** The tighter window's reset, whatever room it has. */
+  resetsAt: string | null;
   current: boolean;
 };
 
-const left = (w: Window | null) => (w ? shownLeftOfUsed(w.used_pct) : null);
+/** The room a window has at `now`: null once it has ended or when it is not read, all of it while no window is open. */
+const left = (w: Window | null, ageS: number | null | undefined, now: number): number | null => {
+  const { kind } = windowRead(w, ageS, now);
+  return kind === 'not-open' ? 100 : kind === 'pct' && w ? shownLeftOfUsed(w.used_pct) : null;
+};
+const resetMs = (w: Window | null) => (w?.resets_at ? Date.parse(w.resets_at) : 0);
 /** Below this much room the row says when its tighter window resets. */
 const LOW_ROOM = 25;
 
-export function roomRow(a: Acct, current: string): RoomRow {
-  const five = left(a.five_hour);
-  const week = left(a.weekly);
-  const tight = five === null && week === null ? null : week === null || (five !== null && five <= week) ? 'five' : 'week';
+export function roomRow(a: Acct, current: string, now: number): RoomRow {
+  const five = left(a.five_hour, a.age_s, now);
+  const week = left(a.weekly, a.age_s, now);
+  // Of two windows as full as each other, the one that resets last is what holds the account.
+  const fiveLast = resetMs(a.five_hour) > resetMs(a.weekly);
+  const tight =
+    five === null && week === null
+      ? null
+      : week === null || (five !== null && (five < week || (five === week && fiveLast)))
+        ? 'five'
+        : 'week';
   const room = tight === 'five' ? five : tight === 'week' ? week : null;
   const w = tight === 'five' ? a.five_hour : tight === 'week' ? a.weekly : null;
   const resets =
     room !== null && room < LOW_ROOM && w?.resets_at ? `resets ${tight === 'five' ? clockTime(w.resets_at) : dateTime(w.resets_at)}` : null;
-  return { name: a.name, five, week, room, tight, resets, current: a.name === current };
+  return { name: a.name, five, week, room, tight, resets, resetsAt: w?.resets_at ?? null, current: a.name === current };
 }
 
 /** An account's screen name by its key: its label, the key itself when the list lacks it or it has none. */

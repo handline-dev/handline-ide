@@ -1,6 +1,7 @@
 // A wait at a usage limit in words, with the one thing that ends it: the chat's bar, the status bar's panel and both apps say the same.
 import type { AgentView } from '@handline/client';
 import { roomRow, type RoomRow } from '#src/account-switch.ts';
+import { clockOrDay } from '#src/time.ts';
 
 type LimitWait = NonNullable<AgentView['limit_wait']>;
 
@@ -34,8 +35,22 @@ export function limitLine(w: LimitWait, c: LimitContext): { subject: string; rea
 }
 
 /** The rows of the switch menu: the accounts of its tool a switch takes, then other tools', in the daemon's order, then the one it waits on. */
-export const switchRows = (accounts: Parameters<typeof roomRow>[0][], w: LimitWait): RoomRow[] =>
+export const switchRows = (accounts: Parameters<typeof roomRow>[0][], w: LimitWait, now: number): RoomRow[] =>
   [...w.accounts, ...w.other_tools, w.account].flatMap((name) => {
     const a = accounts.find((x) => x.name === name);
-    return a ? [roomRow(a, w.account)] : [];
+    return a ? [roomRow(a, w.account, now)] : [];
   });
+
+/** The room of an account in a list, as one figure: what is left of its tighter window, or when it resets once nothing is. The account an
+ *  agent waits on (`wait`) has none, whatever its last reading says. Null when there is nothing to say; `low` is nearly out. */
+export function accountRoom(
+  a: Parameters<typeof roomRow>[0],
+  wait: Pick<LimitWait, 'account' | 'until'> | null | undefined,
+  now: number,
+): { words: string; low: boolean } | null {
+  const resets = (iso: string) => ({ words: `resets ${clockOrDay(iso)}`, low: false });
+  if (wait?.account === a.name) return wait.until ? resets(wait.until) : null;
+  const { room, resetsAt } = roomRow(a, '', now);
+  if (room === null) return null;
+  return room === 0 && resetsAt ? resets(resetsAt) : { words: `${room}% left`, low: room < 15 };
+}

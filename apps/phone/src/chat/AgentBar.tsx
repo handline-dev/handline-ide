@@ -52,7 +52,7 @@ export function useAgentBar(agent: string) {
   const heldTask = a?.status?.reason === 'paused' ? (a.status.tasks[0] ?? null) : null;
   const pausedTitle = useTask(heldTask ?? 0, { enabled: heldTask !== null }).data?.title ?? null;
   if (!a) return { a, bar: null, spare: null, runOn: undefined, dismiss: () => undefined, dismissTaskMove: () => undefined };
-  const spare = a.limit_wait ? (switchRows(accounts ?? [], a.limit_wait).find((r) => !r.current) ?? null) : null;
+  const spare = a.limit_wait ? (switchRows(accounts ?? [], a.limit_wait, now).find((r) => !r.current) ?? null) : null;
   const context: BarContext = {
     name: a.name,
     account: (name) => accountLabel(accounts, name),

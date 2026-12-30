@@ -2,6 +2,7 @@
 import { setGoingOf, type SetGoing } from '@handline/app-core/agents';
 import { type limitLine, shownLeftOfUsed, switchRows } from '@handline/app-core/usage';
 import { toolName, useAccounts, useAgents, usePending, useUnstall, useWrite } from '@handline/app-data';
+import { useNow } from '@handline/app-react';
 import { AlarmClock, ArrowLeftRight, ArrowRightLeft, LogIn, RotateCw, SquareTerminal } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { activityOf, clockOrDay } from '@handline/app-core/shared';
@@ -37,7 +38,8 @@ export function useSetGoing(agent: string): Going | null {
 export function useSwitchRows(agent: string) {
   const wait = useAgents().data?.agents.find((x) => x.key === agent)?.limit_wait;
   const accounts = useAccounts().data?.accounts ?? [];
-  return wait ? switchRows(accounts, wait) : [];
+  const now = useNow();
+  return wait ? switchRows(accounts, wait, now) : [];
 }
 
 /** The names a wait at a limit is said with. */

@@ -1,8 +1,9 @@
 // The split button that gets an agent off a usage limit, the same in the chat's bar and the status bar's panel: the best account of its
 // own tool (else another tool's Switch window), and in its menu every account with room, under its tool.
-import { shownLeftOfUsed, switchRows, type RoomRow } from '@handline/app-core/usage';
+import { shownLeftOfUsed, switchRows } from '@handline/app-core/usage';
 import { toolName, useAccounts, useAgents, usePending, useWrite } from '@handline/app-data';
 import { ArrowLeftRight, ArrowRight, Check, ChevronDown } from 'lucide-react';
+import { useNow } from '@handline/app-react';
 import { useRef } from 'react';
 import { useLimitContext } from '#src/chat/agent/SetGoing.tsx';
 import { openMoveSwitch } from '#src/chat/agent/MoveSwitch.tsx';
@@ -18,11 +19,12 @@ export function SwitchPick({ agent, primary = false, onMoveWindow }: { agent: st
   const wait = useAgents().data?.agents.find((a) => a.key === agent)?.limit_wait;
   const accounts = useAccounts().data?.accounts ?? [];
   const { account: label, clock } = useLimitContext();
+  const now = useNow();
   const lost = useLost();
   const switchNow = useWrite('agent.switch_now', agent);
   const pending = usePending('agent.switch_now').some((w) => w.agent === agent);
   if (!wait) return null;
-  const rows = switchRows(accounts, wait);
+  const rows = switchRows(accounts, wait, now);
   const vendorIn = (name: string) => accounts.find((a) => a.name === name)?.vendor;
   const spare = wait.accounts.length ? rows.find((r) => !r.current) : undefined;
   const best = spare?.name ?? wait.other_tools[0];
@@ -38,7 +40,7 @@ export function SwitchPick({ agent, primary = false, onMoveWindow }: { agent: st
     openMoveSwitch(agent, other, other.weekly ? shownLeftOfUsed(other.weekly.used_pct) : undefined);
   };
   const tools = [...new Set([wait.account, ...wait.accounts, ...wait.other_tools].map(vendorIn))];
-  const meta = (r: RoomRow) => {
+  const meta = (r: (typeof rows)[number]) => {
     if (r.current) return wait.until ? `resets ${clock(wait.until)}` : null;
     return r.room === null ? null : [`${r.room}% left`, r.resets].filter(Boolean).join(' · ');
   };

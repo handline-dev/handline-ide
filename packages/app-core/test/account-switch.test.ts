@@ -4,11 +4,13 @@ import { accountLabel, labelSwitch, moveSteps, roomRow, stepWaited, switchWords,
 
 const w = (used_pct: number, resets_at: string | null = '2026-11-10T21:30:00Z') => ({ used_pct, resets_at, source: 'measured' });
 
+const NOW = Date.parse('2026-11-10T20:00:00Z');
+
 test('room is the tighter window, with its reset when nearly out', () => {
   const rows = [
     { name: 'theta', five_hour: w(92), weekly: w(40) },
     { name: 'gamma', five_hour: w(30), weekly: w(80) },
-  ].map((a) => roomRow(a, 'gamma'));
+  ].map((a) => roomRow(a, 'gamma', NOW));
   assert.deepEqual(
     rows.map((r) => [r.room, r.tight, r.current]),
     [
@@ -17,6 +19,20 @@ test('room is the tighter window, with its reset when nearly out', () => {
     ],
   );
   assert.match(rows[0].resets!, /^resets /);
+});
+
+test('a window that has ended has no room to tell, and of two spent ones the later reset holds the account', () => {
+  const ended = '2026-11-10T19:00:00Z';
+  const later = '2026-11-14T09:00:00Z';
+  const row = (five_hour: ReturnType<typeof w> | null, weekly: ReturnType<typeof w> | null, age_s?: number) => {
+    const r = roomRow({ name: 'a', five_hour, weekly, age_s }, '', NOW);
+    return [r.room, r.tight, r.resetsAt];
+  };
+  assert.deepEqual(row(w(100, ended), w(40, later)), [60, 'week', later]);
+  assert.deepEqual(row(w(100, ended), null), [null, null, null]);
+  assert.deepEqual(row(w(100), w(100, later)), [0, 'week', later]);
+  assert.deepEqual(row(w(100, later), w(100)), [0, 'five', later]);
+  assert.deepEqual(row(null, null, 0).slice(0, 1), [100]);
 });
 
 test('the box is locked while saving, switching and starting, not while waiting', () => {
