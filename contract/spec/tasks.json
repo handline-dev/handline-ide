@@ -3204,7 +3204,7 @@
      },
      "new": {
       "type": "boolean",
-      "description": "The task ended within 30 days and after the founder last opened it (task.seen marks its result seen); never for a proposal, a warning or an ended request."
+      "description": "The task ended within 30 days and after the founder last opened it. A request with work in progress or an ended request is counted through its request row instead. Never for a proposal, a warning or an ended request."
      }
     },
     "required": [
@@ -3298,6 +3298,54 @@
     ],
     "description": "The founder's answer to a warning on their turn, kept with what it was when they answered."
    },
+   "RequestWork": {
+    "type": "object",
+    "properties": {
+     "task": { "type": "integer" },
+     "title": { "type": "string" },
+     "agent": { "type": "string" }
+    },
+    "required": ["task", "title", "agent"],
+    "description": "An agent's task serving a request."
+   },
+   "RequestStoppedWork": {
+    "type": "object",
+    "properties": {
+     "task": { "type": "integer" },
+     "title": { "type": "string" },
+     "agent": { "type": "string" },
+     "reason": { "type": "string", "enum": ["stopped", "usage_limit", "device_offline", "paused"] }
+    },
+    "required": ["task", "title", "agent", "reason"],
+    "description": "A task whose agent cannot work, including beside running work."
+   },
+   "RequestNextWork": {
+    "type": "object",
+    "properties": {
+     "task": { "type": "integer" },
+     "title": { "type": "string" },
+     "agent": { "oneOf": [{ "type": "string", "x-ref": "agent" }, { "type": "null" }], "description": "The agent whose work is ahead, null when nothing is ahead." },
+     "behind": { "oneOf": [{ "type": "string", "enum": ["other_work", "other_request"] }, { "type": "null" }], "description": "The kind of work ahead, null when the task is next to start." }
+    },
+    "required": ["task", "title", "agent", "behind"],
+    "description": "The first task in line and the agent and kind of work ahead of it."
+   },
+   "InProgressRequest": {
+    "type": "object",
+    "properties": {
+     "task": { "type": "integer" },
+     "title": { "type": "string" },
+     "workspace": { "oneOf": [{ "type": "string", "x-ref": "workspace" }, { "type": "null" }] },
+     "state": { "type": "string", "enum": ["running", "your_turn", "stopped", "up_next"] },
+     "since": { "oneOf": [{ "$ref": "#/components/schemas/Timestamp" }, { "type": "null" }], "description": "When the work named by the row entered this state, or null when unknown." },
+     "later": { "type": "boolean", "description": "The person put the request off for later." },
+     "running": { "type": "array", "items": { "$ref": "#/components/schemas/RequestWork" } },
+     "stopped": { "type": "array", "items": { "$ref": "#/components/schemas/RequestStoppedWork" } },
+     "next": { "oneOf": [{ "$ref": "#/components/schemas/RequestNextWork" }, { "type": "null" }] }
+    },
+    "required": ["task", "title", "workspace", "state", "since", "later", "running", "stopped", "next"],
+    "description": "A person's request with work still given to agents. The named task supplying since comes first."
+   },
    "RequestsView": {
     "type": "object",
     "properties": {
@@ -3329,19 +3377,24 @@
       },
       "description": "The rows put off whose time has not come, by the founder (NavPrefs.later) or by the agent that dated its ask (task.comment.add from), each with later: the soonest back first, one that waits for a task after them. A row comes back to turn when its time passes, its task ends or a new ask is made on it, with last_at when it came back; a task with a row in turn is not here."
      },
+     "in_progress": {
+      "type": "array",
+      "items": { "$ref": "#/components/schemas/InProgressRequest" },
+      "description": "The caller's requests with open work given to agents; drafts do not count."
+     },
      "ended": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/EndedRequest"
       },
-      "description": "The requests of the founder's that ended within 30 days and that they have not seen, newest end first, each new in counts.new; seen, one is a decision of kind request. A root they decided on is a decision, not here."
+      "description": "The caller's requests whose assigned work ended within 30 days and whose result they have not seen, newest end first, each new in counts.new. A decision made while work went on does not hide its result."
      },
      "decided": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/RequestsDecision"
       },
-      "description": "The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply), the warnings they dismissed and the ended requests they have seen."
+      "description": "The caller's newest decided_limit decisions, newest first: tasks they answered, proposals they settled, warnings they dismissed and ended requests they have seen. An unseen ended request is only in ended; once seen, its task decision is kept when one exists, otherwise it is a request decision."
      },
      "decided_more": {
       "type": "boolean",
@@ -3356,6 +3409,7 @@
      "alerts",
      "running",
      "later",
+     "in_progress",
      "ended",
      "decided",
      "decided_more",

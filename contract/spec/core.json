@@ -4147,6 +4147,11 @@
          "$ref": "#/components/schemas/EndedRequest"
         },
         "description": "The whole ended list, only when it changed."
+       },
+       "in_progress": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/InProgressRequest" },
+        "description": "The whole list of requests in progress, only when it changed."
        }
       },
       "required": [

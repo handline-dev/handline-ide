@@ -852,7 +852,7 @@ export type RequestsDecision = {
   warning: WarningAnswer | null;
   /** The ended request, for kind request (one the founder has seen); absent for the other kinds. */
   request?: EndedRequest;
-  /** The task ended within 30 days and after the founder last opened it (task.seen marks its result seen); never for a proposal, a warning or an ended request. */
+  /** The task ended within 30 days and after the founder last opened it. A request with work in progress or an ended request is counted through its request row instead. Never for a proposal, a warning or an ended request. */
   new: boolean;
 };
 
@@ -885,6 +885,46 @@ export type WarningAnswer = {
   at: Timestamp;
 };
 
+/** An agent's task serving a request. */
+export type RequestWork = {
+  task: number;
+  title: string;
+  agent: string;
+};
+
+/** A task whose agent cannot work, including beside running work. */
+export type RequestStoppedWork = {
+  task: number;
+  title: string;
+  agent: string;
+  reason: "stopped" | "usage_limit" | "device_offline" | "paused";
+};
+
+/** The first task in line and the agent and kind of work ahead of it. */
+export type RequestNextWork = {
+  task: number;
+  title: string;
+  /** The agent whose work is ahead, null when nothing is ahead. */
+  agent: AgentRef | null;
+  /** The kind of work ahead, null when the task is next to start. */
+  behind: ("other_work" | "other_request") | null;
+};
+
+/** A person's request with work still given to agents. The named task supplying since comes first. */
+export type InProgressRequest = {
+  task: number;
+  title: string;
+  workspace: WorkspaceRef | null;
+  state: "running" | "your_turn" | "stopped" | "up_next";
+  /** When the work named by the row entered this state, or null when unknown. */
+  since: Timestamp | null;
+  /** The person put the request off for later. */
+  later: boolean;
+  running: RequestWork[];
+  stopped: RequestStoppedWork[];
+  next: RequestNextWork | null;
+};
+
 /** What requests.view answers at decided_limit 10. */
 export type RequestsView = {
   /** What waits on the founder, newest first by last_at: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), and an item with no task (a permission request, a proposal) as its own row. A row leaves when it is resolved (answered, passed, delivered, its time gone) or put off (NavPrefs.later), never by being read. */
@@ -895,9 +935,11 @@ export type RequestsView = {
   running: RequestsViewRow[];
   /** The rows put off whose time has not come, by the founder (NavPrefs.later) or by the agent that dated its ask (task.comment.add from), each with later: the soonest back first, one that waits for a task after them. A row comes back to turn when its time passes, its task ends or a new ask is made on it, with last_at when it came back; a task with a row in turn is not here. */
   later: RequestsViewRow[];
-  /** The requests of the founder's that ended within 30 days and that they have not seen, newest end first, each new in counts.new; seen, one is a decision of kind request. A root they decided on is a decision, not here. */
+  /** The caller's requests with open work given to agents; drafts do not count. */
+  in_progress: InProgressRequest[];
+  /** The caller's requests whose assigned work ended within 30 days and whose result they have not seen, newest end first, each new in counts.new. A decision made while work went on does not hide its result. */
   ended: EndedRequest[];
-  /** The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply), the warnings they dismissed and the ended requests they have seen. */
+  /** The caller's newest decided_limit decisions, newest first: tasks they answered, proposals they settled, warnings they dismissed and ended requests they have seen. An unseen ended request is only in ended; once seen, its task decision is kept when one exists, otherwise it is a request decision. */
   decided: RequestsDecision[];
   /** Older decisions are left: a larger decided_limit reads them. */
   decided_more: boolean;
