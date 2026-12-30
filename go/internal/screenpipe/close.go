@@ -24,6 +24,7 @@ func ShutByKind(shut map[string]Shutter) Shutter {
 const (
 	namedAgent = false // keyOf: the call names the agent, not the caller's own
 	sourceGone = true  // ended: the source went away
+	notTab     = false // release: the source is no web tab
 )
 
 // namedKey is the agent and source an owner's call names: a window too, which is no source of its own.

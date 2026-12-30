@@ -205,6 +205,7 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 	h.mu.Lock()
 	hk := h.holdKey(k) // under mu: a tab let go of meanwhile ends this hold after it (Unhold), never before
 	hd := h.holds[hk]
+	forced := false // another's hold is taken over
 	switch {
 	case hd != nil && hd.name == name:
 		hd.last = h.now()
@@ -215,6 +216,7 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 		h.mu.Unlock()
 		return nil, rpc.Refused(addr.Ref(hd.name)+" has the "+pageWord(k.source), "input_holder", "")
 	default:
+		forced = hd != nil
 		refused := hd != nil && hd.refused
 		if hd != nil && hd.stopIdle != nil {
 			hd.stopIdle()
@@ -230,6 +232,14 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 	h.mu.Unlock()
 	if k.source == Window && h.Revoke != nil {
 		h.Revoke(k.agent) // the person has the window: the agent's control of it ends at once, and is asked for again
+	}
+	if forced && k.source == "sim" { // the touch the last holder has down is let go; a page keeps what was typed for the new one
+		h.mu.Lock()
+		ch := h.chans[k]
+		h.mu.Unlock()
+		if err := h.release(k, ch, notTab); err != nil {
+			h.logf("screen: %s's device stays pressed after %s took it: %v", k.agent, name, err)
+		}
 	}
 	h.holderChanged(hk)
 	return map[string]any{"accepted": true, "said": "you have " + addr.Ref(k.agent) + "'s " + pageWord(k.source), "holder": h.holder(k)}, nil

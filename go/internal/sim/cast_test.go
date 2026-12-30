@@ -2,9 +2,12 @@ package sim
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"sync"
 	"testing"
@@ -251,5 +254,42 @@ func TestAPersonsButtonAndTurnGoThroughTheDriverAndAButtonTheDeviceLacksIsRefuse
 		if b, _ := json.Marshal(op); string(b) != want[i] {
 			t.Errorf("op %d = %s, want %s", i, b, want[i])
 		}
+	}
+}
+
+// A hold that ends while the source goes on for other watchers releases it: the touch the holder had down is let go where it last was.
+func TestAReleaseLetsGoOfATouchStillHeldWhereItLastWas(t *testing.T) {
+	sent, body := io.Pipe()
+	c := &Cast{live: &liveIOS{hid: &hidStream{body: body, cancel: func() {}}}}
+	got := make(chan []byte, 8)
+	go func() {
+		for {
+			head := make([]byte, 5)
+			if _, err := io.ReadFull(sent, head); err != nil {
+				close(got)
+				return
+			}
+			msg := make([]byte, binary.BigEndian.Uint32(head[1:]))
+			_, _ = io.ReadFull(sent, msg)
+			got <- msg
+		}
+	}()
+	for _, ev := range []screenpipe.Input{{Kind: "mouse", Action: "down", Button: "left", X: 10, Y: 20}, {Kind: "mouse", Action: "move", X: 30, Y: 40}} {
+		if err := c.Input(ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 { // a release with nothing down sends nothing
+		if err := c.Release(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body.Close()
+	var all [][]byte
+	for msg := range got {
+		all = append(all, msg)
+	}
+	if len(all) != 3 || !bytes.Equal(all[2], hidTouch(30, 40, 1)) {
+		t.Fatalf("sent %d touches, the last %x: want an up where it last was", len(all), all[len(all)-1])
 	}
 }

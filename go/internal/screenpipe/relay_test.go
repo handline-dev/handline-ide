@@ -123,3 +123,17 @@ func TestARunnersAgentInAWebTabIsWatchedOnTheMaster(t *testing.T) {
 		t.Errorf("watched through the runner: %s", got)
 	}
 }
+
+// What a person holds down is known to the source that sent it, so a runner releases the one a stream watches, not one opened anew.
+func TestARunnerReleasesTheSourceItsStreamWatches(t *testing.T) {
+	watched, anew := &fake{}, &fake{}
+	s := &Streams{Open: func(string, string) (Source, error) { return anew, nil }}
+	s.m = map[string]stream{"s1": {Source: watched, agent: "a1", source: "sim"}}
+	if err := s.Release("a1", "sim"); err != nil {
+		t.Fatal(err)
+	}
+	_, _, on := watched.counts()
+	if _, _, other := anew.counts(); on != 1 || other != 0 {
+		t.Errorf("released %d watched, %d opened anew", on, other)
+	}
+}

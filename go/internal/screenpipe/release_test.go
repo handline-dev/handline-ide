@@ -77,3 +77,23 @@ func TestReleaseFindsAHoldOfTheOwnBrowserAfterTheAgentMovedToTheWebTab(t *testin
 		t.Errorf("the own browser's hold stayed: %+v", left)
 	}
 }
+
+// A hold taken over ends without a release from its holder: a device is released for it, so no touch stays down, and a page is not, as
+// what was typed there is the new holder's to go on with.
+func TestAForcedTakeReleasesADeviceAndNotAPage(t *testing.T) {
+	for source, want := range map[string]int{"sim": 1, "browser": 0} {
+		w := newWorld(t)
+		at := `"agent":"a1","source":"` + source + `"`
+		c, other := dial(t, w.founder, "founder"), dial(t, w.founder, "founder")
+		result(t, c.call("screen.attach", at))
+		result(t, other.call("screen.attach", at))
+		result(t, c.call("screen.take", at+req()))
+		w.hub.mu.Lock()
+		w.hub.holds[key{"a1", source}].name = "someone else"
+		w.hub.mu.Unlock()
+		result(t, c.call("screen.take", at+`,"force":true`+req()))
+		if _, _, released := w.src.counts(); released != want {
+			t.Errorf("%s: released %d times, want %d", source, released, want)
+		}
+	}
+}

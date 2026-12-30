@@ -200,12 +200,17 @@ func (s *Cast) endLive() {
 	if s.live == nil {
 		return
 	}
-	if s.liveDown {
+	s.liftLocked()
+	s.live.close()
+	s.live = nil
+}
+
+// liftLocked lets go of a streamed touch still held, where it last was; under tmu.
+func (s *Cast) liftLocked() {
+	if s.live != nil && s.liveDown {
 		_ = s.live.touch("up", s.liveAt[0], s.liveAt[1])
 		s.liveDown = false
 	}
-	s.live.close()
-	s.live = nil
 }
 
 // liveInput sends a person's press, drag and release to the device as they come; false when they are not to go that way (no stream
@@ -372,5 +377,14 @@ func keyText(ev screenpipe.Input) string {
 	return ev.Text
 }
 
-// Release has nothing to clear: a secure field's value is never in what an agent reads of the screen.
-func (s *Cast) Release() error { return nil }
+// Release lets go of a touch a person still holds, so the device is not left pressed under whoever has it next; a press the driver has
+// yet to do is forgotten. There is nothing to clear: a secure field's value is never in what an agent reads of the screen.
+func (s *Cast) Release() error {
+	s.mu.Lock()
+	s.down = nil
+	s.mu.Unlock()
+	s.tmu.Lock()
+	defer s.tmu.Unlock()
+	s.liftLocked()
+	return nil
+}

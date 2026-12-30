@@ -193,8 +193,24 @@ func (s *Streams) Input(id string, event any) error {
 	return st.Input(ev)
 }
 
-// Release releases the agent's source, watched or not.
+// Release releases the agent's source, watched or not: through the streams that watch it while there are any, as a touch a person holds
+// down is known to the one that sent it.
 func (s *Streams) Release(agent, source string) error {
+	s.mu.Lock()
+	var watched []Source
+	for _, st := range s.m {
+		if st.agent == agent && st.source == source {
+			watched = append(watched, st.Source)
+		}
+	}
+	s.mu.Unlock()
+	if len(watched) > 0 {
+		var errs []error
+		for _, src := range watched {
+			errs = append(errs, src.Release())
+		}
+		return errors.Join(errs...)
+	}
 	if s.Open == nil {
 		return rpc.NotFoundError(addr.Ref(agent) + " has no " + source + " open")
 	}
