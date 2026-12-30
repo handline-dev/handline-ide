@@ -9,9 +9,7 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 function checkChatSend(p: Params) {
   const none = (v: unknown) => !Array.isArray(v) || v.length === 0;
-  if (Array.isArray(p.refs) && p.refs.length === 0) throw invalidParams('refs is 1 to 20 absolute paths', 'refs');
-  if (typeof p.body === 'string' && p.body.trim() === '' && none(p.refs) && none(p.attachments))
-    throw invalidParams('body is not empty', 'body');
+  if (typeof p.body === 'string' && p.body.trim() === '' && none(p.attachments)) throw invalidParams('body is not empty', 'body');
   if (given(p.task) && given(p.parent)) throw invalidParams('a task has no parent', 'parent');
   if (given(p.task) && !none(p.attachments)) throw invalidParams('attachments do not go with a task', 'attachments');
 }

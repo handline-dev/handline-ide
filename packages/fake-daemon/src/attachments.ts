@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Attachment, ImagePart, CommentFile, TextPart } from '@handline/contract';
 import { Failure, invalidParams, refused } from '#src/errors.ts';
-import { filePaths, pathRefs, validRel, type LocalFiles } from '#src/localfiles.ts';
+import { filePaths, validRel, type LocalFiles } from '#src/localfiles.ts';
 import { DiscardedDrafts, draftOf } from '#src/attachment-drafts.ts';
 import { imageSize } from '#src/image-size.ts';
 import { commentFileOf, kindOf, marked } from '#src/comment-file.ts';
@@ -73,10 +73,9 @@ interface Stored extends Attachment {
   sent: boolean;
 }
 
-/** What a message carries: its attachments, the paths sent by reference, and its body cut at its images. */
+/** What a message carries: its attachments and its body cut at its images. */
 export interface Carried {
   attachments: Attachment[];
-  refs?: string[];
   parts?: (TextPart | ImagePart)[];
 }
 
@@ -370,15 +369,14 @@ export class FakeAttachments {
 
   /** What a message carries (x-attachments, flow): the images its body names, then the listed ids (chat.send attachments) it does not name,
    * each once and at most MAX_PER_MESSAGE in all, checked as a task's text is and claimed. Not listed with a task. An id may be sent again.
-   * Then the paths sent by reference (chat.send refs), which count with them and are refused first. */
-  message = (body: string, p: Record<string, unknown>, owner: boolean): Carried => {
+   */
+  message = (body: string, p: Record<string, unknown>): Carried => {
     const { attachments: ids, task } = p;
     if (ids !== undefined && (!Array.isArray(ids) || !ids.length || ids.length > MAX_PER_MESSAGE || task !== undefined))
       throw invalidParams(`attachments is 1 to ${MAX_PER_MESSAGE} attachment ids, and not with a task.`, 'attachments');
     const named = refs(body);
     const extra = [...new Set(((ids ?? []) as unknown[]).map(String))].filter((id) => !named.includes(id));
     const count = new Set([...named, ...extra]).size;
-    const paths = pathRefs(this.localFiles, p, { owner, named: count, max: MAX_PER_MESSAGE });
     if (extra.length && count > MAX_PER_MESSAGE) throw invalidParams(`At most ${MAX_PER_MESSAGE} images to a message.`, 'attachments');
     for (const id of extra) this.checkId(id, 'attachments');
     // Last, since it claims: a refused message claims nothing.
@@ -391,7 +389,7 @@ export class FakeAttachments {
       .concat(extra.map(image));
     let parts = this.parts(body, { agent: false });
     if (extra.length) parts = [...(parts ?? (body ? [{ text: body }] : [])), ...extra.map((id) => ({ image: image(id), caption: '' }))];
-    return { attachments, ...(paths.length ? { refs: paths } : {}), ...(parts ? { parts } : {}) };
+    return { attachments, ...(parts ? { parts } : {}) };
   };
 
   /** What a task write may name in `field` (x-attachments, texts): at most MAX_PER_MESSAGE images, each finished and kept, and for an agent only one a

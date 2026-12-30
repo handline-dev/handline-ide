@@ -16,8 +16,8 @@ export class FakeChat extends ChatStore {
       body = p.body;
     const parentItem = this.replyItem(p);
     if (typeof body !== 'string') throw new ChatFailure('bad_request', 'a message needs a body');
-    const { attachments, refs, parts } = carried(body);
-    if (!body.trim() && !attachments.length && !refs) throw new ChatFailure('bad_request', 'a message needs a body');
+    const { attachments, parts } = carried(body);
+    if (!body.trim() && !attachments.length) throw new ChatFailure('bad_request', 'a message needs a body');
     const open = this.sessions.get(agent)?.state !== 'parked';
     const delivery = deliveryOf(p);
     const s = this.sessions.get(agent);
@@ -37,7 +37,6 @@ export class FakeChat extends ChatStore {
       parent: typeof p.parent === 'number' ? p.parent : null,
       ...(parentItem ? { parent_item: parentItem } : {}),
       ...(attachments.length ? { attachments } : {}),
-      ...(refs ? { refs } : {}),
       ...(parts ? { parts } : {}),
       landing: 'queued',
       delivered_at: null,

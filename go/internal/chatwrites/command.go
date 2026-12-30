@@ -26,7 +26,7 @@ const maxCommand = 4000
 // window beside agent in its worktree, whatever the agent is doing. Its end rides on the person's next message (cmdruns.Carry). A refusal
 // keeps nothing.
 func (w *writes) sendCommand(c *rpc.Conn, p map[string]any, agent, body string) (any, error) {
-	for _, k := range []string{"attachments", "refs", "quote", "parent", "parent_item"} {
+	for _, k := range []string{"attachments", "quote", "parent", "parent_item"} {
 		if p[k] != nil {
 			return nil, rpc.BadParam("a ! command is sent alone, with no "+k, k)
 		}

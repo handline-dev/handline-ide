@@ -15,7 +15,7 @@ export function chatCall<T>(fn: () => T): T {
 }
 
 /** What a message carries: FakeAttachments.message. */
-type Message = (body: string, p: Record<string, unknown>, owner: boolean) => Carried;
+type Message = (body: string, p: Record<string, unknown>) => Carried;
 
 /** One chat method. `checkAgent` throws for an agent that does not exist. */
 export function chatMethod({
@@ -23,7 +23,6 @@ export function chatMethod({
   method,
   p,
   person,
-  owner,
   checkAgent,
   ok,
   attachments = { message: () => ({ attachments: [] }) },
@@ -33,7 +32,6 @@ export function chatMethod({
   method: string;
   p: Record<string, unknown>;
   person: string;
-  owner: boolean;
   checkAgent: () => unknown;
   ok: (said: string, extra?: object) => object;
   attachments?: { message: Message };
@@ -54,7 +52,7 @@ export function chatMethod({
       return chatCall(() =>
         ok(
           'Sent.',
-          chat.send(p, person, (body) => attachments.message(body, p, owner)),
+          chat.send(p, person, (body) => attachments.message(body, p)),
         ),
       );
     case 'chat.send_now':

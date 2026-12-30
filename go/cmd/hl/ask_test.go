@@ -21,7 +21,7 @@ func TestWithdrawReadAndInboxAnswer(t *testing.T) {
 	}
 	out, _, code := r.run(asAgent, "read", "7")
 	if code != 0 || !strings.Contains(out, "msg_0102030  a.one → b.two  say  landed") || !strings.Contains(out, "hello") ||
-		!strings.Contains(out, "hello\n[file 1: /w/a.md]\n[folder 2: /w/docs]\n") || !strings.Contains(out, "--- reply from b.two ---\nfine") {
+		strings.Contains(out, "[file 1:") || strings.Contains(out, "[folder 2:") || !strings.Contains(out, "--- reply from b.two ---\nfine") {
 		t.Errorf("read: %d %q", code, out)
 	}
 	out, _, code = r.run(asAgent, "inbox")

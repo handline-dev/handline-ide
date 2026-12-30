@@ -120,7 +120,7 @@ export function sendCommand({
   person: string;
   now: () => string;
 }): { request: number; terminal: string } {
-  for (const k of ['attachments', 'refs', 'quote', 'parent', 'parent_item'])
+  for (const k of ['attachments', 'quote', 'parent', 'parent_item'])
     if (p[k] !== undefined && p[k] !== null) throw invalidParams(`a ! command is sent alone, with no ${k}`, k);
   const body = String(p.body).trim();
   if (refs(body).length > 0) throw invalidParams('a ! command names no image', 'attachments');

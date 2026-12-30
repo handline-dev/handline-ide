@@ -6,18 +6,17 @@ import (
 	"github.com/handline/handline/go/data/db"
 )
 
-// Kept is what messages were sent with, read for many at once: the images (Of) and the path refs (PathRefsOf) of each, by message id.
+// Kept is the images messages were sent with, read for many at once by message id.
 type Kept struct {
 	Sent map[int64][]Info
-	Refs map[int64][]PathRef
 }
 
 // KeptOf is Kept of messages rids, in one statement.
 func KeptOf(q db.Q, rids []int64) (Kept, error) {
-	k := Kept{Sent: map[int64][]Info{}, Refs: map[int64][]PathRef{}}
-	names := make([]string, 0, 2*len(rids))
+	k := Kept{Sent: map[int64][]Info{}}
+	names := make([]string, 0, len(rids))
 	for _, rid := range rids {
-		names = append(names, linkKey(rid), pathRefsKey(rid))
+		names = append(names, linkKey(rid))
 	}
 	vals, err := db.Metas(q, names)
 	if err != nil {
@@ -27,11 +26,6 @@ func KeptOf(q db.Q, rids []int64) (Kept, error) {
 		var infos []Info
 		if v, ok := vals[linkKey(rid)]; ok && json.Unmarshal([]byte(v), &infos) == nil {
 			k.Sent[rid] = infos
-		}
-		var refs []PathRef
-		if v, ok := vals[pathRefsKey(rid)]; ok {
-			_ = json.Unmarshal([]byte(v), &refs)
-			k.Refs[rid] = refs
 		}
 	}
 	return k, nil

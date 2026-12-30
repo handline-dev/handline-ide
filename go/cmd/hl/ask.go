@@ -11,7 +11,6 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/timefmt"
-	"github.com/handline/handline/go/taskboard/attachments"
 )
 
 // waitMax is how long the daemon holds one waiting call at most; a longer wait asks again. waitDefault is a --wait's own limit.
@@ -284,9 +283,6 @@ func read(c *hlclient.Client, args []string) (int, bool) {
 	}
 	fmt.Println(textsafe.Text(body))
 	lines := pathLines(list(row, "parts"), "")
-	for _, r := range list(row, "refs") {
-		lines = append(lines, attachments.PathRefLine(len(lines)+1, attachments.PathRef{Path: textsafe.Oneline(str(r, "path")), Folder: r["folder"] == true}))
-	}
 	for _, l := range lines {
 		fmt.Println(l)
 	}

@@ -3,11 +3,9 @@ package chatwrites
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
 )
 
@@ -184,74 +182,5 @@ func TestSayCarriesTheImageFilesItNamesAndRefusesAnythingElse(t *testing.T) {
 	}
 	if n := r.count("SELECT COUNT(*) FROM requests WHERE body = 'x'"); n != 0 {
 		t.Fatalf("a refused say wrote %d messages", n)
-	}
-}
-
-// A path ref is kept with the message as sent and told to the agent after the attachments, as a file or a folder; refs count with the
-// attachments; only the founder sends them.
-func TestSendKeepsPathRefsAndTellsThemAfterTheAttachments(t *testing.T) {
-	t.Parallel()
-	r := newRig(t)
-	s := r.server("")
-	img := putImage(t, r)
-	dir := t.TempDir()
-	file := filepath.Join(dir, "a.md")
-	os.WriteFile(file, []byte("a"), 0o600)
-	res := r.result(r.call(s, `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"t","protocol":1,"key":"founder"}}`,
-		fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"chat.send","params":{"agent":"alice","body":"","attachments":[%q],"refs":[%q,%q],"request_id":"r1"}}`, img.ID, file, dir))[1])
-	rid := int64(res["request"].(float64))
-	want := fmt.Sprintf("[image 1: %s/attachments/%s.png (image/png, 2 KB)]\n[file 2: %s]\n[folder 3: %s]", r.home, img.ID, file, dir)
-	if line := attachments.New(r.home).MessageLines(r.db, rid, ""); line != want {
-		t.Fatalf("%q, want %q", line, want)
-	}
-	if got := attachments.PathRefsOf(r.db, rid); len(got) != 2 || got[0].Path != file || got[1].Path != dir {
-		t.Fatalf("%v", got)
-	}
-	member := &rpc.Conn{Caller: rpc.Caller{Role: "member", Kind: "device", Info: map[string]any{"kind": "device", "name": "phone"}}}
-	if _, err := refPaths(member, map[string]any{"refs": []any{dir}}, 0); err == nil || err.(*rpc.Error).Data["gate"] != "role" {
-		t.Fatalf("a caller not proved the founder: %v", err)
-	}
-	founder := &rpc.Conn{Caller: rpc.Caller{Role: "owner"}}
-	for name, p := range map[string]map[string]any{
-		"one over with the attachments": {"refs": []any{"/a", "/b"}}, "with a task": {"refs": []any{"/a"}, "task": map[string]any{}},
-		"empty": {"refs": []any{}}, "twice": {"refs": []any{"/a", "/a"}}, "not text": {"refs": []any{5}}, "not a list": {"refs": "/a"},
-	} {
-		n := 0
-		if name == "one over with the attachments" {
-			n = attachments.MaxPerMessage - 1
-		}
-		if _, err := refPaths(founder, p, n); err == nil || err.(*rpc.Error).Data["field"] != "refs" {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	if got, err := refPaths(founder, map[string]any{"refs": []any{"/a"}}, attachments.MaxPerMessage-1); err != nil || len(got) != 1 {
-		t.Fatalf("the most in all: %v %v", got, err)
-	}
-	// The images the body names count too.
-	named := fmt.Sprintf("![a](attachment:%s)", img.ID)
-	for i := 0; i < attachments.MaxPerMessage-1; i++ {
-		named += fmt.Sprintf(" ![x](attachment:%s)", putImage(t, r).ID)
-	}
-	e, _ := r.call(s, `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"t","protocol":1,"key":"founder"}}`,
-		fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"chat.send","params":{"agent":"alice","body":%q,"refs":[%q],"request_id":"r3"}}`, named, dir))[1]["error"].(map[string]any)
-	if e == nil || e["data"].(map[string]any)["field"] != "refs" {
-		t.Fatalf("the most named images and a ref: %v", e)
-	}
-	if _, err := attachments.CheckPathRefs([]string{dir + "/a\nb"}); err == nil {
-		t.Fatal("a path on two lines")
-	}
-}
-
-func TestCheckPathRefs(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	for p, code := range map[string]string{"rel/a": "bad_request", dir + "/../x": "bad_request", dir + "/nope": "not_found"} {
-		_, err := attachments.CheckPathRefs([]string{p})
-		if e, ok := err.(*rpc.Error); !ok || e.Code != code || (code == "not_found" && e.Data["what"] != "path") {
-			t.Errorf("%s: %v", p, err)
-		}
-	}
-	if refs, err := attachments.CheckPathRefs([]string{dir}); err != nil || !refs[0].Folder {
-		t.Fatalf("%v %v", refs, err)
 	}
 }

@@ -57,8 +57,6 @@ export type ChatMessage = {
   receipt?: Receipt;
   /** Every attachment of the message (images, files, folders), in order: those the body names that are still kept, then those sent in `attachments`. Absent when it has none. */
   attachments?: Attachment[];
-  /** The paths the founder sent by reference (chat.send refs), as sent. Absent when it has none. */
-  refs?: string[];
   /** `body` cut at the images it names, in order, then one part per image sent with it in `attachments` that the body does not name (an empty caption); present only when the message has an image. The text parts joined give `body` with each reference left out. */
   parts?: (TextPart | ImagePart)[];
   parent_item?: {
@@ -448,8 +446,6 @@ export interface ChatMethods {
   quote?: string;
   /** Attachments from attachment.put (images, files, folders) to send with this message, drawn after those the body names (x-attachments, flow); an id the body names too counts once, and the two together are at most 20 (bad_request, field attachments when the list goes over). Then body may be empty. An id may be sent again. A malformed id or an unfinished upload or a folder with no file finished is bad_request, field attachments; an attachment never put or no longer kept is not_found, what attachment. Not with task (bad_request): a brief names its images in its text. */
   attachments?: AttachmentId[];
-  /** Files and folders on the daemon's machine named by absolute path, not copied (x-attachments, refs). Founder only: another caller is refused, gate role. Counted with attachments, at most 20 in all (bad_request, field refs). Then body may be empty. Not with task (bad_request, field refs). */
-  refs?: string[];
   /** A reply of the agent's own that this message answers: the `id` of an item of kind reply that chat.page lists for this agent (a structured session's text block, whose live event carries the same id as `item`, or the answer to a request). The agent's turn text has no message number, so it cannot be `parent`; the two do not go together, nor does this with task (bad_request, field parent_item). It may go with attachments. An id that is no item of this agent's transcript, or one of another agent's, is not_found (what: item); one that is not a reply (a tool call, a prompt, a task event, a session) is bad_request. */
   parent_item?: number;
   /** For a structured agent whose turn is running: now joins the running turn, queue (the default) is held by the daemon and written when the turn ends, one message per turn. With no turn running they are the same. A terminal agent accepts the field and ignores it. Another word is bad_request. */
@@ -694,11 +690,6 @@ export interface ChatMethods {
     answer: string | null;
     /** `body` cut at the images it names, in order, then one part per image sent with it in `attachments` that the body does not name (an empty caption); present only when the message has an image. The text parts joined give `body` with each reference left out. */
     parts?: (TextPart | ImagePart)[];
-    /** The paths the founder sent by reference (chat.send refs), as sent, and whether each was a folder then. Absent when it has none. */
-    refs?: {
-      path: string;
-      folder: boolean;
-    }[];
   } };
   "request.withdraw": { params: {
   id: RequestName;

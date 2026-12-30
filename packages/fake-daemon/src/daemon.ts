@@ -408,7 +408,6 @@ export class FakeDaemon {
         method,
         p,
         person: c.caller.key,
-        owner: c.role === 'owner',
         checkAgent: agent,
         ok,
         attachments: this.uploads,

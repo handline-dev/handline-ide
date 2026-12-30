@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { second, setup } from '#src/helpers.ts';
+import { setup } from '#src/helpers.ts';
 
 const AUD = 'handline.auditor'; // local-ref-ok: a fixture's agent
 type Data = { code?: string; field?: string; gate?: string; what?: string };
@@ -31,26 +31,6 @@ async function started() {
   for (const path of local) s.daemon.uploads.localFiles.set(path, { mime: 'text/markdown', data: Buffer.from(path) });
   return { ...s, put, send, folder, sent, local };
 }
-
-test('chat.send carries 20 paths alone, counts them with the attachments, and checks the count before any path', async () => {
-  const { client, daemon, net, put, send, sent, local } = await started();
-  const all = [...local.slice(0, 19), '/work/docs'];
-  assert.deepEqual((await sent((await send({ refs: all })).request)).refs, all);
-  const attachments = [(await put()).attachment!.id];
-  const missing = Array.from({ length: 20 }, (_, i) => `/nowhere/${i}`);
-  assert.equal((await fail(send({ attachments, refs: missing })))?.field, 'refs');
-  assert.equal((await fail(send({ body: `![x](attachment:${attachments[0]})`, refs: missing })))?.field, 'refs');
-  assert.equal((await sent((await send({ attachments, refs: local.slice(0, 19) })).request)).refs?.length, 19);
-  assert.equal((await fail(send({ refs: ['/nowhere/1'] })))?.what, 'path');
-  for (const refs of [[], ['docs/a.md'], ['/work/../a.md'], [local[0], local[0]], [5]])
-    assert.equal((await fail(send({ refs })))?.field, 'refs', JSON.stringify(refs));
-  const member = second(daemon, net, { role: 'member' });
-  await member.start();
-  const theirs = member.call('chat.send', { agent: AUD, body: '', refs: [local[0]], request_id: request_id() });
-  assert.equal((await fail(theirs))?.gate, 'role');
-  member.close();
-  client.close();
-});
 
 test('a comment carries 20 files by path; 21 are refused before any is looked up', async () => {
   const { client, daemon, local } = await started();
@@ -96,7 +76,6 @@ test('a folder is filled file by file, is one attachment of a message, and takes
     ['b.txt', 'empty', 'sub/a.txt'],
   );
   const files = await Promise.all(Array.from({ length: 19 }, async () => (await put()).attachment!.id));
-  assert.equal((await fail(send({ attachments: [open.id, ...files], refs: ['/nowhere/1'] })))?.field, 'refs');
   const m = await sent((await send({ attachments: [open.id, ...files] })).request);
   assert.equal(m.attachments?.length, 20);
   assert.deepEqual(m.attachments[0], whole);

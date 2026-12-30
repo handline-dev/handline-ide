@@ -57,39 +57,24 @@ func (s *Store) MessageParts(q db.Q, rid int64, text string, withPath bool) []an
 }
 
 // MessageLines is what an agent is told after message rid: one path line per image of the message, then per image the texts in more name,
-// each once and numbered in that order, then one per path ref it was sent with. An image no longer kept is left out. "" for none.
+// each once and numbered in that order. An image no longer kept is left out. "" for none.
 func (s *Store) MessageLines(q db.Q, rid int64, text string, more ...string) string {
 	images := s.messageImages(q, rid, text, more...)
 	lines := make([]string, len(images))
 	for i, in := range images {
 		lines[i] = s.line(i+1, in)
 	}
-	lines = append(lines, PathRefLines(PathRefsOf(q, rid), len(lines))...)
 	return strings.Join(lines, "\n")
 }
 
 // MessageText is message rid as one text, as a task's brief shows it: its words, then a reference to each image it was sent with that the
-// words do not name, then each path ref line the words do not already hold.
+// words do not name.
 func (s *Store) MessageText(q db.Q, rid int64, text string) string {
 	lines := []string{text}
 	for _, in := range sentWith(q, rid, text) {
 		lines = append(lines, "![]("+"attachment:"+in.ID+")")
 	}
-	for _, l := range s.MessageRefLines(q, rid, text) {
-		if !strings.Contains(text, l) {
-			lines = append(lines, l)
-		}
-	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
-}
-
-// MessageRefLines is the path ref lines of message rid alone, numbered as MessageLines numbers them.
-func (s *Store) MessageRefLines(q db.Q, rid int64, text string) []string {
-	refs := PathRefsOf(q, rid)
-	if len(refs) == 0 {
-		return nil
-	}
-	return PathRefLines(refs, len(s.messageImages(q, rid, text)))
 }
 
 // messageImages is each image of message rid still kept, once, in MessageLines' order.

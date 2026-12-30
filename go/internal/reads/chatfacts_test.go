@@ -61,7 +61,7 @@ func TestAChatPageRunsAsManyStatementsHoweverManyMessagesItHas(t *testing.T) {
 			asked++
 		}
 	}
-	if reasons != 30 || runs != 30 || refs != 30 || pictures != 30 || asked != 30 {
+	if reasons != 30 || runs != 30 || refs != 0 || pictures != 30 || asked != 30 {
 		t.Fatalf("reasons %d runs %d refs %d pictures %d asked %d", reasons, runs, refs, pictures, asked)
 	}
 }

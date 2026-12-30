@@ -104,13 +104,6 @@ func (e *Env) requestRead(c *rpc.Conn, params map[string]any) (any, error) {
 	if parts := attachments.New(e.Home).MessageParts(e.DB, id, r.str("body"), isAgent(c)); parts != nil {
 		out["parts"] = parts
 	}
-	if refs := attachments.PathRefsOf(e.DB, id); len(refs) > 0 {
-		maps := make([]any, len(refs))
-		for i, ref := range refs {
-			maps[i] = ref.Map()
-		}
-		out["refs"] = maps
-	}
 	return out, nil
 }
 

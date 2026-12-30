@@ -29,7 +29,7 @@ export function answerQuestion({
   script: Script;
 }): number | null {
   const body = typeof p.body === 'string' ? p.body.trim() : '';
-  const carries = [p.attachments, p.refs].some((list) => (list as unknown[] | undefined)?.length) || refs(body).length > 0;
+  const carries = !!(p.attachments as unknown[] | undefined)?.length || refs(body).length > 0;
   const plain = [p.task, p.parent].every(unset) && !carries;
   deliveryOf(p);
   if (actor.kind === 'agent' || !body || !plain) return null;

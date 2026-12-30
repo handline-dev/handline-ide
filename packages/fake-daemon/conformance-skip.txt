@@ -10,7 +10,6 @@ chat.send.a_body_names_images_and_the_list_adds_more  # step 5: wanted a result,
 chat.send.a_quote_is_kept_with_the_message  # step 4: result.messages: no element matches {"id": 118, "parent": 106, "quote": "which one"}
 chat.send.a_quote_not_in_the_parent_is_bad_request  # step 3: wanted an error, got {"jsonrpc": "2.0", "id": 3, "result": {"accepted": true, "said": "Sent.", "reques
 chat.send.a_quote_without_a_parent_is_bad_request  # step 3: wanted an error, got {"jsonrpc": "2.0", "id": 3, "result": {"accepted": true, "said": "Sent.", "reques
-chat.send.a_ref_is_kept_with_the_message  # step 2: wanted a result, got {"jsonrpc": "2.0", "id": 2, "error": {"code": -32001, "message": "no file or fold
 doc.open.the_text_at_version_0  # step 2: wanted a result, got {"jsonrpc": "2.0", "id": 2, "error": {"code": -32001, "message": "notes/todo.md i
 doc.push.behind_is_refused_and_pull_catches_up  # step 3: wanted a result, got {"jsonrpc": "2.0", "id": 2, "error": {"code": -32001, "message": "notes/todo.md i
 doc.push.every_editor_gets_the_updates  # step 3: wanted a result, got {"jsonrpc": "2.0", "id": 2, "error": {"code": -32001, "message": "notes/todo.md i

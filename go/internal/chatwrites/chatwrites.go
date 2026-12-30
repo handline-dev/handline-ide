@@ -188,53 +188,13 @@ func imageIDs(p map[string]any) ([]string, error) {
 	return ids, nil
 }
 
-// refPaths is send's refs: the founder's, up to attachments.MaxPerMessage with the attachments, and none with a task.
-func refPaths(c *rpc.Conn, p map[string]any, ids int) ([]string, error) {
-	v := p["refs"]
-	if v == nil {
-		return nil, nil
-	}
-	if c.Caller.Role != "owner" {
-		return nil, rpc.Refused("refs name paths on the daemon's machine: the owner's only", "role", "")
-	}
-	list, ok := v.([]any)
-	if !ok || len(list) == 0 || len(list)+ids > attachments.MaxPerMessage || p["task"] != nil {
-		return nil, rpc.BadParam(fmt.Sprintf("refs is 1 to %d paths, with the attachments, and not with a task", attachments.MaxPerMessage), "refs")
-	}
-	paths := make([]string, len(list))
-	seen := map[string]bool{}
-	for i, x := range list {
-		if paths[i], ok = x.(string); !ok || paths[i] == "" || len(paths[i]) > 4096 || seen[paths[i]] {
-			return nil, rpc.BadParam("refs holds distinct paths", "refs")
-		}
-		seen[paths[i]] = true
-	}
-	return paths, nil
-}
-
 func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 	ids, err := imageIDs(p)
 	if err != nil {
 		return nil, err
 	}
-	named := map[string]bool{} // what counts toward attachments.MaxPerMessage: the images the body names and those listed
-	body0, _ := p["body"].(string)
-	for _, r := range attachments.Refs(body0) {
-		named[r.ID] = true
-	}
-	for _, id := range ids {
-		named[id] = true
-	}
-	refPathList, err := refPaths(c, p, len(named))
-	if err != nil {
-		return nil, err
-	}
-	refs, err := attachments.CheckPathRefs(refPathList)
-	if err != nil {
-		return nil, err
-	}
 	var body string
-	if len(ids)+len(refs) > 0 { // the pictures or the paths may be the whole message
+	if len(ids) > 0 { // the pictures may be the whole message
 		body, _ = p["body"].(string)
 	} else if body, err = text(p, "body"); err != nil {
 		return nil, err
@@ -284,7 +244,7 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 	if cmdruns.IsCommand(body) && c.Caller.Role == "owner" { // a command runs on the daemon's machine: the founder's, as shell.open
 		return w.sendCommand(c, p, agent, body)
 	}
-	if actor.IsPerson(c.Caller.Actor()) && len(ids)+len(refs) == 0 && parent == 0 && len(attachments.Refs(body)) == 0 {
+	if actor.IsPerson(c.Caller.Actor()) && len(ids) == 0 && parent == 0 && len(attachments.Refs(body)) == 0 {
 		if out, handled, err := w.sendAnswer(c, agent, body); handled || err != nil {
 			w.said(c, agent, err)
 			return out, err
@@ -314,9 +274,6 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 		if res != nil {
 			if err == nil && res.OK && len(images) > 0 {
 				err = attachments.Record(tx, res.Request, images)
-			}
-			if err == nil && res.OK && len(refs) > 0 {
-				err = attachments.RecordPathRefs(tx, res.Request, refs)
 			}
 			// The connection proved the founder (the founder key, or a paired device): these are the founder's own words.
 			if err == nil && res.OK && res.Request != 0 && c.Caller.Role == "owner" {

@@ -364,7 +364,7 @@ func TestAPersonsTaskViewKeepsATempsCommentPutBeforeThem(t *testing.T) {
 	}
 }
 
-// A task made from the founder's message has that message as its brief, once: its words, the path refs it was sent with, and the images
+// A task made from the founder's message has that message as its brief, once: its words and the images
 // it was sent with; the timeline has no row for it, and the task's other requests stay.
 func TestATaskMadeFromAMessageShowsItOnceAsItsBrief(t *testing.T) {
 	t.Parallel()
@@ -382,9 +382,6 @@ func TestATaskMadeFromAMessageShowsItOnceAsItsBrief(t *testing.T) {
 	if err := attachments.Record(e.DB, 1, []attachments.Info{pic}); err != nil {
 		t.Fatal(err)
 	}
-	if err := attachments.RecordPathRefs(e.DB, 1, []attachments.PathRef{{Path: "/w/spec.md"}}); err != nil {
-		t.Fatal(err)
-	}
 	got, err := e.taskGet(nil, map[string]any{"task": json.Number("1")})
 	if err != nil {
 		t.Fatal(err)
@@ -395,11 +392,11 @@ func TestATaskMadeFromAMessageShowsItOnceAsItsBrief(t *testing.T) {
 	if again, err := e.taskGet(nil, map[string]any{"task": json.Number("1")}); err != nil || again.(map[string]any)["body"] != task["body"] {
 		t.Fatalf("after an edit kept the lines: %q %v", again.(map[string]any)["body"], err)
 	}
-	if want := "fix it\n![](attachment:" + pic.ID + ")\n[file 2: /w/spec.md]"; task["body"] != want {
-		t.Fatalf("brief %q, want %q: the words, the image, the path ref numbered after it", task["body"], want)
+	if want := "fix it\n![](attachment:" + pic.ID + ")"; task["body"] != want {
+		t.Fatalf("brief %q, want %q: the words and the image", task["body"], want)
 	}
-	if parts := fmt.Sprint(task["body_parts"]); !strings.Contains(parts, pic.ID) || !strings.Contains(parts, "[file 2: /w/spec.md]") {
-		t.Fatalf("brief parts %s: want the image and the path ref", parts)
+	if parts := fmt.Sprint(task["body_parts"]); !strings.Contains(parts, pic.ID) {
+		t.Fatalf("brief parts %s: want the image", parts)
 	}
 	var rows []string
 	for _, r := range task["timeline"].([]any) {

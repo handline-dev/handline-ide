@@ -250,13 +250,6 @@ func (c *chat) messageOf(r row, f *msgFacts) map[string]any {
 	if pictures := images.MapsWith(sent, r.str("body")); pictures != nil {
 		m["attachments"] = pictures
 	}
-	if refs := f.kept.Refs[r.i("id")]; len(refs) > 0 {
-		paths := make([]string, len(refs))
-		for i, ref := range refs {
-			paths[i] = ref.Path
-		}
-		m["refs"] = paths
-	}
 	if parts := images.PartsWith(sent, r.str("body"), c.agent); parts != nil {
 		m["parts"] = parts
 	}
