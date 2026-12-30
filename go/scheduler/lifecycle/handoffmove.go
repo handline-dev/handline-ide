@@ -328,6 +328,11 @@ func (v *Mover) moveToRoom(agent string, t HandoffTrigger, dest string) (moved, 
 	if !m.sessionAlive(agent) {
 		return false, true
 	}
+	release, mine := m.Typing.TakeTerminal(agent)
+	if !mine {
+		return false, true
+	}
+	defer release()
 	waited := must(db.GetSwitch(m.Q, agent))
 	m.noteSwitch(agent, t.Kind, here, there, db.SwitchSwitching)
 	running := v.E.BackgroundWork(m.Q, agent).Lines // the close stops it; the next session is told

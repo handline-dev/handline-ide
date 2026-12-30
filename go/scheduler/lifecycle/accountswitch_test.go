@@ -529,6 +529,20 @@ func TestATickMoveThatCannotCloseKeepsTheWait(t *testing.T) {
 	}
 }
 
+func TestATickMoveWaitsForTheTerminalLock(t *testing.T) {
+	g := liveWaitingRig(t)
+	g.l.dest = "beta"
+	before := switchOf(t, g)
+	closes, starts := len(g.pane.handles), len(g.sp.startedIn)
+	g.m.Typing = busyTyping{}
+	if moved, err := g.v.MoveToRoom("a", HandoffTrigger{Kind: "usage", Reason: "wall"}); moved || err != nil {
+		t.Fatalf("move: %v %v", moved, err)
+	}
+	if len(g.pane.handles) != closes || len(g.sp.startedIn) != starts || switchOf(t, g) != before {
+		t.Fatal("the move changed the session while its terminal was held")
+	}
+}
+
 func TestSavingDoesNotPutAMoveUnderWayBack(t *testing.T) {
 	g := newTermMoveRig(t)
 	db.SetSwitch(g.m.Q, db.AccountSwitch{Agent: "a", Cause: "usage", From: "acct", To: "beta", Phase: db.SwitchStarting, Since: g.m.now()})

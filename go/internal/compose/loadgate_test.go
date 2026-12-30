@@ -7,13 +7,51 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/hold"
+	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
+
+func TestStartWaitsForTheTerminalLock(t *testing.T) {
+	p, home := rigWith(t, func(*Config) {})
+	lc := p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
+	held := lock.TakeTerminal(home, "bob")
+	if held == nil {
+		t.Fatal("could not hold terminal")
+	}
+	defer held.Release()
+	ok, why, err := (controls{p: p, lc: lc}).Start(sessionrpc.Call{}, "bob", "", "")
+	if err != nil || ok || !strings.Contains(why, lifecycle.TypingElsewhere) {
+		t.Fatalf("start = %v %q %v", ok, why, err)
+	}
+}
+
+type startLock struct{ onTake func() }
+
+func (lock startLock) TakeTerminal(string) (func(), bool) { lock.onTake(); return func() {}, true }
+
+func TestStartSeesTheTerminalOpenedBeforeItTookTheLock(t *testing.T) {
+	ft := newFakeTerminals()
+	p, lc, _, _ := wiredWith(t, ft)
+	const agent = "bob"
+	if err := db.SetAgentState(p.db, agent, states.Idle, 0, ""); err != nil {
+		t.Fatal(err)
+	}
+	lc.Manager.Typing = startLock{onTake: func() {
+		if err := db.SetTerminal(p.db, agent, "pane", ""); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	ok, why, err := (controls{p: p, lc: lc}).Start(sessionrpc.Call{}, agent, "", "")
+	if err != nil || !ok || !strings.Contains(why, "started already") || len(ft.opened) != 0 {
+		t.Fatalf("start = %v %q %v, opened %v", ok, why, err, ft.opened)
+	}
+}
 
 func TestForceStartPassesOnlyWorkACPULimitHolds(t *testing.T) {
 	p, home := rigWith(t, func(*Config) {})

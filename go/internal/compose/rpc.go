@@ -226,6 +226,19 @@ func (c controls) Start(call sessionrpc.Call, agent, repo, base string) (bool, s
 		ok, why, err := m.WakeAgent(agent, lifecycle.WakeOpts{Force: true, Person: call.Person})
 		return ok, addr.Ref(agent) + ": " + why, err
 	}
+	hadTerminal := row != nil && row.Terminal.String != ""
+	release, mine := m.Typing.TakeTerminal(agent)
+	if !mine {
+		return false, addr.Ref(agent) + ": " + lifecycle.TypingElsewhere + "; not starting twice", nil
+	}
+	defer release()
+	row, err = db.GetAgentState(m.Q, agent)
+	if err != nil {
+		return false, "", err
+	}
+	if !hadTerminal && row != nil && row.Terminal.String != "" {
+		return true, addr.Ref(agent) + ": started already", nil
+	}
 	if ending, err := m.StillEnding(agent); err != nil || ending {
 		return false, addr.Ref(agent) + ": " + lifecycle.StillEndingWhy, err
 	}
