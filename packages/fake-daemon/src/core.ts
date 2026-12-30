@@ -169,6 +169,15 @@ function peopleOf(d: CoreHost, c: Conn) {
   });
 }
 
+/** The fake master has no runner's link, so it answers a takeover's calls as a master answers an app; the rest it does not serve. */
+function otherCall(method: string): never {
+  // a master has no node.promote
+  if (method === 'node.promote') throw Object.assign(badRequest('no such method: node.promote', 'method'), { rpc: -32601 });
+  if (method === 'node.handover') throw refused({ gate: 'node', reason: "node.handover is a runner's own call, on its link" });
+  if (method === 'node.took_over') throw refused({ gate: 'node', reason: 'this main computer handed over to no machine on this link' });
+  throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
+}
+
 /** The methods that belong to no area; refused as unsupported when it is none of them. */
 export function coreCall({
   d,
@@ -279,15 +288,13 @@ export function coreCall({
       return ok('Noted.', d.pairing.giveUp(p.code, p.reason));
     case 'app.state':
       return appState(d, c, p);
-    case 'node.promote': // a runner's own method: a master has none
-      throw Object.assign(badRequest('no such method: node.promote', 'method'), { rpc: -32601 });
     case 'permission.ask':
     case 'task.begin':
       // Only an agent's own session asks or begins; the fake plays no session's side of either.
       if (c.caller.kind !== 'agent') throw refused({ gate: 'role', reason: "only an agent's own session may call " + method });
       throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
     default:
-      throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
+      return otherCall(method);
   }
 }
 

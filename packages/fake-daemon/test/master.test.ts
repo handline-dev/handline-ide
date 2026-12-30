@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DaemonClient, highestMaster, memoryPair, type MasterSays, type Open, type Transport } from '@handline/client';
+import { DaemonClient, highestMaster, memoryPair, type MasterSays, type Open, type RpcError, type Transport } from '@handline/client';
 import { FakeDaemon } from '#src/daemon.ts';
 import { until } from '#src/helpers.ts';
 
@@ -99,4 +99,15 @@ test('a machine asked at several doors is not waited for at the doors that stay 
   });
   assert.equal(found?.url, 'ws://live');
   assert.ok(Date.now() - started < 5_000);
+});
+
+test("an app's connection is no runner's link, so a takeover call is refused at gate node", async (t) => {
+  const { open } = machines({ a: { node: 'n-a', number: 1 } });
+  const client = new DaemonClient({ client: 'web-pc', connect: () => open('a') });
+  t.after(() => client.close());
+  await client.start();
+  const atNode = (e: RpcError) => e.data?.gate === 'node';
+  await assert.rejects(client.call('node.handover', {}), atNode);
+  await assert.rejects(client.call('node.handover', { confirms: true }), atNode);
+  await assert.rejects(client.call('node.took_over', {}), atNode);
 });
