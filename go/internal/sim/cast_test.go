@@ -293,3 +293,25 @@ func TestAReleaseLetsGoOfATouchStillHeldWhereItLastWas(t *testing.T) {
 		t.Fatalf("sent %d touches, the last %x: want an up where it last was", len(all), all[len(all)-1])
 	}
 }
+
+// The agent booting its device again while it is watched starts another driver: the watch's typing goes to that one.
+func TestAWatchDrivesTheDriverThatRunsNow(t *testing.T) {
+	old, again := newDriver(t, "a"), newDriver(t, "a")
+	c := castOn(t, old)
+	c.Every = time.Hour // the old driver is asked for one frame at most
+	if err := c.Start(func(screenpipe.Frame) {}, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Stop()
+	if err := c.e.save(&Booted{Platform: "ios", ID: "U1", Name: "iPhone", Agent: "a1", Port: again.port(), Since: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Input(screenpipe.Input{Kind: "text", Text: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(hangWait); len(again.got()) == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the new driver got nothing; the old one %v", old.got())
+		}
+	}
+}

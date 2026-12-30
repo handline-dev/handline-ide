@@ -7,6 +7,14 @@ import XCTest
 final class Driver: XCTestCase {
     private var listener: NWListener?
     private let done = XCTestExpectation(description: "quit")
+    private var handling = false
+    private var failed: String?
+
+    /// A tap or typing XCTest could not do (no field focused, the app not running) is that request's error. Recorded as the test's
+    /// failure it ends this one test, and with it the driver.
+    override func record(_ issue: XCTIssue) {
+        if handling { failed = issue.compactDescription } else { super.record(issue) }
+    }
 
     func testServe() throws {
         continueAfterFailure = true
@@ -49,7 +57,11 @@ final class Driver: XCTestCase {
                 throw Failure("a request is a JSON object with an op")
             }
             out = ["ok": true]
+            failed = nil
+            handling = true
+            defer { handling = false }
             try run(op, req, &out)
+            if let why = failed { throw Failure(why) }
         } catch {
             out = ["ok": false, "error": "\(error)"]
         }

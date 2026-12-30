@@ -3,9 +3,11 @@ package sim
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"slices"
 	"sync"
 	"time"
@@ -135,6 +137,17 @@ func (e *Env) OpenCast(agent string) (*Cast, error) {
 // maxActs is how many gestures may wait for the driver before the next is refused.
 const maxActs = 64
 
+// now is the device's hold as it stands: its agent booting it again gives it another driver on another port, and launching sets the app
+// taps and typing are read in. The one this source opened on while there is no newer one (it is shut down, or still booting).
+func (s *Cast) now() *Booted {
+	var b Booted
+	data, err := os.ReadFile(s.e.statePath(s.b.Platform, s.b.ID))
+	if err != nil || json.Unmarshal(data, &b) != nil || b.Agent != s.b.Agent || b.booting() {
+		return s.b
+	}
+	return &b
+}
+
 // Start answers at once: the first frame comes from the loop, so a busy driver holds up no watcher, and one that never answers ends it.
 func (s *Cast) Start(frame func(screenpipe.Frame), ended func()) error {
 	s.mu.Lock()
@@ -258,7 +271,7 @@ func (s *Cast) loop(frame func(screenpipe.Frame), ended func()) {
 		case <-time.After(wait):
 		}
 		at := time.Now()
-		f, err := s.fr.frame(s.b, castMax, castQuality)
+		f, err := s.fr.frame(s.now(), castMax, castQuality)
 		if err != nil {
 			if fails++; fails >= s.Fails {
 				s.mu.Lock()
@@ -321,7 +334,7 @@ func (s *Cast) Input(ev screenpipe.Input) error {
 		return nil
 	}
 	be := s.e.backend(s.b.Platform)
-	var do func() error
+	var do func() error // reads the hold when it runs: the gestures before it may take a while
 	s.mu.Lock()
 	switch {
 	case ev.Kind == "mouse" && ev.Action == "down" && ev.Button == "left":
@@ -330,22 +343,22 @@ func (s *Cast) Input(ev screenpipe.Input) error {
 		from := s.down
 		s.down = nil
 		if math.Hypot(ev.X-from[0], ev.Y-from[1]) <= tapWithin {
-			do = func() error { return be.tap(s.b, from[0], from[1]) }
+			do = func() error { return be.tap(s.now(), from[0], from[1]) }
 		} else {
-			do = func() error { return be.swipe(s.b, from[0], from[1], ev.X, ev.Y, Pace{}) }
+			do = func() error { return be.swipe(s.now(), from[0], from[1], ev.X, ev.Y, Pace{}) }
 		}
 	case ev.Kind == "key" && ev.Action == "down" && keyText(ev) != "":
 		t := keyText(ev)
-		do = func() error { return be.typeText(s.b, t) }
+		do = func() error { return be.typeText(s.now(), t) }
 	case ev.Kind == "text":
-		do = func() error { return be.typeText(s.b, ev.Text) }
+		do = func() error { return be.typeText(s.now(), ev.Text) }
 	case ev.Kind == "button" && slices.Contains(buttons[s.b.Platform], ev.Name):
-		do = func() error { return be.button(s.b, ev.Name) }
+		do = func() error { return be.button(s.now(), ev.Name) }
 	case ev.Kind == "button":
 		s.mu.Unlock()
 		return fmt.Errorf("a device on %s has no %s button", s.b.Platform, ev.Name)
 	case ev.Kind == "rotate":
-		do = func() error { return be.rotate(s.b, ev.To) }
+		do = func() error { return be.rotate(s.now(), ev.To) }
 	}
 	stopped := s.stopped
 	s.mu.Unlock()
