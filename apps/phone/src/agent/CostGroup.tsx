@@ -4,8 +4,9 @@ import { ChevronsUpDown } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { effortLabel, listedModel, modelGroups, modelParts, modelWord, toolOfModel, type ToolModel } from '@handline/app-core/shared';
-import { EFFORTS, useAgentOptions, useRead, useWrite, type ReadResult } from '@handline/app-data';
+import { EFFORTS, useAgentOptions, useAgentPlace, useAgents, useRead, useWrite, type ReadResult } from '@handline/app-data';
 import { AccountLine } from '#src/agent/AccountLine.tsx';
+import { DeviceLine, movesElsewhere } from '#src/agent/DeviceLine.tsx';
 import { Group, GroupShape, Label, label, Line } from '#src/settings/Group.tsx';
 import { SkeletonLine } from '#src/ui/Skeleton.tsx';
 import { useTheme } from '#src/ui/theme.ts';
@@ -16,11 +17,14 @@ type Item = NonNullable<ReadResult<'settings.list'>['data']>['settings'][number]
 const RESET = 'reset';
 const SHOWN = (s: Item) => !!s.surface && s.scopes.includes('agent');
 const RUNS_ON = 'Runs on';
-/** Where the agent runs (model, effort, and below them its account) comes first; the rest keep their groups. */
+/** Where the agent runs (model, effort, and below them its account and device) comes first; the rest keep their groups. */
 const GROUP = (s: Item) => (s.key === 'model' || s.key === 'effort' ? RUNS_ON : s.group);
 
 export function CostGroups({ agent }: { agent: string }) {
   const read = useRead('settings.list', { agent });
+  const { at } = useAgentPlace(agent);
+  const task = useAgents().data?.agents.find((a) => a.key === agent)?.task?.id;
+  const device = at && task !== undefined && movesElsewhere(at) ? { task, at } : null;
   const list = (read.data?.settings ?? []).filter(SHOWN);
   if (read.isPending)
     return (
@@ -49,7 +53,8 @@ export function CostGroups({ agent }: { agent: string }) {
               {lines.map((s, i) => (
                 <SettingLine key={s.key} s={s} agent={agent} last={!account && i === lines.length - 1} />
               ))}
-              {account && <AccountLine agent={agent} />}
+              {account && <AccountLine agent={agent} last={!device} />}
+              {account && device && <DeviceLine {...device} />}
             </Group>
           </View>
         );

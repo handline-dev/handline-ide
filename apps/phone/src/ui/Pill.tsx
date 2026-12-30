@@ -22,8 +22,7 @@ export function Pill({ onPress, ...look }: Look & { onPress: () => void }) {
   );
 }
 
-/** What the capsule shows, for a press that is not its own: a menu opens from it. */
-export function PillFace({ label, busy, disabled, primary }: Look) {
+function PillFace({ label, busy, disabled, primary }: Look) {
   const theme = useTheme();
   return (
     <View style={[s.pill, { backgroundColor: primary ? theme.accent : theme.raised, opacity: disabled ? 0.5 : 1 }]}>

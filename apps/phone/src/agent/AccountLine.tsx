@@ -12,7 +12,7 @@ import { ToolMark } from '#src/ui/ToolMark.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-export function AccountLine({ agent }: { agent: string }) {
+export function AccountLine({ agent, last }: { agent: string; last: boolean }) {
   const theme = useTheme();
   const nav = useNavigation<NativeStackNavigationProp<Screens>>();
   const name = useAgentDetail(agent).data?.account;
@@ -34,7 +34,7 @@ export function AccountLine({ agent }: { agent: string }) {
           <ChevronRight size={16} color={theme.muted} />
         </View>
       }
-      last
+      last={last}
     />
   );
 }

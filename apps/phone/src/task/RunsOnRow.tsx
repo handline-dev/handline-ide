@@ -1,19 +1,17 @@
 // The machine a task runs on, and what holds it there: offline, no login, a move under way or one that failed. The row opens Run on.
 import { useNavigation } from '@react-navigation/native';
 import { ChevronRight, Server } from 'lucide-react-native';
-import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useTaskPlace } from '@handline/app-data';
 import type { TaskDetail } from '@handline/client';
-import { hasChoices, RunOnMenu } from '#src/task/RunOnMenu.tsx';
-import { Pill, PillFace } from '#src/ui/Pill.tsx';
+import { hasChoices } from '#src/task/RunOn.tsx';
+import { Pill } from '#src/ui/Pill.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 export function RunsOnRow({ t }: { t: TaskDetail }) {
   const theme = useTheme();
   const nav = useNavigation();
-  const [width, setWidth] = useState(0);
   const at = useTaskPlace(t);
   if (!at) return null;
   const { place, runOn } = at;
@@ -45,24 +43,19 @@ export function RunsOnRow({ t }: { t: TaskDetail }) {
       {opens && !line && <ChevronRight size={16} color={theme.muted} />}
     </View>
   );
-  const label = `Runs on ${place.device}`;
+  const pick = () => nav.navigate('RunOn', { task: t.id });
   return (
     <View style={s.row}>
-      <View style={s.fill} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-        {opens && width > 0 ? (
-          <RunOnMenu runOn={runOn} label={label} style={{ width }}>
+      <View style={s.fill}>
+        {opens ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Runs on ${place.device}`} onPress={pick}>
             {row}
-          </RunOnMenu>
+          </Pressable>
         ) : (
           row
         )}
       </View>
-      {takeOver && !runOn.moving && (
-        <RunOnMenu runOn={runOn} label="Take over">
-          <PillFace primary label="Take over" />
-        </RunOnMenu>
-      )}
-      {takeOver && runOn.moving && <PillFace primary busy label="Take over" />}
+      {takeOver && <Pill primary label="Take over" busy={runOn.moving} onPress={pick} />}
       {need && <Pill primary label="Log in" onPress={() => nav.navigate('Login', { need })} />}
     </View>
   );

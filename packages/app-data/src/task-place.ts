@@ -7,7 +7,7 @@ import { useData } from '#src/data-context.ts';
 import { toolName } from '#src/login-need.ts';
 import { keyOf } from '#src/reads.ts';
 import { useAgents, useRead, useTask } from '#src/read.ts';
-import { useWrite } from '#src/write.ts';
+import { usePending, useWrite } from '#src/write.ts';
 
 type TaskPlace = NonNullable<ReturnType<typeof taskPlaceOf>>;
 
@@ -47,10 +47,12 @@ export function useTaskPlace(task: TaskDetail | undefined): { place: TaskPlace; 
   const placesRead = useRead('task.places', { task: task?.id ?? 0 }, { enabled: on, refetchMs: 10_000 });
   const places = placesRead.data;
   const write = useWrite('task.move', String(task?.id ?? 0));
+  // The sheet that sends the move closes at the press, so what opened it finds the move among the writes that are out.
+  const sent = usePending('task.move').some((p) => p.task === task?.id);
   if (!on || !task || !nodes) return null;
   const place = taskPlaceOf({ task, nodes, places, need: agent?.needs_login, me, tool: toolName(vendorOf(agent)) });
   if (!place) return null;
-  const moving = write.isPending || place.state?.kind === 'moving';
+  const moving = sent || place.state?.kind === 'moving';
   const move = (to: string) => {
     const target = to === 'shared' ? places?.shared : to;
     if (!moving && target && target !== place.node) write.mutate({ task: task.id, from: place.node, to });

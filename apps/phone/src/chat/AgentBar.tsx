@@ -19,8 +19,8 @@ import {
   useWrite,
 } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
-import { hasChoices, RunOnMenu } from '#src/task/RunOnMenu.tsx';
-import { Pill, PillFace } from '#src/ui/Pill.tsx';
+import { hasChoices } from '#src/task/RunOn.tsx';
+import { Pill } from '#src/ui/Pill.tsx';
 import { SIDE, useTheme, wash } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -160,14 +160,10 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
         onPress={() => moveCancel.mutate({ agent, request_id: uuid() })}
       />
     );
-  if (action === 'take_over' && runOn && hasChoices(runOn))
-    return runOn.moving ? (
-      <PillFace primary busy label="Take over" />
-    ) : (
-      <RunOnMenu runOn={runOn} label="Take over">
-        <PillFace primary label="Take over" />
-      </RunOnMenu>
-    );
+  if (action === 'take_over' && a.task && runOn && hasChoices(runOn)) {
+    const task = a.task.id;
+    return <Pill primary label="Take over" busy={runOn.moving} onPress={() => nav.navigate('RunOn', { task })} />;
+  }
   if (action === 'dismiss_task_move') return <Pill label="Dismiss" onPress={dismissTaskMove} />;
   if (action === 'dismiss_move') return <Pill label="Dismiss" onPress={dismiss} />;
   if (action === 'run_one' && bar.task !== null) {

@@ -30,6 +30,8 @@ export type Screens = {
   Task: { task: number };
   /** The agents to give a task to: `now` hands it over at once, else the pick goes with the next comment. */
   AssignTo: { task: number; now?: boolean };
+  /** The devices to run a task on, a sheet. */
+  RunOn: { task: number };
   /** The Run window of a story's drafts. */
   RunPlan: { task: number };
   /** A file's change in `task`, or the file itself as `agent` has it. */
