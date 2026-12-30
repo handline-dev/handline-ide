@@ -5,7 +5,7 @@ import { ChevronRight, Clock, Download, RefreshCw, TriangleAlert } from 'lucide-
 import { useCluster } from '#src/connection/clusters.tsx';
 import { canInstall, InstallButton, Installing } from '#src/install/install.tsx';
 import { CpuWait } from '#src/settings/DeviceCpuWait.tsx';
-import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
+import { useDeviceUpdating } from '#src/settings/DeviceUpdate.tsx';
 import { refused } from '#src/settings/DeviceControls.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -68,18 +68,18 @@ function toolToInstall(b: Blocker, row: DeviceRow): string | null {
 function Fix({ b, row, q }: { b: Blocker; row: DeviceRow; q: Devices }) {
   const tool = toolToInstall(b, row);
   const cluster = useCluster();
+  const updating = useDeviceUpdating(row).on;
   switch (b.kind) {
     case 'account':
       return <AccountLink b={b} cluster={cluster} />;
     case 'version':
       return (
-        <DeviceUpdate row={row} offer={canUpdate(row)}>
-          {canUpdate(row) && (
-            <Button icon={<RefreshCw />} disabled={q.pending !== null} onClick={() => void q.update(row).catch(refused)}>
-              Update
-            </Button>
-          )}
-        </DeviceUpdate>
+        !updating &&
+        canUpdate(row) && (
+          <Button icon={<RefreshCw />} disabled={q.pending !== null} onClick={() => void q.update(row).catch(refused)}>
+            Update
+          </Button>
+        )
       );
     case 'cli':
       return (

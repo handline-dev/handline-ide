@@ -9,7 +9,7 @@ import { ClusterHead, ClusterRow } from '#src/settings/ClusterList.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { ListLoading, Spinner } from '#src/ui/Loading.tsx';
+import { ListLoading } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
 import { ChevronRight, Download, Link2, LogOut, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -23,8 +23,7 @@ import { shell } from '#src/shell.ts';
 import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
 import { useUpdateOffer } from '#src/settings/useUpdateOffer.ts';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
-import { type ClusterUpdateStep, type UpdateMachine, useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
-import { wholeLabel } from '#src/sidebar/UpdateSteps.tsx';
+import { type UpdateMachine, useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
 import { MASTER, useAlone, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -76,19 +75,15 @@ function Row({ r, q, open, machine }: { r: DeviceRow; q: Devices; open: () => vo
   );
 }
 
-/** The one Update of the person's own devices. While machines update it shows the whole update, the machines done of all with its fill;
- * where another person's device has to update first, that is said in the button's place. */
-function UpdateAll({ step }: { step: ClusterUpdateStep | undefined }) {
-  const offer = useUpdateOffer(step);
-  if (!step && offer && !offer.press) return <span className="text-sm text-muted">{offer.text}</span>;
-  if (!step && !offer) return null;
+/** The one Update of the person's own devices, drawn while none updates; where another person's device has to update first, that is
+ * said in the button's place. */
+function UpdateAll() {
+  const offer = useUpdateOffer(undefined);
+  if (!offer) return null;
+  if (!offer.press) return <span className="text-sm text-muted">{offer.text}</span>;
   return (
-    <Button icon={step ? <Spinner /> : <Download />} busy={!!step} progress={step?.fraction} onClick={offer?.press ?? undefined}>
-      {step ? (
-        <span className="tabular-nums">{step.total > 1 ? `Updating ${step.done}/${step.total}` : wholeLabel(step, step.fraction)}</span>
-      ) : (
-        offer?.label
-      )}
+    <Button icon={<Download />} onClick={offer.press}>
+      {offer.label}
     </Button>
   );
 }
@@ -135,7 +130,8 @@ export function DevicesTab({
       keep="settings-devices"
       title={alone ? 'Devices' : <ClusterName />}
       action={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {!step && <UpdateAll />}
           {joinedId !== null && (
             <Button icon={<LogOut />} onClick={(e) => void leaveCluster(e.currentTarget, joinedId, clusterName)}>
               Leave
@@ -152,10 +148,9 @@ export function DevicesTab({
         </div>
       }
     >
-      {/* A row only while it has something to say: a failed pairing or the update for every device. */}
+      {/* A row only while it has something to say: a failed pairing. */}
       <div className="flex min-h-8 items-center justify-end gap-2 empty:hidden">
         <PairingFailed />
-        <UpdateAll step={step} />
       </div>
       {q.loading && <ListLoading rows={3} label="Loading devices" />}
       {q.error && <LoadFailed what="Devices" retry={q.retry} error={q.failure} busy={q.retrying} />}

@@ -5,7 +5,8 @@ import { useHello } from '@handline/app-react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { hasUpdate, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
 import { ownerRunStep, useOwnerRun } from '#src/settings/data/ownerUpdate.ts';
-import { ownShare, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
+import { useShellUpdateValue } from '#src/shell-values.ts';
+import { nodePastDownload, ownShare, pastDownload, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 
 /** One machine of the update: done, waiting (`wait`), or updating with its share (0-1) when known. */
 export interface UpdateMachine {
@@ -14,6 +15,8 @@ export interface UpdateMachine {
   here: boolean;
   done: boolean;
   share: number | undefined;
+  /** Its download is over: it checks or restarts. */
+  restarting?: boolean;
   /** The one the press was made on, which goes first. */
   first?: boolean;
   kind?: DeviceRow['kind'];
@@ -27,6 +30,8 @@ export interface ClusterUpdateStep {
   total: number;
   fraction: number;
   machines: UpdateMachine[];
+  /** The version they update to, when a machine updating now says it. */
+  version?: string;
   /** Of an update pressed here (ownerUpdate.ts). `moved`: the first machine runs another version than at the press; `moving`: a machine
    * updates now; `over`: every machine counted is there. */
   run?: { moved: boolean; moving: boolean; over: boolean };
@@ -74,16 +79,24 @@ export function useClusterUpdate(): ClusterUpdateStep | undefined {
   const mine = rows.filter((r) => r.here || !r.person || r.person === me);
   const sent = usePending('device.update');
   const shellUpdate = useShellUpdate();
+  // Once this Mac's app runs the new version, node.status's last word of it is old.
+  const arrived = !!useShellUpdateValue()?.updated;
   const updating = new Map<string, number | undefined>();
+  const restarting = new Set<string>();
   for (const r of mine) {
     const own = r.here && shellUpdate?.phase === 'preparing';
+    const node = r.here && arrived ? undefined : r.node?.updating;
+    if (own ? pastDownload(shellUpdate) : nodePastDownload(node)) restarting.add(r.id);
     if (own) updating.set(r.id, ownShare(shellUpdate));
-    else if (r.node?.updating) updating.set(r.id, r.node.updating.fraction);
+    else if (node) updating.set(r.id, restarting.has(r.id) ? 1 : node.fraction);
     else if (sent.some((p) => p.device === r.id)) updating.set(r.id, undefined);
   }
   const key = [...updating.keys()].join(' ');
   useEffect(() => remember(key ? key.split(' ') : []), [key]);
   const seenIds = useSyncExternalStore(subscribe, getSeen);
   const run = useOwnerRun(rows);
-  return run ? ownerRunStep(run, rows, updating) : clusterUpdateStep(mine, updating, seenIds);
+  const step = run ? ownerRunStep(run, rows, updating) : clusterUpdateStep(mine, updating, seenIds);
+  const version = mine.find((r) => updating.has(r.id) && hasUpdate(r))?.node?.update_to?.split('+')[0];
+  const machines = step?.machines.map((m) => (restarting.has(m.id) ? { ...m, restarting: true } : m));
+  return step && machines && { ...step, machines, version };
 }

@@ -11,9 +11,8 @@ import { shell } from '#src/shell.ts';
 import { installed, useShellInstalled, useShellUpdateValue } from '#src/shell-values.ts';
 import { useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
 import { useUpdateOffer } from '#src/settings/useUpdateOffer.ts';
-import { wholeLabel } from '#src/sidebar/UpdateSteps.tsx';
+import { UpdateRing } from '#src/ui/UpdateProgress.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { Spinner } from '#src/ui/Loading.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { choicesOf, useSettingItem } from '#src/settings/data/settingItem.ts';
@@ -83,7 +82,8 @@ export function UpdatesBlock() {
   // The team's, which an owner picks.
   const picked = following ? (channelSetting?.value as Channel | null | undefined) : channel;
   const notes = app?.repo ? releasesPage(app.repo, channel) : null;
-  const status = !ready && !failed && step ? 'Updating…' : !ready && !failed && offer ? offer.text : line(u);
+  const settled = ready || failed;
+  const status = settled ? line(u) : (offer?.text ?? line(u));
   const actions = (
     <>
       {(ready || failed) && (
@@ -96,19 +96,9 @@ export function UpdatesBlock() {
           {actLabel}
         </Button>
       )}
-      {!ready && !failed && (offer?.press || step) && (
-        <Button
-          variant="primary"
-          icon={step ? <Spinner /> : <Download />}
-          busy={!!step}
-          progress={step?.fraction}
-          onClick={offer?.press ?? undefined}
-        >
-          {step ? (
-            <span className="tabular-nums">{step.total > 1 ? `Updating ${step.done}/${step.total}` : wholeLabel(step, step.fraction)}</span>
-          ) : (
-            offer?.label
-          )}
+      {!settled && !step && offer?.press && (
+        <Button variant="primary" icon={<Download />} onClick={offer.press}>
+          {offer.label}
         </Button>
       )}
       {failed && !u?.fix && (
@@ -126,7 +116,7 @@ export function UpdatesBlock() {
             Handline {version}
             {channel ? ` · ${WORD[channel]}` : ''}
           </span>
-          <span className="text-sm text-muted">{status}</span>
+          <span className="text-sm text-muted tabular-nums">{step && !settled ? <UpdateRing share={step.fraction} /> : status}</span>
           {app?.source && <span className="truncate text-xs text-muted">{shortSource(app.source)}</span>}
         </div>
         <div className="flex items-center gap-2">

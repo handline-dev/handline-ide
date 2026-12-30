@@ -11,7 +11,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { DeviceFailedLine, failedOn } from '#src/settings/DeviceResult.tsx';
 import { useDeviceUpdating } from '#src/settings/DeviceUpdate.tsx';
 import { SharedMark } from '#src/settings/SharedMark.tsx';
-import { updatingLabel } from '#src/sidebar/UpdateButton.tsx';
+import { UpdateBar } from '#src/ui/UpdateProgress.tsx';
 
 const HOT = 80;
 const GRID = 'flex items-center gap-2';
@@ -127,13 +127,8 @@ function UpdateWord({ r, machine }: { r: DeviceRow; machine?: UpdateMachine }) {
   const { on, share, restarting } = useDeviceUpdating(r);
   const running = r.mayUpdate && (on || (!!machine && !machine.done));
   if (running) {
-    let word = restarting ? 'Restarting' : updatingLabel('Updating', share ?? machine?.share);
-    if (!on && machine?.wait) word = WAITS[machine.wait];
-    return (
-      <span aria-live="polite" className="truncate text-xs tabular-nums text-muted">
-        {word}
-      </span>
-    );
+    if (!on && machine?.wait === 'offline') return <span className="truncate text-xs text-muted">{WAITS.offline}</span>;
+    return <UpdateBar share={share ?? machine?.share} wait={!on && !!machine?.wait} restarting={on ? restarting : machine?.restarting} />;
   }
   if (!tooOld(r)) return null;
   return (

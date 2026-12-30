@@ -12,7 +12,8 @@ import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, re
 import { Blockers } from '#src/settings/DeviceNotes.tsx';
 import { CopyLink } from '#src/settings/DataPanels.tsx';
 import { DeviceFailedCard } from '#src/settings/DeviceResult.tsx';
-import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
+import { useDeviceUpdating } from '#src/settings/DeviceUpdate.tsx';
+import { UpdateRing } from '#src/ui/UpdateProgress.tsx';
 import { SharedMark } from '#src/settings/SharedMark.tsx';
 import { LendRow } from '#src/settings/ShareRow.tsx';
 import { CellularRow } from '#src/settings/CellularRow.tsx';
@@ -73,7 +74,9 @@ export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; 
   const owner = useServes('device.make_master').served;
   const renames = useServes('device.rename').served;
   const cluster = useCluster();
-  const version = row.node?.version?.split('+')[0];
+  const update = useDeviceUpdating(row);
+  // While it updates, the version it comes from: the app's, which the background service may be ahead of.
+  const version = ((update.on && row.node?.app?.version) || row.node?.version)?.split('+')[0];
   return (
     <SettingsPage
       keep={`settings-device-${row.id}`}
@@ -97,15 +100,16 @@ export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; 
           backTo="Devices"
           end={
             <>
+              {update.on && (
+                <span className="mr-3 text-sm text-muted">
+                  <UpdateRing share={update.share} />
+                </span>
+              )}
               {/* A reason of its version has the Update on its own row below. */}
-              {!row.blockers.some((b) => b.kind === 'version') && (
-                <DeviceUpdate row={row} offer={canUpdate(row)}>
-                  {canUpdate(row) && (
-                    <Button disabled={q.pending !== null} onClick={() => void q.update(row).catch(refused)}>
-                      {row.appReady && !row.behind ? `Update to ${row.appReady}` : 'Update'}
-                    </Button>
-                  )}
-                </DeviceUpdate>
+              {!update.on && canUpdate(row) && !row.blockers.some((b) => b.kind === 'version') && (
+                <Button disabled={q.pending !== null} onClick={() => void q.update(row).catch(refused)}>
+                  {row.appReady && !row.behind ? `Update to ${row.appReady}` : 'Update'}
+                </Button>
               )}
               {row.runner && othersDevice(row) ? (
                 <span className="flex items-center gap-1 text-sm text-muted">
