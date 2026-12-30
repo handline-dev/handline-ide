@@ -7,9 +7,7 @@ func TestTheWordsOfEachReasonEndWithTheStepThatClearsIt(t *testing.T) {
 		r    Reason
 		want string
 	}{
-		{Reason{Kind: NoDeviceOn}, "Waiting: every device is Off. It starts when a device is switched On."},
 		{Reason{Kind: Paused}, "Waiting: new work is paused. It starts when new work is resumed."},
-		{Reason{Kind: DeviceOff, Name: "Mac mini", Cause: "it is set to Off"}, "Waiting: Mac mini is set to Off. It starts when its machine can take it."},
 		{Reason{Kind: DeviceOffline, Name: "MacBook Air", Cause: "it is offline"}, "Waiting: MacBook Air is offline. It starts when its machine can take it."},
 		{Reason{Kind: NotLoggedIn, Name: "MacBook Air", Cause: "no Claude login"}, "Waiting: MacBook Air: no Claude login. It starts when an account can take it."},
 		{Reason{Kind: WorkspaceMoving, Cause: "harbor is moving to MacBook Air"}, "Waiting: harbor is moving to MacBook Air. It starts when its machine can take it."},
@@ -26,7 +24,7 @@ func TestTheWordsOfEachReasonEndWithTheStepThatClearsIt(t *testing.T) {
 
 func TestOnlyAMachineThatCannotRunTheAgentHoldsAPersonsMessage(t *testing.T) {
 	passes := []Kind{Paused, CPULimit, UsageWall, BlockedBy}
-	holds := []Kind{NoDeviceOn, WorkspaceMoving, DeviceOff, DeviceOffline, DeviceUnfit, ToolMissing, NotLoggedIn, NoAccount}
+	holds := []Kind{WorkspaceMoving, DeviceOffline, DeviceUnfit, ToolMissing, NotLoggedIn, NoAccount}
 	for _, k := range passes {
 		if (Reason{Kind: k}).HoldsAll() {
 			t.Errorf("%s holds a person's message", k)
@@ -67,9 +65,9 @@ func TestAListIsReadInOrderAndNoSourceKeepsAWait(t *testing.T) {
 }
 
 func TestTheWordsOfAWaitAreToldFromAFailureOnTheLaunchAnswer(t *testing.T) {
-	off := Reason{Kind: DeviceOff, Name: "Mac mini", Cause: "it is set to Off"}.Text()
+	off := Reason{Kind: DeviceOffline, Name: "Mac mini", Cause: "it is offline"}.Text()
 	busy := Reason{Kind: CPULimit, Name: "Mac mini", Cause: "it is at its CPU limit"}.Text()
-	if !Waiting(off) || !Waiting(busy) || !Waiting(Reason{Kind: NoDeviceOn}.Text()) || Waiting("tmux: no server running") {
+	if !Waiting(off) || !Waiting(busy) || Waiting("tmux: no server running") {
 		t.Fatal("a refusal for the CPU limit or a device is a wait; any other is a failure")
 	}
 	if !WaitingOnDevice(off) || WaitingOnDevice(busy) {

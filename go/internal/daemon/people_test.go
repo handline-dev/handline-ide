@@ -83,10 +83,10 @@ func TestAMemberWorksLendsAndIsRemoved(t *testing.T) {
 	if r := joinAs(t, d, mine["code"].(string), "kim-box", "server", "n-kim"); r["result"] == nil {
 		t.Fatalf("Kim's box joins: %v", r)
 	}
-	if r := set(kim, "n-kim", switchOn); r["result"] == nil {
-		t.Fatalf("Kim cannot switch her machine On: %v", r)
+	if r := limit(kim, "n-kim"); r["result"] == nil {
+		t.Fatalf("Kim cannot set her own machine: %v", r)
 	}
-	if got := machines(t, owner); got["n-kim"] != kimKey+" true" {
+	if got := machines(t, owner); got["n-kim"] != kimKey {
 		t.Fatalf("machines: %v", got)
 	}
 

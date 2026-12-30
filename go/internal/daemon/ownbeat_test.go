@@ -55,7 +55,7 @@ func aloneMaster(t *testing.T) (d *Daemon, burn func(pct float64)) {
 	t.Cleanup(d.Close)
 	t.Cleanup(func() { close(release) })
 	<-holding
-	storetest.Exec(t, d.db, "INSERT OR IGNORE INTO nodes(id, joined_at, working) VALUES(?, 1, 1)", d.nodes.Self)
+	storetest.Exec(t, d.db, "INSERT OR IGNORE INTO nodes(id, joined_at) VALUES(?, 1)", d.nodes.Self)
 	for _, q := range []sqltext.SQL{
 		"UPDATE nodes SET cpu_limit_pct = 50",
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '/shop', 1)",

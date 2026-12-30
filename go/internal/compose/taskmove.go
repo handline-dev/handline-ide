@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -38,6 +39,16 @@ type taskMovePorts struct {
 	policy taskmove.Policy
 }
 
+// knownMachine is whether node is a machine of the cluster; this one is, with a row or not yet.
+func knownMachine(q *sql.DB, self string) func(string) (bool, error) {
+	return func(node string) (bool, error) {
+		if node == self {
+			return true, nil
+		}
+		return team.NodeKnown(q, node)
+	}
+}
+
 func (p *Parts) startTaskMove(cfg Config) sessionrpc.StartTaskMove {
 	p.taskMovesOnce.Do(func() {
 		reg := cfg.Nodes
@@ -49,7 +60,7 @@ func (p *Parts) startTaskMove(cfg Config) sessionrpc.StartTaskMove {
 			return
 		}
 		ports := &taskMovePorts{p: p, cfg: cfg, reg: reg, placer: placer}
-		ports.policy = taskmove.Policy{DB: p.db, Self: reg.Self, PickFor: placer.PickFor, Offline: reg.Offline, IsOn: reg.IsOn, ShareOf: reg.ShareOf, Takes: reg.Takes}
+		ports.policy = taskmove.Policy{DB: p.db, Self: reg.Self, PickFor: placer.PickFor, Offline: reg.Offline, Known: knownMachine(p.db, reg.Self), ShareOf: reg.ShareOf, Takes: reg.Takes}
 		p.taskMoves = &taskmove.Mover{DB: p.db, Ports: ports, Now: cfg.Now}
 	})
 	if p.taskMoves == nil {

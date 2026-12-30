@@ -16,9 +16,11 @@ func TestEachAccountIsReadByOneMachine(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
-	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working) VALUES('n2', 2, 1)")
+	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at) VALUES('n2', 2)")
 	r.Polled = func(acct string) bool { return acct == "main" }
-	ok := func(name string) runner.BeatAccount { return runner.BeatAccount{Name: name, Email: name + "@example.com"} }
+	ok := func(name string) runner.BeatAccount {
+		return runner.BeatAccount{Name: name, Email: name + "@example.com"}
+	}
 	refused := func(name string) runner.BeatAccount {
 		return runner.BeatAccount{Name: name, Email: name + "@example.com", LoginFailed: true}
 	}

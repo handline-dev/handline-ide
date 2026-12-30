@@ -21,7 +21,7 @@ func (p *Parts) loginTarget(cfg Config, agent string) (lifecycle.LoginTarget, ho
 	}
 	if placer, ok := placerOf(cfg); ok {
 		machine = placer.Machine(agent)
-		if held.None() || held.Kind == hold.NoDeviceOn {
+		if held.None() {
 			held = placer.HeldByMachine(agent).First()
 			if held.IsBusy() && p.LC.Gate.Passed(agent) {
 				held = hold.Reason{}

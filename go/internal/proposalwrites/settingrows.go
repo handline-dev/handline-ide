@@ -60,7 +60,7 @@ func (e *Env) workspaceWrite(c *rpc.Conn, d settingsreg.Def, name, target string
 	})
 }
 
-// nodeWrite switches a machine On or Off, sets its limit on cellular data (nil: on), its CPU limit (nil: none) its share (nil: its person's default) or the people it shares with, on its node row, for the person whose machine it is
+// nodeWrite sets a machine's limit on cellular data (nil: on), its CPU limit (nil: none) its share (nil: its person's default) or the people it shares with, on its node row, for the person whose machine it is
 // and the agents that work for them.
 func (e *Env) nodeWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) (any, error) {
 	if e.SetNode == nil {
@@ -69,10 +69,6 @@ func (e *Env) nodeWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) 
 	var set devices.NodeSet
 	var said string
 	switch d.Key {
-	case "on":
-		on := value != false
-		set.On = &on
-		said = map[bool]string{true: "switched On", false: "switched Off"}[on] + ": " + node
 	case "cellular_limit":
 		limit := value != false
 		set.CellularLimit = &limit

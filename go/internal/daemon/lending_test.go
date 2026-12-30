@@ -27,34 +27,25 @@ func joinAs(t *testing.T, d *Daemon, code, name, kind, node string) map[string]a
 		`","kind":"` + kind + `","node":"` + node + `","request_id":"r-` + name + `"}}`)
 }
 
-// machines is node.status' machines that joined (the master's own left out) as their person and switch.
+// machines is node.status' machines that joined (the master's own left out) as their person.
 func machines(t *testing.T, c *wsClient) map[string]string {
 	t.Helper()
 	r := c.ask(`{"jsonrpc":"2.0","id":5,"method":"node.status","params":{}}`)["result"].(map[string]any)
 	out := map[string]string{}
 	for _, n := range r["nodes"].([]any)[1:] { // the first is the master's own
 		row := n.(map[string]any)
-		out[row["id"].(string)] = fmt.Sprintf("%s %v", row["person"], row["on"])
+		out[row["id"].(string)] = fmt.Sprintf("%s", row["person"])
 	}
 	return out
 }
 
-// The switch's two values, for set.
-const (
-	switchOn  = true
-	switchOff = false
-)
-
-func set(c *wsClient, node string, on bool) map[string]any {
-	return c.ask(fmt.Sprintf(`{"jsonrpc":"2.0","id":6,"method":"setting.set","params":{"key":"on","device":"%s","value":%v,"request_id":"set-%s-%v"}}`,
-		node, on, node, on))
+// limit sets node's CPU limit, a setting only its person sets.
+func limit(c *wsClient, node string) map[string]any {
+	return c.ask(fmt.Sprintf(`{"jsonrpc":"2.0","id":6,"method":"setting.set","params":{"key":"cpu_limit_pct","device":"%s","value":50,"request_id":"limit-%s"}}`,
+		node, node))
 }
 
-func startsHeld(c *wsClient) any {
-	return c.ask(`{"jsonrpc":"2.0","id":7,"method":"daemon.status","params":{}}`)["result"].(map[string]any)["starts_held"]
-}
-
-func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *testing.T) {
+func TestAJoinedMachineIsItsPersonsDeviceAndOnlyTheySetOrTakeItBack(t *testing.T) {
 	t.Parallel()
 	d := startNet(t)
 	if _, err := d.db.Exec("INSERT INTO people(display_name, role, created_at) VALUES('Mia', 'owner', 0)"); err != nil {
@@ -73,44 +64,17 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 	mia := joinAs(t, d, miaCode, "mia-mac", "mac", "n-mia")["result"].(map[string]any)
 
 	owner := helloAs(t, d, box["token"].(string))
-	if got := machines(t, owner); got["n-box"] != "p1 true" || got["n-mia"] != "p2 true" {
-		t.Fatalf("joined On: %v", got)
+	if got := machines(t, owner); got["n-box"] != "p1" || got["n-mia"] != "p2" {
+		t.Fatalf("joined: %v", got)
 	}
-	if r := set(owner, "n-box", switchOff); r["result"] == nil {
-		t.Fatalf("off: %v", r)
+	if r := limit(owner, "n-mia"); gate(r) != "person" {
+		t.Fatalf("another person set Mia's machine: %v", r)
 	}
-	if got := machines(t, owner); got["n-box"] != "p1 false" || len(got) != 2 {
-		t.Fatalf("an Off machine is listed as Off: %v", got)
-	}
-	if r := set(owner, "n-mia", switchOff); gate(r) != "person" {
-		t.Fatalf("another person switched Mia's machine: %v", r)
-	}
-	miaC := helloAs(t, d, mia["token"].(string))
-	if r := set(miaC, "n-mia", switchOff); r["result"] == nil {
-		t.Fatalf("Mia cannot switch her own machine: %v", r)
-	}
-	if startsHeld(owner) != nil {
-		t.Fatal("starts held while the master's own machine is On")
+	if r := limit(helloAs(t, d, mia["token"].(string)), "n-mia"); r["result"] == nil {
+		t.Fatalf("Mia cannot set her own machine: %v", r)
 	}
 	if _, _, err := devices.EnsureOwn(dbpkg.DeviceStore{DB: d.db}, d.nodes.Self, "main", "mac", "", time.Now()); err != nil {
 		t.Fatal(err)
-	}
-	if r := set(owner, d.nodes.Self, switchOff); r["result"] == nil {
-		t.Fatalf("the master's own machine is not switched by its person: %v", r)
-	}
-	if got := startsHeld(owner); got != "no_device_on" {
-		t.Fatalf("every machine Off: starts_held %v", got)
-	}
-	r = miaC.ask(`{"jsonrpc":"2.0","id":8,"method":"daemon.resume","params":{"request_id":"resume-1"}}`)
-	if said, _ := r["result"].(map[string]any)["said"].(string); !strings.Contains(said, "mia-mac is switched On") {
-		t.Fatalf("a resume with no machine On does not switch the caller's: %v", r)
-	}
-	r = owner.ask(`{"jsonrpc":"2.0","id":8,"method":"daemon.resume","params":{"request_id":"resume-2"}}`)
-	if said, _ := r["result"].(map[string]any)["said"].(string); said != "New work was not paused." {
-		t.Fatalf("a second resume, one machine On: %v", r)
-	}
-	if got := machines(t, owner); got["n-box"] != "p1 false" || got["n-mia"] != "p2 true" || startsHeld(owner) != nil {
-		t.Fatalf("after the resume: %v", got)
 	}
 
 	again, _ := pairCode(d.dev)
@@ -126,8 +90,8 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 	if rejoined == nil || rejoined["device"] != box["device"] || rejoined["node"] != "n-box" {
 		t.Fatalf("a machine that joined again is not its one device and node: %v", rejoined)
 	}
-	if got := machines(t, helloAs(t, d, rejoined["token"].(string))); got["n-box"] != "p1 true" || len(got) != 2 {
-		t.Fatalf("a machine that joined again is not On, or was added: %v", got)
+	if got := machines(t, helloAs(t, d, rejoined["token"].(string))); got["n-box"] != "p1" || len(got) != 2 {
+		t.Fatalf("a machine that joined again was added: %v", got)
 	}
 	if r := joinAs(t, d, again, "box", "server", ""); r["error"] == nil {
 		t.Fatalf("a server joined with no node id: %v", r)
@@ -192,11 +156,6 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 	if v, _ := joined.BoardOf(home); v != joined.OwnBoard { // its board, set aside at the runner's start, is its own to put back
 		t.Fatalf("the join recorded the board as %q", v)
 	}
-	var on bool
-	if err := d.db.QueryRow("SELECT working FROM nodes WHERE device = ?", m.Device).Scan(&on); err != nil || !on {
-		t.Fatal("joined Off")
-	}
-
 	again := t.TempDir() // the same machine from a new home: it takes the node it had; one that set its board aside keeps its record
 	t.Cleanup(func() {
 		_ = joined.Forget(again)
@@ -278,7 +237,7 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 	if r := row("n-box"); r["battery"] != true || r["cores"] != float64(8) || r["ram_total"] != float64(16<<30) || r["cpu_pct"] != float64(38) {
 		t.Fatalf("after a heartbeat: %v", r)
 	}
-	if r := setCPU("50"); r["result"] == nil || row("n-box")["cpu_limit_pct"] != float64(50) || row("n-box")["on"] != true {
+	if r := setCPU("50"); r["result"] == nil || row("n-box")["cpu_limit_pct"] != float64(50) {
 		t.Fatalf("cpu_limit_pct 50: %v %v", r, row("n-box"))
 	}
 	if r := setCPU("60"); r["error"] == nil {
@@ -334,8 +293,8 @@ func TestAMachinesRowSaysItsLinkAndItsPersonTurnsTheCellularLimitOff(t *testing.
 	}
 }
 
-// Switching a machine Off moves the nodes feed, and the devices topic rides with the others on one subscribe.
-func TestSwitchingAMachineMovesTheNodesFeedAndDevicesRidesWithTheOtherTopics(t *testing.T) {
+// Setting a machine moves the nodes feed, and the devices topic rides with the others on one subscribe.
+func TestSettingAMachineMovesTheNodesFeedAndDevicesRidesWithTheOtherTopics(t *testing.T) {
 	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth, cfg.Watch = fakeAuth{key: "k", agent: "a"}, true
@@ -352,7 +311,7 @@ func TestSwitchingAMachineMovesTheNodesFeedAndDevicesRidesWithTheOtherTopics(t *
 			t.Fatalf("subscribe: %v", r)
 		}
 	}
-	if err := c.ws.WriteMessage(websocket.TextMessage, []byte(`{"jsonrpc":"2.0","id":21,"method":"setting.set","params":{"key":"on","device":"n-box","value":false,"request_id":"set-off"}}`)); err != nil {
+	if err := c.ws.WriteMessage(websocket.TextMessage, []byte(`{"jsonrpc":"2.0","id":21,"method":"setting.set","params":{"key":"cpu_limit_pct","device":"n-box","value":50,"request_id":"set-limit"}}`)); err != nil {
 		t.Fatal(err)
 	}
 	// device.changed is live; nodes.changed comes from the watcher's next look at the board. That each comes once is
@@ -361,7 +320,7 @@ func TestSwitchingAMachineMovesTheNodesFeedAndDevicesRidesWithTheOtherTopics(t *
 	for end := time.Now().Add(hangWait); seen["nodes.changed"] == 0 || seen["device.changed"] == 0; {
 		m, ok := c.next(time.Until(end))
 		if !ok {
-			t.Fatalf("after the switch: %v", seen)
+			t.Fatalf("after the setting: %v", seen)
 		}
 		if m["id"] == float64(21) && m["result"] == nil {
 			t.Fatalf("setting.set: %v", m)

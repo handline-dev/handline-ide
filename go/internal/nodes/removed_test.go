@@ -20,7 +20,7 @@ func removal(t *testing.T) (r *Registry, add func(name, vendor string), remove f
 	t.Helper()
 	home := t.TempDir()
 	d := teamtest.DB(t, home)
-	storetest.Exec(t, d, "INSERT INTO nodes(id, joined_at, working, person) VALUES('n1', 1, 1, 1)")
+	storetest.Exec(t, d, "INSERT INTO nodes(id, joined_at, person) VALUES('n1', 1, 1)")
 	r = New(d, home)
 	r.AccountFor = team.Accounts{Home: home}.OfMachine
 	add = func(name, vendor string) {

@@ -65,7 +65,7 @@ func rig(t *testing.T) (*Placer, *Room, func(node string, h heard)) {
 	t.Cleanup(func() { d.Close() })
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_m0', 'p1', 'Mac mini', 'h0', 1), ('dev_r1', 'p1', 'MacBook Air', 'h1', 1)",
-		"INSERT INTO nodes(id, joined_at, working, device) VALUES('m0', 1, 1, 'dev_m0'), ('r1', 2, 1, 'dev_r1')",
+		"INSERT INTO nodes(id, joined_at, device) VALUES('m0', 1, 'dev_m0'), ('r1', 2, 'dev_r1')",
 		"INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(1, 'shop', '/shop', 1, 'm0')",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'bob', 'p1', 1)",
 	} {
@@ -164,16 +164,7 @@ func TestItsMachineOffOfflineOrAtItsLimitHoldsTheStartWithTheMachineNamed(t *tes
 	if why := p.CannotStart("bob"); !why.None() {
 		t.Fatalf("a load is no reason it cannot start: %q", why)
 	}
-	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'm0'")
-	waits("Mac mini is set to Off")
-	if why := p.CannotStart("bob"); why.Clause() != "Mac mini is set to Off" {
-		t.Fatalf("CannotStart: %q", why.Clause())
-	}
-
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
-	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
-	waits("MacBook Air is set to Off")
-	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 1")
 	at := p.Reg.Now()
 	p.Reg.SetClock(func() time.Time { return at.Add(nodes.OfflineAfter + time.Second) })
 	waits("MacBook Air is offline")
@@ -196,10 +187,9 @@ func TestItsMachineOffOfflineOrAtItsLimitHoldsTheStartWithTheMachineNamed(t *tes
 	}
 }
 
-// An agent on no workspace's roster starts on the master, Off or not, as before machines were lent.
+// An agent on no workspace's roster starts on the master, as before machines were lent.
 func TestAnAgentOnNoRosterStartsOnTheMaster(t *testing.T) {
 	p, _, _ := rig(t)
-	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'm0'")
 	if node, held := p.Where("ghost"); node != "" || !held.None() || len(p.Held("ghost")) > 0 || p.Next("ghost") != "" {
 		t.Fatalf("ghost: %q %q", node, held)
 	}
@@ -374,24 +364,15 @@ func TestACPULimitHoldsOnlyWhileAnAgentWorksThereAndAPersonPassesIt(t *testing.T
 	if node, held := p.Where("bob"); node != "" || !held.None() {
 		t.Fatalf("a person's pass: %q %q", node, held)
 	}
-	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'm0'")
-	if _, held := p.Where("bob"); held.Text() != waitText("Mac mini is set to Off") {
-		t.Fatalf("a pass went past a machine set to Off: %q", held)
-	}
 }
 
-// A runner none of an agent's accounts can start on holds its start, but is no machine that is off: HeldByMachine leaves the logins out,
-// and still says it is Off.
+// A runner none of an agent's accounts can start on holds its start, but is no machine that cannot take it: HeldByMachine leaves the logins out.
 func TestAMachineWithNoLoginOfTheAgentsIsNotHeldByTheMachine(t *testing.T) {
 	p, _, _ := rig(t)
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
 	p.Reg.StartsOn = func(string, string) (bool, team.AccountOff) { return false, team.AccountOff{} }
 	if len(p.Held("bob")) == 0 || len(p.HeldByMachine("bob")) > 0 {
 		t.Fatalf("no login there: Held %q, HeldByMachine %q", p.Held("bob").Text(), p.HeldByMachine("bob").Text())
-	}
-	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
-	if got := p.HeldByMachine("bob"); got.Text() != waitText("MacBook Air is set to Off") {
-		t.Fatalf("set to Off: %q", got.Text())
 	}
 }
 
@@ -415,21 +396,6 @@ func restarted(t *testing.T, p *Placer) (*Placer, func(clis ...string)) {
 // condition, and a daemon that starts in between reads the same.
 func TestEachReasonHoldsClearsAndIsReadAgainByADaemonThatJustStarted(t *testing.T) {
 	kind := func(p *Placer) hold.Kind { return p.Held("bob").First().Kind }
-	t.Run("a device set to Off", func(t *testing.T) {
-		p, _, _ := rig(t)
-		storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'm0'")
-		if kind(p) != hold.DeviceOff {
-			t.Fatalf("not held: %v", p.Held("bob"))
-		}
-		again, _ := restarted(t, p)
-		if kind(again) != hold.DeviceOff {
-			t.Fatalf("a restart lost the hold: %v", again.Held("bob"))
-		}
-		storetest.Exec(t, p.DB, "UPDATE nodes SET working = 1 WHERE id = 'm0'")
-		if len(p.Held("bob")) != 0 || len(again.Held("bob")) != 0 {
-			t.Fatalf("still held once the device is On: %v %v", p.Held("bob"), again.Held("bob"))
-		}
-	})
 	t.Run("a device that is offline", func(t *testing.T) {
 		p, _, _ := rig(t)
 		storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")

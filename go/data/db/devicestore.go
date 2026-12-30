@@ -57,7 +57,7 @@ func (s DeviceStore) AddReplacing(d devices.Device, tokenHash, replaces string) 
 		if k != actor.Person {
 			return false, fmt.Errorf("the device's person %q is no person's key", person)
 		}
-		if _, err := tx.ExecContext(context.Background(), "INSERT INTO nodes(id, person, joined_at, device, working, machine) VALUES(?, ?, ?, ?, 1, NULLIF(?, ''))",
+		if _, err := tx.ExecContext(context.Background(), "INSERT INTO nodes(id, person, joined_at, device, machine) VALUES(?, ?, ?, ?, NULLIF(?, ''))",
 			d.Node, pid, d.Created, d.ID, d.Machine); err != nil {
 			return false, err
 		}
@@ -145,7 +145,7 @@ func (s DeviceStore) Rejoin(d devices.Device, tokenHash, self string) (devices.D
 			return devices.Device{}, false, err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE nodes SET working = 1, machine = COALESCE(NULLIF(?, ''), machine) WHERE id = ?",
+	if _, err := tx.ExecContext(ctx, "UPDATE nodes SET machine = COALESCE(NULLIF(?, ''), machine) WHERE id = ?",
 		d.Machine, node); err != nil {
 		return devices.Device{}, false, err
 	}
@@ -159,9 +159,9 @@ func (s DeviceStore) Rejoin(d devices.Device, tokenHash, self string) (devices.D
 	return got, true, tx.Commit()
 }
 
-// deviceColumns is a device with its node's id and switch, from devices LEFT JOIN nodes.
+// deviceColumns is a device with its node's id, from devices LEFT JOIN nodes.
 const deviceColumns = "d.id, d.name, d.created, d.last_seen, d.push_platform, d.push_token, d.push_sandbox, COALESCE(d.address, ''), " +
-	"COALESCE(d.kind, ''), COALESCE(d.client, ''), d.person, COALESCE(n.id, ''), COALESCE(n.working, 0), " +
+	"COALESCE(d.kind, ''), COALESCE(d.client, ''), d.person, COALESCE(n.id, ''), " +
 	"COALESCE((SELECT role FROM people WHERE 'p' || people.id = d.person), ''), COALESCE(d.enc_pub, ''), d.token_hash, d.notice_replies, d.notice_level, d.notice_kinds, d.notice_every, d.notice_quiet_days, d.notice_quiet_on, " +
 	"d.notice_quiet_from, d.notice_quiet_to, d.notice_tz, d.notice_told_until, d.push_seal_pub"
 
@@ -173,7 +173,7 @@ func scanDevice(r scanner) (devices.Device, error) {
 	var platform, token sql.NullString
 	var kinds, days, sealPub string
 	n := &d.Notices
-	if err := r.Scan(&d.ID, &d.Name, &d.Created, &seen, &platform, &token, &sandbox, &d.Address, &d.Kind, &d.Client, &d.Person, &d.Node, &d.On, &d.Role,
+	if err := r.Scan(&d.ID, &d.Name, &d.Created, &seen, &platform, &token, &sandbox, &d.Address, &d.Kind, &d.Client, &d.Person, &d.Node, &d.Role,
 		&d.EncPub, &d.TokenHash, &n.Replies, &n.Level, &kinds, &n.Every, &days, &n.QuietHours.On, &n.QuietHours.From, &n.QuietHours.To, &n.TZ,
 		&n.ToldUntil, &sealPub); err != nil {
 		return devices.Device{}, err
@@ -239,10 +239,7 @@ func (s DeviceStore) SetClient(id, client string) error {
 
 // SetNode changes the device's node row while the device is person's; false when it is not, or has none.
 func (s DeviceStore) SetNode(id, person string, n devices.NodeSet) (bool, error) {
-	var on, cpuSet, cpu, shareSet, share any = nil, 0, nil, 0, nil
-	if n.On != nil {
-		on = *n.On
-	}
+	var cpuSet, cpu, shareSet, share any = 0, nil, 0, nil
 	if n.Share != nil {
 		shareSet = 1
 		if *n.Share != "" {
@@ -255,9 +252,9 @@ func (s DeviceStore) SetNode(id, person string, n devices.NodeSet) (bool, error)
 			cpu = *n.CPULimit
 		}
 	}
-	r, err := s.DB.ExecContext(context.Background(), `UPDATE nodes SET working = COALESCE(?, working), cellular_limit = COALESCE(?, cellular_limit), cpu_limit_pct = CASE WHEN ? THEN ? ELSE cpu_limit_pct END,
+	r, err := s.DB.ExecContext(context.Background(), `UPDATE nodes SET cellular_limit = COALESCE(?, cellular_limit), cpu_limit_pct = CASE WHEN ? THEN ? ELSE cpu_limit_pct END,
 		share = CASE WHEN ? THEN ? ELSE share END
-		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, on, n.CellularLimit, cpuSet, cpu, shareSet, share, id, person)
+		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, n.CellularLimit, cpuSet, cpu, shareSet, share, id, person)
 	if err != nil {
 		return false, err
 	}

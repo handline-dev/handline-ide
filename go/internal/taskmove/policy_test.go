@@ -35,7 +35,7 @@ func TestPolicyUsesTheCurrentHolderAndTheTakersMachineAccess(t *testing.T) {
 			t.Fatalf("picked for %q", person)
 		}
 		return "shared", nil
-	}, Offline: func(string) (string, bool) { return "old", offline }, IsOn: func(string) (bool, error) { return true, nil },
+	}, Offline: func(string) (string, bool) { return "old", offline }, Known: func(string) (bool, error) { return true, nil },
 		ShareOf: func(node string) (nodes.Share, error) {
 			if node == "private" {
 				return nodes.Share{Mode: config.ShareOff, Person: "p1"}, nil

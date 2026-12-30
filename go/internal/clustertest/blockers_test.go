@@ -145,12 +145,6 @@ func TestARunnersLoginStopsOnlyTheAgentsThatNeedIt(t *testing.T) {
 	}
 	waitFor(t, "free Codex-only runner", is(cx, "[]"))
 	waitFor(t, "refused Claude login named on the other", is(cl, "[login Claude login refused true [bob92]]"))
-	for _, on := range []bool{false, true} {
-		if _, err := c.Master.Call("setting.set", map[string]any{"key": "on", "device": cx, "value": on, "request_id": fmt.Sprint("bl-", on)}); err != nil {
-			t.Fatal(err)
-		}
-		waitFor(t, "free Codex-only runner, its switch moved", func() bool { return row(c.Master, cx)["on"] == on && is(cx, "[]")() })
-	}
 }
 
 // A Codex agent of the master's own workspace asks nothing of a runner without codex.

@@ -86,7 +86,7 @@ func TestASeatOnARunnerWaitsForALoginThere(t *testing.T) {
 	bob := teamtest.Key(t, home, "bob")
 	for _, q := range []storetest.Stmt{
 		storetest.Q("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"),
-		storetest.Q("INSERT INTO nodes(id, joined_at, working) VALUES('m0', 1, 1), ('r1', 2, 1)"),
+		storetest.Q("INSERT INTO nodes(id, joined_at) VALUES('m0', 1), ('r1', 2)"),
 		storetest.Q("UPDATE workspaces SET machine = 'r1' WHERE id = (SELECT workspace FROM agents WHERE 'a' || id = ?)", bob)} {
 		if _, err := p.db.Exec(string(q.Text), q.Args...); err != nil {
 			t.Fatal(err)
@@ -117,11 +117,6 @@ func TestASeatOnARunnerWaitsForALoginThere(t *testing.T) {
 	seatSays(t, p, seat, "not logged in there", `["no_account", {"machine": "r1", "vendor": "claude", "accounts": ["kims"]}]`)
 	hear(runner.BeatAccount{Name: "kims", Email: "kim@example.com", Dir: "accounts/kims/.claude"})
 	seatSays(t, p, seat, "logged in there", `[null, null]`)
-	if _, err := p.db.Exec("UPDATE nodes SET working = 0 WHERE id = 'r1'"); err != nil {
-		t.Fatal(err)
-	}
-	p.RefreshView(bob)
-	seatSays(t, p, bob, "the owner's agent on a device set to Off", `["machine_off", null]`)
 }
 
 // seatSays fails unless seat's stored view has want as its seat_wait and needs_login.

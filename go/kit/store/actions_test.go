@@ -73,7 +73,7 @@ func TestAWorkspaceThatNamedNoMachineIsGivenTheMainComputersNode(t *testing.T) {
 	update := step.sql[strings.Index(string(step.sql), "UPDATE workspaces"):]
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_a', 'p1', 'a', 'ha', 1), ('dev_b', 'p1', 'b', 'hb', 1)",
-		"INSERT INTO nodes(id, device, joined_at, working, master_number) VALUES('old', 'dev_a', 1, 1, 1), ('new', 'dev_b', 2, 1, 2)",
+		"INSERT INTO nodes(id, device, joined_at, master_number) VALUES('old', 'dev_a', 1, 1), ('new', 'dev_b', 2, 2)",
 		"INSERT INTO workspaces(id, name, folder, machine, created_at) VALUES(1, 'none', '/a', NULL, 0), (2, 'blank', '/b', '', 0), (3, 'kept', '/c', 'old', 0)",
 		update,
 	} {

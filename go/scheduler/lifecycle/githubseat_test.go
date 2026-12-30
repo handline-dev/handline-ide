@@ -204,7 +204,7 @@ func TestASeatOnARunnerRunsGitAsItsPersonsGitHubThere(t *testing.T) {
 	if _, err := r.l.Q.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(3, 'Lee', 'member', 0)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.l.Q.Exec("INSERT INTO nodes(id, joined_at, working, person) VALUES('box', 1, 1, 1), ('kims', 1, 1, 2)"); err != nil {
+	if _, err := r.l.Q.Exec("INSERT INTO nodes(id, joined_at, person) VALUES('box', 1, 1), ('kims', 1, 2)"); err != nil {
 		t.Fatal(err)
 	}
 	devices := githubDevices{fakeDevices{"box": {"main": "/r/main"}, "kims": {"main": "/r/main"}}, map[string]map[string]github.Who{}}

@@ -71,7 +71,7 @@ func TestARunnersHeartbeatAuthorIsKeptForItsPerson(t *testing.T) {
 	if _, err := r.DB.Exec("INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0), (2, 'Kim', 'member', 0)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.DB.Exec("INSERT INTO nodes(id, joined_at, working, person) VALUES('kims', 1, 1, 2)"); err != nil {
+	if _, err := r.DB.Exec("INSERT INTO nodes(id, joined_at, person) VALUES('kims', 1, 2)"); err != nil {
 		t.Fatal(err)
 	}
 	author := func() string {

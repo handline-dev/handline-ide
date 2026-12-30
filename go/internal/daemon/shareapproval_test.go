@@ -174,7 +174,7 @@ func TestAnAlreadySharedDeviceAsksAtTheStart(t *testing.T) {
 	if _, err := d.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.db.Exec("INSERT INTO nodes(id, person, joined_at, working, share) VALUES('had', 2, 1, 1, 'team')"); err != nil {
+	if _, err := d.db.Exec("INSERT INTO nodes(id, person, joined_at, share) VALUES('had', 2, 1, 'team')"); err != nil {
 		t.Fatal(err)
 	}
 	asked, _, err := keepShareAsks(d.db, cfg.Home, time.Now())
@@ -202,7 +202,7 @@ func TestADeviceThatIsOffKeepsNoApprovalAtTheStart(t *testing.T) {
 	if _, err := d.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.db.Exec("INSERT INTO nodes(id, person, joined_at, working, share) VALUES('yes', 2, 1, 1, 'off'), ('open', 2, 2, 1, 'off'), ('no', 2, 3, 1, 'off')"); err != nil {
+	if _, err := d.db.Exec("INSERT INTO nodes(id, person, joined_at, share) VALUES('yes', 2, 1, 'off'), ('open', 2, 2, 'off'), ('no', 2, 3, 'off')"); err != nil {
 		t.Fatal(err)
 	}
 	kept := protected.New(cfg.Home)

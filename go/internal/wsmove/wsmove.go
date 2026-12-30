@@ -285,11 +285,8 @@ func (m *Mover) machine(node string) (projectdir.Remote, error) {
 	return m.Machine(node)
 }
 
-// down is why node cannot take part in a move now, said of it by name: set to Off, or offline. This machine is never offline.
+// down is why node cannot take part in a move now, said of it by name: offline. This machine is never offline.
 func (m *Mover) down(node, name string) string {
-	if on, found, err := team.NodeOn(m.DB, node); err == nil && found && !on {
-		return name + " is set to Off"
-	}
 	if !m.state(node).Up {
 		return name + " is offline"
 	}
@@ -322,7 +319,7 @@ func (m *Mover) state(node string) nodes.State {
 }
 
 func (m *Mover) nodeName(node string) (string, error) {
-	if _, found, err := team.NodeOn(m.DB, node); err != nil {
+	if found, err := team.NodeKnown(m.DB, node); err != nil {
 		return node, err
 	} else if !found {
 		nf := rpc.NotFoundError("no machine " + node)

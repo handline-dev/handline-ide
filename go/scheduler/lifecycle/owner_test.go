@@ -121,7 +121,7 @@ func TestMachineHoldsAndLoginHoldsOnOwnerAndSeat(t *testing.T) {
 	r.l.Ports.Accounts = loginsOf{in: map[string]bool{}}
 	r.l.Ports.Vendors = toolVendors{pinVendors{of: map[string]string{"a": "claude", "b": "codex", "c": "codex"}}, "codex"}
 	for _, agent := range []string{keys["shop"], seat} {
-		for _, kind := range []hold.Kind{hold.DeviceOff, hold.DeviceOffline, hold.DeviceUnfit, hold.WorkspaceMoving} {
+		for _, kind := range []hold.Kind{hold.DeviceOffline, hold.DeviceUnfit, hold.WorkspaceMoving} {
 			if got, need := seatStatus(r.l, agent, hold.Reason{Kind: kind}); got != SeatMachineOff || need != nil {
 				t.Fatalf("%s %s: wait %q, need %+v", agent, kind, got, need)
 			}

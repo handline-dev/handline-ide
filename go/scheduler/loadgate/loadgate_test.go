@@ -20,7 +20,7 @@ func TestAPassLetsOneAgentPastACPULimitOnlyForAWhile(t *testing.T) {
 	if len(g.Held("amy")) != 0 || len(g.Held("bob")) != 1 {
 		t.Fatal("the pass is amy's alone")
 	}
-	for _, other := range []hold.List{{{Kind: hold.Paused}}, {{Kind: hold.DeviceOff, Name: "Mac mini", Cause: "it is set to Off"}}, {busy[0], {Kind: hold.Paused}}} {
+	for _, other := range []hold.List{{{Kind: hold.Paused}}, {{Kind: hold.DeviceOffline, Name: "Mac mini", Cause: "it is offline"}}, {busy[0], {Kind: hold.Paused}}} {
 		held = other
 		if len(g.Held("amy")) == 0 {
 			t.Fatalf("a pass went past %q", other.Text())

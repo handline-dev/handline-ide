@@ -66,7 +66,7 @@ func TestAnAccountIsLoggedOutWhereAHeartbeatNamedIt(t *testing.T) {
 	r.SetClock(func() time.Time { return now })
 	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0)",
 		"INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Kim', 'member', 0, 1)",
-		"INSERT INTO nodes(id, joined_at, working, person) VALUES('n2', 1, 1, 1), ('n3', 1, 1, 2), ('n4', 1, 1, 1)"} {
+		"INSERT INTO nodes(id, joined_at, person) VALUES('n2', 1, 1), ('n3', 1, 2), ('n4', 1, 1)"} {
 		if _, err := r.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}

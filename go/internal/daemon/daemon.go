@@ -616,7 +616,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		},
 		func(s *rpc.Server) { filerw.Register(s, d.files) },
 		func(s *rpc.Server) { d.hooks.Register(s) },
-		func(s *rpc.Server) { pausewrites.Register(s, nil, d.nodes.Self, d.pauseChanged) },
+		func(s *rpc.Server) { pausewrites.Register(s, nil, d.pauseChanged) },
 		func(s *rpc.Server) { d.screenEnv().Register(s) },
 		func(s *rpc.Server) { landok.Register(s, d.db, d.cfg.Home) },
 		func(s *rpc.Server) { d.screens.Register(s) },

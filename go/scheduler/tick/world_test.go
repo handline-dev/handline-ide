@@ -184,7 +184,7 @@ func (l wLifecycle) CannotStart(string) hold.Reason {
 	if l.w.cannotStart == "" {
 		return hold.Reason{}
 	}
-	return hold.Reason{Kind: hold.DeviceOff, Cause: l.w.cannotStart}
+	return hold.Reason{Kind: hold.DeviceOffline, Cause: l.w.cannotStart}
 }
 func (l wLifecycle) TriggersApply(*db.AgentState) bool { return l.w.triggers }
 

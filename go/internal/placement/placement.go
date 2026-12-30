@@ -202,7 +202,7 @@ func (p *Placer) lacksBut(agent string, n need) hold.Reason {
 	return p.lacks(n)
 }
 
-// lacks is why n's machine cannot take its session now, said of the machine by name ("Mac mini is set to Off", "MacBook Air is offline",
+// lacks is why n's machine cannot take its session now, said of the machine by name ("MacBook Air is offline",
 // "Mac mini is at its CPU limit"), none when it can.
 func (p *Placer) lacks(n need) hold.Reason {
 	if n.agent == "" {
@@ -218,11 +218,8 @@ func (p *Placer) lacks(n need) hold.Reason {
 	if n.machine != "" {
 		node = n.machine
 	}
-	if _, err := p.Reg.IsOn(node); errors.Is(err, sql.ErrNoRows) {
+	if known, err := team.NodeKnown(p.DB, node); err == nil && !known && node != p.Reg.Self {
 		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: "Its machine was removed"}
-	}
-	if why := p.Reg.Takes(node); why.Kind == hold.DeviceOff {
-		return why
 	}
 	if n.wsID != 0 && !p.hasCopy(n, node) {
 		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: p.copyWait(n, node)}
@@ -377,13 +374,6 @@ func (p *Placer) Machine(agent string) string {
 
 // needOf is what agent's session needs: its machine, the master's for one on no roster or whose workspace names none, and its vendor's CLI.
 func (p *Placer) needOf(agent string) (need, error) { return p.needWith(agent, withTerminal) }
-
-// Elsewhere is whether agent, were its terminal forgotten, would start next on a machine other than off that can take a session now:
-// a closed agent on a machine set to Off is handed on only when one does.
-func (p *Placer) Elsewhere(agent, off string) bool {
-	n, err := p.needWith(agent, withoutTerminal)
-	return err == nil && n.machine != off && p.Reg.Takes(n.machine).None()
-}
 
 // startKind is whether a session's terminal counts in where its start is placed.
 type startKind bool

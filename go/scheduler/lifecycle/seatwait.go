@@ -109,7 +109,7 @@ func (l *Launcher) LoginStatus(agent string, destination LoginTarget, held hold.
 	seat := person != ""
 	if !held.None() {
 		switch held.Kind {
-		case hold.DeviceOff, hold.DeviceOffline, hold.DeviceUnfit, hold.WorkspaceMoving:
+		case hold.DeviceOffline, hold.DeviceUnfit, hold.WorkspaceMoving:
 			return SeatMachineOff, nil
 		case hold.ToolMissing:
 			if !seat && actor.KindOf(key) == actor.Agent {

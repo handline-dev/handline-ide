@@ -553,17 +553,17 @@ func TestALookIsSetOfItsPartsAndResetClearsIt(t *testing.T) {
 	}
 }
 
-// A machine's on and cpu_limit_pct are settings the owner sets; an agent's change of either takes the owner's OK, and a member sets
+// A machine's cellular_limit and cpu_limit_pct are settings the owner sets; an agent's change of either takes the owner's OK, and a member sets
 // nothing else.
-func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
+func TestSettingSetSetsAMachinesLimits(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	if _, err := r.db.Exec("INSERT INTO nodes(id, person, joined_at, working, cpu_limit_pct) VALUES('n2', NULL, 1, 1, 50)"); err != nil {
+	if _, err := r.db.Exec("INSERT INTO nodes(id, person, joined_at, cpu_limit_pct) VALUES('n2', NULL, 1, 50)"); err != nil {
 		t.Fatal(err)
 	}
 	type call struct {
 		person string
-		on     *bool
+		cell   *bool
 		pct    *int64
 	}
 	var got []call
@@ -575,13 +575,13 @@ func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 			_, err := r.db.Exec("UPDATE nodes SET share = NULLIF(?, '') WHERE id = ?", *set.Share, node)
 			return err
 		}
-		got = append(got, call{person, set.On, set.CPULimit})
+		got = append(got, call{person, set.CellularLimit, set.CPULimit})
 		var cpu any
 		if set.CPULimit != nil && *set.CPULimit > 0 {
 			cpu = *set.CPULimit
 		}
-		if set.On != nil {
-			_, err := r.db.Exec("UPDATE nodes SET working = ? WHERE id = ?", *set.On, node)
+		if set.CellularLimit != nil {
+			_, err := r.db.Exec("UPDATE nodes SET cellular_limit = ? WHERE id = ?", *set.CellularLimit, node)
 			return err
 		}
 		_, err := r.db.Exec("UPDATE nodes SET cpu_limit_pct = ? WHERE id = ?", cpu, node)
@@ -595,18 +595,18 @@ func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 	if it := r.item("share", settingsreg.Device, "n2"); it.Value != "off" || it.Differs || len(shares) != 2 || *shares[1] != "" {
 		t.Fatalf("share reset: %+v %v", it, shares)
 	}
-	accepted(t, r.settingSet("", `"key":"on","device":"n2","value":false`, "o1"))
+	accepted(t, r.settingSet("", `"key":"cellular_limit","device":"n2","value":false`, "o1"))
 	accepted(t, r.settingSet("", `"key":"cpu_limit_pct","device":"n2","value":25`, "o2"))
-	if len(got) != 2 || got[0].person != actor.OwnerKey || *got[0].on || *got[1].pct != 25 {
+	if len(got) != 2 || got[0].person != actor.OwnerKey || *got[0].cell || *got[1].pct != 25 {
 		t.Fatalf("written: %+v", got)
 	}
-	if m := r.settingSet("", `"key":"on","device":"n2","value":false`, "o3"); !strings.Contains(fmt.Sprint(m["result"]), "so already") || len(got) != 2 {
-		t.Fatalf("Off again is no change: %v %+v", m, got)
+	if m := r.settingSet("", `"key":"cellular_limit","device":"n2","value":false`, "o3"); !strings.Contains(fmt.Sprint(m["result"]), "so already") || len(got) != 2 {
+		t.Fatalf("off again is no change: %v %+v", m, got)
 	}
-	if it := r.item("on", settingsreg.Device, "n2"); it.Value != false || !it.Differs || it.ChangedBy != actor.OwnerKey {
-		t.Fatalf("on: %+v", it)
+	if it := r.item("cellular_limit", settingsreg.Device, "n2"); it.Value != false || !it.Differs || it.ChangedBy != actor.OwnerKey {
+		t.Fatalf("cellular_limit: %+v", it)
 	}
-	for i, p := range []string{`"key":"on","device":"n2","value":true`, `"key":"on","device":"n2","reset":true`,
+	for i, p := range []string{`"key":"cellular_limit","device":"n2","value":true`, `"key":"cellular_limit","device":"n2","reset":true`,
 		`"key":"cpu_limit_pct","device":"n2","value":75`, `"key":"cpu_limit_pct","device":"n2","value":50`, `"key":"cpu_limit_pct","device":"n2","reset":true`} {
 		asked(t, r.settingSet("alice", p, fmt.Sprintf("w%d", i)))
 	}

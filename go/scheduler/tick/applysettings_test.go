@@ -230,12 +230,12 @@ func TestAChangedSettingWaitsForAnIdleMomentAndAnOpenRunnableSession(t *testing.
 func TestAChangedSettingWaitsWhileItsMachineCanStartNoSession(t *testing.T) {
 	tk, w, a := settled(t)
 	byPerson(t, tk)
-	w.cannotStart = "Mac mini is set to Off"
+	w.cannotStart = "Mac mini is offline"
 	check(a.Sweep(tk, 10_000))
 	check(a.Sweep(tk, 10_030))
 	said := 0
 	for _, l := range w.logs {
-		if strings.Contains(l, "not applied yet - Mac mini is set to Off") {
+		if strings.Contains(l, "not applied yet - Mac mini is offline") {
 			said++
 		}
 	}
@@ -391,7 +391,7 @@ func TestARestartThatCannotGoHoldsNoMessages(t *testing.T) {
 	}
 	for name, mutate := range map[string]func(tk *Tick, w *world){
 		"mid-turn":                     nil,
-		"cannot start":                 func(tk *Tick, w *world) { w.idle, w.cannotStart = true, "Mac mini is set to Off" },
+		"cannot start":                 func(tk *Tick, w *world) { w.idle, w.cannotStart = true, "Mac mini is offline" },
 		"restart failed":               func(tk *Tick, w *world) { w.idle, w.restartOK, w.restartSaid = true, false, "busy" },
 		"neither mid-turn nor at rest": func(tk *Tick, w *world) { setState(t, tk, "a", states.Parked, 0) },
 		"session gone":                 func(tk *Tick, w *world) { w.alive["a"] = false },

@@ -65,8 +65,8 @@ func TestForceStartPassesOnlyWorkACPULimitHolds(t *testing.T) {
 	if ok, said, _ := c.ForceStart("bob"); ok || said != "Nothing holds bob back: it starts by itself." {
 		t.Fatalf("nothing holds: %v %q", ok, said)
 	}
-	machine = hold.List{{Kind: hold.DeviceOff, Name: "Mac mini", Cause: "it is set to Off"}}
-	if ok, said, _ := c.ForceStart("bob"); ok || said != "A force start does not pass this: Mac mini is set to Off. It starts when its machine can take it." {
+	machine = hold.List{{Kind: hold.DeviceOffline, Name: "Mac mini", Cause: "it is offline"}}
+	if ok, said, _ := c.ForceStart("bob"); ok || said != "A force start does not pass this: Mac mini is offline. It starts when its machine can take it." {
 		t.Fatalf("a machine that cannot run it: %v %q", ok, said)
 	}
 	machine = hold.List{{Kind: hold.CPULimit, Name: "Mac mini", Cause: "it is at its CPU limit"}}

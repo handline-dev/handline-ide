@@ -310,7 +310,7 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 		t.Fatalf("starts that failed: a reason the card has no words for is said as it is: %+v", n)
 	}
 	for _, q := range []sqltext.SQL{"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_air', 'p1', 'MacBook Air', 'h', 1)",
-		"INSERT INTO nodes(id, joined_at, working, device) VALUES('cbe5b4619359618b', 1, 1, 'dev_air')"} {
+		"INSERT INTO nodes(id, joined_at, device) VALUES('cbe5b4619359618b', 1, 'dev_air')"} {
 		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}

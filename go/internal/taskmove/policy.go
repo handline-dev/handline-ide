@@ -1,9 +1,6 @@
 package taskmove
 
 import (
-	"database/sql"
-	"errors"
-
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/actor"
@@ -19,7 +16,8 @@ type Policy struct {
 	Self    string
 	PickFor func(agent, person string) (string, error)
 	Offline func(agent string) (node string, offline bool)
-	IsOn    func(node string) (bool, error)
+	// Known is whether node is still a machine of the cluster.
+	Known   func(node string) (bool, error)
 	ShareOf func(node string) (nodes.Share, error)
 	Takes   func(node string) hold.Reason
 }
@@ -89,12 +87,12 @@ func (p Policy) Source(in Request) (Plan, error) {
 			return Plan{}, err
 		}
 	}
-	_, stateErr := p.IsOn(in.From)
-	if stateErr != nil && !errors.Is(stateErr, sql.ErrNoRows) {
-		return Plan{}, stateErr
+	known, err := p.Known(in.From)
+	if err != nil {
+		return Plan{}, err
 	}
 	offlineNode, offline := p.Offline(task.Acting)
-	offline = errors.Is(stateErr, sql.ErrNoRows) || offline && offlineNode == in.From
+	offline = !known || offline && offlineNode == in.From
 	if !offline && person != in.Person {
 		return Plan{}, rpc.Refused("Take over is for a task whose device is offline.", "state", "")
 	}

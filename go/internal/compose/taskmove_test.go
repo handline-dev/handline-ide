@@ -24,7 +24,7 @@ import (
 type moveTestPlacer struct{}
 
 func testMovePolicy(q db.Q) taskmove.Policy {
-	return taskmove.Policy{DB: q, Self: "main", IsOn: func(string) (bool, error) { return true, nil },
+	return taskmove.Policy{DB: q, Self: "main", Known: func(string) (bool, error) { return true, nil },
 		Offline: func(string) (string, bool) { return "", false },
 		ShareOf: func(string) (nodes.Share, error) { return nodes.Share{Mode: config.ShareTeam, Person: "p1"}, nil },
 		Takes:   func(string) hold.Reason { return hold.Reason{} }}

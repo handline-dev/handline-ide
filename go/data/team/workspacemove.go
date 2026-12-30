@@ -60,13 +60,11 @@ func AgentsOfWorkspace(q db.Q, id int64) ([]string, error) {
 	return agentKeys(q, "SELECT id FROM agents WHERE workspace = ? ORDER BY id", id)
 }
 
-// NodeOn is whether node's switch is On; found false when no machine has that id.
-func NodeOn(q db.Q, node string) (on, found bool, err error) {
-	err = q.QueryRow("SELECT working FROM nodes WHERE id = ?", node).Scan(&on)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, false, nil
-	}
-	return on, err == nil, err
+// NodeKnown is whether a machine has the id node.
+func NodeKnown(q db.Q, node string) (bool, error) {
+	var found bool
+	err := q.QueryRow("SELECT EXISTS (SELECT 1 FROM nodes WHERE id = ?)", node).Scan(&found)
+	return found, err
 }
 
 // WorkspacesOn is how many workspaces are on machine node.

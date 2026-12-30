@@ -424,6 +424,19 @@ func TestABoardADaemonServesIsMigratedOnlyByThatDaemon(t *testing.T) {
 	}
 }
 
+// The columns of a machine's On or Off, which a later step drops.
+const (
+	switchColumn  = "ALTER TABLE nodes ADD COLUMN working INTEGER NOT NULL DEFAULT 1 CHECK (working IN (0, 1))"
+	minutesColumn = "ALTER TABLE device_minutes ADD COLUMN working INTEGER NOT NULL DEFAULT 1"
+)
+
+// A machine that was Off shares with nobody once the switch is gone; one that was On, and one that set no share, keep theirs.
+func TestAMachineThatWasOffIsUnshared(t *testing.T) {
+	db := runStep(t, 276, switchColumn, minutesColumn,
+		"INSERT INTO nodes(id, joined_at, working, share) VALUES('a', 1, 0, 'team'), ('b', 1, 1, 'team'), ('c', 1, 0, NULL)")
+	wantText(t, db, "SELECT group_concat(id || COALESCE(share, '-'), ' ') FROM (SELECT id, share FROM nodes ORDER BY id)", "aoff bteam c-")
+}
+
 // A machine on Run is On after the switch's step; one on Pause or Off is Off.
 // runStep opens a fresh board, takes it back to before step version with before, and runs that step on it.
 func runStep(t *testing.T, version int, before ...sqltext.SQL) *sql.DB {
@@ -453,7 +466,6 @@ func runStep(t *testing.T, version int, before ...sqltext.SQL) *sql.DB {
 
 func TestRunIsOnAndPauseAndOffAreOff(t *testing.T) {
 	db := runStep(t, 175,
-		"ALTER TABLE nodes DROP COLUMN working",
 		"ALTER TABLE nodes ADD COLUMN lending TEXT NOT NULL DEFAULT 'off' CHECK (lending IN ('run', 'pause', 'off'))",
 		"INSERT INTO nodes(id, joined_at, lending) VALUES('a', 1, 'run'), ('b', 1, 'pause'), ('c', 1, 'off')")
 	wantText(t, db, "SELECT group_concat(id || working, ' ') FROM (SELECT id, working FROM nodes ORDER BY id)", "a1 b0 c0")
@@ -585,7 +597,7 @@ func stepBack(t *testing.T, p string) {
 		"ALTER TABLE nodes DROP COLUMN cellular_limit", "DROP TABLE session_claims", "ALTER TABLE node_sessions DROP COLUMN session",
 		"ALTER TABLE task_refs DROP COLUMN started_at", "DROP TABLE slow_spells", "DELETE FROM table_changes WHERE name = 'slow_spells'", "ALTER TABLE tasks DROP COLUMN own_part",
 		"CREATE TABLE heavy_commands (workspace INTEGER NOT NULL, command TEXT NOT NULL, cheap INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, "+
-			"PRIMARY KEY (workspace, command))", "ALTER TABLE nodes ADD COLUMN share_with TEXT")
+			"PRIMARY KEY (workspace, command))", "ALTER TABLE nodes ADD COLUMN share_with TEXT", switchColumn, minutesColumn)
 }
 
 // undo makes what step dropped, or drops what a later step added (the statements), and forgets the step and every one after it.

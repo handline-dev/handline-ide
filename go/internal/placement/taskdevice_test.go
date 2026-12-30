@@ -205,24 +205,6 @@ func TestATaskOfAMainComputerWorkspaceWaitsOnARunnerForItsCopy(t *testing.T) {
 	}
 }
 
-// An assigned task waits on its machine even when the machine is set to Off.
-func TestATaskKeptOnAMachineSetToOffWaitsThere(t *testing.T) {
-	p, hear := sharing(t)
-	hear(true)
-	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
-	shares := map[string]nodes.Share{"m0": {Mode: config.ShareTeam, Person: "p1"}, "r1": {Mode: config.ShareTeam, Person: "p1"}}
-	p.Reg.ShareOf = func(node string) (nodes.Share, error) { return shares[node], nil }
-	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'r1'")
-	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
-	if node, why := p.Where("bob"); node != "" || why.Kind != hold.DeviceOff || why.Device != "r1" {
-		t.Fatalf("the task must wait on r1: %q %+v", node, why)
-	}
-	var device string
-	if err := p.DB.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "r1" {
-		t.Fatalf("the task keeps its assigned machine: %q %v", device, err)
-	}
-}
-
 func TestATaskKeptOnARemovedMachineWaitsThere(t *testing.T) {
 	p, hear := sharing(t)
 	hear(true)

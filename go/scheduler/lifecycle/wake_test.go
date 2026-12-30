@@ -25,11 +25,11 @@ import (
 // A start no machine that is On can take is a wait: it counts toward no stall.
 func TestStartForWorkHeldByNoMachineOnIsNoFailedStart(t *testing.T) {
 	m, _, _ := newManager(t)
-	m.Spawn.(*fakeSpawn).said = macOff.Text()
+	m.Spawn.(*fakeSpawn).said = macDown.Text()
 	m.Agents = fakeAgents{repo: "/repo"}
 	sayTo(t, m.Q, "a", "x")
 	for range verdict.MaxTries + 1 {
-		if said, err := m.StartForWork("a"); err != nil || !strings.HasPrefix(said, "a: waits - "+macOff.Text()) {
+		if said, err := m.StartForWork("a"); err != nil || !strings.HasPrefix(said, "a: waits - "+macDown.Text()) {
 			t.Fatalf("%q %v", said, err)
 		}
 	}
@@ -1029,7 +1029,7 @@ func TestAFoundersMessageCarriesItsPassToTheMachine(t *testing.T) {
 	if !slices.Equal(passed, []string{"designer"}) {
 		t.Fatalf("the founder's message did not pass the machine: %v", passed)
 	}
-	passed, why = nil, macOff
+	passed, why = nil, macDown
 	if _, _, err := m.WakeAgent("designer", WakeOpts{}); err != nil {
 		t.Fatal(err)
 	}
@@ -1188,10 +1188,10 @@ func TestAFreshWakeGoesAtOnce(t *testing.T) {
 func TestAWakeHeldByNoMachineOnDropsItsSlot(t *testing.T) {
 	m, d, _ := newManager(t)
 	d.waitingMsg, d.tookPrompt = "hi", true
-	m.Spawn.(*fakeSpawn).said = macOff.Text()
+	m.Spawn.(*fakeSpawn).said = macDown.Text()
 	_ = db.SetTerminal(m.Q, "a", "", "/wt")
 	_ = db.SetClosed(m.Q, "a", "sess-1")
-	if ok, said, _ := m.wake("a", WakeOpts{Force: true}); ok || !strings.Contains(said, macOff.Text()) {
+	if ok, said, _ := m.wake("a", WakeOpts{Force: true}); ok || !strings.Contains(said, macDown.Text()) {
 		t.Fatalf("%v %q", ok, said)
 	}
 	var dropped, failed int
@@ -1287,18 +1287,6 @@ func TestThePauseHoldsAnAgentsMessageButNotAPersonsAndRecordsNoLoadPass(t *testi
 	m.Q.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'load_limit_passed'").Scan(&n)
 	if n != 0 {
 		t.Fatal("a pause recorded a load pass")
-	}
-}
-
-// With no machine On that could run it, even the founder's message does not start the agent.
-func TestNoMachineOnHoldsEvenAPersonsMessage(t *testing.T) {
-	m, d, _ := newManager(t)
-	m.LoadHeld = func(string) hold.List { return one(noDeviceOn) }
-	m.Agents = fakeAgents{repo: "/repo"}
-	sp := m.Spawn.(*fakeSpawn)
-	d.head = &db.Request{ID: 8, TS: m.now(), Requester: actor.OwnerKey, Target: "harbor"}
-	if said, _ := m.StartForWork("harbor"); !strings.Contains(said, "every device is Off") || len(sp.spawned)+len(sp.startedIn) != 0 {
-		t.Fatalf("the founder's message started an agent with every machine Off: %q", said)
 	}
 }
 

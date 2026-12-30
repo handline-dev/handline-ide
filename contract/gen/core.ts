@@ -234,8 +234,8 @@ export type DaemonStatus = {
   vendors?: VendorStatus[];
   /** Null when new work is not paused; absent on a daemon that does not serve it. */
   paused?: DaemonPause | null;
-  /** Why no new work starts anywhere in the cluster, null when it can: hold, new work is paused (daemon.pause); no_device_on, every machine is switched Off (the on setting). A waiting agent's status names the same reason. Absent on a daemon that does not serve it. */
-  starts_held?: ("hold" | "no_device_on") | null;
+  /** Why no new work starts anywhere in the cluster, null when it can: hold, new work is paused (daemon.pause). A waiting agent's status names the same reason. Absent on a daemon that does not serve it. */
+  starts_held?: "hold" | null;
   /** Absent on a daemon that does not serve it. */
   health?: DaemonHealth;
   /** The week of each vendor that has an account, by name, over its own accounts: only a person moves an agent to another vendor's. Absent on a daemon that does not serve it. */

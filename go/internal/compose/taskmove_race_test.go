@@ -133,7 +133,7 @@ func TestMoveWaitsForHeldTakeAtBeforePinning(t *testing.T) {
 				}
 				ports := &taskMovePorts{p: p, reg: registry, placer: placer}
 				var denied atomic.Bool
-				ports.policy = taskmove.Policy{DB: p.db, Self: "main", IsOn: func(string) (bool, error) { return true, nil }, Offline: func(string) (string, bool) { return "", false }, ShareOf: func(string) (nodes.Share, error) {
+				ports.policy = taskmove.Policy{DB: p.db, Self: "main", Known: func(string) (bool, error) { return true, nil }, Offline: func(string) (string, bool) { return "", false }, ShareOf: func(string) (nodes.Share, error) {
 					if denied.Load() {
 						return nodes.Share{Mode: config.ShareOff, Person: "p2"}, nil
 					}

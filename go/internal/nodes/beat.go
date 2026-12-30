@@ -508,39 +508,19 @@ func (s State) Away(now time.Time) bool {
 	return !s.Up && (s.Why != DownNotHeard || s.DownFor(now) > OfflineAfter)
 }
 
-// SetOff is why a machine set to Off takes no new session.
-const SetOff = "it is set to Off"
-
-// IsOn is whether node's switch is On. The master's own machine with no row yet is On.
-func (r *Registry) IsOn(node string) (bool, error) {
-	var on bool
-	err := r.DB.QueryRowContext(context.Background(), "SELECT working FROM nodes WHERE id = ?", node).Scan(&on)
-	if errors.Is(err, sql.ErrNoRows) && node == r.Self {
-		return true, nil
-	}
-	return on, err
-}
-
-// Takes is none when a new session may open on node now, else the reason not: its person set it to Off (hold.DeviceOff), it is down or
-// its link is not back yet (hold.DeviceOffline), or its Handline is too old or too new for the master's (hold.DeviceUnfit, VersionWhy).
+// Takes is none when a new session may open on node now, else the reason not: it is down or its link is not back yet
+// (hold.DeviceOffline), or its Handline is too old or too new for the master's (hold.DeviceUnfit, VersionWhy).
 // The one answer to whether a machine can take a session, whatever the agent: placement adds the agent's accounts, its CLI and the
 // machine's load.
 func (r *Registry) Takes(node string) hold.Reason {
-	on, err := r.IsOn(node)
-	if err != nil && node == r.Self { // a failed read holds nothing
-		return hold.Reason{}
-	}
 	device := func(kind hold.Kind, cause string) hold.Reason {
 		return hold.Reason{Kind: kind, Device: node, Name: r.nodeName(node), Cause: cause}
 	}
-	if err != nil {
-		return device(hold.DeviceUnfit, "it is not a machine of this main computer")
-	}
-	if !on {
-		return device(hold.DeviceOff, SetOff)
-	}
 	if node == r.Self {
 		return hold.Reason{}
+	}
+	if known, err := team.NodeKnown(r.DB, node); err != nil || !known {
+		return device(hold.DeviceUnfit, "it is not a machine of this main computer")
 	}
 	b, _, _ := r.Heard(node)
 	switch {
@@ -1220,20 +1200,10 @@ func (r *Registry) accountHere(node, account string) (board string, named bool) 
 	return "", false
 }
 
-// IsOff is whether node is a machine set to Off that agent's wake does not wait for: another machine can take what starts next, where
-// placement puts it. With none, the wake waits for node with its reason.
-func (r *Registry) IsOff(agent, node string) bool {
-	if node == "" || node == r.Self || r.Takes(node).Kind != hold.DeviceOff {
-		return false
-	}
-	other, ok := r.Placer.(interface{ Elsewhere(agent, off string) bool })
-	return ok && other.Elsewhere(agent, node)
-}
-
-// WaitFor is why a wake waits for node before it starts a closed agent whose terminal is there, "" when node can start it now, is this
-// machine or is set to Off with another machine to take it (IsOff): it takes no session now (Takes), or none of the agent's accounts can start there.
+// WaitFor is why a wake waits for node before it starts a closed agent whose terminal is there, "" when node can start it now or is this
+// machine: it takes no session now (Takes), or none of the agent's accounts can start there.
 func (r *Registry) WaitFor(agent, node string) string {
-	if node == "" || node == r.Self || r.IsOff(agent, node) {
+	if node == "" || node == r.Self {
 		return ""
 	}
 	if why := r.Takes(node); !why.None() {

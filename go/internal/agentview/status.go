@@ -39,7 +39,7 @@ func (e *Env) status(holdsOf func(string, *db.AgentState) hold.List, wait *Limit
 		return hold.Reason{}, false
 	}
 	// held is the status of work the load holds, or the founder's pause or no machine On that can take it (reason paused, until when it
-	// ends by itself): a machine switched On lets the latter go at once.
+	// ends by itself): a machine back online lets the latter go at once.
 	held := func(why hold.List) status.Status {
 		first := why.First()
 		switch {

@@ -120,7 +120,7 @@ func TestEachWriteFollowsTheControlsTheRowGives(t *testing.T) {
 				return err
 			}
 			off := false
-			return m.SetMachine("n_"+id, a, NodeSet{On: &off}, nil, nil)
+			return m.SetMachine("n_"+id, a, NodeSet{CellularLimit: &off}, nil, nil)
 		},
 	}
 	for who, c := range callers {

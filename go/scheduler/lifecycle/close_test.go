@@ -293,12 +293,12 @@ func TestARestartLeavesASessionItsMachineCouldNotStartAgain(t *testing.T) {
 	m, _, tm := newManager(t)
 	sessionUp(m, tm)
 	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
-	m.CannotStart = func(string) hold.Reason { return macOff }
+	m.CannotStart = func(string) hold.Reason { return macDown }
 	st := SessionStatus{SessionID: "sess-1"}
 	ok, said, err := m.RestartAgent("a", st, RestartOpts{By: "boss", Person: true})
 	const fresh = false
 	hungOK, hungSaid, hungErr := m.RestartHung("a", st, fresh, "the daemon", "heal")
-	if err != nil || ok || !strings.HasPrefix(said, "Mac mini is set to Off") || hungErr != nil || hungOK || hungSaid != said || tm.closedPane {
+	if err != nil || ok || !strings.HasPrefix(said, "Mac mini is offline") || hungErr != nil || hungOK || hungSaid != said || tm.closedPane {
 		t.Fatalf("%v %q %v, hung %v %q %v, terminal closed %v", ok, said, err, hungOK, hungSaid, hungErr, tm.closedPane)
 	}
 }

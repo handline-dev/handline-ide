@@ -56,7 +56,6 @@ export const SETTINGS = {
   "push_sound": { label: "Sound", group: "Notifications", scopes: ["cluster"], kind: "bool", default: true, effect: "none", config: "push_sound" },
   "icon": { label: "Icon", group: "Workspace", scopes: ["workspace"], kind: "text", default: "", effect: "none" },
   "tint": { label: "Tint", group: "Workspace", scopes: ["workspace"], kind: "int", min: 0, max: 5, default: null, effect: "none" },
-  "on": { label: "On", group: "Devices", scopes: ["device"], kind: "bool", default: true, effect: "none" },
   "cpu_limit_pct": { label: "CPU limit", group: "Devices", scopes: ["device"], kind: "int", choices: [25,50,75,90], min: 0, default: null, effect: "none" },
   "cellular_limit": { label: "Limit on cellular data", group: "Devices", scopes: ["device"], kind: "bool", default: true, effect: "none" },
   "share": { label: "Share", group: "Sharing", scopes: ["device"], kind: "choice", choices: ["off","team"], default: null, effect: "none" },

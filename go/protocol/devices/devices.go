@@ -47,7 +47,6 @@ type Device struct {
 	Person        string // the person's key it belongs to: whose pairing code it redeemed; "" for the owner's
 	Role          string // that person's role, owner or member; "" read as owner
 	Node          string // a mac's or a server's node id, the machine it lends; "" for a phone or a browser
-	On            bool   // its machine's switch: On takes new work, Off starts nothing new there; false with no node
 	Machine       string // the hardware fingerprint a joining machine named (sysres.MachineID); kept on its node, not listed
 	EncPub        string // its public key (X25519, base64url), which its notices are sealed for; "" until it gave one
 	AccountDevice string // the account-server registration to bind when pairing
@@ -180,9 +179,6 @@ type Manager struct {
 	Relay *Relay
 	// Self is the master's own node id: its own device (EnsureOwn) is listed as master and not revoked, as no one paired it.
 	Self string
-	// Switched, when set, is told that its person switched the machine node On or Off (the on setting): whether new work can start anywhere
-	// may have changed.
-	Switched func(node string)
 	// Renamed, when set, is told that a device's name changed: node.status names each machine by its device.
 	Renamed func()
 	// WorksFor, when set, is the person agent works for (its owner) and whether they are an owner; unset, an agent asks for no one.
@@ -528,7 +524,6 @@ func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, r
 	d = Device{ID: "dev_" + random(6), Name: r.Name, Created: now.Unix(), Address: live.host, Kind: r.Kind, Person: live.person, Node: r.Node,
 		Machine: r.Machine, EncPub: r.EncPub, AccountDevice: r.AccountDevice, RecoverDevice: r.RecoverDevice,
 		Notices: Notices{Replies: true, Level: LevelNeedsMe, Kinds: slices.Clone(NoticeKinds), QuietHours: DefaultQuietHours}}
-	d.On = r.Node != "" // a machine joins On
 	if r.Node != "" && r.Node == m.Self {
 		return "", Device{}, "", false, alreadyJoined(r.Name)
 	}
@@ -692,10 +687,9 @@ func (m *Manager) RevokeAllOf(person string) error {
 	return errors.Join(errs...)
 }
 
-// NodeSet is a change to a machine's node row: On its switch (nil keeps it), CPULimit its CPU limit in percent (nil keeps it, 0 is none), CellularLimit its limit on cellular data (nil keeps it),
+// NodeSet is a change to a machine's node row: CPULimit its CPU limit in percent (nil keeps it, 0 is none), CellularLimit its limit on cellular data (nil keeps it),
 // Share whether it takes other people's work (nil keeps it, "" is its person's default).
 type NodeSet struct {
-	On            *bool
 	CPULimit      *int64
 	CellularLimit *bool
 	Share         *string
@@ -712,7 +706,7 @@ func (m *Manager) SetNode(id string, a Asker, n NodeSet) (Device, error) {
 			continue
 		}
 		if d.Node == "" {
-			return Device{}, rpc.Refused("only a Mac or a server of the cluster is switched On or Off", "kind", "")
+			return Device{}, rpc.Refused("only a Mac or a server of the cluster has these settings", "kind", "")
 		}
 		if !m.Allows(a, d, Switch) {
 			return Device{}, rpc.Refused("only the person whose device it is sets it", "person", "")
@@ -721,9 +715,6 @@ func (m *Manager) SetNode(id string, a Asker, n NodeSet) (Device, error) {
 			return Device{}, err
 		} else if !found {
 			break // revoked or given to another person since
-		}
-		if n.On != nil {
-			d.On = *n.On
 		}
 		return d, nil
 	}
@@ -752,9 +743,6 @@ func (m *Manager) SetMachine(node string, a Asker, n NodeSet, actor map[string]a
 		return err
 	}
 	var what []string
-	if n.On != nil {
-		what = append(what, map[bool]string{true: "switched On", false: "switched Off"}[*n.On])
-	}
 	if n.CPULimit != nil {
 		what = append(what, "CPU limit changed")
 	}
@@ -766,9 +754,6 @@ func (m *Manager) SetMachine(node string, a Asker, n NodeSet, actor map[string]a
 	}
 	if emit != nil {
 		emit("device.changed", m.Row(d), actor, d.Name+" "+strings.Join(what, ", "))
-	}
-	if n.On != nil && m.Switched != nil {
-		m.Switched(d.Node)
 	}
 	return nil
 }

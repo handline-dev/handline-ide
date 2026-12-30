@@ -6,7 +6,6 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/textsafe"
 )
@@ -30,39 +29,11 @@ func (m *Manager) runnerSaid(agent string) string {
 	if !ok {
 		return ""
 	}
-	if m.Runners.IsOff(agent, node) {
-		task := must(team.TaskPlaceOf(m.Q, agent))
-		if task.Device == node {
-			return "waiting for " + m.Runners.NodeName(node) + ", which has its conversation: it is set to Off"
-		}
-	}
 	why := m.Runners.WaitFor(agent, node)
 	if why == "" {
 		return ""
 	}
 	return "waiting for " + m.Runners.NodeName(node) + ", which has its conversation: " + why
-}
-
-// leaveOffRunner starts a closed agent whose terminal is on a runner set to Off fresh where placement puts it: Off is the person's word that
-// nothing new starts there, so no wake waits for it. The old conversation stays on that Mac, unresumed; the task's brief, comments and the
-// handoff carry the context. It returns the row as it now reads.
-func (m *Manager) leaveOffRunner(agent string, row *db.AgentState, wt string) *db.AgentState {
-	if m.Runners == nil {
-		return row
-	}
-	handle := must(db.Terminal(m.Q, agent))
-	node, _, ok := term.OnRunner(handle)
-	if !ok || !m.Runners.IsOff(agent, node) {
-		return row
-	}
-	m.Log("  %s: %s is set to Off, so it starts fresh where placement puts it", agent, m.Runners.NodeName(node))
-	if row.ResumeSession.String != "" {
-		m.freshFrom(agent, row.ResumeSession.String)
-	}
-	check(db.SetTerminal(m.Q, agent, "", wt))
-	check(db.CloseAgentTerminal(m.Q, handle))
-	must(db.AddEvent(m.Q, agent, "terminal_gone", db.KV{K: "handle", V: handle}, db.KV{K: "why", V: "its machine is set to Off"}))
-	return must(db.GetAgentState(m.Q, agent))
 }
 
 // RunnerHeld is whether a wake of agent waits for its runner Mac (runnerWait), asked without a log line: the healer's hold.
@@ -84,10 +55,10 @@ func (m *Manager) dropGonePane(agent, wt, why string) bool {
 	return true
 }
 
-// goneOpts say how leaveGoneSession goes: ClearTask lets go of the machine the task kept; Force cuts a turn of a session on a machine set to Off.
-type goneOpts struct{ ClearTask, Force bool }
+// goneOpts say how leaveGoneSession goes: ClearTask lets go of the machine the task kept.
+type goneOpts struct{ ClearTask bool }
 
-// leaveGoneSession forgets the session of agent whose runner is set to Off or offline, which cannot be asked to end it, so the agent starts
+// leaveGoneSession forgets the session of agent whose runner is offline, which cannot be asked to end it, so the agent starts
 // again where placement puts it. The runner ends the orphan when it is heard again, and the board no longer takes its word for agent. Its
 // conversation stays there, unresumed; the handoff record and the task carry the context. A restart a person asked for (ClearTask) also lets
 // go of the machine its task kept, as taking the task over does; the task itself stays with the agent. Whether it forgot one.
@@ -103,9 +74,6 @@ func (m *Manager) leaveGoneSession(agent string, st SessionStatus, o goneOpts) b
 	gone := m.Runners.Gone(node)
 	if gone == "" {
 		return false
-	}
-	if gone != "offline" && !o.Force && m.agentState(agent).Busy() {
-		return false // set to Off but still answering: its turn is not cut without --force
 	}
 	release, mine := m.Typing.TakeTerminal(agent)
 	if !mine {

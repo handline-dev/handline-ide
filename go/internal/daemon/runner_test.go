@@ -552,9 +552,6 @@ func joinRunner(t *testing.T, master *Daemon) (home, node string, m joined.Maste
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { joined.Forget(home) })
-	if _, err := master.db.Exec("UPDATE nodes SET working = 1 WHERE id = ?", node); err != nil { // lent: it takes sessions
-		t.Fatal(err)
-	}
 	return home, node, m
 }
 

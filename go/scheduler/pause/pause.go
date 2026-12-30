@@ -14,16 +14,11 @@ import (
 // Key is the meta row the pause is kept in.
 const Key = db.PauseKey
 
-// StartsHeld is every reason no new work starts anywhere at now: the hold (daemon.pause), then no device On; none when work can start. A
-// read that fails holds nothing: the switch must never be what stalls work.
+// StartsHeld is every reason no new work starts anywhere at now: the hold (daemon.pause); none when work can start.
 func StartsHeld(q db.Q, now time.Time) hold.List {
 	var out hold.List
 	if r := Held(q, now); !r.None() {
 		out = append(out, r)
-	}
-	var off bool
-	if q.QueryRow("SELECT EXISTS (SELECT 1 FROM nodes) AND NOT EXISTS (SELECT 1 FROM nodes WHERE working = 1)").Scan(&off) == nil && off {
-		out = append(out, hold.Reason{Kind: hold.NoDeviceOn})
 	}
 	return out
 }

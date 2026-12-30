@@ -65,16 +65,6 @@ func RaiseMasterNumber(q Q, node string, n int64) error {
 	return err
 }
 
-// TurnNodeOnIfNone switches node On when no machine is On; false when one was.
-func TurnNodeOnIfNone(q Q, node string) (bool, error) {
-	r, err := q.Exec("UPDATE nodes SET working = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM nodes WHERE working = 1)", node)
-	if err != nil {
-		return false, err
-	}
-	n, err := r.RowsAffected()
-	return n > 0, err
-}
-
 // NodeIDs is every machine of the cluster, linked now or not, in id order.
 func NodeIDs(q Q) ([]string, error) {
 	return Collect[string](q.Query("SELECT id FROM nodes ORDER BY id"))(func(rs *sql.Rows) (id string, err error) {

@@ -298,11 +298,8 @@ func TestAMachineThatJoinsAgainKeepsItsDeviceAndNode(t *testing.T) {
 		return token, d
 	}
 	oldToken, first := join("Air", "n1", "hw1")
-	if _, err := db.Exec("UPDATE nodes SET working = 0"); err != nil {
-		t.Fatal(err)
-	}
 	newToken, again := join("Air (2)", "n2", "hw1")
-	if again.ID != first.ID || again.Node != "n1" || !again.On || again.Name != "Air" {
+	if again.ID != first.ID || again.Node != "n1" || again.Name != "Air" {
 		t.Fatalf("joined again: %+v, first %+v", again, first)
 	}
 	var devs, nodes int
@@ -348,7 +345,7 @@ func TestShareIsSetByTheMachinesOwnPersonOnly(t *testing.T) {
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mina', 'member', 1)",
 		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_m', 'p2', 'Mina Mac', 'h1', 1)",
-		"INSERT INTO nodes(id, person, joined_at, device, working) VALUES('n_m', 2, 1, 'dev_m', 1)",
+		"INSERT INTO nodes(id, person, joined_at, device) VALUES('n_m', 2, 1, 'dev_m')",
 	} {
 		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatalf("%s: %v", q, err)

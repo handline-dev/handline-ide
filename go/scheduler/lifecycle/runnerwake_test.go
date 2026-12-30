@@ -12,7 +12,6 @@ import (
 // fakeRunners: wait says what WaitFor answers for box.
 type fakeRunners struct {
 	wait    func() string
-	off     bool   // box is set to Off: no wake waits for it
 	gone    string // what Gone says of box: it cannot be asked to end a session
 	dropped []string
 }
@@ -34,7 +33,6 @@ func (f *fakeRunners) WaitFor(_, node string) string {
 	}
 	return f.wait()
 }
-func (f *fakeRunners) IsOff(_, node string) bool { return node == "box" && f.off }
 func (*fakeRunners) NodeName(node string) string {
 	if node == "" {
 		return "Mac mini"
@@ -77,7 +75,7 @@ func assertWaited(t *testing.T, m *Manager, tm *fakeTerm, sp *fakeSpawn, said, r
 	}
 }
 
-// A closed agent whose runner cannot start it (set to Off, offline, none of its accounts there) is waited for: nothing typed there,
+// A closed agent whose runner cannot start it (offline, none of its accounts there) is waited for: nothing typed there,
 // nothing started here.
 func TestAClosedAgentOnARunnerThatCannotTakeItWaitsForIt(t *testing.T) {
 	for why, reason := range map[string]string{
@@ -160,49 +158,6 @@ func TestARestartWaitingForItsRunnerSaysWhatItWaitsFor(t *testing.T) {
 	}
 }
 
-// A closed agent whose terminal is on a runner set to Off is not waited for: it starts fresh where placement puts it, and the old
-// conversation is left unresumed. The same agent waits when that runner is only offline.
-func TestAClosedAgentOnARunnerSetToOffStartsFreshElsewhere(t *testing.T) {
-	m, r, tm, sp := closedOnRunner(t)
-	r.off = true
-	ok, said, err := m.WakeAgent("a", WakeOpts{})
-	if err != nil || !ok {
-		t.Fatalf("%v %q %v", ok, said, err)
-	}
-	if len(tm.relaunched) != 0 || len(sp.startedIn) != 1 || strings.Contains(sp.cmds[0], "--resume") {
-		t.Fatalf("started fresh here, not resumed on box: %v %v %v", tm.relaunched, sp.startedIn, sp.cmds)
-	}
-	if row, _ := db.GetAgentState(m.Q, "a"); row.ResumeSession.String == "sess-1" {
-		t.Fatalf("the old conversation is let go: %+v", row)
-	}
-}
-
-func TestAClosedAgentWithAnAssignedTaskWaitsOnItsOffRunner(t *testing.T) {
-	m, r, tm, sp := closedOnRunner(t)
-	r.off = true
-	check(db.SetAgentState(m.Q, "a", states.Idle, 0, ""))
-	_, err := m.Q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(1, 'work', 'a', 'p1', 0, 'box')")
-	check(err)
-	const taskCurrent = true
-	check(db.SetCurrentTask(m.Q, "a", 1, taskCurrent))
-	ok, said, err := m.WakeAgent("a", WakeOpts{})
-	if err != nil || ok {
-		t.Fatalf("%v %q %v", ok, said, err)
-	}
-	assertWaited(t, m, tm, sp, said, "it is set to Off", 0)
-}
-
-// With no other machine to take it, an agent whose runner is set to Off waits for it, its terminal and conversation kept.
-func TestAClosedAgentOnTheOnlyMachineSetToOffWaitsForIt(t *testing.T) {
-	m, r, tm, sp := closedOnRunner(t)
-	r.wait = func() string { return "it is set to Off" }
-	ok, said, err := m.WakeAgent("a", WakeOpts{})
-	if err != nil || ok {
-		t.Fatalf("%v %q %v", ok, said, err)
-	}
-	assertWaited(t, m, tm, sp, said, "it is set to Off", 0)
-}
-
 const notFresh = false
 
 // reopen makes agent a's session live again, its terminal still on the runner.
@@ -216,10 +171,10 @@ func reopen(t *testing.T, m *Manager, state string) {
 	}
 }
 
-// A restart on an agent whose runner is offline or set to Off forgets that session, starts fresh where placement puts it, and lets go of
+// A restart on an agent whose runner is offline forgets that session, starts fresh where placement puts it, and lets go of
 // the machine its task kept; the runner is not asked to close a pane it cannot reach.
 func TestARestartOfASessionOnAGoneRunnerStartsFreshElsewhere(t *testing.T) {
-	for _, gone := range []string{"offline", "set to Off"} {
+	for _, gone := range []string{"offline"} {
 		m, r, tm, sp := closedOnRunner(t)
 		r.gone = gone
 		reopen(t, m, states.Running)

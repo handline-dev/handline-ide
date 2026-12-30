@@ -34,7 +34,7 @@ main computer.
 ## 1. Machines of the cluster
 
 1. A machine joins with the link from Connect a device: the Mac app's Join with a link, or `hl device join <link>` on a
-   machine without the app. It belongs to the person whose code it redeemed and comes in **On**, with no choice to make.
+   machine without the app. It belongs to the person whose code it redeemed and comes in unshared, with no choice to make.
    A joined machine has one board, the cluster's: its daemon starts again in runner mode and sets its own board aside,
    unchanged and not merged. The Mac app's first join with a link does this to this Mac's own home, as `hl device join`
    does, and adds each of its workspaces to the cluster as a project on this Mac (same folder and name, one at a time until
@@ -42,26 +42,20 @@ main computer.
    each further cluster in an engine of its own (a daemon in runner mode, in a home of its own). A person invite (section
    5) always runs the invited cluster in an engine of its own and leaves the person's own board as it was. Leaving the
    cluster the own home joined removes only its credential, and the daemon starts again on the board it set aside. A phone
-   or a browser joins too, and has no switch.
-2. **On · Off**, one switch per Mac or server, the main computer's own machine included, set by that device's person, or
-   switched Off (the `on` setting, `hl settings set on false --device <node>`; an agent's change takes the founder's OK, as every setting's does). On takes new work. Off starts nothing new there: a turn in progress finishes, and the next
-   session of an agent of a workspace on that machine waits until it is On again. The main computer's own machine Off keeps the
-   board. Its sessions are taken back only when its device is revoked, its person leaves the cluster, or a person moves
-   its workspace off it while it is offline (section 3).
-3. **Starts held:** every machine may be Off. The daemon alone decides whether work can start anywhere and says why
-   not in one place, `daemon.status` `starts_held`: `hold` while new work is paused (`daemon.pause`, the owner's), or
-   `no_device_on` while every machine is Off. A waiting agent's status gives the same reason, and with no machine On
-   even a person's message waits, since nothing could run it. An agent whose workspace's machine cannot take its session
-   waits, its status naming that machine ("MacBook Air is set to Off", "Mac mini is at its CPU limit"), and a person's
-   message to it waits too (section 7). The hold keeps each machine's switch;
-   `daemon.resume` while no machine is On also switches one On: the caller's, or the main computer's own from a phone or a
-   browser.
-4. **What stops a machine:** `node.status` lists every machine, On or Off, with its load, agents and version from its
+   or a browser joins too.
+2. **Shared or not** is the one thing a device's person sets about whose work it takes (Shared, below). A machine has no
+   On or Off: what stops a start on it is that it is offline, on a Handline too old or too new, without the login or CLI,
+   out of usage, or at its CPU limit. The main computer's own sessions are taken back only when its device is revoked, its
+   person leaves the cluster, or a person moves its workspace off it while it is offline (section 3).
+3. **Starts held:** the daemon alone decides whether work can start anywhere and says why not in one place,
+   `daemon.status` `starts_held`: `hold` while new work is paused (`daemon.pause`, the owner's). A waiting agent's status
+   gives the same reason. An agent whose workspace's machine cannot take its session waits, its status naming that machine
+   ("MacBook Air is offline", "Mac mini is at its CPU limit"), and a person's message to it waits too (section 7).
+4. **What stops a machine:** `node.status` lists every machine, with its load, agents and version from its
    newest heartbeat, the main computer's own as any other's; `devices.list` keeps only what was paired. `blockers` is the answer
    placement gives each agent whose workspace is there, one row a reason with the agents it stops: no login of their
    vendor, their CLI not installed, a Handline too old (or too new) for the main computer's, none of their accounts able to start, the
-   CPU limit, a move under way; and commits not copied to the main computer yet. A machine is refused On only by a row that stops every
-   agent of the team (`all`).
+   CPU limit, a move under way; and commits not copied to the main computer yet. A row that stops every agent of the team says so (`all`).
 5. **Accounts:** a runner uses the accounts logged in on it; the main computer's logins are never copied. An account
    logged in on two devices is one account, and its sessions on both count. A Claude login is known by its email; a Codex
    login's is not read, so the app logs each account in to a folder of its own there, and one made on the machine by hand
@@ -103,7 +97,7 @@ main computer.
    the path, and with that machine offline the read says so ("MacBook Air is offline"). Its files are read and written
    there the same way (`fileon`, over `runner.file`): the file view and editor, the shared docs and their watch, the @ menu's
    file list, and the untracked files of the Desk diff.
-   **Move to** (`workspace.move`, both machines On and online, the target's wire compatible with the main computer's) moves a project: its agents' new turns are held, the move waits
+   **Move to** (`workspace.move`, both machines online, the target's wire compatible with the main computer's) moves a project: its agents' new turns are held, the move waits
    until none has a turn running (up to 10 minutes), closes each session at its prompt and lets it go from that machine, copies
    the folders whole and each worktree as git keeps it plus its uncommitted changes (git-ignored files of a worktree stay behind)
    to the same paths on the target, and sets `machine`; the agents' next sessions start there from their handoffs. A path already

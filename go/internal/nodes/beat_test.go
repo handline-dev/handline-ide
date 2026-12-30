@@ -32,7 +32,7 @@ func registry(t *testing.T) *Registry {
 	t.Cleanup(func() { d.Close() })
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_n1', 'p1', 'box', 'h1', 1)",
-		"INSERT INTO nodes(id, joined_at, working, device) VALUES('n1', 1, 1, 'dev_n1')",
+		"INSERT INTO nodes(id, joined_at, device) VALUES('n1', 1, 'dev_n1')",
 		"INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('bob', 'n1', '%1', 1)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at) VALUES(1, 'one', 'bob', 'p1', 1, 'p1', 1)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('bob', 'RUNNING', 1, 1)",
@@ -131,19 +131,11 @@ func TestTakesNeedsAHeartbeatTheVersionAndOn(t *testing.T) {
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v1"}}
 	if why := r.Takes("n1"); !why.None() {
-		t.Fatalf("heard, on the master's version, On: %q", why)
-	}
-	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 0 WHERE id = 'n1'")
-	if why := r.Takes("n1"); why.Cause != SetOff {
-		t.Fatalf("off: %q", why)
+		t.Fatalf("heard, on the master's version: %q", why)
 	}
 	r.Self = "m0"
 	if why := r.Takes("m0"); !why.None() {
 		t.Fatalf("the master's own, no row yet: %q", why)
-	}
-	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working) VALUES('m0', 1, 0)")
-	if why := r.Takes("m0"); why.Cause != SetOff {
-		t.Fatalf("the master's own, off: %q", why)
 	}
 	r.DB.Close()
 	if why := r.Takes("m0"); !why.None() {
@@ -173,7 +165,7 @@ func TestARunnersAccountsAreTheBoardsByEmail(t *testing.T) {
 		return b, nil
 	}
 	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ann', 'owner', 0), (2, 'Kim', 'member', 0)",
-		"UPDATE nodes SET person = 1 WHERE id = 'n1'", "INSERT INTO nodes(id, joined_at, working, person) VALUES('n2', 1, 1, 1), ('n3', 1, 1, 2)"} {
+		"UPDATE nodes SET person = 1 WHERE id = 'n1'", "INSERT INTO nodes(id, joined_at, person) VALUES('n2', 1, 1), ('n3', 1, 2)"} {
 		if _, err := r.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
@@ -197,7 +189,7 @@ func TestARunnersAccountsAreTheBoardsByEmail(t *testing.T) {
 		t.Fatalf("n3: %v, owners %v", got, owner)
 	}
 	// A machine whose person cannot be found makes no account.
-	if _, err := r.DB.Exec("INSERT INTO nodes(id, joined_at, working) VALUES('n4', 1, 1)"); err != nil {
+	if _, err := r.DB.Exec("INSERT INTO nodes(id, joined_at) VALUES('n4', 1)"); err != nil {
 		t.Fatal(err)
 	}
 	r.Hear("n4", runner.Beat{Accounts: []runner.BeatAccount{{Name: "z", Email: "z@x", Dir: "accounts/k1/.claude"}}}, now)
@@ -245,14 +237,9 @@ func TestAWakeWaitsForARunnerThatCannotStartTheAgentNow(t *testing.T) {
 	if why := r.WaitFor("bob", "n1"); why != NotAnswering {
 		t.Fatalf("heard but no link: %q", why)
 	}
-	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 0 WHERE id = 'n1'")
-	if why := r.WaitFor("bob", "n1"); why != SetOff || r.IsOff("bob", "n1") {
-		t.Fatalf("switched off with nowhere else to go is waited for: %q", why)
-	}
 	if why := r.WaitFor("bob", "n9"); why != "it is not a machine of this main computer" {
 		t.Fatalf("unknown: %q", why)
 	}
-	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 1 WHERE id = 'n1'")
 	r.mu.Lock()
 	r.links = map[string]*rpc.Conn{"n1": nil}
 	r.mu.Unlock()
@@ -328,7 +315,7 @@ func TestTerminalsAskRunnersHoldingSessionsOrLinkedAndNeverAnOfflineOne(t *testi
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
-	if _, err := r.DB.Exec("INSERT INTO nodes(id, joined_at, working) VALUES('n2', 1, 0)"); err != nil {
+	if _, err := r.DB.Exec("INSERT INTO nodes(id, joined_at) VALUES('n2', 1)"); err != nil {
 		t.Fatal(err)
 	}
 	r.mu.Lock()
@@ -484,7 +471,7 @@ func TestARunnersHeartbeatsAreKeptPerMinute(t *testing.T) {
 	r.Devices.Flush(base + 180 + 30)
 	var idle int
 	err := r.DB.QueryRow(`SELECT COUNT(*) FROM device_minutes air JOIN device_minutes mini ON mini.minute = air.minute
-		WHERE air.node = 'n1' AND air.working = 1 AND air.cpu_avg < 25 AND mini.node = 'master' AND mini.cpu_avg * mini.cores / 100 >= 10`).Scan(&idle)
+		WHERE air.node = 'n1' AND air.cpu_avg < 25 AND mini.node = 'master' AND mini.cpu_avg * mini.cores / 100 >= 10`).Scan(&idle)
 	if err != nil || idle != 1 {
 		t.Fatalf("idle minutes = %d %v, want 1", idle, err)
 	}

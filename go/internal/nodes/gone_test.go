@@ -5,10 +5,9 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/runner"
-	"github.com/handline/handline/go/kit/storetest"
 )
 
-// A machine is gone while it is set to Off or has been offline long; dropping a session there removes its row, so the runner's later
+// A machine is gone while it has been offline long; dropping a session there removes its row, so the runner's later
 // calls for the agent are refused.
 func TestAGoneMachineHasItsSessionDropped(t *testing.T) {
 	r := registry(t)
@@ -21,15 +20,6 @@ func TestAGoneMachineHasItsSessionDropped(t *testing.T) {
 	r.SetClock(func() time.Time { return now.Add(OfflineAfter + time.Minute) })
 	if why := r.Gone("n1"); why != "offline" {
 		t.Fatalf("offline: %q", why)
-	}
-	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 0 WHERE id = 'n1'")
-	if why := r.Gone("n1"); why != "offline" {
-		t.Fatalf("offline wins over Off, a machine that cannot answer: %q", why)
-	}
-	r.SetClock(func() time.Time { return now })
-	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 0 WHERE id = 'n1'")
-	if why := r.Gone("n1"); why != "set to Off" {
-		t.Fatalf("off: %q", why)
 	}
 	if err := r.DropSession("bob", "n1"); err != nil {
 		t.Fatal(err)

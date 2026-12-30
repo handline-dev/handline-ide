@@ -411,7 +411,7 @@ func TestStopCase8ARunnerAgentsForwardedSessionStartEndsTheCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.ft.live["box:%3"] = true
-	if _, err := r.p.db.Exec("INSERT INTO nodes(id, joined_at, working) VALUES('box', 1, 1)"); err != nil {
+	if _, err := r.p.db.Exec("INSERT INTO nodes(id, joined_at) VALUES('box', 1)"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.p.db.Exec("INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES(?, 'box', '%3', 1)", r.agent); err != nil {

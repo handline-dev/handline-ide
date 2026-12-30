@@ -143,7 +143,7 @@ A paired phone sets its own notices: level, batching, quiet days and hours. Call
 
 ### `node.status`
 
-The machines of this master, its own first: each one's switch, link, version, load, agents and what stops work there. Read only. Every machine of the cluster, On or Off (the on setting), the master's own first.
+The machines of this master, its own first: each one's link, version, load, agents and what stops work there. Read only. Every machine of the cluster, the master's own first.
 
 ### `node.sessions.stop`
 

@@ -636,7 +636,7 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	if row == nil {
 		return false, "it has never been started", nil
 	}
-	if m.leaveGoneSession(agent, st, goneOpts{ClearTask: true, Force: o.Force}) { // its machine cannot be asked to end it: this is where it starts again
+	if m.leaveGoneSession(agent, st, goneOpts{ClearTask: true}) { // its machine cannot be asked to end it: this is where it starts again
 		row = must(db.GetAgentState(m.Q, agent))
 	}
 	live := !(row.ClosedAt.Valid && row.ClosedAt.Int64 != 0)
@@ -722,7 +722,7 @@ func (m *Manager) restartHeld(agent string) string {
 // (CloseFresh). The wake is owed until a session is up, as any restart's is.
 func (m *Manager) RestartHung(agent string, st SessionStatus, fresh bool, by, cause string) (ok bool, said string, err error) {
 	defer catch(&err)
-	if m.leaveGoneSession(agent, st, goneOpts{ClearTask: true, Force: true}) {
+	if m.leaveGoneSession(agent, st, goneOpts{ClearTask: true}) {
 		return m.RestartAgent(agent, st, RestartOpts{Fresh: fresh, By: by, Cause: cause})
 	}
 	if why := m.restartHeld(agent); why != "" {

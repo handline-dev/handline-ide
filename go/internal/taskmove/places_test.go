@@ -26,10 +26,10 @@ func TestPlacesUsesMovePolicyAndDoesNotShowOtherPeoplesPrivateMachines(t *testin
 		t.Fatal(err)
 	}
 	for _, node := range []string{"old", "own", "shared", "private", "off"} {
-		storetest.Exec(t, q, "INSERT INTO nodes(id, joined_at, working) VALUES(?, 1, 1)", node)
+		storetest.Exec(t, q, "INSERT INTO nodes(id, joined_at) VALUES(?, 1)", node)
 	}
 	offline := false
-	p := Policy{DB: q, Self: "self", Offline: func(string) (string, bool) { return "old", offline }, IsOn: func(string) (bool, error) { return true, nil },
+	p := Policy{DB: q, Self: "self", Offline: func(string) (string, bool) { return "old", offline }, Known: func(string) (bool, error) { return true, nil },
 		PickFor: func(string, string) (string, error) { return "shared", nil },
 		ShareOf: func(node string) (nodes.Share, error) {
 			switch node {
@@ -42,7 +42,7 @@ func TestPlacesUsesMovePolicyAndDoesNotShowOtherPeoplesPrivateMachines(t *testin
 			}
 		}, Takes: func(node string) hold.Reason {
 			if node == "off" {
-				return hold.Reason{Kind: hold.DeviceOff}
+				return hold.Reason{Kind: hold.DeviceOffline}
 			}
 			return hold.Reason{}
 		}}

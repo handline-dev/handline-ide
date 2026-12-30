@@ -144,7 +144,7 @@ func rig(t *testing.T) *rigged {
 	t.Cleanup(func() { d.Close() })
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_m0', 'p1', 'Mac mini', 'h0', 1), ('dev_r1', 'p1', 'MacBook Air', 'h1', 1)",
-		"INSERT INTO nodes(id, device, joined_at, working) VALUES('m0', 'dev_m0', 1, 1), ('r1', 'dev_r1', 2, 1)",
+		"INSERT INTO nodes(id, device, joined_at) VALUES('m0', 'dev_m0', 1), ('r1', 'dev_r1', 2)",
 		"INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(1, 'shop', '/w/shop', 1, 'm0')",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'bob', 'p1', 1), (2, 1, 'ann', 'p1', 1)",
 	} {
@@ -278,10 +278,6 @@ func TestAMoveFromOrToAMachineOffOrOfflineIsRefusedWithWords(t *testing.T) {
 	}
 	r.m.State = func(string) nodes.State { return nodes.State{Since: time.Now(), Why: nodes.DownNotLinked} }
 	if _, err := r.m.Move("shop", "r1"); err == nil || !strings.HasSuffix(err.Error(), "MacBook Air is offline: shop can move there when it is back.") {
-		t.Fatalf("err %v", err)
-	}
-	storetest.Exec(t, r.m.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
-	if _, err := r.m.Move("shop", "r1"); err == nil || !strings.Contains(err.Error(), "MacBook Air is set to Off") {
 		t.Fatalf("err %v", err)
 	}
 	if _, err := r.m.Move("shop", "m0"); err == nil || !strings.Contains(err.Error(), "shop is on Mac mini already") {

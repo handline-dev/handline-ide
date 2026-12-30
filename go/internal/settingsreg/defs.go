@@ -223,7 +223,6 @@ var Defs = []Def{
 	{Key: "icon", Label: "Icon", Group: "Workspace", Scopes: ws, Kind: Text, Default: "", store: storeWS},
 	{Key: "tint", Label: "Tint", Group: "Workspace", Scopes: ws, Kind: Int, Max: team.WorkspaceTints - 1, store: storeWS},
 	// Devices: a machine's node row
-	Def{Key: "on", Label: "On", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
 	Def{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, Allowed: placement.CPULimits, store: storeNode},
 	Def{Key: "cellular_limit", Label: "Limit on cellular data", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
 	// Sharing: a machine shared

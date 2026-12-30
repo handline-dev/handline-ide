@@ -105,8 +105,6 @@ func (e *Env) startsHeld() any {
 	switch pause.StartsHeld(e.DB, time.Now()).First().Kind {
 	case hold.Paused:
 		return "hold"
-	case hold.NoDeviceOn:
-		return "no_device_on"
 	}
 	return nil
 }

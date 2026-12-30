@@ -61,7 +61,7 @@ func (s *MemStore) Rejoin(d Device, tokenHash, self string) (Device, bool, error
 					delete(s.byHash, h)
 				}
 			}
-			old.Kind, old.Address, old.On = d.Kind, d.Address, true
+			old.Kind, old.Address = d.Kind, d.Address
 			if d.AccountDevice != "" {
 				old.AccountDevice, old.EncPub = d.AccountDevice, d.EncPub
 			}
@@ -133,16 +133,12 @@ func (s *MemStore) SetClient(id, client string) error {
 	return nil
 }
 
-// SetNode keeps only the switch: a MemStore has no node rows to hold a memory cap.
-func (s *MemStore) SetNode(id, person string, n NodeSet) (bool, error) {
+// SetNode keeps nothing: a MemStore has no node rows to hold a machine's settings.
+func (s *MemStore) SetNode(id, person string, _ NodeSet) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	d, ok := s.byID[id]
-	if ok = ok && d.Node != "" && d.Person == person; ok && n.On != nil {
-		d.On = *n.On
-		s.byID[id] = d
-	}
-	return ok, nil
+	return ok && d.Node != "" && d.Person == person, nil
 }
 
 func (s *MemStore) Rename(id, name string) (bool, error) {

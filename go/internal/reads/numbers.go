@@ -84,7 +84,7 @@ func (e *Env) numbers(now time.Time, days int) (map[string]any, error) {
 			}
 		}
 	}
-	working, err := queryOne(e.DB, "SELECT COUNT(*) AS n FROM nodes WHERE working = 1")
+	working, err := queryOne(e.DB, "SELECT COUNT(*) AS n FROM nodes")
 	if err != nil {
 		return nil, err
 	}

@@ -33,7 +33,7 @@ func TestDeviceLoginNeedsFollowHeldWorkAndPreviewAnEmptyTarget(t *testing.T) {
 		}
 	}
 	write("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Member', 'member', 0)")
-	write("INSERT INTO nodes(id, joined_at, working) VALUES(?, 1, 1), ('runner', 2, 1)", reg.Self)
+	write("INSERT INTO nodes(id, joined_at) VALUES(?, 1), ('runner', 2)", reg.Self)
 	if _, err := (team.Accounts{Home: home, Owner: "p1"}).Add("primary", "claude"); err != nil {
 		t.Fatal(err)
 	}

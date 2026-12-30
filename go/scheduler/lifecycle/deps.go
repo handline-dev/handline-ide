@@ -226,7 +226,7 @@ type Manager struct {
 	// LoadHeld is every reason the start gate (the pause, then the agent's machine) holds the daemon's own start of an agent, none when
 	// nothing does (loadgate); nil holds nothing.
 	LoadHeld func(agent string) hold.List
-	// CannotStart is why agent's machine can start no session of its now, whatever its load (it is set to Off, its workspace is moving):
+	// CannotStart is why agent's machine can start no session of its now, whatever its load (it is offline, its workspace is moving):
 	// a restart does not end the one that runs. None when it can; nil holds nothing.
 	CannotStart func(agent string) hold.Reason
 	// Relocates is whether agent's open session is on a machine its task may not start on (placement.Placer.Relocates); nil is never.
@@ -364,11 +364,9 @@ func (m *Manager) holds(agent string, why hold.List) (held hold.List, passes *db
 type RunnersPort interface {
 	// WaitFor is why a wake waits for node before it starts agent there, "" when node can start it now.
 	WaitFor(agent, node string) string
-	// IsOff is whether node is set to Off and another machine can take agent: nothing waits for it, a wake starts fresh where placement puts it.
-	IsOff(agent, node string) bool
 	// NodeName is the name of node, "" being this machine.
 	NodeName(node string) string
-	// Gone is why node cannot run a session now and will not soon (set to Off, or offline for long), "" when it can or is this machine.
+	// Gone is why node cannot run a session now and will not soon (offline for long), "" when it can or is this machine.
 	Gone(node string) string
 	// DropSession forgets agent's session on node without asking node: its runner is told to end it when it is heard again.
 	DropSession(agent, node string) error

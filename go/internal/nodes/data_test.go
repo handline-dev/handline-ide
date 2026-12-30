@@ -154,7 +154,7 @@ func TestAMachineThatCannotOpenTheBoardDoesNotTakeOver(t *testing.T) {
 func TestOnlyASharedMachineKeepsACopyAnOwnersUnsharedOneDoesNot(t *testing.T) {
 	r := ownersRegistry(t)
 	storetest.Exec(t, r.DB, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Sam', 'member', 0)")
-	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working, person, share, door) VALUES('shared', 2, 1, 2, 'team', '10.0.0.3:1'), ('mine', 3, 1, 1, NULL, '10.0.0.4:1')")
+	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, person, share, door) VALUES('shared', 2, 2, 'team', '10.0.0.3:1'), ('mine', 3, 1, NULL, '10.0.0.4:1')")
 	r.Copy.pulled("shared", 7)
 	r.Copy.pulled("mine", 9)
 	current(r, "shared", "mine")
@@ -188,7 +188,7 @@ func TestOnlyASharedMachineIsToldTheStores(t *testing.T) {
 	r.Copy.Stores = func() []string { return []string{"p1", "p2"} }
 	r.Copy.StoreDir = func(person string) string { return t.TempDir() }
 	storetest.Exec(t, r.DB, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
-	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working, person) VALUES('n2', 2, 1, 2)")
+	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, person) VALUES('n2', 2, 2)")
 	for node, want := range map[string][]string{"n1": {"p1", "p2"}, "n2": {}} {
 		link := &rpc.Conn{}
 		r.links[node] = link

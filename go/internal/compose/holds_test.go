@@ -163,18 +163,6 @@ func TestTheFounderReasonsAndABlockingTaskHoldAndClearAcrossARestart(t *testing.
 	if err := pause.Clear(r.p.db); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.p.db.Exec("INSERT INTO nodes(id, joined_at, working) VALUES('n1', 1, 0)"); err != nil {
-		t.Fatal(err)
-	}
-	if got := holdsOf(r.p); got.First().Kind != hold.NoDeviceOn {
-		t.Fatalf("no device On: %v", got)
-	}
-	if _, err := r.p.db.Exec("UPDATE nodes SET working = 1"); err != nil {
-		t.Fatal(err)
-	}
-	if got := holdsOf(r.p); len(got) != 0 {
-		t.Fatalf("a device switched On left it held: %v", got)
-	}
 	// A task the current one waits on.
 	exec := func(q sqltext.SQL, args ...any) {
 		t.Helper()

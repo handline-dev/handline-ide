@@ -19,7 +19,7 @@ var kinds = map[string]bool{"ios": true, "android": true, "web": true, "desktop"
 // nodeID is what a node id may be: the 16 hex digits NodeID makes, with room.
 var nodeID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
-// lends are the kinds that lend their machine: they redeem with its node id and are On or Off.
+// lends are the kinds that lend their machine: they redeem with its node id.
 var lends = map[string]bool{"mac": true, "server": true}
 
 // JoinShape is what a joining device says it is, read as device.redeem reads it: a kind this daemon does not know is none, a mac or a

@@ -6,12 +6,11 @@ import (
 	"database/sql"
 )
 
-// Keep writes node's minute of CPU (device_minutes): its average and peak in percent of the whole machine, its cores, and
-// whether it is On now (nodes.working; a device with no node row reads On).
+// Keep writes node's minute of CPU (device_minutes): its average and peak in percent of the whole machine and its cores.
 func Keep(q *sql.DB, minute int64, node string, avg, peak float64, cores int) error {
-	_, err := q.ExecContext(context.Background(), `INSERT OR REPLACE INTO device_minutes(minute, node, cpu_avg, cpu_max, cores, working)
-		VALUES (?, ?, ?, ?, ?, COALESCE((SELECT working FROM nodes WHERE id = ?), 1))`,
-		minute, node, avg, peak, cores, node)
+	_, err := q.ExecContext(context.Background(), `INSERT OR REPLACE INTO device_minutes(minute, node, cpu_avg, cpu_max, cores)
+		VALUES (?, ?, ?, ?, ?)`,
+		minute, node, avg, peak, cores)
 	return err
 }
 

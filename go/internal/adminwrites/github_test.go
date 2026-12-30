@@ -118,7 +118,7 @@ func TestAPersonConnectsGitHubOnARunner(t *testing.T) {
 	}
 	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0)",
 		"INSERT INTO people(id, display_name, role, created_at) VALUES(3, 'Lee', 'member', 0)",
-		"INSERT INTO nodes(id, joined_at, working, person) VALUES('n-box', 1, 1, 1), ('n-lees', 1, 1, 3)",
+		"INSERT INTO nodes(id, joined_at, person) VALUES('n-box', 1, 1), ('n-lees', 1, 3)",
 		"UPDATE workspaces SET machine = 'n-box'"} {
 		if _, err := r.e.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)

@@ -17,12 +17,8 @@ type Kind string
 const (
 	// Paused: the founder's pause holds new work (Until, 0 for until a resume).
 	Paused Kind = "paused"
-	// NoDeviceOn: every device of the cluster is switched Off.
-	NoDeviceOn Kind = "no_device_on"
 	// WorkspaceMoving: the agent's workspace is moving to another device.
 	WorkspaceMoving Kind = "workspace_moving"
-	// DeviceOff: its device is set to Off.
-	DeviceOff Kind = "device_off"
 	// DeviceOffline: its device is down or not linked.
 	DeviceOffline Kind = "device_offline"
 	// DeviceUnfit: its device cannot run the agent (its Handline version, a tool not installed there).
@@ -48,18 +44,17 @@ const (
 const HeldPrefix = "Waiting: "
 
 const (
-	noDeviceOnText = HeldPrefix + "every device is Off. It starts when a device is switched On."
-	pausedText     = HeldPrefix + "new work is paused"
-	deviceEnd      = " It starts when its machine can take it."
-	busyEnd        = " It starts by itself when it calms down."
-	accountEnd     = " It starts when an account can take it."
+	pausedText = HeldPrefix + "new work is paused"
+	deviceEnd  = " It starts when its machine can take it."
+	busyEnd    = " It starts by itself when it calms down."
+	accountEnd = " It starts when an account can take it."
 )
 
 // Reason is one condition that holds. The zero Reason is none.
 type Reason struct {
 	Kind Kind
 	// Device is the node id of the device at fault, Name its name; Cause is what is wrong with it as a clause to follow its name
-	// ("it is set to Off", "it is offline"), or the whole words when the kind has no device.
+	// ("it is offline"), or the whole words when the kind has no device.
 	Device, Name, Cause string
 	// Account and Vendor are the account walled, or the vendor nothing is logged in for.
 	Account, Vendor string
@@ -72,7 +67,7 @@ type Reason struct {
 // None is whether r holds nothing.
 func (r Reason) None() bool { return r.Kind == "" }
 
-// Clause is what is wrong, said of the device by name: "Mac mini is set to Off", "MacBook Air: codex not installed".
+// Clause is what is wrong, said of the device by name: "Mac mini is offline", "MacBook Air: codex not installed".
 func (r Reason) Clause() string {
 	if r.Name == "" {
 		return strings.TrimRight(r.Cause, ".")
@@ -89,8 +84,6 @@ func (r Reason) Text() string {
 	switch r.Kind {
 	case "":
 		return ""
-	case NoDeviceOn:
-		return noDeviceOnText
 	case Paused:
 		if r.Until == 0 {
 			return pausedText + ". It starts when new work is resumed."
@@ -112,10 +105,10 @@ func (r Reason) String() string { return r.Text() }
 // Starts is whether the reason holds the start of a session; BlockedBy holds a task, which a session at its prompt waits on.
 func (r Reason) Starts() bool { return !r.None() && r.Kind != BlockedBy }
 
-// OnMachine is whether r is a condition of the device the session would open on: it is moving, off, offline, unfit, or has no login or no account to start on.
+// OnMachine is whether r is a condition of the device the session would open on: it is moving, offline, unfit, or has no login or no account to start on.
 func (r Reason) OnMachine() bool {
 	switch r.Kind {
-	case WorkspaceMoving, DeviceOff, DeviceOffline, DeviceUnfit, ToolMissing, NotLoggedIn, NoAccount:
+	case WorkspaceMoving, DeviceOffline, DeviceUnfit, ToolMissing, NotLoggedIn, NoAccount:
 		return true
 	}
 	return false
@@ -123,7 +116,7 @@ func (r Reason) OnMachine() bool {
 
 // HoldsAll is whether the reason holds even a person's message and a force start: nothing could run it. The pause and the CPU limit are
 // what a person passes, and a wall or a blocking task is no condition of a start.
-func (r Reason) HoldsAll() bool { return r.Kind == NoDeviceOn || r.OnMachine() }
+func (r Reason) HoldsAll() bool { return r.OnMachine() }
 
 // IsPause is whether r is the founder's pause.
 func (r Reason) IsPause() bool { return r.Kind == Paused }
@@ -183,7 +176,7 @@ func Waiting(why string) bool {
 	if !strings.HasPrefix(why, HeldPrefix) {
 		return false
 	}
-	return why == noDeviceOnText || strings.HasSuffix(why, deviceEnd) || strings.HasSuffix(why, accountEnd) || strings.HasSuffix(why, busyEnd)
+	return strings.HasSuffix(why, deviceEnd) || strings.HasSuffix(why, accountEnd) || strings.HasSuffix(why, busyEnd)
 }
 
 // WaitingOnDevice is whether a launch's answer says nothing could run it: Waiting that no person's message passes.

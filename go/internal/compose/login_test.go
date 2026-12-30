@@ -108,7 +108,7 @@ func TestRunnerLoginRecoveryUsesAFreshHeartbeatForTheFailedFolder(t *testing.T) 
 	registry := nodes.New(board, accounts.Home)
 	registry.AccountFor = func(team.MachineFolder) (string, error) { return "acct", nil }
 	for _, stmt := range []sqltext.SQL{
-		"INSERT INTO nodes(id, joined_at, working) VALUES('runner', 1, 1)",
+		"INSERT INTO nodes(id, joined_at) VALUES('runner', 1)",
 		"INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('a', 'runner', '%1', 1)",
 		"INSERT INTO agent_state(agent, account, state, updated) VALUES('a', 'acct', 'IDLE', 1)",
 	} {

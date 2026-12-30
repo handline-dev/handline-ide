@@ -87,13 +87,13 @@ func TestMachinesAreTheNodesThatMadeCallsThatDay(t *testing.T) {
 	day := time.Date(2026, 10, 23, 0, 0, 0, 0, time.Local)
 	at, before := day.Add(10*time.Hour).Unix(), day.Add(-time.Hour).Unix()
 	run(t, e, "INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, agent, node) VALUES('g', 's', 'r1', ?1, 'm', '/w', 1, 0, 0, 0, 0, 'bob', 'n1'), ('g', 's', 'r2', ?1, 'm', '/w', 1, 0, 0, 0, 0, 'bob', 'n2'), ('g', 's', 'r3', ?1, 'm', '/w', 1, 0, 0, 0, 0, 'bob', 'n1'), ('g', 's', 'r4', ?1, 'm', '/w', 1, 0, 0, 0, 0, 'bob', ''), ('g', 's', 'r5', ?2, 'm', '/w', 1, 0, 0, 0, 0, 'bob', '')", at, before)
-	run(t, e, "INSERT INTO nodes(id, joined_at, working) VALUES('n1', 1, 1), ('n2', 1, 1), ('n3', 1, 0)")
+	run(t, e, "INSERT INTO nodes(id, joined_at) VALUES('n1', 1), ('n2', 1), ('n3', 1)")
 	got, err := e.numbers(day.Add(15*time.Hour), 2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	days := got["days"].([]any)
-	if days[0].(map[string]any)["machines"] != nil || days[1].(map[string]any)["machines"] != int64(2) || got["working_machines"] != int64(2) {
+	if days[0].(map[string]any)["machines"] != nil || days[1].(map[string]any)["machines"] != int64(2) || got["working_machines"] != int64(3) {
 		t.Fatalf("%v", got)
 	}
 	// a past day is kept numbersKeepS, then read again

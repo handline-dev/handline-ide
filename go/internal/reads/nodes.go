@@ -79,7 +79,7 @@ func orNull[T any](p *T) any {
 	return *p
 }
 
-// nodeStatus is node.status: every machine of this master, On or Off, its own first. This daemon is the master, so its own row is
+// nodeStatus is node.status: every machine of this master, its own first. This daemon is the master, so its own row is
 // master, self and online; another is online while its heartbeat comes.
 func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 	self := joined.NodeIDOf(e.Home)
@@ -92,7 +92,7 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rs, err := e.DB.QueryContext(context.Background(), `SELECT n.id, n.person, d.name, n.joined_at, n.last_seen, n.master_number, n.working, n.device,
+	rs, err := e.DB.QueryContext(context.Background(), `SELECT n.id, n.person, d.name, n.joined_at, n.last_seen, n.master_number, n.device,
 		n.cpu_limit_pct, n.cellular_limit, n.door, COALESCE(n.door_fp, '') FROM nodes n LEFT JOIN devices d ON d.id = n.device ORDER BY n.id != ?, n.joined_at, n.id`, self)
 	if err != nil {
 		return nil, err
@@ -103,12 +103,12 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 	for rs.Next() {
 		var id string
 		var name sql.NullString
-		var on, cellular bool
+		var cellular bool
 		var person, seen, cpuLimit sql.NullInt64
 		var device, door sql.NullString
 		var fp string
 		var joined, master int64
-		if err := rs.Scan(&id, &person, &name, &joined, &seen, &master, &on, &device, &cpuLimit, &cellular, &door, &fp); err != nil {
+		if err := rs.Scan(&id, &person, &name, &joined, &seen, &master, &device, &cpuLimit, &cellular, &door, &fp); err != nil {
 			return nil, err
 		}
 		if !name.Valid { // the master's own row before it has a device, as db.NodeName names it
@@ -125,7 +125,7 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 			number = master
 		}
 		row := map[string]any{"id": id, "person": who, "name": name.String, "joined_at": ts(joined), "last_seen": last,
-			"master_number": master, "master": id == self, "self": id == self, "online": id == self, "on": on, "blockers": []any{},
+			"master_number": master, "master": id == self, "self": id == self, "online": id == self, "on": true, "blockers": []any{},
 			"workspaces": held[id], "device": nil, "cpu_limit_pct": nil, "cellular_limit": cellular, "door": nil}
 		var f NodeFacts
 		if e.Node != nil {
@@ -190,7 +190,7 @@ func workspacesByNode(db *sql.DB) (map[string]int, error) {
 	return out, rs.Err()
 }
 
-// Machines is how many machines the cluster has, On or Off, as node.status lists them.
+// Machines is how many machines the cluster has, as node.status lists them.
 func Machines(db *sql.DB) (int, error) {
 	var n int
 	err := db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM nodes").Scan(&n)

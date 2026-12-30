@@ -17,10 +17,8 @@ func TestTheMachinesCPUIsKeptPerMinuteForItsDevice(t *testing.T) {
 	}
 	db.SetMaxOpenConns(1)
 	for _, q := range []sqltext.SQL{
-		`CREATE TABLE nodes (id TEXT PRIMARY KEY, working INTEGER NOT NULL)`,
-		`INSERT INTO nodes VALUES ('m', 0)`,
 		`CREATE TABLE device_minutes (minute INTEGER NOT NULL, node TEXT NOT NULL, cpu_avg REAL NOT NULL, cpu_max REAL NOT NULL,
-			cores INTEGER NOT NULL, working INTEGER NOT NULL, PRIMARY KEY (minute, node))`,
+			cores INTEGER NOT NULL, PRIMARY KEY (minute, node))`,
 	} {
 		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
@@ -57,18 +55,18 @@ func TestTheMachinesCPUIsKeptPerMinuteForItsDevice(t *testing.T) {
 	sample(base + 180)            // two minutes with no sample between
 	devs.Flush(base + 185)
 	var avg, peak float64
-	var cores, on int
-	if err := db.QueryRow("SELECT cpu_avg, cpu_max, cores, working FROM device_minutes WHERE node = 'm' AND minute = ?", base).
-		Scan(&avg, &peak, &cores, &on); err != nil {
+	var cores int
+	if err := db.QueryRow("SELECT cpu_avg, cpu_max, cores FROM device_minutes WHERE node = 'm' AND minute = ?", base).
+		Scan(&avg, &peak, &cores); err != nil {
 		t.Fatal(err)
 	}
 	full := 200 / float64(runtime.NumCPU())
-	if cores != runtime.NumCPU() || on != 0 || peak < full-1 || peak > full+1 || avg < full/2-1 || avg > full/2+1 {
-		t.Errorf("avg %v peak %v cores %d on %d, want %v %v %d 0", avg, peak, cores, on, full/2, full, runtime.NumCPU())
+	if cores != runtime.NumCPU() || peak < full-1 || peak > full+1 || avg < full/2-1 || avg > full/2+1 {
+		t.Errorf("avg %v peak %v cores %d, want %v %v %d", avg, peak, cores, full/2, full, runtime.NumCPU())
 	}
-	if err := db.QueryRow("SELECT cpu_avg, cores, working FROM device_minutes WHERE node = 'r'").Scan(&avg, &cores, &on); err != nil ||
-		avg != 60 || cores != 8 || on != 1 {
-		t.Errorf("a device with no node row: avg %v cores %d on %d %v, want both readings' 60, 8 and On", avg, cores, on, err)
+	if err := db.QueryRow("SELECT cpu_avg, cores FROM device_minutes WHERE node = 'r'").Scan(&avg, &cores); err != nil ||
+		avg != 60 || cores != 8 {
+		t.Errorf("a device with no node row: avg %v cores %d %v, want both readings' 60 and 8", avg, cores, err)
 	}
 	if n := count(); n != 2 {
 		t.Errorf("%d rows, want one per device for the first minute and none for the minutes with no sample", n)

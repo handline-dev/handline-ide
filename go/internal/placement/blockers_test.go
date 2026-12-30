@@ -92,8 +92,6 @@ func TestBlockersAreWhatStopsEachAgentsStart(t *testing.T) {
 	beat(p, both, refused, codex)
 	refusedRow := Blocker{Kind: nodes.WhyLogin, Text: "Claude login refused", Vendor: "claude", Agents: []string{"a1"}}
 	blocks(t, "the Claude login refused", p.Blockers("r1", all), refusedRow)
-	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
-	blocks(t, "set to Off, read as if it were On", p.Blockers("r1", all), refusedRow)
 	storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a1', 'IDLE', 1, 'r1:%1')")
 	blocks(t, "with a session open the agent is not stopped", p.Blockers("r1", all))
 }

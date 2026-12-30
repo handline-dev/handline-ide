@@ -205,7 +205,6 @@ func (d *Daemon) wireDevices() {
 		}
 	}
 	d.dev.Update, d.dev.Renamed = d.updateDevice, d.nodesChanged
-	d.dev.Switched = func(string) { d.pauseChanged(true) } // a machine switched On lets what no device On held go at once
 	d.dev.MakeMaster = d.makeMaster
 	d.wirePairActions()
 	d.dev.WorksFor, d.dev.FirstOwner = d.worksFor, d.firstOwner

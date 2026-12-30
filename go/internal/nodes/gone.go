@@ -3,11 +3,9 @@ package nodes
 import (
 	"context"
 	"fmt"
-
-	"github.com/handline/handline/go/kit/hold"
 )
 
-// Gone is why node cannot run a session now and will not soon: it is set to Off, or it has been offline long enough to be away (State.Away).
+// Gone is why node cannot run a session now and will not soon: it has been offline long enough to be away (State.Away).
 // "" for this machine and for one that is up.
 func (r *Registry) Gone(node string) string {
 	if node == "" || node == r.Self {
@@ -15,9 +13,6 @@ func (r *Registry) Gone(node string) string {
 	}
 	if r.State(node).Away(r.Now()) {
 		return "offline"
-	}
-	if r.Takes(node).Kind == hold.DeviceOff {
-		return "set to Off"
 	}
 	return ""
 }

@@ -116,7 +116,7 @@ func TestDeviceMoveTransfersTheTaskWithoutDisturbingTheTaker(t *testing.T) {
 		t.Fatal(err)
 	}
 	exec(t, q, "INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_old', 'p1', 'old', 'hash', 1)",
-		"INSERT INTO nodes(id, joined_at, working, device) VALUES('old', 1, 1, 'dev_old')")
+		"INSERT INTO nodes(id, joined_at, device) VALUES('old', 1, 'dev_old')")
 	if _, err := q.Exec("INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES(?, 'old', '%1', 0)", worker); err != nil {
 		t.Fatal(err)
 	}

@@ -88,7 +88,7 @@ func TestAMembersSetupIsKeptForTheirMachineNotTheRepoAtTheSamePathHere(t *testin
 		t.Fatal(err)
 	}
 	for _, q := range []sqltext.SQL{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
-		"INSERT INTO nodes(id, joined_at, working, person) VALUES('kims', 1, 1, 2)",
+		"INSERT INTO nodes(id, joined_at, person) VALUES('kims', 1, 2)",
 		"UPDATE accounts SET owner = 'p2' WHERE name = 'kims-seat'"} {
 		if _, err := r.e.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)

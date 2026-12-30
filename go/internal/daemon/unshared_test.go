@@ -23,7 +23,7 @@ func TestStopSessionsIsTheMachinesPersonsOrTheOwners(t *testing.T) {
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO people(id, role, display_name, created_at) VALUES(2, 'member', 'Bo', 1), (3, 'member', 'Cy', 1), (4, 'member', 'Di', 1)",
 		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_n1', 'p2', 'box', 'h1', 1)",
-		"INSERT INTO nodes(id, joined_at, working, device, person) VALUES('n1', 1, 1, 'dev_n1', 2)",
+		"INSERT INTO nodes(id, joined_at, device, person) VALUES('n1', 1, 'dev_n1', 2)",
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '/w/shop', 1)",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'ann', 'p3', 0), (2, 1, 'ben', 'p3', 0), (3, 1, 'cat', 'p3', 0)",
 		"INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('a1', 'n1', '%1', 1), ('a2', 'n1', '%2', 1), ('a3', 'n1', '%3', 1)",
@@ -70,7 +70,7 @@ func TestUnsharedPreviewListsWhatTheNarrowerShareWouldLeave(t *testing.T) {
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO people(id, role, display_name, created_at) VALUES(2, 'member', 'Bo', 1), (3, 'member', 'Cy', 1), (4, 'member', 'Di', 1)",
 		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_n1', 'p2', 'box', 'h1', 1)",
-		"INSERT INTO nodes(id, joined_at, working, device, person) VALUES('n1', 1, 1, 'dev_n1', 2)",
+		"INSERT INTO nodes(id, joined_at, device, person) VALUES('n1', 1, 'dev_n1', 2)",
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '/w/shop', 1)",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'ann', 'p3', 0), (2, 1, 'ben', 'p4', 0), (3, 1, 'cat', 'p2', 0)",
 		"INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('a1', 'n1', '%1', 1), ('a2', 'n1', '%2', 2), ('a3', 'n1', '%3', 3)",
@@ -113,7 +113,7 @@ func TestUnsharedPreviewListsWhatTheNarrowerShareWouldLeave(t *testing.T) {
 
 	// The main computer's own machine: its sessions are those open here.
 	storetest.Exec(t, db, "INSERT INTO people(id, role, display_name, created_at) VALUES(1, 'owner', 'Al', 1)")
-	storetest.Exec(t, db, "INSERT INTO nodes(id, joined_at, working, person) VALUES('m0', 1, 1, 1)")
+	storetest.Exec(t, db, "INSERT INTO nodes(id, joined_at, person) VALUES('m0', 1, 1)")
 	storetest.Exec(t, db, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(4, 1, 'dot', 'p1', 0)")
 	storetest.Exec(t, db, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a1', 'RUNNING', 1, '%9'), ('a4', 'RUNNING', 1, '%8')")
 	var stopped []string

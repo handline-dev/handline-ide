@@ -13,7 +13,7 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnOrOff(t *testing.T) {
+func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachine(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	id, err := db.NodeID(e.Home, e.DB)
@@ -22,9 +22,9 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 	run(t, e, "INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_a', 'p1', 'box', 'ha', 1), ('dev_b', 'p1', 'run', 'hb', 1), "+
 		"('dev_c', 'p1', 'off', 'hc', 1), ('dev_m', 'p1', 'mac', 'hm', 1)")
-	run(t, e, "INSERT INTO nodes(id, person, joined_at, working, device) VALUES('aaaa', 1, 50, 0, 'dev_a')") // sorts first by id, joined first
-	run(t, e, "INSERT INTO nodes(id, person, joined_at, working, door, door_fp, device) VALUES('bbbb', 1, 60, 1, '10.0.0.2:7777', 'ab', 'dev_b')")
-	run(t, e, "INSERT INTO nodes(id, person, joined_at, working, device) VALUES('cccc', 1, 70, 0, 'dev_c')")
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, device) VALUES('aaaa', 1, 50, 'dev_a')") // sorts first by id, joined first
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, door, door_fp, device) VALUES('bbbb', 1, 60, '10.0.0.2:7777', 'ab', 'dev_b')")
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, device) VALUES('cccc', 1, 70, 'dev_c')")
 	if err := db.KeepOwnNode(e.DB, id, 100); err != nil {
 		t.Fatal(err)
 	}
@@ -41,9 +41,9 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	self := `"device":"dev_m","cpu_limit_pct":null,"cellular_limit":true,"relayed":false,"metered":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null,"shared":false,"unshared_sessions":[]`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"workspaces":2,"door":null,` + self + `},` +
-		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"workspaces":0,"door":null,` + none("dev_a") + `},` +
+		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":true,"blockers":[],"workspaces":0,"door":null,` + none("dev_a") + `},` +
 		`{"id":"bbbb","person":"p1","name":"run","joined_at":"1970-01-01T00:01:00Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":true,"blockers":[],"workspaces":1,"door":{"addr":"10.0.0.2:7777","fp":"ab"},` + none("dev_b") + `},` +
-		`{"id":"cccc","person":"p1","name":"off","joined_at":"1970-01-01T00:01:10Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"workspaces":0,"door":null,` + none("dev_c") + `}]}`
+		`{"id":"cccc","person":"p1","name":"off","joined_at":"1970-01-01T00:01:10Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":true,"blockers":[],"workspaces":0,"door":null,` + none("dev_c") + `}]}`
 	if !sameJSON(string(b), want) {
 		t.Fatalf("%s", b)
 	}
@@ -79,7 +79,7 @@ func TestAMembersNodeStatusHidesTheLoadOfAnothersMachine(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0)")
-	run(t, e, "INSERT INTO nodes(id, person, joined_at, working) VALUES('bbbb', 1, 60, 1), ('cccc', 2, 70, 1)")
+	run(t, e, "INSERT INTO nodes(id, person, joined_at) VALUES('bbbb', 1, 60), ('cccc', 2, 70)")
 	cpu := 12
 	e.Node = func(string) NodeFacts {
 		return NodeFacts{Online: true, Version: "v1", CPU: &cpu, Cores: 8, RAMTotal: 1 << 30, UpdateTo: "v2",
@@ -119,7 +119,7 @@ func TestNodeStatusGivesEachMachineItsBlockers(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(4, 'shop', '/shop', 1)")
-	run(t, e, "INSERT INTO nodes(id, person, joined_at, working) VALUES('bbbb', 1, 60, 0)")
+	run(t, e, "INSERT INTO nodes(id, person, joined_at) VALUES('bbbb', 1, 60)")
 	e.NodeBlockers = func(node string, _ []string) any {
 		return []map[string]string{{"kind": "login", "text": node}}
 	}
@@ -138,7 +138,7 @@ func TestNodeStatusListsTheUnsharedSessionsOfAMachine(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_a', 'p1', 'box', 'ha', 1)")
-	run(t, e, "INSERT INTO nodes(id, person, joined_at, working, device) VALUES('aaaa', 1, 50, 0, 'dev_a')")
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, device) VALUES('aaaa', 1, 50, 'dev_a')")
 	if _, err := db.NodeID(e.Home, e.DB); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestNodeStatusListsTheUnsharedSessionsOfAMachine(t *testing.T) {
 func TestNodeStatusSaysToAMemberWhichMachinesAreShared(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	run(t, e, "INSERT INTO nodes(id, person, joined_at, working, share) VALUES('waits', 1, 50, 0, 'team'), ('approved', 1, 60, 0, 'team'), ('off', 1, 70, 0, 'off')")
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, share) VALUES('waits', 1, 50, 'team'), ('approved', 1, 60, 'team'), ('off', 1, 70, 'off')")
 	for node, state := range map[string]string{"waits": owners.ShareWaiting, "approved": owners.ShareApproved, "off": owners.ShareApproved} {
 		if _, err := owners.KeepShare(protected.New(e.Home), node, owners.ShareRecord{Person: "p1", State: state, By: "p1", At: 1}); err != nil {
 			t.Fatal(err)

@@ -2132,15 +2132,14 @@
        {
         "type": "string",
         "enum": [
-         "hold",
-         "no_device_on"
+         "hold"
         ]
        },
        {
         "type": "null"
        }
       ],
-      "description": "Why no new work starts anywhere in the cluster, null when it can: hold, new work is paused (daemon.pause); no_device_on, every machine is switched Off (the on setting). A waiting agent's status names the same reason. Absent on a daemon that does not serve it."
+      "description": "Why no new work starts anywhere in the cluster, null when it can: hold, new work is paused (daemon.pause). A waiting agent's status names the same reason. Absent on a daemon that does not serve it."
      },
      "health": {
       "$ref": "#/components/schemas/DaemonHealth",
@@ -4687,7 +4686,7 @@
   },
   {
    "name": "daemon.resume",
-   "summary": "End a pause (daemon.pause): held work starts at the next tick. While no machine is On it also switches one On: the caller's, or the master's own for a phone or a browser. Accepted, and changes nothing, when not paused and a machine is On.",
+   "summary": "End a pause (daemon.pause): held work starts at the next tick. Accepted, and changes nothing, when not paused.",
    "paramStructure": "by-name",
    "params": [
     {

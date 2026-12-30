@@ -470,7 +470,7 @@ func TestASettingsProposalForADeviceKeepsItsNodeID(t *testing.T) {
 	r := newRig(t)
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_s', 'p1', 'Studio Mac', 'h1', 1)",
-		"INSERT INTO nodes(id, person, joined_at, working, device) VALUES('n2', NULL, 1, 1, 'dev_s')",
+		"INSERT INTO nodes(id, person, joined_at, device) VALUES('n2', NULL, 1, 'dev_s')",
 	} {
 		if _, err := r.db.Exec(string(q)); err != nil {
 			t.Fatal(err)

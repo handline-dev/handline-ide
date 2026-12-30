@@ -55,7 +55,7 @@ type Env struct {
 	AccountSet func(params map[string]any) (string, error)
 	// AccountChanged tells the accounts topic an account's row changed (a person's account_split moves its placement_ask); nil tells no one.
 	AccountChanged func(account string)
-	// SetNode switches a machine (its node id) On or Off and sets its CPU limit (0: none), each nil to keep it, for c, who must be the
+	// SetNode sets a machine's (its node id) limits and share, its CPU limit (0: none), each nil to keep it, for c, who must be the
 	// machine's person or work for them. nil refuses it.
 	SetNode func(node string, c *rpc.Conn, set devices.NodeSet) error
 	// Gone is told an agent key once its retire is committed, to let go of what it held outside the database; nil tells nobody.

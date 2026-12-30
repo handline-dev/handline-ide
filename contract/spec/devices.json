@@ -242,7 +242,7 @@
         "remove"
        ]
       },
-      "description": "In devices.list only: the controls the caller may use on this device. A device is its own person's and their agents' (one paired before people had keys is the first owner's); any owner and their agents also update the main computer, and an owner removes any device but the main computer. Absent in events and on a daemon that does not serve it."
+      "description": "In devices.list only: the controls the caller may use on this device. switch is setting the machine's share and limits. A device is its own person's and their agents' (one paired before people had keys is the first owner's); any owner and their agents also update the main computer, and an owner removes any device but the main computer. Absent in events and on a daemon that does not serve it."
      },
      "notices": {
       "type": "object",
@@ -398,7 +398,7 @@
      },
      "on": {
       "type": "boolean",
-      "description": "Its switch: true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. Every machine is listed, On or Off, the master's own included."
+      "description": "Always true: a machine has no On or Off. Apps from before the switch was removed read it."
      },
      "blockers": {
       "type": "array",
@@ -470,7 +470,7 @@
        ],
        "additionalProperties": false
       },
-      "description": "What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Apart from the copy row, which any machine holding work not copied yet has, empty for a machine not heard from and for a machine other than the master with no workspace on it (workspaces 0), where no agent starts."
+      "description": "What stops agents starting there, by the same check that places them, beyond its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Apart from the copy row, which any machine holding work not copied yet has, empty for a machine not heard from and for a machine other than the master with no workspace on it (workspaces 0), where no agent starts."
      },
      "workspaces": {
       "type": "integer",
@@ -2587,7 +2587,7 @@
   },
   {
    "name": "node.status",
-   "summary": "The machines of this master, its own first: each one's switch, link, version, load, agents and what stops work there. Read only.",
+   "summary": "The machines of this master, its own first: each one's link, version, load, agents and what stops work there. Read only.",
    "paramStructure": "by-name",
    "params": [],
    "result": {
@@ -2641,7 +2641,7 @@
     "feed": "nodes"
    },
    "x-since": 1,
-   "description": "Every machine of the cluster, On or Off (the on setting), the master's own first."
+   "description": "Every machine of the cluster, the master's own first."
   },
   {
    "name": "node.sessions.stop",

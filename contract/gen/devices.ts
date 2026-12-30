@@ -61,7 +61,7 @@ export type Device = {
     by: PersonRef;
     at: Timestamp;
   } | null;
-  /** In devices.list only: the controls the caller may use on this device. A device is its own person's and their agents' (one paired before people had keys is the first owner's); any owner and their agents also update the main computer, and an owner removes any device but the main computer. Absent in events and on a daemon that does not serve it. */
+  /** In devices.list only: the controls the caller may use on this device. switch is setting the machine's share and limits. A device is its own person's and their agents' (one paired before people had keys is the first owner's); any owner and their agents also update the main computer, and an owner removes any device but the main computer. Absent in events and on a daemon that does not serve it. */
   may?: ("update" | "switch" | "rename" | "make_main" | "remove")[];
   /** The phone's own notice settings (device.notices) and how they stand now; each has a default until the phone sets it. level: which kinds are sent (everything; needs_me, all but done; nothing; custom, the kinds listed). every: minutes a notice is held for one batch notice, 0 for right away. quiet_days and quiet_hours (in tz, the phone's IANA zone) hold notices until they end. next_at: when a notice opening now would be shown (unix seconds), null when it goes at once. held: how many notices are kept for the next batch. Absent on a daemon that does not serve it. The settings after replies are absent on a daemon older than they are. */
   notices?: {
@@ -102,9 +102,9 @@ export type Node = {
   self: boolean;
   /** The master hears from it now; always true for the master's own row. */
   online: boolean;
-  /** Its switch: true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. Every machine is listed, On or Off, the master's own included. */
+  /** Always true: a machine has no On or Off. Apps from before the switch was removed read it. */
   on: boolean;
-  /** What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Apart from the copy row, which any machine holding work not copied yet has, empty for a machine not heard from and for a machine other than the master with no workspace on it (workspaces 0), where no agent starts. */
+  /** What stops agents starting there, by the same check that places them, beyond its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Apart from the copy row, which any machine holding work not copied yet has, empty for a machine not heard from and for a machine other than the master with no workspace on it (workspaces 0), where no agent starts. */
   blockers: {
     /** What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; version, it runs another Handline version than the master; copy, commits made there are only on that machine until it can be copied from (it is offline, on the relay, or held on cellular data or Low Data Mode); account, none of the accounts they may use can start there; load, it is at its CPU limit; moving, their workspace is moving to another machine. */
     kind: "login" | "cli" | "version" | "copy" | "account" | "load" | "moving";
