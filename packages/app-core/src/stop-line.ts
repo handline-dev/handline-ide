@@ -22,8 +22,12 @@ export function untilShort(iso: string | null | undefined, now: number): string 
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-/** The share (0 to 1) of a window of `spanMs` that has gone by at `now`; null when it has no reset time. */
-export function windowElapsed(w: Pick<Window, 'resets_at'> | null | undefined, spanMs: number, now: number): number | null {
-  if (!w?.resets_at || !(spanMs > 0)) return null;
-  return Math.min(1, Math.max(0, 1 - (Date.parse(w.resets_at) - now) / spanMs));
+/** The share (0 to 1) of a window that has gone by at `now`; null when it has no reset time. It is `spanMs` long, or shorter when its vendor reset it
+ * early and kept the reset time: then it began at `started_at`. */
+export function windowElapsed(w: Pick<Window, 'resets_at' | 'started_at'> | null | undefined, spanMs: number, now: number): number | null {
+  if (!w?.resets_at) return null;
+  const resets = Date.parse(w.resets_at);
+  const length = w.started_at ? resets - Date.parse(w.started_at) : spanMs;
+  if (!(length > 0)) return null;
+  return Math.min(1, Math.max(0, 1 - (resets - now) / length));
 }

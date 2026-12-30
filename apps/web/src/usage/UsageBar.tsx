@@ -1,5 +1,5 @@
 import { until } from '@handline/app-core/shared';
-import { outlookTone, windowRead } from '@handline/app-core/usage';
+import { outlookTone, windowElapsed, windowRead } from '@handline/app-core/usage';
 import type { Window } from '@handline/client';
 import { Clock } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -39,15 +39,13 @@ export function UsageBar({
   const tone = shownTone ?? outlookTone(w);
   const high = pct != null && tone !== 'ok';
   const resets = until(w?.resets_at, clock);
-  const left = w?.resets_at ? Date.parse(w.resets_at) - clock : null;
   // Not current: the number is old or its window already ended. Said only on hover; the clock icon and a faded bar show it.
   const stale =
     read.kind === 'ended' ? 'Not current · reading again' : read.kind === 'pct' && read.ago ? `Not current · ${read.ago}` : null;
   // A stacked bar with no reading says so under it; one in a line has only its figure's place.
   const unread = read.kind === 'none';
-  // A week its vendor reset early began then, not `span` before its reset.
-  const length = w?.resets_at && w.started_at ? Date.parse(w.resets_at) - Date.parse(w.started_at) : span;
-  const now = left == null || pct == null ? null : Math.min(100, Math.max(0, (1 - left / length) * 100));
+  const gone = pct == null ? null : windowElapsed(w, span, clock);
+  const now = gone == null ? null : gone * 100;
   const footText = unread ? 'No reading yet' : (foot ?? (pct != null && resets ? `resets in ${resets}` : ''));
   const figure = pct != null ? `${pct}%` : '–';
   return (

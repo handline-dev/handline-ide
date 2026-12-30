@@ -35,4 +35,9 @@ describe('untilShort and windowElapsed', () => {
     assert.ok(Math.abs(windowElapsed({ resets_at: '2026-01-01T02:30:00Z' }, 5 * 3_600_000, now)! - 0.5) < 1e-9);
     assert.equal(windowElapsed({ resets_at: null }, 5 * 3_600_000, now), null);
   });
+  it('runs a week reset early from when it reset', () => {
+    const week = { resets_at: '2026-01-04T00:00:00Z', started_at: '2025-12-31T00:00:00Z' };
+    assert.equal(windowElapsed(week, 7 * 86_400_000, now), 0.25);
+    assert.equal(windowElapsed({ ...week, started_at: week.resets_at }, 7 * 86_400_000, now), null);
+  });
 });
