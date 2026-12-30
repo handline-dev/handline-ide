@@ -2,6 +2,7 @@
 import type { Account, Methods, Person, Timestamp } from '@handline/contract';
 import { Failure, invalidParams, orSettled, orSettledGone, settled } from '#src/errors.ts';
 import { usageRows } from '#src/account-usage.ts';
+import { logoutFrom, type SessionsOn } from '#src/logout-stops.ts';
 import { OWNER } from '#src/names.ts';
 import { loginMove, loginPage } from '#src/login-page.ts';
 import { FakePlacement } from '#src/placement.ts';
@@ -20,6 +21,13 @@ function checkName(name: unknown): void {
 
 /** A tool and its login found on this Mac outside Handline (accounts.discover). */
 export type FoundLogin = Methods['accounts.discover']['result']['found'][number];
+
+/** One accounts call: its params, how a write is replied to, and the daemon's sessions for a logout. */
+interface AccountsCall {
+  p: Record<string, unknown>;
+  accepted: (said: string, extra?: object) => unknown;
+  sessionsOn?: SessionsOn;
+}
 
 /** What the accounts need of the daemon that hosts them: to emit on their topic, and the agents' fixtures. */
 interface Host {
@@ -168,12 +176,8 @@ export class FakeAccounts {
 
   /** A member's accounts call: they log in and remove only an account kept for them, one they add is kept for them, and they see the
    * email of their own accounts only. */
-  memberCall(
-    member: string,
-    method: string,
-    call: { p: Record<string, unknown>; accepted: (said: string, extra?: object) => unknown },
-  ): unknown {
-    const { p, accepted } = call;
+  memberCall(member: string, method: string, call: AccountsCall): unknown {
+    const { p } = call;
     const verb = { 'account.login': 'log in', 'account.logout': 'log out', 'account.remove': 'remove' }[method];
     if (verb && this.kept.get(String(p.account)) !== member)
       throw new Failure('refused', `${String(p.account)} is another person's account: you can ${verb} only your own`, {
@@ -186,13 +190,14 @@ export class FakeAccounts {
           this.kept.get(a.name) === member ? { ...a, email: email ?? null } : a,
         ),
       };
-    const said = this.call(method, p, accepted);
+    const said = this.call(method, call);
     if (method === 'account.add') this.kept.set(this.rows[this.rows.length - 1].name, member);
     return method === 'account.add' ? { ...(said as object), placement_ask: this.asked(member) } : said;
   }
 
   /** One accounts method; `accepted` makes the reply of a write. */
-  call(method: string, p: Record<string, unknown>, accepted: (said: string, extra?: object) => unknown): unknown {
+  call(method: string, call: AccountsCall): unknown {
+    const { p, accepted } = call;
     switch (method) {
       case 'accounts.list':
         return { accounts: usageRows(this.list().accounts, p) };
@@ -210,7 +215,7 @@ export class FakeAccounts {
       case 'account.remove':
         return this.remove(p, accepted);
       case 'account.logout':
-        return this.logout(p, accepted);
+        return this.logout(call);
       case 'account.read_usage':
         this.readUsage(p);
         return accepted('Usage is read at the next tick.');
@@ -404,22 +409,9 @@ export class FakeAccounts {
     return accepted('Removed.');
   }
 
-  /** One machine's logout: the account and its other machines stay. The fake's sessions all run here, so only this machine's is refused
-   * while an agent is on the account. */
-  private logout(p: Record<string, unknown>, accepted: (said: string, extra?: object) => unknown): unknown {
+  private logout({ p, accepted, sessionsOn }: AccountsCall): unknown {
     const r = this.find(p.account);
-    const machine = typeof p.machine === 'string' && p.machine !== SELF_NODE ? p.machine : undefined;
-    const here = machine === undefined;
-    if (here ? r.login_state !== 'ok' : !r.machines.includes(machine))
-      throw new Failure('refused', `${r.name} is not logged in there`, { reason: 'not_logged_in', gate: 'state' });
-    const on = here && p.stop_agents !== true ? this.agentsOn(r.name) : [];
-    if (on.length)
-      throw new Failure('refused', `${r.name} has a session open there for ${on.join(', ')}`, {
-        reason: 'agents_on_account',
-        gate: 'state',
-      });
-    if (here) r.login_state = 'needs_login';
-    else r.machines = r.machines.filter((m) => m !== machine);
+    logoutFrom(r, p, sessionsOn);
     this.emit(this.view(r));
     return accepted(`Logged ${r.name} out.`);
   }

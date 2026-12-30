@@ -199,3 +199,38 @@ test('a logout with stop_agents ends the sessions on the account first, and is r
   assert.equal(daemon.accounts.list().accounts.find((a) => a.name === 'alpha')?.login_state, 'needs_login');
   client.close();
 });
+
+test('a logout with stop_agents that is refused, or is for another machine, ends no session here', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const on = () => [...daemon.sessions.values()].filter((s) => s.fx.account === 'alpha' && s.open).length;
+  const before = on();
+  const stop = (p: object) => client.call('account.logout', { account: 'alpha', stop_agents: true, request_id: '', ...p });
+  await assert.rejects(stop({ machine: RUNNER_NODE, request_id: 'n1' })); // not logged in there
+  await assert.rejects(stop({ machine: '', request_id: 'n2' }));
+  await assert.rejects(stop({ machine: 7, request_id: 'n3' }));
+  assert.throws(() =>
+    daemon.accounts.memberCall('someone', 'account.logout', {
+      p: { account: 'alpha', stop_agents: true },
+      accepted: () => ({}),
+      sessionsOn: () => assert.fail('another person’s account is refused before its sessions are looked at'),
+    }),
+  );
+  daemon.accounts.list();
+  assert.equal(on(), before);
+});
+
+test("a runner's logout with stop_agents ends only the sessions on that runner", async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  await client.call('account.login', { account: 'alpha', machine: RUNNER_NODE, request_id: 'r0' });
+  await client.call('account.login_code', { login_id: 'login-1', code: GOOD_LOGIN_CODE, request_id: 'r1' });
+  const [away, here] = [...daemon.sessions.values()].filter((s) => s.open);
+  assert.ok(away && here);
+  away.fx.account = here.fx.account = 'alpha';
+  away.node = RUNNER_NODE;
+  await assert.rejects(client.call('account.logout', { account: 'alpha', machine: RUNNER_NODE, request_id: 'r2' }));
+  await client.call('account.logout', { account: 'alpha', machine: RUNNER_NODE, stop_agents: true, request_id: 'r3' });
+  assert.equal(away.open, false);
+  assert.equal(here.open, true);
+});
