@@ -1,8 +1,7 @@
 import { countdown } from '@handline/app-core/shared';
-// Connect a device: one link (the code is in it) on the address the daemon picks (Tailscale first), its QR and expiry. A Wi-Fi link gets
-// no QR: only another Mac's app, which pins the certificate, can open it. Once the device appears the sheet closes, says so and lights its row.
+// Connect a device: one link (the code is in it) on the address the daemon picks (Tailscale first), its QR and expiry. Once the device appears the sheet closes, says so and lights its row.
 import qrcode from 'qrcode-generator';
-import { Check, Copy, Download, Laptop, Link2, RotateCw, Smartphone } from 'lucide-react';
+import { Check, Copy, Download, Laptop, Link2, RotateCw, Share, Smartphone } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useMasterSignIn } from '#src/settings/data/signIn.ts';
 import { useDevices } from '#src/settings/data/devices.ts';
@@ -17,6 +16,8 @@ import { lightDevice } from '#src/settings/data/litDevice.ts';
 import { Secret } from '#src/ui/Secret.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
+import { shell } from '#src/shell.ts';
 
 /** The text as an SVG QR, drawn on white so a scanner reads it in the dark theme too. */
 function Qr({ text }: { text: string }) {
@@ -31,52 +32,66 @@ function Qr({ text }: { text: string }) {
       role="img"
       aria-label="Connect QR code"
       style={{ background: 'white' }}
-      className="size-40 shrink-0 rounded-md p-2.5 [&>svg]:size-full"
+      className="size-52 shrink-0 rounded-md p-2.5 [&>svg]:size-full"
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );
 }
 
-/** `renew`: once the code has expired, it stays in place dimmed under Expired and this button makes a new one. */
-function Invite({ invite, left, renew }: { invite: Pairing; left: number; renew: (() => void) | null }) {
-  // A self-made certificate's fingerprint marks a Wi-Fi link: a Mac app pins it, a browser could not tell it from a fake.
-  const wifi = invite.fingerprint !== '';
-  const { copied, copy } = useCopy();
+/** `expired`: the code and its link stay in place, dimmed, and the line under the link says so. */
+function Invite({ invite, left, expired }: { invite: Pairing; left: number; expired: boolean }) {
+  const dim = expired ? 'pointer-events-none opacity-30' : '';
   return (
-    <div className="relative">
-      <div className={`flex flex-wrap items-start gap-5 ${renew ? 'pointer-events-none opacity-30' : ''}`} aria-hidden={!!renew}>
-        {!wifi && <Qr text={invite.link} />}
-        <div className="flex min-w-56 flex-1 flex-col gap-2">
-          {/* Hidden until its eye, a click copies it. */}
-          <span className="text-xs text-muted">Link</span>
+    <div className="flex flex-wrap items-start gap-5">
+      <div className={dim} inert={expired}>
+        <Qr text={invite.link} />
+      </div>
+      <div className="flex min-w-56 flex-1 flex-col gap-2">
+        <span className="text-xs text-muted">Link</span>
+        {/* Hidden until its eye, a click copies it. */}
+        <div className={dim} inert={expired}>
           <Secret value={invite.link} name="the link">
-            <code className="text-xs [overflow-wrap:anywhere]">{invite.link}</code>
+            <code className="line-clamp-3 text-xs [overflow-wrap:anywhere]">{invite.link}</code>
           </Secret>
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={copied ? <Check /> : <Copy />}
-            onClick={() => copy(invite.link, 'Link')}
-            className="self-start"
-          >
-            Copy link
-          </Button>
-          <span className={`text-xs text-muted ${renew ? 'invisible' : ''}`}>
+        </div>
+        {expired ? (
+          <span role="status" className="text-xs font-medium text-warning-text">
+            Link expired
+          </span>
+        ) : (
+          <span className="text-xs text-muted">
             Valid for <b className="tabular-nums text-fg">{countdown(left)}</b>
           </span>
-        </div>
+        )}
       </div>
-      {renew && (
-        <div className="absolute inset-0 grid place-items-center">
-          <div role="status" className="flex flex-col items-center gap-2 rounded-lg border border-border bg-bg px-5 py-3">
-            <span className="text-sm font-medium">Link expired</span>
-            <Button variant="primary" icon={<RotateCw />} onClick={renew}>
-              New link
-            </Button>
-          </div>
-        </div>
-      )}
     </div>
+  );
+}
+
+/** The iPhone tab's two ways to hand the link over, as one joined pair; Share only where the shell has the macOS share menu. */
+function LinkActions({ link }: { link: string | null }) {
+  const { copied, copy } = useCopy();
+  const share = shell()?.shareLink;
+  const open = (button: HTMLElement) => {
+    const { left, top } = button.getBoundingClientRect();
+    if (link) void share?.(link, { x: left, y: top }).catch((e: unknown) => toastFailed('Did not share', e));
+  };
+  return (
+    <span className="flex items-center">
+      {share && (
+        <Button icon={<Share />} className="rounded-r-none" disabled={!link} onClick={(e) => open(e.currentTarget)}>
+          Share
+        </Button>
+      )}
+      <Button
+        icon={copied ? <Check /> : <Copy />}
+        className={share ? '-ml-px rounded-l-none' : ''}
+        disabled={!link}
+        onClick={() => link && copy(link, 'Link')}
+      >
+        Copy link
+      </Button>
+    </span>
   );
 }
 
@@ -191,10 +206,16 @@ function Sheet({ close }: { close: () => void }) {
         Copy join link
       </Button>
     </>
-  ) : null;
+  ) : expired ? (
+    <Button variant="primary" icon={<RotateCw />} onClick={make} busy={pair.pending}>
+      New link
+    </Button>
+  ) : (
+    <LinkActions link={joinLink} />
+  );
   const iphone =
     invite && !pair.error ? (
-      <Invite invite={invite} left={left} renew={expired && !pair.pending ? make : null} />
+      <Invite invite={invite} left={left} expired={expired} />
     ) : (
       <div className="flex min-h-10 items-center text-sm text-muted">{pair.error ? 'No code for the iPhone' : 'Making a code…'}</div>
     );

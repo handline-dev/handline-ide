@@ -173,8 +173,8 @@ describe('a Mac on another build', () => {
 
 describe('pairingFrom', () => {
   it('counts the code from the reply, not the daemon clock', () => {
-    const r = { code: 'C', expires_at: '2000-01-01T00:00:00Z', expires_in_s: 120, web_link: 'https://h/#pair=C', fingerprint: '' };
-    expect(pairingFrom(r, now)).toEqual({ code: 'C', expiresAt: now + 120_000, link: r.web_link, fingerprint: '' });
+    const r = { code: 'C', expires_at: '2000-01-01T00:00:00Z', expires_in_s: 120, web_link: 'https://h/#pair=C' };
+    expect(pairingFrom(r, now)).toEqual({ code: 'C', expiresAt: now + 120_000, link: r.web_link });
   });
 });
 

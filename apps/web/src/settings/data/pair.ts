@@ -6,13 +6,11 @@ export interface Pairing {
   code: string;
   expiresAt: number;
   link: string;
-  /** The self-made certificate's fingerprint on a Wi-Fi link; '' on a Tailscale link. */
-  fingerprint: string;
 }
 
 /** The code's life counts from the reply's arrival (now), so a clock that differs from the daemon's does not shorten it. */
-export function pairingFrom(r: { code: string; expires_in_s: number; web_link: string; fingerprint: string }, now: number): Pairing {
-  return { code: r.code, expiresAt: now + r.expires_in_s * 1000, link: r.web_link, fingerprint: r.fingerprint };
+export function pairingFrom(r: { code: string; expires_in_s: number; web_link: string }, now: number): Pairing {
+  return { code: r.code, expiresAt: now + r.expires_in_s * 1000, link: r.web_link };
 }
 
 export function usePair() {
