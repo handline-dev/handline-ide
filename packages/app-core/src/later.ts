@@ -7,7 +7,7 @@ import { clockTime, day, dayOfMonth, weekday } from '#src/time.ts';
 export type LaterAt = { until: string } | { after_task: number };
 
 /** The kinds of row that can wait, as prefs.set takes them: a prompt, a proposal or a macOS ask holds up a running agent. */
-const LATER_KINDS = ['task', 'comment', 'machine'];
+const LATER_KINDS = ['task', 'comment', 'machine', 'offline_device'];
 
 /** The key of a row of the founder's turn (a row of requests.view), or null for one that cannot be put off. */
 export const laterKey = (p: PendingRequest): string | null =>

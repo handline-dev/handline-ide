@@ -1,5 +1,5 @@
 // Where a task runs and where the reader may move it, for its screen and its agent's chat.
-import { taskPlaceOf, type TaskPlace } from '@handline/app-core/tasks';
+import { taskPlaceOf } from '@handline/app-core/tasks';
 import { useMe, useStore } from '@handline/app-react';
 import { useQueries } from '@tanstack/react-query';
 import type { AgentView, TaskDetail } from '@handline/client';
@@ -8,6 +8,8 @@ import { toolName } from '#src/login-need.ts';
 import { keyOf } from '#src/reads.ts';
 import { useAgents, useRead, useTask } from '#src/read.ts';
 import { useWrite } from '#src/write.ts';
+
+type TaskPlace = NonNullable<ReturnType<typeof taskPlaceOf>>;
 
 export type RunOn = TaskPlace['choices'] & {
   /** Moves the task to a choice; the one it is on already is left as it is. */
@@ -26,7 +28,7 @@ export function useManyPlaces(): boolean {
 }
 
 /** The tool an agent runs: its kind names one in front of the model and effort, unless it is claude. */
-const vendorOf = (a: AgentView | undefined): string => {
+export const vendorOf = (a: AgentView | undefined): string => {
   const words = a?.kind?.split(' ') ?? [];
   return words.length > 2 ? words[0] : 'claude';
 };

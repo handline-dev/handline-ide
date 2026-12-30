@@ -3,23 +3,20 @@ import { useTaskPlace, type RunOn } from '@handline/app-data';
 import type { TaskDetail } from '@handline/client';
 import { ArrowLeftRight, Server } from 'lucide-react';
 import { useDevices } from '#src/settings/data/devices.ts';
+import { DeviceChoice } from '#src/tools/DeviceChoice.tsx';
 import { Label, ValueButton } from '#src/tools/TaskFields.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '#src/ui/Menu.tsx';
 import { LoginActions } from '#src/usage/LoginNeed.tsx';
 
-/** The machine this app runs on reads "This device", its name under it; the reader's other machines read by name. */
-type RunOnChoice = RunOn['shared'][number];
-const ownOf = (c: RunOnChoice, here: boolean): RunOnChoice => (here ? { ...c, title: 'This device', sub: c.sub ?? c.title } : c);
-
 /** The Run on menu's items; `trigger` is what opens it, `foot` a note under them. */
 export function RunOnMenu({ runOn, trigger, side, foot }: { runOn: RunOn; trigger: React.ReactElement; side?: 'top'; foot?: string }) {
   const { rows } = useDevices();
   const hereNode = rows.find((r) => r.here)?.node?.id;
-  const item = (c: RunOnChoice) => (
-    <MenuItem key={c.to} checked={c.current} note={c.sub} disabled={runOn.moving} onClick={() => runOn.move(c.to)}>
-      {c.title}
+  const item = (c: RunOn['shared'][number]) => (
+    <MenuItem key={c.to} checked={c.current} disabled={runOn.moving} onClick={() => runOn.move(c.to)}>
+      <DeviceChoice choice={c} here={c.to === hereNode} />
     </MenuItem>
   );
   return (
@@ -27,7 +24,7 @@ export function RunOnMenu({ runOn, trigger, side, foot }: { runOn: RunOn; trigge
       <MenuLabel>Run on</MenuLabel>
       {runOn.shared.map(item)}
       {runOn.shared.length > 0 && runOn.own.length > 0 && <MenuSeparator />}
-      {runOn.own.map((c) => item(ownOf(c, c.to === hereNode)))}
+      {runOn.own.map(item)}
       {foot && (
         <>
           <MenuSeparator />

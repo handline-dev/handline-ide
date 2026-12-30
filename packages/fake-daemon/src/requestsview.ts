@@ -2,6 +2,7 @@
 import type { Proposal, RequestsViewRow, Task } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
 import { loginRequests } from '#src/loginneeds.ts';
+import { offlineRequests } from '#src/offlinerequests.ts';
 import { FOUNDER } from '#src/founder.ts';
 import type { ModuleHost } from '#src/modules.ts';
 import { identOf, OWNER } from '#src/names.ts';
@@ -36,7 +37,7 @@ function split(d: ModuleHost, person: string) {
   const now = d.iso();
   const answer: Pending[] = [];
   const put: (Pending & { later: Later })[] = [];
-  for (const r of d.tasks.pending(person)) {
+  for (const r of [...d.tasks.pending(person), ...offlineRequests(d, person)]) {
     const { asked: _asked, from: _from, ...row } = r;
     const { later, last_at } = putOff(r, d.admin.prefs.putOff(`${r.source}:${r.id}`), { now, tasks });
     if (later) put.push({ ...row, later });

@@ -5,7 +5,7 @@ import { invalidParams } from '#src/errors.ts';
 const LAYOUTS: NavPrefs['layout'][] = ['tree', 'flat'];
 const GROUPS: NavPrefs['hidden'] = ['needs', 'working', 'waking', 'idle', 'sleeping'];
 /** The kinds of For you item that can wait, as the daemon takes them. */
-const LATER_KINDS = ['task', 'comment', 'machine'];
+const LATER_KINDS = ['task', 'comment', 'machine', 'offline_device'];
 
 /** A put-off the founder gave `at`: the item is back at `until`, or when the task `after_task` ends. */
 export type PutOff = { until?: string; after_task?: number; at: Timestamp };

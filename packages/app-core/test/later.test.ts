@@ -26,9 +26,10 @@ test('a return is said by its time today, by its day after, or by the task it wa
   assert.equal(laterWhen({ after_task: 9 }, THU), 'after T9');
 });
 
-test('a task, comment or machine row can be put off; a prompt, a proposal or a macOS ask cannot', () => {
+test('a task, comment, machine or offline device row can be put off; a prompt, a proposal or a macOS ask cannot', () => {
   const row = (source: string) => ({ source, id: '7' }) as Parameters<typeof laterKey>[0];
   assert.equal(laterKey(row('comment')), 'comment:7');
+  assert.equal(laterKey(row('offline_device')), 'offline_device:7');
   for (const source of ['macos', 'prompt', 'proposal']) assert.equal(laterKey(row(source)), null);
 });
 

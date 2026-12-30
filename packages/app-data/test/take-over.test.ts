@@ -1,0 +1,28 @@
+import { expect, test } from 'vitest';
+import { RpcError } from '@handline/client';
+import { moveEach, startsOver, tasksWait } from '#src/take-over.ts';
+
+const tasks = [1, 2, 3].map((task) => ({ task, from: 'air' }));
+const refusing = (no: number[]) => async (t: { task: number }) => {
+  if (no.includes(t.task)) throw new RpcError('refused', 'refused', { gate: 'device', reason: 'No room there.' });
+};
+
+test('the tasks refused stay, with how many and why, and one refusal does not stop the rest', async () => {
+  const tried: number[] = [];
+  const move = refusing([1, 3]);
+  const some = await moveEach(tasks, (t) => {
+    tried.push(t.task);
+    return move(t);
+  });
+  expect(tried).toEqual([1, 2, 3]);
+  expect(some).toEqual({ stay: [tasks[0], tasks[2]], said: '2 tasks did not move: No room there.' });
+  expect(await moveEach(tasks, refusing([1, 2, 3]))).toEqual({ stay: tasks, said: 'No room there.' });
+  expect(await moveEach(tasks, refusing([]))).toEqual({ stay: [], said: '' });
+  const lost = () => Promise.reject(new RpcError('transport', 'closed')); // no answer, so no reason to say
+  expect((await moveEach(tasks.slice(0, 1), lost)).said).toBe('1 task did not move');
+});
+
+test('the words count the tasks', () => {
+  expect([tasksWait(1), tasksWait(2)]).toEqual(['1 task waits', '2 tasks wait']);
+  expect(startsOver('Air')).toBe('Uncommitted work on Air may be lost.');
+});

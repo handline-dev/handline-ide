@@ -80,11 +80,11 @@ test('Run on lists any shared machine, the shared ones, then the own ones that a
   const { choices } = placeOf({ device: 'mini' })!;
   assert.deepEqual(choices, {
     shared: [
-      { to: 'shared', title: 'Any shared device', sub: 'The least busy one now: Mac mini', current: true },
-      { to: 'mini', title: 'Mac mini', sub: 'Shared', current: false },
-      { to: 'studio', title: 'Studio', sub: "Shared · Your Claude account isn't logged in here", current: false },
+      { to: 'shared', title: 'Any shared device', shared: false, leastBusy: 'Mac mini', loginMissing: false, current: true },
+      { to: 'mini', title: 'Mac mini', shared: true, leastBusy: null, loginMissing: false, current: false },
+      { to: 'studio', title: 'Studio', shared: true, leastBusy: null, loginMissing: true, current: false },
     ],
-    own: [{ to: 'book', title: "Ben's MacBook", sub: null, current: false }],
+    own: [{ to: 'book', title: "Ben's MacBook", shared: false, leastBusy: null, loginMissing: false, current: false }],
   });
   const marked = (device: string) => {
     const { shared, own } = placeOf({ device })!.choices;

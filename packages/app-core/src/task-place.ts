@@ -31,7 +31,17 @@ export type TaskPlace = {
 /** What the row says under the device: its tone, and the button beside it. */
 type PlaceLine = { text: string; tone: 'muted' | 'wait'; action: 'take_over' | 'login' | null };
 
-type RunOnChoice = { to: string; title: string; sub: string | null; current: boolean };
+export type RunOnChoice = {
+  to: string;
+  title: string;
+  /** A device that takes other people's work; not set on "Any shared device". */
+  shared: boolean;
+  /** On "Any shared device": the name of the one that would take it now. */
+  leastBusy: string | null;
+  /** The account the work's tool needs is not logged in there. */
+  loginMissing: boolean;
+  current: boolean;
+};
 
 const STAGE: Record<string, string> = { draining: 'waiting for its turn to end', reading: 'checking its branch' };
 export const moveStage = (stage: string): string | null => STAGE[stage] ?? null;
@@ -66,7 +76,11 @@ export function taskPlaceOf(o: {
     state: moveOf(task.last_action, nodes) ?? held,
     held,
   };
-  return { ...place, line: lineOf(place, o.tool), choices: choicesOf(node, o) };
+  return {
+    ...place,
+    line: lineOf(place, o.tool),
+    choices: choicesOf({ at: node, asks: places ? [places] : [], nodes, me: o.me }),
+  };
 }
 
 function moveOf(action: TaskDetail['last_action'], nodes: readonly Node[]): PlaceState | null {
@@ -99,29 +113,33 @@ function lineOf(place: Pick<TaskPlace, 'state' | 'canMove'>, tool: string): Plac
   }
 }
 
-/** One that is offline cannot take the task and is left out. */
-function choicesOf(at: string, o: Parameters<typeof taskPlaceOf>[0]): TaskPlace['choices'] {
-  const { places, nodes, me, tool } = o;
-  if (!places) return { shared: [], own: [] };
-  const rows = places.places.flatMap((p) => {
+/** The machines each of the tasks on `at` can go to. One that is offline cannot take a task and is left out. */
+export function choicesOf(o: { at: string; asks: readonly Places[]; nodes: readonly Node[]; me: string }): TaskPlace['choices'] {
+  const { at, asks, nodes, me } = o;
+  const [first] = asks;
+  if (!first) return { shared: [], own: [] };
+  const rows = first.places.flatMap((p) => {
     const node = nodes.find((n) => n.id === p.node);
-    return node?.online ? [{ ...p, name: node.name, mine: node.person === me }] : [];
+    const all = asks.flatMap((a) => a.places.filter((x) => x.node === p.node));
+    if (!node?.online || all.length < asks.length) return [];
+    return [{ ...p, name: node.name, mine: node.person === me, loginMissing: all.some((x) => !x.logged_in) }];
   });
+  const shares = asks.every((a) => a.shared) ? first.shared : null;
   // The mark is on the choice that would leave the task where it is.
-  const onLeast = places.shared === at;
-  const missing = `Your ${tool} account isn't logged in here`; // copy-ok: the agreed words
-  const shared = rows
-    .filter((r) => r.shared)
-    .map((r) => ({
-      to: r.node,
-      title: r.name,
-      sub: r.logged_in ? 'Shared' : `Shared · ${missing}`,
-      current: r.node === at && !onLeast,
-    }));
-  const least = places.shared && nodes.find((n) => n.id === places.shared)?.name;
-  const any = least ? [{ to: 'shared', title: 'Any shared device', sub: `The least busy one now: ${least}`, current: onLeast }] : [];
-  const own = rows
-    .filter((r) => !r.shared && r.mine)
-    .map((r) => ({ to: r.node, title: r.name, sub: r.logged_in ? null : missing, current: r.node === at }));
+  const onLeast = shares === at;
+  const choice = (r: (typeof rows)[number]): RunOnChoice => ({
+    to: r.node,
+    title: r.name,
+    shared: r.shared,
+    leastBusy: null,
+    loginMissing: r.loginMissing,
+    current: r.node === at && !(r.shared && onLeast),
+  });
+  const shared = rows.filter((r) => r.shared).map(choice);
+  const least = shares ? nodes.find((n) => n.id === shares)?.name : undefined;
+  const any: RunOnChoice[] = least
+    ? [{ to: 'shared', title: 'Any shared device', shared: false, leastBusy: least, loginMissing: false, current: onLeast }]
+    : [];
+  const own = rows.filter((r) => !r.shared && r.mine).map(choice);
   return { shared: [...any, ...shared], own };
 }

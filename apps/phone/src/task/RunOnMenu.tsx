@@ -39,10 +39,12 @@ export function RunOnMenu({
 }
 
 function Choice({ choice, pick }: { choice: RunOnChoice; pick: () => void }) {
+  const marks = [choice.leastBusy && `${choice.leastBusy} now`, choice.shared && 'Shared', choice.loginMissing && 'Not logged in'];
+  const sub = marks.filter(Boolean).join(' · ');
   return (
     <Toggle isOn={choice.current} onIsOnChange={pick}>
       <Text>{choice.title}</Text>
-      {choice.sub !== null && <Text>{choice.sub}</Text>}
+      {sub !== '' && <Text>{sub}</Text>}
     </Toggle>
   );
 }

@@ -52,7 +52,7 @@ function works(d: FakeDaemon, { id, agent, title, device, need, move }: Work): v
 }
 
 export const RUNS_ON_SEEDS: Record<string, (d: FakeDaemon) => void> = {
-  /** A shared Mac mini and Studio (Studio with no Claude login), the person's own MacBook, and their Air, offline. */
+  /** A shared Mac mini and Studio (Studio with no Claude login), the person's own MacBook, and their Air, offline for over an hour with two tasks. */
   'runs-on': (d) => {
     d.admin.lend({ id: 'd-mini', name: 'Mac mini', kind: 'mac', on: true });
     d.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true });
@@ -63,7 +63,7 @@ export const RUNS_ON_SEEDS: Record<string, (d: FakeDaemon) => void> = {
       kind: 'mac',
       on: true,
       connected: false,
-      lent: { online: false, last_seen: hoursAgo(0.5) },
+      lent: { online: false, last_seen: hoursAgo(1.2) },
     });
     for (const node of [MINI, STUDIO]) d.admin.shares.set({ key: 'share', node }, 'team', OWNER);
     for (const { name, vendor } of d.accounts.list().accounts)
@@ -71,6 +71,7 @@ export const RUNS_ON_SEEDS: Record<string, (d: FakeDaemon) => void> = {
     const need: LoginNeed = { machine: STUDIO, vendor: 'claude', accounts: ['alpha', 'beta'] };
     works(d, { id: 9601, agent: 'studio.lead', title: 'Review the workspace', device: MINI });
     works(d, { id: 9602, agent: 'studio.design', title: 'Group the bell by agent', device: AIR });
+    works(d, { id: 9609, agent: 'studio.tests', title: 'Speed up the test run', device: AIR });
     works(d, { id: 9603, agent: 'studio.web', title: 'Badge colours in the sidebar', device: STUDIO, need });
     works(d, { id: 9604, agent: 'studio.review', title: 'Empty state on Requests', device: STUDIO, need });
     works(d, { id: 9605, agent: 'studio.notes', title: 'Release notes for the week', device: STUDIO, need });
