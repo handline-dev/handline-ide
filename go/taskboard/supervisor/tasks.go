@@ -127,9 +127,10 @@ func (e *Env) AdvanceCurrentTask(q db.Q, agent string) (changed bool, refused ma
 	if actor.IsPerson(agent) || must(db.CurrentTaskStillAsking(q, agent)) {
 		return false, refused, nil
 	}
-	_, hadBefore := ok2(db.CurrentTask(q, agent))
+	cur, hadBefore := ok2(db.CurrentTask(q, agent))
 	busy := e.seatsBusy(q, agent) // a seat of it works: what a seat would take waits for one (hireTemps)
-	for _, w := range must(db.WaitingTasks(q, agent)) {
+	waiting, kept := e.releasedLast(q, agent, cur, must(db.WaitingTasks(q, agent)))
+	for _, w := range waiting {
 		if busy && !ownTask(w.Task, agent) {
 			continue
 		}
@@ -137,8 +138,26 @@ func (e *Env) AdvanceCurrentTask(q db.Q, agent string) (changed bool, refused ma
 			return true, refused, nil
 		}
 	}
+	if kept {
+		return false, refused, nil // still current, which is how the next advance knows it for the released one
+	}
 	check(db.SetCurrentTask(q, agent, 0, false))
 	return hadBefore, refused, nil
+}
+
+// releasedLast is waiting with the agent's current task cur, when it was released, behind the others: it was given up, so it does not come
+// straight back in place of them. While the agent is still at work, in the turn that released it, it is left out, and kept says so.
+func (e *Env) releasedLast(q db.Q, agent string, cur int64, waiting []db.WaitingTask) (order []db.WaitingTask, kept bool) {
+	i := slices.IndexFunc(waiting, func(w db.WaitingTask) bool { return w.Task.ID == cur })
+	if i < 0 || !must(db.JustReleased(q, cur)) {
+		return waiting, false
+	}
+	released := waiting[i]
+	waiting = slices.Delete(waiting, i, i+1)
+	if e.AtWork(agent) {
+		return waiting, true
+	}
+	return append(waiting, released), false
 }
 
 // makeCurrent makes w the agent's current task and delivers it: its own queued request goes to the front, or a new one is asked. False when

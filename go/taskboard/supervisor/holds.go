@@ -161,6 +161,11 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 			return fmt.Sprintf("its delivery was refused: %s", valueText(p.Why)), "owner", false, true
 		}
 		why, cause, able = e.ownerWait(q, agent, req, now)
+		if why == states.Ready {
+			if skipped := e.pickerSkips(q, agent, t); skipped != "" {
+				return skipped, cause, false, true
+			}
+		}
 		return why, cause, able, true
 	}
 	if (req.DeliveredAt.Valid && req.DeliveredAt.Int64 != 0) || req.LandedAt.Valid { // landed is delivered, whichever path marked it
@@ -171,6 +176,17 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 	}
 	why, cause, able = e.ownerWait(q, agent, req, now)
 	return why, cause, able, true
+}
+
+// pickerSkips is why the free agent's next advance passes over task t, which has no request out; "" when it does not.
+func (e *Env) pickerSkips(q db.Q, agent string, t *db.Task) string {
+	if _, waiting := ok2(db.Waiting(q, agent, t)); !waiting {
+		return fmt.Sprintf("%s was sent it and answered without finishing it: it goes on when %s starts it", addr.Ref(agent), addr.Ref(agent))
+	}
+	if !ownTask(t, agent) && e.seatsBusy(q, agent) {
+		return addr.Ref(agent) + " has a helper at work; a helper takes it next"
+	}
+	return ""
 }
 
 // overPaceForTemps is whether task t waits for agent, at work on another, only because no temp of it can start (hireTemps): every account

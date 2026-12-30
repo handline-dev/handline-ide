@@ -70,7 +70,7 @@ func TestReleaseTakesADoingTaskBackAndRetiresTheRequestsOutOnIt(t *testing.T) {
 	if state != "landed" || count("SELECT COUNT(*) FROM tasks WHERE id = 1 AND sent_at IS NULL AND timeout_at IS NULL") != 1 {
 		t.Fatalf("the delivered request closes as landed and the task is unsent with its clock paused: %q", state)
 	}
-	if count("SELECT COUNT(*) FROM events WHERE kind = 'release_task' AND payload = '{\"task_id\": 1, \"retired\": [10], \"reason\": \"stuck\"}'") != 1 ||
+	if count("SELECT COUNT(*) FROM events WHERE kind = 'release_task' AND payload = '{\"task_id\": 1, \"retired\": [10], \"reason\": \"stuck\", \"after_request\": 12}'") != 1 ||
 		count("SELECT COUNT(*) FROM events WHERE kind = 'closed_under'") != 1 {
 		var kinds, payloads string
 		_ = qrow(db, "SELECT group_concat(kind), group_concat(payload, ' | ') FROM events").Scan(&kinds, &payloads)

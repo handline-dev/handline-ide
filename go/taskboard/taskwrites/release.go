@@ -191,7 +191,11 @@ func releaseTask(tx *sql.Tx, home, by string, tid int64, reason string) (release
 	} else if len(ids) == 0 {
 		return r, refusal(fmt.Sprintf("task T%d released nothing: %s", tid, strings.Join(failed, "; ")))
 	}
-	payload := []kv{{"task_id", tid}, {"retired", ids}, {"reason", said}}
+	after, err := db.NewestRequest(tx) // the release makes the task due again: what reached its agent up to here no longer counts
+	if err != nil {
+		return r, err
+	}
+	payload := []kv{{"task_id", tid}, {"retired", ids}, {"reason", said}, {"after_request", after}}
 	if len(failed) > 0 {
 		payload = append(payload, kv{"failed", failed})
 		r.tail = " - not retired: " + strings.Join(failed, "; ")

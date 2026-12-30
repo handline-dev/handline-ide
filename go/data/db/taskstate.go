@@ -258,7 +258,7 @@ func NewestRequest(q Q) (int64, error) {
 }
 
 // resetEvents are the events after which a task's earlier answers no longer mean it was handled.
-var resetEvents = []string{"reopen_task", "unblock_task", "task_unblocked", "queue_task", "story_part_done"}
+var resetEvents = []string{"reopen_task", "unblock_task", "task_unblocked", "queue_task", "story_part_done", "release_task"}
 
 // WaitingTask is a task that could become current and its own queued request, nil when it was never delivered.
 type WaitingTask struct {
@@ -266,8 +266,7 @@ type WaitingTask struct {
 	Req  *Request
 }
 
-// WaitingTasks is the agent's open tasks that could become current, by priority then age. Skips one blocked,
-// still a draft, or with nothing of its own left to deliver. Blocked counts a task waiting on a child of its own (TaskWaits).
+// WaitingTasks is the agent's open tasks that could become current (Waiting), by priority then age.
 func WaitingTasks(q Q, agent string) ([]WaitingTask, error) {
 	open, err := OpenTasks(q)
 	if err != nil {
@@ -275,49 +274,66 @@ func WaitingTasks(q Q, agent string) ([]WaitingTask, error) {
 	}
 	var out []WaitingTask
 	for _, t := range open {
-		if t.Acting != agent || t.DoneEvidence.String != "" {
-			continue
-		}
-		waits, err := TaskWaits(q, t.ID)
+		req, ok, err := Waiting(q, agent, t)
 		if err != nil {
 			return nil, err
 		}
-		if waits {
-			continue
-		}
-		sent := t.SentAt.Valid
-		linked, err := TaskRequests(q, t.ID)
-		if err != nil {
-			return nil, err
-		}
-		var req *Request
-		for _, r := range linked {
-			if Asks(r) && r.Kind.String != "say" { // a notice linked to the task never delivers it
-				req = r
-				break
-			}
-		}
-		var after int64
-		if !sent {
-			if after, err = resetAfter(q, t.ID); err != nil {
-				return nil, err
-			}
-			delivered := false
-			for _, r := range linked {
-				if r.Target == agent && r.ID > after && !neverReached(r.State) && r.Kind.String != "say" { // a comment notice delivers nothing
-					delivered = true
-				}
-			}
-			if delivered {
-				continue // delivered and answered since it last came due: not a reason to send it again
-			}
-		}
-		// sent_at counts a queued notice linked to the task (an unblock, a refusal), which asks nothing: a draft with one is still a draft.
-		if req != nil || t.QueuedBy.Valid {
+		if ok {
 			out = append(out, WaitingTask{t, req})
 		}
 	}
 	return out, nil
+}
+
+// Waiting is whether open task t could become agent's current one, and its own queued request, nil when there is none. Not one blocked,
+// still a draft, or with nothing of its own left to deliver. Blocked counts a task waiting on a child of its own (TaskWaits).
+func Waiting(q Q, agent string, t *Task) (*Request, bool, error) {
+	if t.Acting != agent || t.DoneEvidence.String != "" {
+		return nil, false, nil
+	}
+	if waits, err := TaskWaits(q, t.ID); waits || err != nil {
+		return nil, false, err
+	}
+	linked, err := TaskRequests(q, t.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	var req *Request
+	for _, r := range linked {
+		if Asks(r) && r.Kind.String != "say" { // a notice linked to the task never delivers it
+			req = r
+			break
+		}
+	}
+	if !t.SentAt.Valid {
+		after, err := resetAfter(q, t.ID)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, r := range linked {
+			if r.Target == agent && r.ID > after && !neverReached(r.State) && r.Kind.String != "say" { // a comment notice delivers nothing
+				return nil, false, nil // delivered and answered since it last came due: not a reason to send it again
+			}
+		}
+	}
+	// sent_at counts a queued notice linked to the task (an unblock, a refusal), which asks nothing: a draft with one is still a draft.
+	return req, req != nil || t.QueuedBy.Valid, nil
+}
+
+// JustReleased is whether the task was released and nothing has made it due or started it since.
+func JustReleased(q Q, tid int64) (bool, error) {
+	kinds := append([]string{"task_start", "task_begin"}, resetEvents...)
+	args := make([]any, 0, len(kinds)+1)
+	for _, k := range kinds {
+		args = append(args, k)
+	}
+	args = append(args, tid)
+	var kind string
+	err := q.QueryRow(string("SELECT kind FROM events WHERE kind IN ("+sqltext.Marks(len(kinds))+") AND "+eventTask+" = ? ORDER BY id DESC LIMIT 1"), args...).Scan(&kind)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	return kind == "release_task", err
 }
 
 // resetAfter is the highest request id a reset event on the task has covered.
