@@ -103,7 +103,7 @@ func ready(t *testing.T, c *cluster.Cluster, r, other *cluster.Node) {
 }
 
 // minuteFile is the master's log line for a minute's changes compacted into one file of its board's copy.
-var minuteFile = regexp.MustCompile(`compaction complete .*level=1 .*txid\.max=([0-9a-f]+)`)
+var minuteFile = regexp.MustCompile(`compaction complete .*db=db\.sqlite level=1 .*txid\.max=([0-9a-f]+)`)
 
 // copied waits until r's copy of master's board holds a minute's changes compacted from now on: a runner's copy follows the board by
 // the minute, so a master killed sooner leaves it without what that minute brought (another runner joining, the master's own device).
