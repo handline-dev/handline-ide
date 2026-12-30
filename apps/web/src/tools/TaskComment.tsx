@@ -112,6 +112,17 @@ export function CommentBox({
       icon: <Undo2 />,
       run: () => back.giveAsync(t.id),
     });
+  // Sent back with nothing written: asked once more, as the agent then has only what is already on the task.
+  const backBare = async (button: HTMLElement) => {
+    const yes = await confirmAt(button, {
+      title: 'Send back without a note?',
+      // eslint-disable-next-line handline/copy -- the agreed words of the ask
+      message: `${nameOf(t.to ?? '')} goes by the comments already on this task`,
+      confirmText: SEND_BACK.label,
+      icon: <Undo2 />,
+    });
+    if (yes) send('');
+  };
   const read = useWrite('inbox.mark_read');
   const box = `task:${t.id}`;
   const add = useWrite('task.comment.add', String(t.id));
@@ -201,6 +212,15 @@ export function CommentBox({
   const answering = !!turn && !picked && !to;
   const passable = answering || (!!other && !picked && !to);
   const assignKey = useShortcutButton('task.assign', {});
+  // What the button does with nothing written; unset, it stays disabled.
+  const onEmpty = () => {
+    if (lost) return undefined;
+    if (backing) return { label: SEND_BACK.label, icon: Undo2, run: (button: HTMLElement) => void backBare(button) };
+    if (approving) return { label: APPROVE_NOTE.label, icon: Check, run: () => void send('') };
+    if (passable)
+      return { label: 'Give back', icon: Undo2, run: (button: HTMLElement) => void giveBack(button), shortcut: 'task.giveBack' as const };
+    return undefined;
+  };
   const modeRow = (
     <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
       {backing ? <Undo2 size={14} className="shrink-0" /> : <Check size={14} className="shrink-0" />}
@@ -219,13 +239,7 @@ export function CommentBox({
           mentionFirst={[...new Set(taskParties(t).map((k) => ownerOf(dir, k)))]}
           mentionPeople
           sendLabel={backing ? SEND_BACK.label : approving ? APPROVE_NOTE.label : answering ? 'Answer' : undefined}
-          onEmpty={
-            approving && !lost
-              ? { label: APPROVE_NOTE.label, icon: Check, run: () => void send('') }
-              : passable && !backing && !lost
-                ? { label: 'Give back', icon: Undo2, run: (button) => void giveBack(button), shortcut: 'task.giveBack' }
-                : undefined
-          }
+          onEmpty={onEmpty()}
           locked={back.pending || ((backing || approving) && lost)}
           focusOn={
             picked || typing || quoted || moded ? `${picked?.id ?? picked?.text}|${typing}|${quoted}|${moded}|${repeats}` : undefined
