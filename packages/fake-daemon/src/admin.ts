@@ -161,7 +161,8 @@ export class FakeAdmin {
           ...loadOf(i + 1, { online }),
           ...n.row,
           online,
-          blockers: this.workspacesOn(n.node) ? blockersOf(n.row, this.agentsOn(n.node)) : [],
+          // A machine with no workspace starts no agent: only the row of the work not copied from it is left.
+          blockers: blockersOf(n.row, this.agentsOn(n.node)).filter((b) => b.kind === 'copy' || this.workspacesOn(n.node)),
           workspaces: this.workspacesOn(n.node),
           version,
           update_to: version === this.nodeUpdate.master ? null : this.nodeUpdate.master,

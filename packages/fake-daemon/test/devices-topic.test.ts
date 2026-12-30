@@ -56,6 +56,19 @@ test("device.update has a Mac on another build take the master's: its blocker go
   client.close();
 });
 
+test('an offline machine with no workspace keeps only the row of the commits not copied from it', async (t) => {
+  const { daemon, client } = setup();
+  t.after(() => client.close());
+  const copy = { kind: 'copy' as const, text: 'Commits only on Old MacBook', detail: 'Copied when it is back online' };
+  const blockers = [copy, { kind: 'load' as const, text: 'At its CPU limit' }];
+  const lent = { version: '0.41.0', online: false, blockers };
+  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', on: true, lent });
+  await client.start();
+  const node = (await client.call('node.status', {})).nodes.find((n) => n.id === 'n-d-old')!;
+  assert.deepEqual([node.online, node.workspaces], [false, 0]);
+  assert.deepEqual(node.blockers, [{ ...copy, agents: [], all: false }]);
+});
+
 test('the Devices demo offers the newest release to the main computer before its online followers', async (t) => {
   const { daemon, client } = setup();
   t.after(() => client.close());
