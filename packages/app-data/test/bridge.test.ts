@@ -536,4 +536,25 @@ describe('the bridge', () => {
       vi.useRealTimers();
     }
   });
+
+  it('waits again after a draw longer than a frame, so what arrived meanwhile is not applied back to back', async () => {
+    vi.useFakeTimers();
+    try {
+      qc.setQueryData(qk.agents(D), { agents: [agent('a')] });
+      const bridge = createBridge(qc, D, { me: () => 'me', patches: () => true });
+      const state = () => qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0].state;
+      const one = agent('a', 'one');
+      const two = agent('a', 'two');
+      bridge.push(ev('agent.changed', one));
+      await Promise.resolve();
+      vi.setSystemTime(Date.now() + 340); // the draw: the clock moves, no timer has run
+      bridge.push(ev('agent.changed', two));
+      await Promise.resolve();
+      expect(state()).toBe('one');
+      vi.advanceTimersByTime(20);
+      expect(state()).toBe('two');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

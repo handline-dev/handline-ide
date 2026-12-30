@@ -9,7 +9,8 @@ const GRACE_MS = 5 * 60_000;
 /** The main computer's name while it updates and has not been silent for five minutes; null otherwise. */
 export function useMainUpdating(): { name: string; heardAt: number | null } | null {
   const lost = useSelected((s) => s.lost);
-  const heardAt = useSelected((s) => s.heardAt) ?? null;
+  // Read only while lost: it moves with every message, and each would draw the caller again.
+  const heardAt = useSelected((s) => (s.lost ? s.heardAt : null)) ?? null;
   const main = useDevices().rows.find((r) => r.master);
   const [now, setNow] = useState(() => Date.now());
   const left = heardAt === null ? 0 : heardAt + GRACE_MS - now;

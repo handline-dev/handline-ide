@@ -67,7 +67,8 @@ export function NetworkBar({
   retry: () => void;
 }) {
   const theme = useTheme();
-  const heard = useSelected((x) => x.heardAt);
+  // Only offline shows it, and it moves with every message: read otherwise, each one would draw the bar again.
+  const heard = useSelected((x) => (state === 'offline' ? x.heardAt : null));
   const { client } = useStore();
   const [trying, setTrying] = useState(false);
   // A try ends when it fails (the bar then offers Retry again) or when the connection opens (the bar goes away).
