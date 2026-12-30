@@ -40,6 +40,7 @@ type mastership struct {
 	moving  atomic.Bool   // a handover runs
 	writes  rpc.WriteGate // every server's writes: held while it hands over, and drained before the board is synced
 	again   chan struct{}
+	awaited atomic.Pointer[successor] // the runner this master answered a handover, until it says it took over
 	once    sync.Once
 	checked chan struct{} // closed once the start check has run
 }
@@ -338,61 +339,6 @@ func (d *Daemon) canHandOver(node string) (own joined.Own, addr, fp, signer stri
 		return own, "", "", "", rpc.Refused("that machine's Handline is older than the door identity key: update it first", "door", "")
 	}
 	return own, a.String, f.String, g.String, nil
-}
-
-// handover is node.handover: this master holds its writes, stops its work, syncs its last change into the copy and waits until the
-// calling runner holds it; it answers the number the runner takes, and once the answer is sent joins it as a runner.
-func (d *Daemon) handover(c *rpc.Conn, _ map[string]any) (any, error) {
-	node := d.nodes.NodeOf(c.Root())
-	if node == "" {
-		return nil, rpc.Refused("node.handover is a runner's own call, on its link", "node", "")
-	}
-	if c.Door == rpc.RelayDoor { // the board's copy is not sent over the relay, so its last changes would never arrive
-		return nil, rpc.Refused("the main computer hands over only on a direct link: the board's copy is not sent over the relay", "relay", "")
-	}
-	own, addr, fp, signer, err := d.canHandOver(node)
-	if err != nil {
-		return nil, err
-	}
-	if !d.master.moving.CompareAndSwap(false, true) {
-		return nil, rpc.Refused("the main computer is already moving to another machine", "master", "")
-	}
-	number := d.number() + 1
-	ctx, cancel := context.WithTimeout(context.Background(), runner.HandoverWait)
-	defer cancel()
-	go func() { // the runner hanging up ends the wait
-		select {
-		case <-c.Done():
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
-	d.master.hold("the main computer is moving to another machine")
-	// A write let in before the hold commits before the board is synced, so none is answered here and missing there.
-	err = d.master.writes.Drain(ctx)
-	if err != nil {
-		err = fmt.Errorf("the writes under way did not finish in time: %w", err)
-	}
-	d.stopWork()
-	var txid uint64
-	if err == nil {
-		txid, err = d.copier.Synced(ctx)
-	}
-	if err == nil && !d.nodes.Copy.WaitHolds(node, txid, ctx.Done()) {
-		err = errors.New("that machine did not take the board's last changes in time")
-	}
-	if err != nil {
-		d.cfg.Log("master: the move to %s did not finish, so this main computer starts again: %v", node, err)
-		d.master.startAgain() // the work stopped does not resume in place
-		return nil, rpc.Refused("the main computer did not hand over: "+err.Error(), "copy", "")
-	}
-	m := joined.Master{Addrs: []string{addr}, Fingerprint: fp, Signer: signer, Token: own.Token, Device: own.Device, At: time.Now().Unix(), Node: node,
-		Number: number}
-	c.AfterReply(func() { d.becomeRunner(m) })
-	// The runner is gone and may or may not have taken over, as when this machine slept through its wait: the start check finds out.
-	c.IfUnsent(d.master.startAgain)
-	d.cfg.Log("master: handing over to %s as the main computer, number %d", node, number)
-	return map[string]any{"number": number}, nil
 }
 
 // endMakeMain ends the make-main action the old master (from) began, which this board's copy carries as running: this machine is the main

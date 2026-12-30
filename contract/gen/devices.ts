@@ -662,10 +662,13 @@ export interface DevicesMethods {
     /** The master was reached and handed over, so nothing was lost; false: this machine took over from its copy, and what the master wrote after the copy's last pull is lost. */
     handed_over: boolean;
   } };
-  "node.handover": { params: { [key: string]: unknown }; result: {
+  "node.handover": { params: {
+  confirms?: boolean;
+}; result: {
     /** The master number the runner takes. */
     number: number;
   } };
+  "node.took_over": { params: { [key: string]: unknown }; result: { [key: string]: unknown } };
   "node.launch": { params: {
   /** The agent whose session asks, as the runner proved it. */
   agent: string;
@@ -765,6 +768,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "node.build.read": { role: "member", callers: null, write: false, since: 1 },
   "node.promote": { role: "owner", callers: null, write: false, since: 1 },
   "node.handover": { role: "member", callers: null, write: false, since: 1 },
+  "node.took_over": { role: "member", callers: null, write: false, since: 1 },
   "node.launch": { role: "member", callers: null, write: false, since: 1 },
   "node.agent_files": { role: "member", callers: null, write: false, since: 1 },
   "traffic.get": { role: "agent", callers: null, write: false, since: 1 },
@@ -772,7 +776,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "device.share_asks" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "device.share_asks" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.took_over" | "node.launch" | "node.agent_files" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "device.ask_wait": false,
   "device.asks": {"resource": "device_asks", "feed": "device_asks"},
   "devices.list": {"resource": "devices", "feed": "devices"},
@@ -793,6 +797,7 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
   "node.build.read": false,
   "node.promote": false,
   "node.handover": false,
+  "node.took_over": false,
   "node.launch": false,
   "node.agent_files": false,
   "traffic.get": false,

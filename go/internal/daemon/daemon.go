@@ -779,6 +779,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 		d.presence.Register(s)
 	}
 	s.Register("node.handover", rpc.Method{Waits: true, Handler: d.handover}) // a runner's link, or another master's ask: refused elsewhere
+	s.Register("node.took_over", rpc.Method{Handler: d.tookOver})
 	s.Register("node.sessions.stop", rpc.Method{Handler: d.stopSessions})
 	s.Register("device.share_asks", rpc.Method{Handler: d.shareAsks, Read: true})
 	s.Register("device.share_decide", rpc.Method{Handler: d.decideShare})

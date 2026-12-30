@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -293,6 +294,31 @@ func TestAPromoteWhoseCallerHungUpStillMakesTheRunnerMaster(t *testing.T) {
 		return strings.Contains(string(b), "runner: made the main computer")
 	})
 	waitFor(t, "runner1 as main computer number 2", func() bool { return isMaster(r1, joined.NodeIDOf(r1.Home), 2) })
+}
+
+// A runner whose restore fails after the master answered its handover sends no word that it took over: the master stays the master.
+func TestAFailedTakeoverLeavesTheMasterInPlace(t *testing.T) {
+	t.Parallel()
+	c := Start(t, Opts{Runners: 2})
+	r1, r2 := c.Runners[0], c.Runners[1]
+	ready(t, c, r1, r2)
+	copied(t, c.Master, r1)
+	// A folder with something in it where the copy is restored to: the restore cannot write there.
+	if err := os.MkdirAll(filepath.Join(paths.DBFile(r1.Home)+".restoring", "in-the-way"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out, err := r1.Hl("node", "promote")
+	if log, _ := os.ReadFile(r1.Log()); err == nil || !strings.Contains(string(log), "the copy did not restore") {
+		t.Fatalf("promote: %v: %s", err, out)
+	}
+	old, node1 := joined.NodeIDOf(c.Master.Home), joined.NodeIDOf(r1.Home)
+	waitFor(t, "the main computer back with runner1 linked", func() bool {
+		rw := row(c.Master, node1)
+		return isMaster(c.Master, old, 1) && rw != nil && rw["online"] == true
+	})
+	if _, ok := c.Master.Joined(); ok {
+		t.Fatal("the main computer joined the machine that did not take over")
+	}
 }
 
 // pairPhone pairs a phone with master through its network door and answers the phone's device token.

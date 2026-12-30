@@ -241,9 +241,10 @@ func (r *Runner) takeOver() (map[string]any, error) {
 	m := r.master()
 	p := joined.Promotion{Number: max(m.Number, 1) + 1, From: m.Node}
 	handedOver := false
-	if l := r.linked(); l != nil {
+	l := r.linked()
+	if l != nil {
 		r.cfg.Log("runner: asking the main computer to hand over")
-		got, err := l.Call("node.handover", map[string]any{}, 2*HandoverWait)
+		got, err := l.Call("node.handover", map[string]any{"confirms": true}, 2*HandoverWait)
 		var refused *rpc.Error
 		switch {
 		case errors.As(err, &refused): // it answered no: nothing moves
@@ -256,7 +257,7 @@ func (r *Runner) takeOver() (map[string]any, error) {
 			if n, ok := rpc.AsInt(got["number"]); ok && n > m.Number {
 				p.Number = n
 			}
-			handedOver = true // it joins this machine as a runner by itself
+			handedOver = true // it joins this machine as a runner once told it took over
 		}
 	}
 	r.pulling.Lock()
@@ -268,9 +269,17 @@ func (r *Runner) takeOver() (map[string]any, error) {
 	if err := r.lead(boardcopy.Dir(r.cfg.Home), m, p); err != nil {
 		r.leading = false
 		joined.DropPromotion(r.cfg.Home)
+		if handedOver {
+			l.Close() // the old master waits for word: the link ending has it stay the main computer
+		}
 		return nil, err
 	}
 	done = true
+	if handedOver {
+		if _, err := l.Call("node.took_over", map[string]any{}, HandoverWait); err != nil {
+			r.cfg.Log("runner: the old main computer was not told this machine took over (%v): it finds out by asking", err)
+		}
+	}
 	r.cfg.Log("runner: made the main computer, number %d", p.Number)
 	return map[string]any{"number": p.Number, "handed_over": handedOver}, nil
 }

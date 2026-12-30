@@ -42,7 +42,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.work.mirror` | member |  | `ref?`, `have?`, `offset?` | `{refs, sha, size, data}` | `refused` | node, owner, off, relay, cellular | not cached |
 | `node.build.read` | member |  | `name`, `offset` | `{data}` | `refused`, `bad_request` | node, build | not cached |
 | `node.promote` | owner |  | none | `{number, handed_over}` | `refused` | board, door, copy | not cached |
-| `node.handover` | member |  | none | `{number}` | `refused` | node, copy, door, device | not cached |
+| `node.handover` | member |  | `confirms?` | `{number}` | `refused` | node, copy, door, device | not cached |
+| `node.took_over` | member |  | none | `object` | `refused` | node | not cached |
 | `node.launch` | member |  | `agent`, `params?` | `{binary_local, argv, env, warnings, files, shipped, agent_dir, memory_dir}` | `refused` | node, not_on_node, prompt_file, launch, state | not cached |
 | `node.agent_files` | member |  | `agent`, `files?`, `deleted?` | `Accepted` | `refused`, `bad_request` | node, not_on_node, path | not cached |
 | `traffic.get` | agent |  | `days?` | `{days, since, rows}` | `bad_request` |  | not cached |
@@ -198,7 +199,11 @@ Make this machine the master: "Make this Mac the master". On one of the owner's 
 
 ### `node.handover`
 
-The master hands over to the runner that is made the master. Only on a runner's link (gate `node`), from node.promote. The master refuses every write from then (gate `master`), stops its tick, writes its last changes into the copy and waits up to a minute until that runner's copy holds them all; then it answers, and once the answer is sent it joins that runner as a runner with its own device's token, its board set aside. A move that does not finish starts this master again.
+The master hands over to the runner that is made the master. Only on a runner's link (gate `node`), from node.promote. The master refuses every write from then (gate `master`), stops its tick, writes its last changes into the copy and waits up to a minute until that runner's copy holds them all; then it answers. With `confirms` it steps down only on node.took_over: the link ending first, or no word within a minute, starts it again as master, and its start check joins the runner if that leads after all; without it, it steps down once the answer is sent. To step down it joins that runner as a runner with its own device's token, its board set aside. A move that does not finish starts this master again.
+
+### `node.took_over`
+
+The runner a master handed over to says it is the main computer. Only on the link of the runner whose node.handover this master answered with `confirms` (gate `node`), once that runner's board is restored and it will start as master. The master then joins it as a runner.
 
 ### `node.launch`
 
