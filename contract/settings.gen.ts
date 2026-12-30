@@ -48,6 +48,7 @@ export const SETTINGS = {
   "network_addresses": { label: "Network addresses", group: "Cluster", scopes: ["cluster"], kind: "list", default: null, effect: "none" },
   "keep_awake": { label: "Keep awake", group: "Cluster", scopes: ["cluster"], kind: "choice", choices: ["off","on","working"], default: "off", effect: "none" },
   "dev_mode": { label: "Dev mode", group: "Cluster", scopes: ["cluster"], kind: "bool", default: false, effect: "none" },
+  "slow_watch": { label: "Watch for slowness", group: "Cluster", scopes: ["cluster"], kind: "bool", default: false, effect: "none" },
   "read_deadline": { label: "Read deadline", group: "Cluster", scopes: ["cluster"], kind: "choice", choices: ["off","10s","30s","1m","5m"], default: "off", effect: "none" },
   "push_sound": { label: "Sound", group: "Notifications", scopes: ["cluster"], kind: "bool", default: true, effect: "none" },
   "icon": { label: "Icon", group: "Workspace", scopes: ["workspace"], kind: "text", default: "", effect: "none" },

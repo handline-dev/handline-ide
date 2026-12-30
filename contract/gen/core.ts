@@ -284,7 +284,7 @@ export type DaemonHealth = {
   since: Timestamp;
   /** What holds, for held: pause, the founder's pause; machine, a machine's CPU limit holds a start (machine names it); need, a needs_you item; account, agents wait for an account. Absent for ok and on a daemon that does not serve it. */
   kind?: "pause" | "machine" | "need" | "account";
-  /** For kind machine: the node id of the machine whose CPU limit holds the start. For kind need: the node id of the machine whose disk is low; absent for any other need. */
+  /** For kind machine: the node id of the machine whose CPU limit holds the start. For kind need: the node id of the machine the need is on (a low disk, or slowness). */
   machine?: NodeRef;
   /** For kinds machine and account: how many agents that hold keeps back now. Absent otherwise. */
   count?: number;
@@ -415,6 +415,8 @@ export type RequestId = string;
 export type SettingsValues = {
   /** The daemon restarts itself when its own code changed (hl dev-mode). */
   dev_mode?: boolean;
+  /** Watch for slowness: tells the founder when Handline is slow for several minutes, and records why (hl daemon slow). */
+  slow_watch?: boolean;
   /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. */
   push_sound?: boolean;
   /** The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. */
@@ -453,6 +455,8 @@ export type SettingsValues = {
 export type SettingsChanges = {
   /** The daemon restarts itself when its own code changed (hl dev-mode). null removes the key (back to the default). */
   dev_mode?: boolean | null;
+  /** Watch for slowness: tells the founder when Handline is slow for several minutes, and records why (hl daemon slow). null removes the key (back to the default). */
+  slow_watch?: boolean | null;
   /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. null removes the key (back to the default). */
   push_sound?: boolean | null;
   /** The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. null removes the key (back to the default). */
@@ -668,11 +672,25 @@ export type ReadCursor = {
 
 /** Something the machine needs of the founder, which no agent has: not a task and not an inbox message. */
 export type MachineNeed = {
-  /** disk: free space is under 10 GB. It stays until space is back over the floor plus 2 GB. */
-  kind: "disk";
+  /** disk: free space is under 10 GB. It stays until space is back over the floor plus 2 GB. slow: Handline's requests have been slow for several minutes, while the setting slow_watch is on. It stays until 15 minutes pass without a slow one. */
+  kind: "disk" | "slow";
   since: Timestamp;
-  /** The item in plain words: the machine's device name, and the free space. */
+  /** The item in plain words: the machine's device name, and the free space or that Handline is slow. */
   text: string;
+  /** Kind slow only: the figures of the slow spell. */
+  slow?: Slowness;
+};
+
+/** A spell of slow requests on the main computer, as it stands. */
+export type Slowness = {
+  /** The name of the device that is slow. */
+  device: string;
+  /** How long a request takes now: the average of the slowest kind of request in the latest slow minute. */
+  seconds: number;
+  /** locked: a request failed because the database was locked. busy: the device's load is over twice its cores while Handline uses less than one core. handline: neither, so the cause is Handline itself. locked and busy may both hold; handline stands alone. */
+  causes: ("busy" | "locked" | "handline")[];
+  /** The names of up to three programs using the most CPU, most first; empty when none could be read. */
+  programs: string[];
 };
 
 /** attachment.remove deleted this image or file: a client marks every ImagePart and CommentFile with this id gone and removed, without refetching. */
@@ -686,7 +704,7 @@ export type Later = unknown | unknown;
 /** One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal` (a run proposal on the task its agent raised it on, standing for the owner's turn it put there, and listed with need running while the run it started runs), something the machine needs is `machine`, and macOS permission windows an agent's command raised, while one is up, are `macos` (news only: the person answers them in the macOS window, so their need is alert and no count holds them). A plain say is not an item: nothing is asked. */
 export type ForYouItem = {
   kind: "task" | "comment" | "prompt" | "proposal" | "machine" | "macos" | "offline_device";
-  /** task: the task number. comment: the comment's number (InboxItem.comment), or the request's ref for an ask that is on no task. prompt: Prompt.id. proposal: the proposal's id (Proposal.id). machine: the warning, `disk`, `login:<account>`, `delivery:<ref>` or `undelivered:<task>`. macos: MacAsk.id. offline_device: the node id and its last-seen Unix timestamp, joined by @. The pair (kind, id) names the item, as in the keys of NavPrefs.later. */
+  /** task: the task number. comment: the comment's number (InboxItem.comment), or the request's ref for an ask that is on no task. prompt: Prompt.id. proposal: the proposal's id (Proposal.id). machine: the warning, `disk`, `slow`, `login:<account>`, `delivery:<ref>` or `undelivered:<task>`. macos: MacAsk.id. offline_device: the node id and its last-seen Unix timestamp, joined by @. The pair (kind, id) names the item, as in the keys of NavPrefs.later. */
   id: string;
   /** Who asks; null for the machine. */
   agent: Who | null;
@@ -694,7 +712,7 @@ export type ForYouItem = {
   title: string;
   /** The task the item is on; null for one on no task. The items of one task are one row of the turn and one in the count. */
   task: number | null;
-  /** Kind machine, the disk warning only: the node id of the machine whose disk is low. */
+  /** Kind machine, the disk and slow warnings only: the node id of the machine whose disk is low or that is slow. */
   machine?: NodeRef;
   /** Kind offline_device: the node, when its offline spell began, and the movable tasks. */
   offline_device?: {

@@ -1,4 +1,4 @@
-// The low disk on the fake: admin.machineNeeds says it, as the daemon's disk cursor does, and the health, the warning and the for-you
+// The machine's needs on the fake (a low disk, slowness): admin.machineNeeds says them, as the daemon does, and the health, the warning and the for-you
 // item are read from it.
 import type { MachineNeed } from '@handline/contract';
 import type { Pending } from '#src/taskcomments.ts';
@@ -14,7 +14,7 @@ export const needWarnings = (needs: readonly MachineNeed[]): Pending[] =>
     id: n.kind,
     agent: null,
     ask: null,
-    warning: { kind: n.kind, machine: SELF_NODE },
+    warning: { kind: n.kind, machine: SELF_NODE, ...(n.slow ? { slow: n.slow } : {}) },
     items: [],
     unread: 0,
     first_unread: null,

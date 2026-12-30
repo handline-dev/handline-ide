@@ -1,5 +1,5 @@
 // The fake daemon's task comments: the comments on a row, the asks to the founder they raise, and who was told.
-import type { Comment, CommentFile, CommentReader, MacAsk, Prompt, WarningAnswer } from '@handline/contract';
+import type { Comment, CommentFile, CommentReader, MacAsk, MachineNeed, Prompt, WarningAnswer } from '@handline/contract';
 import { needWarnings } from '#src/disklow.ts';
 import { refs } from '#src/attachments.ts';
 import { promptRows } from '#src/promptrows.ts';
@@ -28,10 +28,11 @@ export interface Pending {
   agent?: string | null;
   ask?: string | null;
   warning?: {
-    kind: 'disk' | 'login' | 'delivery' | 'undelivered' | 'notice';
+    kind: 'disk' | 'slow' | 'login' | 'delivery' | 'undelivered' | 'notice';
     account?: string;
     agent?: string;
     machine?: string;
+    slow?: MachineNeed['slow'];
     stall?: boolean;
   } | null;
   items: number[];

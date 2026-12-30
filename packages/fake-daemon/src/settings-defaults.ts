@@ -4,6 +4,7 @@ import { SETTINGS, type Settings } from '@handline/contract';
 /** Every settings value at its default; the cluster's name and new project folder are the fake's sample ones. */
 export const DEFAULTS: Settings['values'] = {
   dev_mode: SETTINGS.dev_mode.default,
+  slow_watch: SETTINGS.slow_watch.default,
   push_sound: SETTINGS.push_sound.default,
   compact_at_task_end: SETTINGS.compact_at_task_end.default,
   usage_policy: SETTINGS.usage_policy.default,

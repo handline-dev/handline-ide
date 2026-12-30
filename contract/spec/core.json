@@ -2290,7 +2290,7 @@
      },
      "machine": {
       "type": "string",
-      "description": "For kind machine: the node id of the machine whose CPU limit holds the start. For kind need: the node id of the machine whose disk is low; absent for any other need.",
+      "description": "For kind machine: the node id of the machine whose CPU limit holds the start. For kind need: the node id of the machine the need is on (a low disk, or slowness).",
       "x-ref": "node"
      },
      "count": {
@@ -2784,6 +2784,11 @@
       "default": false,
       "description": "The daemon restarts itself when its own code changed (hl dev-mode)."
      },
+     "slow_watch": {
+      "type": "boolean",
+      "default": false,
+      "description": "Watch for slowness: tells the founder when Handline is slow for several minutes, and records why (hl daemon slow)."
+     },
      "push_sound": {
       "type": "boolean",
       "default": true,
@@ -2945,6 +2950,17 @@
        }
       ],
       "description": "The daemon restarts itself when its own code changed (hl dev-mode). null removes the key (back to the default)."
+     },
+     "slow_watch": {
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Watch for slowness: tells the founder when Handline is slow for several minutes, and records why (hl daemon slow). null removes the key (back to the default)."
      },
      "push_sound": {
       "oneOf": [
@@ -3727,22 +3743,66 @@
      "kind": {
       "type": "string",
       "enum": [
-       "disk"
+       "disk",
+       "slow"
       ],
-      "description": "disk: free space is under 10 GB. It stays until space is back over the floor plus 2 GB."
+      "description": "disk: free space is under 10 GB. It stays until space is back over the floor plus 2 GB. slow: Handline's requests have been slow for several minutes, while the setting slow_watch is on. It stays until 15 minutes pass without a slow one."
      },
      "since": {
       "$ref": "#/components/schemas/Timestamp"
      },
      "text": {
       "type": "string",
-      "description": "The item in plain words: the machine's device name, and the free space."
+      "description": "The item in plain words: the machine's device name, and the free space or that Handline is slow."
+     },
+     "slow": {
+      "$ref": "#/components/schemas/Slowness",
+      "description": "Kind slow only: the figures of the slow spell."
      }
     },
     "required": [
      "kind",
      "since",
      "text"
+    ]
+   },
+   "Slowness": {
+    "type": "object",
+    "description": "A spell of slow requests on the main computer, as it stands.",
+    "properties": {
+     "device": {
+      "type": "string",
+      "description": "The name of the device that is slow."
+     },
+     "seconds": {
+      "type": "number",
+      "description": "How long a request takes now: the average of the slowest kind of request in the latest slow minute."
+     },
+     "causes": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "busy",
+        "locked",
+        "handline"
+       ]
+      },
+      "description": "locked: a request failed because the database was locked. busy: the device's load is over twice its cores while Handline uses less than one core. handline: neither, so the cause is Handline itself. locked and busy may both hold; handline stands alone."
+     },
+     "programs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "The names of up to three programs using the most CPU, most first; empty when none could be read."
+     }
+    },
+    "required": [
+     "device",
+     "seconds",
+     "causes",
+     "programs"
     ]
    },
    "AttachmentRemoved": {
@@ -3800,7 +3860,7 @@
      },
      "id": {
       "type": "string",
-      "description": "task: the task number. comment: the comment's number (InboxItem.comment), or the request's ref for an ask that is on no task. prompt: Prompt.id. proposal: the proposal's id (Proposal.id). machine: the warning, `disk`, `login:<account>`, `delivery:<ref>` or `undelivered:<task>`. macos: MacAsk.id. offline_device: the node id and its last-seen Unix timestamp, joined by @. The pair (kind, id) names the item, as in the keys of NavPrefs.later."
+      "description": "task: the task number. comment: the comment's number (InboxItem.comment), or the request's ref for an ask that is on no task. prompt: Prompt.id. proposal: the proposal's id (Proposal.id). machine: the warning, `disk`, `slow`, `login:<account>`, `delivery:<ref>` or `undelivered:<task>`. macos: MacAsk.id. offline_device: the node id and its last-seen Unix timestamp, joined by @. The pair (kind, id) names the item, as in the keys of NavPrefs.later."
      },
      "agent": {
       "oneOf": [
@@ -3830,7 +3890,7 @@
      },
      "machine": {
       "type": "string",
-      "description": "Kind machine, the disk warning only: the node id of the machine whose disk is low.",
+      "description": "Kind machine, the disk and slow warnings only: the node id of the machine whose disk is low or that is slow.",
       "x-ref": "node"
      },
      "offline_device": {

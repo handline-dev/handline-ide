@@ -21,7 +21,7 @@ export function useWarningAction(): (w: WarningAbout) => WarningAction | null {
         icon: <LogIn size={14} />,
         run: () => openSettings({ section: 'accounts', account: w.account ?? undefined }),
       };
-    if (w.kind === 'disk')
+    if (w.kind === 'disk' || w.kind === 'slow')
       return {
         label: 'Open device',
         icon: <HardDrive size={14} />,

@@ -96,6 +96,8 @@ var (
 	// RecentAsks: the lead's first task may read the first line of the person's recent asks to their own Claude Code and Codex, a consent
 	// given on the Bring your setup card.
 	RecentAsks = flag("recent_asks", on)
+	// SlowWatch: the daemon records spells of slow requests and tells the founder of them.
+	SlowWatch = flag("slow_watch", off)
 	// ProjectsFolder is the folder a new workspace's or a clone's folder is made in when none is given.
 	ProjectsFolder = text("projects_folder", Folder, nil)
 

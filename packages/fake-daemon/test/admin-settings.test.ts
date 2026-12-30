@@ -20,6 +20,7 @@ const KEYS = [
   'default_model_codex',
   'default_effort_codex',
   'recent_asks',
+  'slow_watch',
 ];
 
 test('settings.get serves every SettingsValues key, a setting reads back, and null restores the default', async () => {

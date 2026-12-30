@@ -2,7 +2,7 @@
 /* eslint-disable */
 import type { LoginNeed } from './agents.ts';
 import type { Attachment } from './chat.ts';
-import type { Accepted, AccountRef, Actor, AgentRef, AttachmentId, Duration, ImagePart, LastAction, Later, MacAsk, NodeRef, PersonRef, Prompt, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
+import type { Accepted, AccountRef, Actor, AgentRef, AttachmentId, Duration, ImagePart, LastAction, Later, MacAsk, NodeRef, PersonRef, Prompt, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Slowness, Status, TextPart, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 import type { ScreenSource } from './screen.ts';
 import type { Proposal } from './team.ts';
 
@@ -702,16 +702,18 @@ export type TurnAsk = {
 
 /** What a warning row is about, so a client can draw it and open the right place. It is read from state each time and leaves by itself, or when the founder dismisses it (warning.dismiss). */
 export type PendingWarning = {
-  /** When each leaves. disk: space is back. login: the account is logged in or woken; one past its end day never warns. delivery (a message of the founder's never seen to arrive): seen to arrive, withdrawn, or their next message to that agent is written. undelivered (a queued task whose delivery was refused, with no agent opener to tell): delivered, given to another or ended. notice (what the board tells the agent that opened a task, given to the founder when no agent opened it, or when the one told has not moved the task in an hour; and an agent's stale background work, which only the founder's idle setting can keep): the task moves or ends; with no task: the agent's stall is cleared, its repo fixed, or (any other) it acts again. */
-  kind: "disk" | "login" | "delivery" | "undelivered" | "notice";
+  /** When each leaves. disk: space is back. slow: 15 minutes pass without a slow request. login: the account is logged in or woken; one past its end day never warns. delivery (a message of the founder's never seen to arrive): seen to arrive, withdrawn, or their next message to that agent is written. undelivered (a queued task whose delivery was refused, with no agent opener to tell): delivered, given to another or ended. notice (what the board tells the agent that opened a task, given to the founder when no agent opened it, or when the one told has not moved the task in an hour; and an agent's stale background work, which only the founder's idle setting can keep): the task moves or ends; with no task: the agent's stall is cleared, its repo fixed, or (any other) it acts again. */
+  kind: "disk" | "slow" | "login" | "delivery" | "undelivered" | "notice";
   /** login: the account. */
   account?: AccountRef;
   /** delivery, undelivered: the agent it did not reach. notice: the agent to go to: the one told who did not move the task, else the one the notice is about. */
   agent?: AgentRef;
-  /** disk: the node id of the machine whose disk is low. */
+  /** disk, slow: the node id of the machine whose disk is low or that is slow. */
   machine?: NodeRef;
   /** delivery: the message. */
   ref?: RequestRef;
+  /** slow: the figures of the slow spell. */
+  slow?: Slowness;
 };
 
 /** One thing an agent learned, carried in its launch prompt. Kept with who and when; a removed or merged one is no longer listed. */

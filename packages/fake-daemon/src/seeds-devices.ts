@@ -25,6 +25,20 @@ function siteOn(d: FakeDaemon, node: string, agents: string[]) {
 }
 
 /** What stops the site agents on a machine where the one account logged in, beta, is left out by their workspace's rule. */
+/** A spell of slow requests on the master, as the daemon says it. */
+const slowSeed =
+  (causes: ('busy' | 'locked' | 'handline')[], programs: string[]): Seed =>
+  (d) => {
+    const need = {
+      kind: 'slow' as const,
+      since: ago(6),
+      text: 'mac: Handline is slow',
+      slow: { device: 'mac', seconds: 4.1, causes, programs },
+    };
+    d.admin.machineNeeds = [need];
+    d.emit('for_you', 'for_you.opened', { title: need.text, data: needItem(need) });
+  };
+
 const notInRule = () =>
   ({
     kind: 'account',
@@ -103,6 +117,10 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     d.admin.machineNeeds = [need];
     d.emit('for_you', 'for_you.opened', { title: need.text, data: needItem(need) });
   },
+  /** Handline slow for some minutes, one seed a cause: the bar's line, the warning in Requests and the device page. */
+  slow: slowSeed(['busy'], ['go', 'node', 'XprotectService']),
+  'slow-locked': slowSeed(['locked'], []),
+  'slow-handline': slowSeed(['handline'], []),
   /** An account at its usage limit holds a start while the week, all accounts together, is on pace. */
   'account-hold': (d) => {
     d.admin.health = { level: 'held', text: '2 agents wait for an account: a usage limit', since: ago(2), kind: 'account', count: 2 };
