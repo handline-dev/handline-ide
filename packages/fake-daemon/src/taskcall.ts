@@ -137,7 +137,7 @@ export function taskCall({ tasks, method, p, person, agent, script, callerNode, 
           tasks.edit({ task: p.task, owner: p.owner }, agent);
         }
         const comment = tasks.comment({ p, op: 'add', person, agent, from });
-        return ok(tasks.said ? `Comment added${tasks.said}.` : 'Comment added.', { comment });
+        return ok('Comment added.', { comment });
       }
       default:
         throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });

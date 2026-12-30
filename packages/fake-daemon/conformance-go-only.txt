@@ -1,0 +1,2 @@
+# Fixtures only the Go daemon has to pass, one per line with the reason after a "#". This list may grow: conformance-all.test.ts
+# says when a fixture goes here. None yet: no fixture covers a rule the fake has dropped.

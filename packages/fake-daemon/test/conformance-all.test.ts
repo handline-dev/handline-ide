@@ -1,6 +1,6 @@
-// Every fixture of contract/fixtures against the fake, through the harness the Go daemon runs. A fixture the fake fails, or cannot be
-// given its var for, is named in conformance-skip.txt or conformance-needvar.txt: those lists only shrink, because the harness
-// fails a listed fixture that now passes. Fix a fixture and delete its line; never add one.
+// Every contract fixture against the fake. Only the Go daemon owes their behaviour: a fixture for a rule no screen or app test needs
+// goes in conformance-go-only.txt, which may grow. conformance-skip.txt and conformance-needvar.txt only shrink: what the fake should
+// pass and does not, or has no var for. The harness fails a listed fixture that now passes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -74,6 +74,8 @@ test('every fixture passes on the fake or is named in a list that only shrinks',
         join(LISTS, 'conformance-keys.txt'),
         '--skip-file',
         join(LISTS, 'conformance-skip.txt'),
+        '--skip-file',
+        join(LISTS, 'conformance-go-only.txt'),
         ...Object.entries(VARS).flatMap(([k, v]) => ['--var', `${k}=${v}`]),
       ],
       { stdio: ['ignore', 'pipe', 'pipe'] },

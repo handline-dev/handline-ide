@@ -91,7 +91,7 @@ test('the founder’s comment naming no one on an agent’s draft is told to its
   s.client.close();
 });
 
-test('a draft’s opener asks the founder on it and it stays a draft: a decide row of its own (no story stands for it), their comment passes it back to the opener, an assignee edit or Run clears it', async () => {
+test('a draft’s opener asks the founder on it and it stays a draft: a decide row of its own (no story stands for it), their comment passes it back to the opener, Run clears it', async () => {
   const s = setup({ client: 'boss' });
   await s.client.start();
   const owner = second(s.daemon, s.net, { client: ARCH });
@@ -121,13 +121,9 @@ test('a draft’s opener asks the founder on it and it stays a draft: a decide r
   assert.deepEqual([t.state, t.acting, t.turns?.length ?? 0], ['draft', ARCH, 0]);
   assert.equal(await row(), undefined);
   await ask();
-  await s.client.call('task.edit', { task, owner: 'handline.term-build', request_id: 'e1' });
-  t = await get();
-  assert.deepEqual([t.state, t.turns?.length ?? 0, await row()], ['draft', 0, undefined]); // the question went with the old assignee
-  await ask();
   await s.client.call('task.queue', { tasks: [task], request_id: 'q1' });
   t = await get();
-  assert.deepEqual([t.state, t.turns?.length ?? 0, t.acting, await row()], ['queued', 0, 'handline.term-build', undefined]);
+  assert.deepEqual([t.state, t.turns?.length ?? 0, t.acting, await row()], ['queued', 0, 'handline.auditor', undefined]);
   holder.close();
   owner.close();
   s.client.close();

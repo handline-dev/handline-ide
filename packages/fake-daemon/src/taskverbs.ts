@@ -9,12 +9,6 @@ import { runEvidence } from '#src/runwindows.ts';
  * read open, applying stays applying; approved is applied, which waits no more. */
 const RUN_WAITS = new Set(['open', 'applying']);
 
-/** The most turns a task carries (db.MaxTurns). */
-const MAX_TURNS = 3;
-
-/** An `@name` in a comment, as the daemon reads one (addr.MentionRe). */
-const NAMED = /(?:^|[^A-Za-z0-9._@<-])@([A-Za-z0-9][A-Za-z0-9._-]*)/g;
-
 export class TaskVerbs extends TaskComments {
   /** The agent starts a queued task: it is doing it now. */
   start(id: number): void {
@@ -83,13 +77,10 @@ export class TaskVerbs extends TaskComments {
         'refused',
         `your run proposal ${run.evidence} already asks @${run.agent} on T${p.task}; its answer comes to you`,
       );
-    const people = op === 'add' && !agent ? this.namedPeople(p) : { named: [], said: '' };
     const id = super.comment(call);
-    this.said = people.said;
     if (draftOpener) this.openerPush({ task: p.task, comment: id, ask: String(p.text).trim(), to: draftOpener, by: person });
     else if (op === 'add' && p.turn === 'human')
       this.turnPush({ task: p.task, comment: id, ask: String(p.text).trim(), agent: agent ? person : '', from });
-    else if (people.named.length) this.mentionTurns(p, id, people.named);
     else if (top && this.answersTurn(call, top) && !run) {
       const named = this.named(p.text, person);
       if (p.owner || named.length === 0 || named.includes(top.by)) {
@@ -113,55 +104,6 @@ export class TaskVerbs extends TaskComments {
     const turn = { agent: to, ask, by, since: this.now(), on_pass: null, evidence: null, edited: null, earlier: [], comment };
     const log = [...(t.turnLog ?? []), { at: turn.since, who: `${by} → ${to}`, text: ask, turn: 'push' as const, comment }];
     this.change(t, { turns: [turn], acting: to, turnLog: log });
-  }
-  /** What the last added comment's reply says of the people it named: each turn it put on, or why none. */
-  said = '';
-  /** As the daemon (mentionturns.go): the other people on the board a person's comment names by handle with no turn on the task yet, each
-   *  to get a turn; none for a comment with a turn or a new assignee, on an ended task, or the person whose question it answers. On a task
-   *  Ready for its person, waiting on a run proposal, or with no room for the turns, none either, and `said` tells why. */
-  private namedPeople(p: Record<string, unknown>): { named: string[]; said: string } {
-    const none = { named: [], said: '' };
-    const t = this.find(p.task);
-    const ended = t.state === 'done' || t.state === 'discarded';
-    if ((p.turn !== undefined && p.turn !== '') || p.owner || ended) return none;
-    const turns = t.turns ?? [];
-    const top = turns.at(-1);
-    const asker = top?.by;
-    const people = this.host.people.list().people.filter((x) => !x.removed && x.handle);
-    const handles = new Set([...String(p.text).matchAll(NAMED)].map((m) => m[1].replace(/[.-]+$/, ''))); // in the text's order
-    const named = [...handles]
-      .flatMap((h) => people.filter((x) => x.handle === h).map((x) => x.key))
-      // every person's connection is the owner's in the fake, so the writer is the founder
-      .filter((k) => k !== FOUNDER && k !== asker && !turns.some((u) => u.agent === k));
-    if (!named.length) return none;
-    const why = t.review?.ready
-      ? `T${t.id} is Ready for <@${t.acting}>: their Approve or Send back comes first`
-      : this.runWaits(top)
-        ? `T${t.id} waits on a run proposal's Allow or Deny`
-        : turns.length + named.length > MAX_TURNS
-          ? `T${t.id} would carry more than ${MAX_TURNS} turns`
-          : '';
-    return why ? { named: [], said: `; no one named gets a turn: ${why}` } : { named, said: '' };
-  }
-  /** Each person named gets a turn of their own on top, asked by the founder, the comment its ask; the founder's own turn stays under them. */
-  private mentionTurns(p: Record<string, unknown>, comment: number, named: string[]): void {
-    const t = this.find(p.task);
-    const since = this.now();
-    const ask = String(p.text).trim();
-    const turns = named.map((agent) => ({
-      agent,
-      ask,
-      by: FOUNDER,
-      since,
-      on_pass: null,
-      evidence: null,
-      edited: null,
-      earlier: [],
-      comment,
-    }));
-    const log = named.map((k) => ({ at: since, who: `${FOUNDER} → ${k}`, text: '', turn: 'push' as const, comment }));
-    this.change(t, { turns: [...(t.turns ?? []), ...turns], acting: named.at(-1), turnLog: [...(t.turnLog ?? []), ...log] });
-    this.said = named.map((k) => `, and it waits on <@${k}>`).join('');
   }
   /** people.list's waits between `viewer` and `other`: the open tasks one asked for whose top turn is the other's, not put off. A task
    *  is asked for by the person who opened it, else the founder, whom every agent's task answers to in the fake. */
@@ -236,13 +178,8 @@ export class TaskVerbs extends TaskComments {
   protected give(t: Row, answer?: string): void {
     const top = t.turns!.at(-1)!;
     const log = [...(t.turnLog ?? []), { at: this.now(), who: `human → ${top.by}`, text: '', turn: 'pop' as const }];
-    const back = this.openerAsked(t) && t.turns!.length === 1 ? t.to : top.by; // a draft goes back to no one: its opener is told
     const decided = answer && { at: this.now(), ask: top.ask, asked_by: top.by, answer };
-    this.change(t, { turns: t.turns!.slice(0, -1), acting: back, turnLog: log, ...(decided ? { decided } : {}) });
-  }
-  /** As the daemon: a draft whose turns rest on the agent that opened it, who asked a person on it; it stays a draft. */
-  protected openerAsked(t: Row): boolean {
-    return t.state === 'draft' && this.isAgent(t.from) && this.isAgent(t.to) && t.turns?.[0]?.by === t.from;
+    this.change(t, { turns: t.turns!.slice(0, -1), acting: top.by, turnLog: log, ...(decided ? { decided } : {}) });
   }
   /** Anyone may reopen a done task, as the daemon lets them; a discarded one comes back as a draft. */
   reopen(p: Record<string, unknown>): void {
@@ -269,50 +206,10 @@ export class TaskVerbs extends TaskComments {
       this.change(row, { state: 'discarded', done: this.now(), hold_reason: reason });
       this.host.inbox.closeAsks(row.id);
     }
-    for (const task of this.all()) {
-      if (task.state === 'done' || task.state === 'discarded') continue;
-      const blockers = dropped.filter(({ row }) => task.blockers.some((block) => block.task === row.id));
-      if (!blockers.length) continue;
-      if (task.state === 'draft') {
+    const gone = new Set(dropped.map(({ row }) => row.id));
+    for (const task of this.all())
+      if (task.state !== 'done' && task.state !== 'discarded' && task.blockers.some((block) => gone.has(block.task)))
         this.emit(this.view(task));
-        continue;
-      }
-      const reporter = task.reporter ?? task.from;
-      const actor = reporter === 'human' ? FOUNDER : reporter;
-      const text = `T${task.id} waits on ${blockers.map(({ row, reason }) => `T${row.id} (${reason})`).join(', ')}, which ${this.by} discarded. Decide whether to unblock it or discard the task.`;
-      const turns = [...(task.turns ?? [])];
-      const existing = turns.findIndex((turn) => turn.agent === actor);
-      const liftDeferred = existing >= 0 && existing === turns.length - 1 && !this.isAgent(actor) && !!task.turnFrom;
-      if (existing >= 0 && !this.isAgent(actor)) {
-        let since = turns[existing].since;
-        if (liftDeferred) since = task.turnFrom! < this.now() ? task.turnFrom! : this.now();
-        turns[existing] = { ...turns[existing], ask: `${turns[existing].ask}\n${text}`, since };
-      }
-      const acting = task.acting ?? (task.to === 'human' ? FOUNDER : task.to);
-      const base = task.to === 'human' ? FOUNDER : task.to;
-      const alreadyOnTask = existing >= 0 || base === actor || acting === actor;
-      const canHold = !turns.some((turn) => turn.on_pass === 'held') && turns.length < MAX_TURNS;
-      if (!alreadyOnTask && canHold) {
-        turns.push({
-          agent: actor,
-          ask: text,
-          by: this.by,
-          since: this.now(),
-          on_pass: 'held',
-          evidence: null,
-          edited: null,
-          earlier: [],
-          comment: null,
-        });
-      }
-      if (this.isAgent(actor) && actor !== this.by) this.host.script.boardSay(actor, text);
-      this.change(task, {
-        turns,
-        ...(liftDeferred && { turnFrom: undefined }),
-        acting: turns.at(-1)?.agent ?? task.acting ?? task.to,
-        ...(task.state === 'doing' && { state: 'queued' }),
-      });
-    }
   }
   /** Take a doing task back to queued; the daemon takes no target and no reason. */
   release(p: Record<string, unknown>): void {
@@ -325,15 +222,6 @@ export class TaskVerbs extends TaskComments {
     const into = this.find(p.into);
     const rows = ((p.tasks as number[]) ?? []).map((id) => this.find(id));
     if (rows.some((t) => t.id === into.id)) throw new TaskFailure('refused', 'a task cannot be folded into itself');
-    for (const t of rows) {
-      this.change(t, { state: 'discarded', done: this.now(), hold_reason: `folded into ${into.id}` });
-      for (const dependent of this.all()) {
-        if (!dependent.blockers.some((block) => block.task === t.id)) continue;
-        const blockers = dependent.blockers.filter((block) => block.task !== t.id);
-        if (dependent.id !== into.id && !blockers.some((block) => block.task === into.id))
-          blockers.push({ task: into.id, reason: '', at: this.now() });
-        this.change(dependent, { blockers });
-      }
-    }
+    for (const t of rows) this.change(t, { state: 'discarded', done: this.now(), hold_reason: `folded into ${into.id}` });
   }
 }
