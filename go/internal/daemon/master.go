@@ -389,6 +389,8 @@ func (d *Daemon) handover(c *rpc.Conn, _ map[string]any) (any, error) {
 	m := joined.Master{Addrs: []string{addr}, Fingerprint: fp, Signer: signer, Token: own.Token, Device: own.Device, At: time.Now().Unix(), Node: node,
 		Number: number}
 	c.AfterReply(func() { d.becomeRunner(m) })
+	// The runner is gone and may or may not have taken over, as when this machine slept through its wait: the start check finds out.
+	c.IfUnsent(d.master.startAgain)
 	d.cfg.Log("master: handing over to %s as the main computer, number %d", node, number)
 	return map[string]any{"number": number}, nil
 }

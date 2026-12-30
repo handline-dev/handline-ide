@@ -228,6 +228,28 @@ func TestAWaitingCallRunsBesideTheOthersAndStopsWhenTheClientHangsUp(t *testing.
 	<-done
 }
 
+func TestAReplyThatCannotBeSentRunsWhatWasLeftForThatAndNotWhatFollowsAReply(t *testing.T) {
+	cl, sv := net.Pipe()
+	srv := NewServer(fakeAuth{}, "abc1234", 7, "local", func(string, ...any) {})
+	var sent, unsent bool // read after done, which the waiting call ends before
+	srv.Register("slow", Method{Role: "anonymous", Waits: true, Handler: func(c *Conn, _ map[string]any) (any, error) {
+		c.AfterReply(func() { sent = true })
+		c.IfUnsent(func() { unsent = true })
+		<-c.Done()
+		return "late", nil
+	}})
+	done := make(chan struct{})
+	go func() { srv.Serve(NewLineTransport(sv), 0); sv.Close(); close(done) }()
+	c := &client{cl, bufio.NewReader(cl)}
+	c.raw(t, helloLine)
+	c.send(t, 2, "slow")
+	cl.Close()
+	<-done
+	if sent || !unsent {
+		t.Fatalf("after reply ran %v, if unsent ran %v", sent, unsent)
+	}
+}
+
 // readServer serves a "fast" Read and a "slow" one, which holds until the channel it takes from releases is closed, on a pipe.
 func readServer(t *testing.T, releases chan chan struct{}) (*client, func()) {
 	t.Helper()

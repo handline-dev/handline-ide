@@ -300,7 +300,7 @@ func (s *Server) DispatchContext(ctx context.Context, caller Caller, client, cwd
 	for _, f := range on.afterReply {
 		f()
 	}
-	on.afterReply = nil
+	on.afterReply, on.unsent = nil, nil
 	return res, err
 }
 

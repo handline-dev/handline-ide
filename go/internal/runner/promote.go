@@ -172,6 +172,7 @@ func (r *Runner) promote(c *rpc.Conn, _ map[string]any) (any, error) {
 		return nil, err
 	}
 	c.AfterReply(r.becameMaster)
+	c.IfUnsent(r.becameMaster) // the board is this machine's already, whether or not the caller still waits
 	return got, nil
 }
 

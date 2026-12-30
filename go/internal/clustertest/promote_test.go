@@ -267,6 +267,34 @@ func TestAMasterPausedThroughTheMoveBecomesARunnerOnceItRuns(t *testing.T) {
 	waitFor(t, "runner2 linked to runner1", func() bool { rw := row(r1, joined.NodeIDOf(r2.Home)); return rw != nil && rw["online"] == true })
 }
 
+// A runner whose caller stopped waiting for node.promote still starts again as master: here the caller hangs up while the runner
+// waits on a paused master's handover.
+func TestAPromoteWhoseCallerHungUpStillMakesTheRunnerMaster(t *testing.T) {
+	t.Parallel()
+	c := Start(t, Opts{Runners: 2})
+	r1, r2 := c.Runners[0], c.Runners[1]
+	ready(t, c, r1, r2)
+	copied(t, c.Master, r1)
+	if err := c.Master.Pause(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := c.Master.Resume(); err != nil {
+			t.Error(err)
+		}
+	}()
+	caller := r1.Client()
+	caller.Deadline = 40 * time.Second // shorter than the handover's wait, so the answer finds no one
+	if got, err := caller.Call("node.promote", nil); err == nil {
+		t.Fatalf("answered before the caller gave up: %v", got)
+	}
+	waitFor(t, "runner1 taking over", func() bool { // the handover's wait, then the pull under way: two minutes in all
+		b, _ := os.ReadFile(r1.Log())
+		return strings.Contains(string(b), "runner: made the main computer")
+	})
+	waitFor(t, "runner1 as main computer number 2", func() bool { return isMaster(r1, joined.NodeIDOf(r1.Home), 2) })
+}
+
 // pairPhone pairs a phone with master through its network door and answers the phone's device token.
 func pairPhone(t *testing.T, master *cluster.Node) string {
 	t.Helper()

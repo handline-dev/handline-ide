@@ -278,9 +278,9 @@ type Conn struct {
 	forwarding     atomic.Int64
 	waiting        sync.WaitGroup
 	reads          chan struct{} // a slot per read running beside the loop
-	// afterReply runs once the reply of the call in hand is sent; onClose when the connection ends.
-	afterReply, onClose []func()
-	endWhy              atomic.Value // the string the reading ended with (EndWhy)
+	// afterReply runs once the reply of the call in hand is sent, unsent when it could not be; onClose when the connection ends.
+	afterReply, unsent, onClose []func()
+	endWhy                      atomic.Value // the string the reading ended with (EndWhy)
 	// callName and callRID name the write in hand while its handler runs (see Effect); calls on a plain connection run one at a time,
 	// so if that ever changes they move into the call.
 	callName, callRID string
@@ -355,6 +355,10 @@ func (c *Conn) OnClose(f func()) { c.onClose = append(c.onClose, f) }
 // AfterReply runs f once the reply to the call being handled is sent (not when it could not be): for what must not reach the client first.
 // Not for a method that Waits.
 func (c *Conn) AfterReply(f func()) { c.afterReply = append(c.afterReply, f) }
+
+// IfUnsent runs f when the reply to the call being handled could not be sent, the client gone: for a call that changed what this end
+// must still follow up without it.
+func (c *Conn) IfUnsent(f func()) { c.unsent = append(c.unsent, f) }
 
 // KeepAlive pings the client and hangs up once it has answered nothing for dead, once per connection: on a transport that cannot ping
 // (the local socket) it does nothing.
@@ -711,12 +715,14 @@ func (c *Conn) one(raw []byte) bool {
 		if call.waits && call.on != nil { // a waiting call runs beside the loop on a Conn of its own
 			on = call.on
 		}
-		if sent { // what must follow the answer does not happen when it never left
-			for _, f := range on.afterReply {
-				f()
-			}
+		then := on.afterReply // what must follow the answer does not happen when it never left
+		if !sent {
+			then = on.unsent
 		}
-		on.afterReply = nil
+		for _, f := range then {
+			f()
+		}
+		on.afterReply, on.unsent = nil, nil
 		return sent
 	}
 	if call.waits && call.read {
