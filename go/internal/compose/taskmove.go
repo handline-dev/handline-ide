@@ -260,5 +260,10 @@ func (p *taskMovePorts) Finished(plan taskmove.Plan, out taskwrites.DeviceMoved)
 		}
 		p.p.LC.Env.HandedOver(*out.Handover)
 	}
+	if copier := p.p.workspaceCopies(p.cfg); copier != nil {
+		if err := copier.Sweep(); err != nil {
+			p.cfg.Log("workspace copies after task move: %v", err)
+		}
+	}
 	p.p.ActNow(out.Holder)
 }

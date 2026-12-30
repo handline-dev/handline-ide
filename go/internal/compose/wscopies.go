@@ -18,6 +18,14 @@ func (p *Parts) workspaceCopies(cfg Config) *wscopy.Copier {
 		}
 		p.copier = &wscopy.Copier{DB: p.db, Self: reg.Self, Machine: reg.Project, Name: reg.NodeName, Link: reg.LinkOf, Now: cfg.Now, Log: cfg.Log,
 			Local: wscopy.Local{Projects: config.ProjectsFolder.Of(cfg.Home), MachineName: reg.NodeName("")}}
+		p.copier.Copied = func(workspace int64, node string) {
+			agents, err := team.CopyAgents(p.db, workspace, node)
+			if err != nil {
+				cfg.Log("workspace copy agents: %v", err)
+				return
+			}
+			p.ActNow(agents...)
+		}
 		if pl, ok := placerOf(cfg); ok {
 			pl.Copies = p.copier
 		}

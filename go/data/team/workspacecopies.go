@@ -128,6 +128,11 @@ func CopyWants(q db.Q) ([]CopyWant, error) {
 		"ORDER BY a.workspace, t.device"))(func(rows *sql.Rows) (w CopyWant, err error) { return w, rows.Scan(&w.Workspace, &w.Node) })
 }
 
+// CopyAgents names the agents with open tasks placed on this workspace and machine.
+func CopyAgents(q db.Q, workspace int64, node string) ([]string, error) {
+	return db.Collect[string](q.Query("SELECT DISTINCT t.owner FROM tasks t JOIN agents a ON 'a' || a.id = t.owner WHERE a.workspace = ? AND t.device = ? AND t.done_evidence IS NULL AND t.discarded_by IS NULL", workspace, node))(func(rows *sql.Rows) (agent string, err error) { return agent, rows.Scan(&agent) })
+}
+
 // CopyRepoOf is the folder agent's (its key) project is in on the machine its open task is placed on: repo as it is for a task with no
 // machine of its own or placed on the workspace's machine, else the folder of the workspace's copy there that stands for repo. wait is
 // that the machine holds no copy yet.

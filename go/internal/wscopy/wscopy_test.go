@@ -83,6 +83,48 @@ func settle(t *testing.T, c *Copier) {
 
 const both = `{"/w/shop":"https://example.com/o/shop.git","/w/lib":"https://example.com/o/lib.git"}`
 
+func TestCopyNotifiesAfterSuccessOnly(t *testing.T) {
+	c, rem, _ := rig(t, both)
+	called := make(chan bool, 2)
+	c.Copied = func(workspace int64, node string) {
+		c.mu.Lock()
+		running := c.tries[want{Workspace: workspace, Node: node}].running
+		c.mu.Unlock()
+		called <- !running && workspace == 1 && node == "r1" && c.Holds(workspace, node)
+	}
+	rem.cloneRC = errors.New("failed")
+	if err := c.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, c)
+	select {
+	case <-called:
+		t.Fatal("notified on failure")
+	default:
+	}
+	rem.cloneRC = nil
+	c.Link = func(string) any { return "new link" }
+	if err := c.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case held := <-called:
+		if !held {
+			t.Fatal("notification before copy was held")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no notification")
+	}
+	if err := c.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-called:
+		t.Fatal("notified twice")
+	default:
+	}
+}
+
 // An open task placed on a machine without the workspace has each folder cloned there, one folder of its own name per machine, and the
 // machine then holds it; the workspace's own machine always does.
 func TestAnOpenTasksMachineGetsACopyOfEachFolder(t *testing.T) {

@@ -29,9 +29,10 @@ type Copier struct {
 	Name func(node string) string
 	// Link is what stands for node's connection now (nil with none; its own value for each new connection). A failed copy is tried again when
 	// the connection it failed on is replaced or the workspace's remotes change: no clock decides it.
-	Link func(node string) any
-	Now  func() time.Time
-	Log  func(format string, a ...any)
+	Link   func(node string) any
+	Now    func() time.Time
+	Log    func(format string, a ...any)
+	Copied func(workspace int64, node string)
 
 	mu    sync.Mutex
 	tries map[want]*try
@@ -171,6 +172,10 @@ func (c *Copier) Sweep() error {
 			continue
 		}
 		c.mu.Lock()
+		if c.Holds(w.Workspace, w.Node) {
+			c.mu.Unlock()
+			continue
+		}
 		if c.tries == nil {
 			c.tries = map[want]*try{}
 		}
@@ -196,14 +201,18 @@ func (c *Copier) copy(w want, t *try) {
 	basis, link := c.basisOf(w.Workspace), c.link(w.Node)
 	err := c.clone(w, t)
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	t.running = false
 	if err != nil {
 		t.err, t.basis, t.link = oneLine(err), basis, link
+		c.mu.Unlock()
 		c.log("wscopy: %s on %s: %v", fmt.Sprint(w.Workspace), w.Node, err)
 		return
 	}
 	t.err = ""
+	c.mu.Unlock()
+	if c.Copied != nil {
+		c.Copied(w.Workspace, w.Node)
+	}
 }
 
 func (c *Copier) clone(w want, t *try) error {
