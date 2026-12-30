@@ -136,19 +136,7 @@ func (e *Env) resources() map[string]any {
 	if e.Resources == nil {
 		return nil
 	}
-	r := e.Resources()
-	if r == nil {
-		return nil
-	}
-	// Whether this machine holds new starts at its CPU limit now, and why: placement's own answer.
-	var hold any
-	if e.MachineBusy != nil {
-		if why := e.MachineBusy(); why != "" {
-			hold = why
-		}
-	}
-	r["start_hold"] = hold
-	return r
+	return e.Resources()
 }
 
 // KeepAwakeView is DaemonStatus.keep_awake: the mode config.yaml sets, whether the sleep lock is held now, and since when while it is.

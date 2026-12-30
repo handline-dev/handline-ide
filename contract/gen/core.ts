@@ -511,8 +511,6 @@ export type Resources = {
     disk_free_bytes: number;
     disk_total_bytes: number;
   };
-  /** Why this machine holds new sessions now (it is at its CPU limit while an agent on it is mid-turn: text names the machine, as the status reason load does), null when starts may go. Level-triggered on the latest measure. */
-  start_hold: string | null;
 };
 
 /** How the person's agent list and dock show agents and workspaces, the same on every device. */

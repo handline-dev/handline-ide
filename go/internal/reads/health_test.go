@@ -88,7 +88,6 @@ func TestHealthCountsAnAgentWaitingOnEachAccountReason(t *testing.T) {
 // A machine at its CPU limit holds health only through an agent whose start it holds now, said with the count and the machine's id.
 func TestHealthHoldsForAMachineOnlyWhileItHoldsAStart(t *testing.T) {
 	e := testEnv(t)
-	e.MachineBusy = func() string { return busyText }
 	e.AgentMachine = func(string) string { return "n1" }
 	teamtest.Seed(t, e.Home, "bob")
 	if h, err := e.Health(); err != nil || h.Level != "ok" {

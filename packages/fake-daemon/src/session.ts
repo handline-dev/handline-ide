@@ -354,7 +354,7 @@ const sumOf = (work: Work[], of: 'cpu' | 'rss') => work.reduce((n, w) => n + (w.
 function fakeResources(sessions: Map<string, Session>, at: Timestamp, diskFree = 120 * GB) {
   const agents: Record<string, { cpu_pct: number; rss_bytes: number }> = {};
   for (const [name, work] of workOf(sessions)) agents[name] = { cpu_pct: sumOf(work, 'cpu'), rss_bytes: sumOf(work, 'rss') };
-  return { at, agents, start_hold: null, machine: { disk_free_bytes: diskFree, disk_total_bytes: 500 * GB } };
+  return { at, agents, machine: { disk_free_bytes: diskFree, disk_total_bytes: 500 * GB } };
 }
 
 type LoadParams = { minutes?: unknown; agent?: unknown };

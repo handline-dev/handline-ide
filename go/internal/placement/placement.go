@@ -188,17 +188,6 @@ func (p *Placer) CannotStart(agent string) hold.Reason {
 	return hold.Reason{}
 }
 
-// Busy is the reason node holds new starts at its CPU limit now, none when it does not.
-func (p *Placer) Busy(node string) hold.Reason {
-	p.mu.Lock()
-	why := p.full(node)
-	p.mu.Unlock()
-	if why == "" {
-		return hold.Reason{}
-	}
-	return p.on(hold.CPULimit, node, why)
-}
-
 // on is a reason of kind that holds node's sessions, why said of it as a clause to follow its name.
 func (p *Placer) on(kind hold.Kind, node, why string) hold.Reason {
 	return hold.Reason{Kind: kind, Device: node, Name: p.name(node), Cause: why}

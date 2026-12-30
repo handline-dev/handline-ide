@@ -8,7 +8,6 @@ const GB = 2 ** 30;
 const res = (agents: Resources['agents'] = {}): Resources => ({
   at: '2026-10-19T00:00:00Z',
   agents,
-  start_hold: null,
   machine: { disk_free_bytes: 3.6 * GB, disk_total_bytes: 500 * GB },
 });
 
