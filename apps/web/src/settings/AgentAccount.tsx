@@ -1,5 +1,6 @@
 // The agent page's Account row: the account it runs on as a menu (the same list as the chat's "Move to another account"), and its room left.
 import { useAccounts, useAgentDetail } from '@handline/app-data';
+import { useNow } from '@handline/app-react';
 import { ChevronDown, KeyRound } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { fiveHourLeft, MoveSections, useMoveChoices } from '#src/chat/agent/AccountItem.tsx';
@@ -19,8 +20,9 @@ function AccountRow({ agent, account }: { agent: string; account: string }) {
   const [open, setOpen] = useState(false);
   const mine = useAccounts().data?.accounts.find((a) => a.name === account);
   const choices = useMoveChoices(agent, account, { withCurrent: true });
+  const now = useNow();
   return (
-    <Row label="Account" note={mine?.five_hour ? fiveHourLeft(mine) : undefined}>
+    <Row label="Account" note={fiveHourLeft(mine, now)}>
       <div className="w-40">
         <button
           ref={anchor}

@@ -90,6 +90,8 @@ const left = (w: Window | null, ageS: number | null | undefined, now: number): n
   const { kind } = windowRead(w, ageS, now);
   return kind === 'not-open' ? 100 : kind === 'pct' && w ? shownLeftOfUsed(w.used_pct) : null;
 };
+/** The room a screen may say a window has: none without a window or once it has ended. */
+export const roomLeft = (w: Window | null, ageS: number | null | undefined, now: number): number | null => (w ? left(w, ageS, now) : null);
 const resetMs = (w: Window | null) => (w?.resets_at ? Date.parse(w.resets_at) : 0);
 /** Below this much room the row says when its tighter window resets. */
 const LOW_ROOM = 25;

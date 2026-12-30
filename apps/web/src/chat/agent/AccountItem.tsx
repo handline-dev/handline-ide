@@ -1,4 +1,4 @@
-import { outlookTone, shownLeftOfUsed } from '@handline/app-core/usage';
+import { outlookTone, roomLeft } from '@handline/app-core/usage';
 import type { Account, Window, Node } from '@handline/client';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { agoOrDate } from '@handline/app-core/shared';
@@ -12,6 +12,7 @@ import {
   useServes,
   useWrite,
 } from '@handline/app-data';
+import { useNow } from '@handline/app-react';
 import { ArrowLeftRight, ArrowRight, Ban, ChevronDown, ChevronRight, Gauge, TriangleAlert, KeyRound, Check } from 'lucide-react';
 import { useState } from 'react';
 import { openMoveSwitch } from '#src/chat/agent/MoveSwitch.tsx';
@@ -184,6 +185,9 @@ function MoveRow({
   const offline = loginOn && !loginOn.online ? `${loginOn.name} is offline` : undefined;
   const why = across ? undefined : (refused.find((r) => r.account === to.name)?.why ?? offline);
   const busy = moving?.account === to.name || login.busy;
+  const now = useNow();
+  const five = roomLeft(to.five_hour, to.age_s, now);
+  const fiveText = five === null ? null : `${five}% left`;
   const press = () => {
     const go = () => void move.mutateAsync({ agent, account: to.name }).catch((err: unknown) => toastFailed('Not done', err));
     if (!across && loginOn) {
@@ -193,7 +197,7 @@ function MoveRow({
     if (!across) return go();
     closeCard();
     void options.refetch();
-    openMoveSwitch(agent, to, to.weekly ? shownLeftOfUsed(to.weekly.used_pct) : undefined);
+    openMoveSwitch(agent, to);
   };
   return (
     <button
@@ -206,10 +210,7 @@ function MoveRow({
     >
       {to.label}
       <span className="grid text-xs text-muted tabular-nums">
-        <span
-          title={!why && !loginOn && to.five_hour ? `5-hour ${shownLeftOfUsed(to.five_hour.used_pct)}% left` : undefined}
-          className={`col-start-1 row-start-1 ${busy ? 'invisible' : ''}`}
-        >
+        <span title={!why && !loginOn ? fiveHourLeft(to, now) : undefined} className={`col-start-1 row-start-1 ${busy ? 'invisible' : ''}`}>
           {why ? (
             <span className="flex items-center gap-1">
               <Ban size={12} aria-hidden />
@@ -218,7 +219,7 @@ function MoveRow({
           ) : loginOn ? (
             `Not logged in on ${loginOn.name}`
           ) : current ? (
-            to.five_hour && `${shownLeftOfUsed(to.five_hour.used_pct)}% left`
+            fiveText
           ) : (
             to.five_hour && paceWord(to.five_hour)
           )}
@@ -230,9 +231,11 @@ function MoveRow({
   );
 }
 
-/** "5-hour 12% left" of an account, nothing when it has no 5-hour window. */
-export const fiveHourLeft = (a: Account | undefined) =>
-  a?.five_hour ? `5-hour ${shownLeftOfUsed(a.five_hour.used_pct)}% left` : undefined;
+/** "5-hour 12% left" of an account, nothing when it has no 5-hour window or that one has ended. */
+export const fiveHourLeft = (a: Account | undefined, now: number) => {
+  const five = a ? roomLeft(a.five_hour, a.age_s, now) : null;
+  return five === null ? undefined : `5-hour ${five}% left`;
+};
 
 /** A window's verdict as the status bar says it. */
 const paceWord = (w: Window): string => (outlookTone(w) === 'ok' ? 'On pace' : 'Runs out before reset');

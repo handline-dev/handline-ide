@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountLabel, labelSwitch, moveSteps, roomRow, stepWaited, switchWords, waitLine, moveChoices } from '#src/account-switch.ts';
+import {
+  accountLabel,
+  labelSwitch,
+  moveSteps,
+  roomRow,
+  stepWaited,
+  switchWords,
+  waitLine,
+  moveChoices,
+  roomLeft,
+} from '#src/account-switch.ts';
 
 const w = (used_pct: number, resets_at: string | null = '2026-11-10T21:30:00Z') => ({ used_pct, resets_at, source: 'measured' });
 
@@ -122,4 +132,10 @@ test("accounts to move to: the agent's tool first, logged out ones last and only
   );
   assert.deepEqual(got.tools, ['claude', 'codex']);
   assert.equal(got.vendor, 'claude');
+});
+
+test('says no room for a window that has ended or is not there', () => {
+  assert.equal(roomLeft(w(62), 0, NOW), 38);
+  assert.equal(roomLeft(w(62), 0, Date.parse('2026-11-10T22:00:00Z')), null);
+  assert.equal(roomLeft(null, 0, NOW), null);
 });

@@ -1,6 +1,6 @@
 // The split button that gets an agent off a usage limit, the same in the chat's bar and the status bar's panel: the best account of its
 // own tool (else another tool's Switch window), and in its menu every account with room, under its tool.
-import { shownLeftOfUsed, switchRows } from '@handline/app-core/usage';
+import { switchRows } from '@handline/app-core/usage';
 import { toolName, useAccounts, useAgents, usePending, useWrite } from '@handline/app-data';
 import { ArrowLeftRight, ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { useNow } from '@handline/app-react';
@@ -37,7 +37,7 @@ export function SwitchPick({ agent, primary = false, onMoveWindow }: { agent: st
       return;
     }
     onMoveWindow?.();
-    openMoveSwitch(agent, other, other.weekly ? shownLeftOfUsed(other.weekly.used_pct) : undefined);
+    openMoveSwitch(agent, other);
   };
   const tools = [...new Set([wait.account, ...wait.accounts, ...wait.other_tools].map(vendorIn))];
   const meta = (r: (typeof rows)[number]) => {

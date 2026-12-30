@@ -1,6 +1,8 @@
 // The Switch modal of a move to another tool's account: where the agent runs now, the account it moves to, and the model it runs there.
+import { roomLeft } from '@handline/app-core/usage';
 import { effortLabel, listedModel, modelGroups, modelWord, type ToolModel } from '@handline/app-core/shared';
 import { loggedInOn, useAccounts, useAgentDetail, useAgentDevice, useAgentOptions, useNameOf, useWrite } from '@handline/app-data';
+import { useNow } from '@handline/app-react';
 import type { Account } from '@handline/client';
 import { ArrowLeftRight, Check } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -96,13 +98,11 @@ const SWITCH_GO = { label: 'Log in and switch', icon: <ArrowLeftRight /> };
 function MoveSwitch({
   agent,
   to,
-  weekLeft,
   hold,
   close,
 }: {
   agent: string;
   to: Account;
-  weekLeft?: number;
   /** Takes what a dismissal does here: false stays open. */
   hold: (answer: () => boolean) => void;
   /** With `true` once the agent moved; with nothing it is a dismissal, which `hold` answers. */
@@ -116,6 +116,8 @@ function MoveSwitch({
   const options = read.data;
   const accounts = useAccounts().data?.accounts;
   const now = accounts?.find((a) => a.name === detail?.account);
+  const clockNow = useNow();
+  const weekLeft = roomLeft(to.weekly, to.age_s, clockNow);
   const send = useWrite('agent.move', agent);
   const call = useAction();
   const [chosen, setChosen] = useState<string>();
@@ -192,7 +194,7 @@ function MoveSwitch({
         {detail?.account && label(detail.account)}
         <span className="text-muted">{[runs, effort && effortLabel(effort)].filter(Boolean).map((w) => ` · ${w}`)}</span>
       </Row>
-      <Row name="Move to" tool={to.vendor} end={missing ? notThere : weekLeft !== undefined && `Week ${weekLeft}% left`}>
+      <Row name="Move to" tool={to.vendor} end={missing ? notThere : weekLeft !== null && `Week ${weekLeft}% left`}>
         {to.label}
       </Row>
       {failed !== undefined && <p className="pt-2 break-words text-danger">Login failed: {failed}</p>}
@@ -214,8 +216,8 @@ function MoveSwitch({
   );
 }
 
-/** Opens the Switch modal for moving `agent` to `to`, another tool's account with `weekLeft` percent of its week left, when read. It stays open while the move is sent, and when it is refused. */
-export function openMoveSwitch(agent: string, to: Account, weekLeft?: number) {
+/** Opens the Switch modal for moving `agent` to `to`, another tool's account. It stays open while the move is sent, and when it is refused. */
+export function openMoveSwitch(agent: string, to: Account) {
   const g = answered();
-  void openModal<true>((close) => <MoveSwitch agent={agent} to={to} weekLeft={weekLeft} hold={g.hold} close={close} />, g.options);
+  void openModal<true>((close) => <MoveSwitch agent={agent} to={to} hold={g.hold} close={close} />, g.options);
 }

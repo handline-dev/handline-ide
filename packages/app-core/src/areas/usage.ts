@@ -1,6 +1,6 @@
-export { accountLabel, labelSwitch, moveChoices, moveSteps, stepWaited, switchWords } from '#src/account-switch.ts';
+export { accountLabel, labelSwitch, moveChoices, moveSteps, roomLeft, stepWaited, switchWords } from '#src/account-switch.ts';
 export { accountRoom, limitLine, switchRows } from '#src/limit-wait.ts';
-export { endsOn, loginRunning, outlookTone, shownLeft, shownLeftOfUsed, shownUsed, weekTone, windowRead } from '#src/accounts.ts';
+export { endsOn, loginRunning, outlookTone, shownLeft, shownUsed, weekTone, windowRead } from '#src/accounts.ts';
 export { accountWindows } from '#src/account-windows.ts';
 export { type Verdict, accountPlot, topLabels } from '#src/account-plot.ts';
 export {

@@ -1,6 +1,6 @@
 // The one button that gets a stopped, held or sleeping agent going: the chat's hold card and a person's card in the town show the same.
 import { setGoingOf, type SetGoing } from '@handline/app-core/agents';
-import { type limitLine, shownLeftOfUsed, switchRows } from '@handline/app-core/usage';
+import { type limitLine, switchRows } from '@handline/app-core/usage';
 import { toolName, useAccounts, useAgents, usePending, useUnstall, useWrite } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import { AlarmClock, ArrowLeftRight, ArrowRightLeft, LogIn, RotateCw, SquareTerminal } from 'lucide-react';
@@ -108,7 +108,7 @@ export function SetGoingButton({
     const to = accounts?.find((x) => x.name === account);
     if (!to) return null;
     const move = () => {
-      openMoveSwitch(agent, to, to.weekly ? shownLeftOfUsed(to.weekly.used_pct) : undefined);
+      openMoveSwitch(agent, to);
     };
     return (
       <Button {...look(<ArrowLeftRight size={14} />)} disabled={lost} onClick={move}>
