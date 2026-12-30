@@ -2,7 +2,20 @@ import { baseName } from '#src/format/path.ts';
 import { deleteSaid, heldWords, type HeldWorktree, type WorktreeAnswer } from '@handline/app-core/shared';
 import { classify, sentence, useAgentDetail, useAgents, useNameOf, useNav, useRead, useRetireAgent, useWrite } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
-import { Copy, GitBranch, MessageCircle, Pencil, Pin, PinOff, Settings, Shirt, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
+import {
+  Copy,
+  GitBranch,
+  MessageCircle,
+  Pencil,
+  Pin,
+  PinOff,
+  RotateCw,
+  Settings,
+  Shirt,
+  Square,
+  SquareArrowOutUpRight,
+  Trash2,
+} from 'lucide-react';
 import { use, type ReactNode } from 'react';
 import { MoveToGroup } from '#src/sidebar/MoveToGroup.tsx';
 import { OpenInMenu, useOpenInApps } from '#src/AgentOpenIn.tsx';
@@ -55,6 +68,8 @@ export function AgentMenu({
   const pinned = nav.pins.includes(name);
   const detail = useAgentDetail(name).data;
   const retire = useRetireAgent(name);
+  const restart = useWrite('session.restart', name);
+  const stop = useWrite('session.stop', name);
   const renameTo = useWrite('agent.rename', name, { inline: true }); // the Rename window says a refusal itself
   const siblings = (useAgents().data?.agents ?? []).filter((a) => a.workspace === agent.workspace && a.key !== name).map((a) => a.name);
   // A seat is named as its agent: it has no name of its own to change.
@@ -162,6 +177,17 @@ export function AgentMenu({
         {pinned ? 'Unpin' : 'Pin to top'}
       </MenuItem>
       <MenuSeparator />
+      {detail?.session_open && (
+        <>
+          <MenuItem icon={<RotateCw size={14} />} onClick={() => restart.mutate({ agent: name })}>
+            Restart
+          </MenuItem>
+          <MenuItem icon={<Square size={14} />} onClick={() => stop.mutate({ agent: name, mode: 'close' })}>
+            Stop
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      )}
       <MenuItem icon={<Trash2 size={14} />} danger onClick={() => void remove()}>
         Delete…
       </MenuItem>

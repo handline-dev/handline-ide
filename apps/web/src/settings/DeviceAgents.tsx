@@ -1,8 +1,10 @@
 // The agents running on a device, on its page: under their workspaces, each helper under its agent.
 import { bytesText, processView } from '@handline/app-core/devices';
-import { useDirectory, useNameOf, useWrite } from '@handline/app-data';
+import { useAgents, useDirectory, useNameOf, useWrite } from '@handline/app-data';
 import { Bot, Hourglass } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { AgentMenu } from '#src/AgentMenu.tsx';
+import { chatOf } from '#src/layout/kinds.tsx';
 import { DeviceLine, END } from '#src/settings/DeviceLine.tsx';
 import { Processes } from '#src/settings/Processes.tsx';
 import { agentGroups, sumUse, type AgentRow, type Use } from '#src/settings/data/deviceAgents.ts';
@@ -19,15 +21,15 @@ const NO_USE: ReadonlyMap<string, Use> = new Map();
 type Stop = { run: (key: string) => void; pending: string | null; busy: boolean };
 
 /** `use`: what each agent takes of the device, read on the master only; without it the rows are names. `load`: each
- * agent's processes, which its row unfolds to. `stop`: closes an agent from its row. */
-export function DeviceAgents({ row, use, load, stop }: { row: DeviceRow; use?: ReadonlyMap<string, Use>; load?: Load; stop?: Stop }) {
+ * agent's processes, which its row unfolds to. */
+export function DeviceAgents({ row, use, load }: { row: DeviceRow; use?: ReadonlyMap<string, Use>; load?: Load }) {
   const directory = useDirectory();
   const nameOf = useNameOf();
-  // A new reading does not reorder the rows under the pointer, where it would put another agent's Stop.
+  // A new reading does not reorder the rows under the pointer, where it would put another agent's menu or Stop now.
   const [held, setHeld] = useState<string[] | null>(null);
   const keys = row.node?.agents?.keys ?? [];
   const takeBack = useWrite('node.sessions.stop');
-  // Sessions the machine's Share no longer allows go on until stopped; they take the row's Stop in place of the caller's.
+  // Sessions the machine's Share no longer allows go on until stopped, each by its row's Stop now.
   const left = new Map((row.node?.unshared_sessions ?? []).map((s) => [s.agent, nameOf(s.person).split(' ')[0]]));
   const node = row.node?.id;
   const leftStop: Stop | undefined = node
@@ -79,7 +81,7 @@ export function DeviceAgents({ row, use, load, stop }: { row: DeviceRow; use?: R
                   workspace={g.workspace?.name}
                   read={!!use}
                   load={load}
-                  stop={left.has(r.key) ? leftStop : stop}
+                  stop={left.has(r.key) ? leftStop : undefined}
                   left={left.get(r.key)}
                 />
               ))}
@@ -97,7 +99,7 @@ export function DeviceAgents({ row, use, load, stop }: { row: DeviceRow; use?: R
 type Shared = { workspace?: string; read: boolean; stop?: Stop; left?: string };
 
 /** An agent's row with its helpers' use in it, then each helper's own. It unfolds to its heaviest processes, its helpers' among them. Its
- *  Stop closes the agent alone. */
+ *  Stop now stops that agent alone. */
 function Agent({ r, load, ...shared }: { r: AgentRow; load?: Load } & Shared) {
   const [open, setOpen] = useState(false);
   const n = r.helpers.length;
@@ -138,8 +140,16 @@ function Agent({ r, load, ...shared }: { r: AgentRow; load?: Load } & Shared) {
   );
 }
 
-/** Stop waits for the pointer or the keyboard where there is a pointer, and always shows on a touch screen. */
-const ON_ROW = '[@media(hover:hover)]:[.group:not(:hover)_&:not(:focus-visible)]:opacity-0!';
+/** An agent's line with its right-click menu, the sidebar's. */
+function Menued({ of, children }: { of: string; children: ReactNode }) {
+  const view = useAgents().data?.agents.find((a) => a.key === of);
+  if (!view) return children;
+  return (
+    <AgentMenu agent={view} opens={chatOf(of)} onShow={() => undefined}>
+      <div>{children}</div>
+    </AgentMenu>
+  );
+}
 
 type LineProps = { of: string; name: string; use: Use | undefined; fold?: { open: boolean; toggle: () => void }; children: ReactNode };
 
@@ -154,29 +164,30 @@ function Line({ of, name, use, fold, workspace, read, stop, left, children }: Li
   const button = stop && (
     <Button
       size="sm"
-      className={left ? '' : `text-danger! ${stopping ? '' : ON_ROW}`}
       busy={stopping}
       disabled={stop.busy}
       onClick={() => stop.run(of)}
       aria-label={`Stop ${workspace ? `${workspace}/` : ''}${name}`}
     >
-      {left ? 'Stop now' : 'Stop'}
+      Stop now
     </Button>
   );
   return (
-    <DeviceLine
-      use={use}
-      read={read}
-      fold={fold}
-      end={
-        <span className="flex items-center gap-2">
-          {meta}
-          {button}
-        </span>
-      }
-      className={`pl-6 ${stop ? 'hover:bg-hover/15' : ''}`}
-    >
-      {children}
-    </DeviceLine>
+    <Menued of={of}>
+      <DeviceLine
+        use={use}
+        read={read}
+        fold={fold}
+        end={
+          <span className="flex items-center gap-2">
+            {meta}
+            {button}
+          </span>
+        }
+        className="pl-6"
+      >
+        {children}
+      </DeviceLine>
+    </Menued>
   );
 }

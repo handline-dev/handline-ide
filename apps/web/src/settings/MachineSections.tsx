@@ -21,7 +21,6 @@ const AWAKE_WORD: Record<string, string> = { off: 'Off', on: 'On', working: 'Whi
 export function MachineSections({ row, q }: { row: DeviceRow; q: ReturnType<typeof useDevices> }) {
   const m = useMachine();
   const run = (go: () => Promise<unknown>) => void go().catch((e: unknown) => toastFailed('Not saved', e));
-  const stopping = m.pending?.startsWith('stop:') ? m.pending.slice('stop:'.length) : null;
   // The daemon counts 100 for each core; the page says every CPU as a share of the Mac, as its own number at the top is.
   const cores = row.node?.cores;
   const load = useLoad();
@@ -34,12 +33,7 @@ export function MachineSections({ row, q }: { row: DeviceRow; q: ReturnType<type
   return (
     <>
       <DeviceResources node={row.node} disk={m.resources?.machine} row={row} q={q} />
-      <DeviceAgents
-        row={row}
-        use={use}
-        load={load}
-        stop={{ run: (key) => run(() => m.stop(key)), pending: stopping, busy: m.pending !== null }}
-      />
+      <DeviceAgents row={row} use={use} load={load} />
       {load && <EverythingElse load={load} />}
       <SharedRuns />
       <div className="divide-y divide-border rounded-xl border border-border bg-bg">
