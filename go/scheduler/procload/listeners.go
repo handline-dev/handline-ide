@@ -160,6 +160,13 @@ func serversOfWithSID(listeners []Listener, procs []Proc, panes map[string]int, 
 	return out
 }
 
+func (t *Tracker) sessionID(pid int) (int, error) {
+	if t.Getsid != nil {
+		return t.Getsid(pid)
+	}
+	return unix.Getsid(pid)
+}
+
 // matchesProgram also recognizes launchers such as a Claude symlink to a versioned binary.
 func matchesProgram(proc Proc, names map[string]bool) bool {
 	if proc.invoked != "" || proc.exe != "" {

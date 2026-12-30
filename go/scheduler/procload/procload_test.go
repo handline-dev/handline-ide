@@ -27,6 +27,7 @@ func tracker(rows *[]Raw, env map[int]string, panes map[string]int) *Tracker {
 		Machine:   func() (sysres.Machine, error) { return sysres.Machine{}, nil },
 		Disk:      func(string) (int64, int64, error) { return 0, 0, nil },
 		PageProbe: func(Server) bool { return false },
+		Getsid:    func(int) (int, error) { return 1, nil }, // no fixture pid leads a session, whatever the real pid of that number does
 	}
 }
 

@@ -138,6 +138,8 @@ type Tracker struct {
 	Kill func(pid int) error
 	// Group is the process group a process leads, 0 when it leads none or cannot be read; nil asks the system.
 	Group func(pid int) int
+	// Getsid is a process's session id, which tells a Codex tool child from the session's own process; nil asks the system.
+	Getsid func(pid int) (int, error)
 	// Self is the daemon's process; 0 is this one.
 	Self int
 	// Interval is how often Run samples; zero is Every. A test shortens it.
@@ -292,7 +294,7 @@ func (t *Tracker) Sample(now int64) error {
 			sockets = listeners
 		}
 	}
-	servers := serversOf(sockets, procs, panes, os.Getpid())
+	servers := serversOfWithSID(sockets, procs, panes, os.Getpid(), t.sessionID)
 	previous := t.servers
 	t.mu.Unlock()
 	t.markPages(servers, previous, sockets)
