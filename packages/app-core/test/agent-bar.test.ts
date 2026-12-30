@@ -144,3 +144,9 @@ test('the task of an agent says where it waits, moves or did not move', () => {
   assert.equal(kind(view({ needs_login: login }), noLogin), 'task_move_failed');
   assert.equal(kind(view({ needs_login: login }), { ...noLogin, dismissedTaskMove: 7 }), 'login_on');
 });
+
+test('a start held for the CPU limit is a wait bar with Start now', () => {
+  const a = view({ status: { reason: 'load', text: 'Waiting: mini is at its CPU limit.' } as AgentView['status'] });
+  const bar = agentBarOf(a, { ...ctx, device: 'mini' });
+  assert.deepEqual([bar?.tone, bar?.subject, bar?.reason, bar?.actions], ['wait', 'mini is at its CPU limit', 'lead waits', ['start_now']]);
+});

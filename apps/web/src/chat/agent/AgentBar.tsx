@@ -150,6 +150,7 @@ function Action({
   const moveNow = useWrite('agent.move_now', agent);
   const moveCancel = useWrite('agent.move_cancel', agent);
   const resume = useWrite('daemon.resume');
+  const forceStart = useWrite('agent.force_start', agent);
   const sendNow = useWrite('task.send_now');
   const lost = useLost();
   const one = usePending('task.send_now').some((w) => w.task === task);
@@ -214,6 +215,10 @@ function Action({
         onClick={() => void runOne.go(() => sendNow.mutateAsync({ task }))}
       >
         Run this one
+      </Button>
+    ) : action === 'start_now' ? (
+      <Button variant="primary" icon={<Play />} busy={forceStart.isPending} disabled={lost} onClick={() => forceStart.mutate({ agent })}>
+        Start now
       </Button>
     ) : action === 'resume_all' ? (
       <Button

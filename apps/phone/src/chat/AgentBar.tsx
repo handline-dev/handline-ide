@@ -113,6 +113,7 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
   const moveNow = useWrite('agent.move_now', agent);
   const moveCancel = useWrite('agent.move_cancel', agent);
   const resume = useWrite('daemon.resume');
+  const forceStart = useWrite('agent.force_start', agent);
   const sendNow = useWrite('task.send_now');
   const accounts = useAccounts().data?.accounts;
   const unstalling = usePending('agent.unstall').some((w) => w.agent === agent);
@@ -169,6 +170,8 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
       <Pill primary label="Run this one" busy={sendNow.isPending} disabled={resume.isPending} onPress={() => sendNow.mutate({ task })} />
     );
   }
+  if (action === 'start_now')
+    return <Pill primary label="Start now" busy={forceStart.isPending} onPress={() => forceStart.mutate({ agent })} />;
   if (action === 'resume_all')
     return <Pill label="Resume all" busy={resume.isPending} disabled={sendNow.isPending} onPress={() => resume.mutate({})} />;
   return null;

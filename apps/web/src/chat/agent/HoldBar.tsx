@@ -38,7 +38,9 @@ export function useHoldLine(agent: string) {
       ? null
       : act === 'waking'
         ? wakingLine(a, nameOf(agent))
-        : (loadLine(a) ?? holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
+        : a.status?.reason === 'load'
+          ? null // the bar over the message box says it
+          : (holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
   const waits = a ? waitsOf(a) : null;
   const pinned = useAskPins(agent).length > 0;
   const asksLogin = login || !!a?.needs_login; // a card of its own
@@ -47,15 +49,6 @@ export function useHoldLine(agent: string) {
   if (!a || !act || !line || shownElsewhere) return null;
   return { act, line: (<Linked text={line} />) as ReactNode };
 }
-
-/** Held back for its machine's load: the daemon's first sentence only ("Waiting: Mac mini is at its CPU limit"), where the dots would be. */
-const loadLine = (a: { status?: { reason: string; text: string } | null }) =>
-  a.status?.reason === 'load'
-    ? a.status.text
-        .trim()
-        .split(/(?<=\.)\s/)[0]
-        .replace(/\.$/, '') || null
-    : null;
 
 /** A closed agent a message woke, until the message is typed: who, and the daemon's step. */
 const wakingLine = (a: Parameters<typeof holdLine>[0], name: string) => [`Waking ${name}…`, holdLine(a)].filter(Boolean).join(' · ');

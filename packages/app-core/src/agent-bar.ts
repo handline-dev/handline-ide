@@ -20,6 +20,7 @@ export type BarAction =
   | 'dismiss_move'
   | 'take_over'
   | 'dismiss_task_move'
+  | 'start_now'
   | 'run_one'
   | 'resume_all';
 export type AgentBar = {
@@ -180,6 +181,8 @@ function waitOf(a: AgentView, c: BarContext): AgentBar | null {
       actions: ['run_one', 'resume_all'],
     });
   }
+  if (a.status?.reason === 'load')
+    return bar('wait', 'load', `${c.device ?? 'Device'} is at its CPU limit`, { reason: `${c.name} waits`, actions: ['start_now'] });
   if (a.seat_wait === 'machine_off')
     return bar('wait', 'seat_machine', `${c.device ?? 'Device'} unavailable`, { reason: `${c.name} starts when it is back` });
   if (a.seat_wait === 'not_allowed')
