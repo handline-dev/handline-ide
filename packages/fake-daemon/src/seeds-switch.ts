@@ -55,7 +55,10 @@ export const SWITCH_SEEDS: Record<string, Seed> = {
   'switch-waiting': (d) => limited(d, { accounts: ['beta'] }),
   /** The five waits at a limit: an account has room, several have, only another tool has, nothing has, pinned. */
   'limit-room': (d) => limited(d, { accounts: ['beta'] }),
-  'limit-rooms': (d) => limited(d, { accounts: ['beta', 'gamma'] }),
+  'limit-rooms': (d) => {
+    d.accounts.add({ name: 'delta' }); // gamma is logged out, so no switch takes it
+    limited(d, { accounts: ['beta', 'delta'] });
+  },
   'limit-other-tool': (d) => {
     d.accounts.add({ name: 'omega', vendor: 'codex' });
     limited(d, { other_tools: ['omega'], first_reset: true });
