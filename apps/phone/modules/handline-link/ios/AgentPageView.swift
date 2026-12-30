@@ -63,6 +63,8 @@ final class AgentPageView: ExpoView, WKNavigationDelegate {
   private func show(_ target: Target, _ port: PhonePagePort) {
     let config = WKWebViewConfiguration()
     config.websiteDataStore = .nonPersistent()
+    // Off by default on iPhone: a video that plays then takes the whole screen, whatever the page's playsinline says.
+    config.allowsInlineMediaPlayback = true
     let view = WKWebView(frame: bounds, configuration: config)
     view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     view.navigationDelegate = self
