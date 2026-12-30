@@ -97,5 +97,11 @@ export function useTakeOver(asked: Waits) {
     setBusy(false);
     return said;
   };
-  return { ...at, count: left.length, picked: to, pick: (next: string) => !busy && setPicked(next), busy, refusal, go };
+  const pick = (next: string) => {
+    if (busy) return;
+    setPicked(next);
+    // The refusal is of the machine picked before.
+    if (next !== to) setRefusal('');
+  };
+  return { ...at, count: left.length, picked: to, pick, busy, refusal, go };
 }
