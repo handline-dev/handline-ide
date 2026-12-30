@@ -123,6 +123,7 @@ function nodeStatus(d: CoreHost) {
     agents: { working: up.filter(([, s]) => s.state === 'running').length, total: up.length, keys: up.map(([k]) => k) },
     battery: null,
     unshared_sessions: [],
+    shared: d.admin.shares.mode(MASTER_NODE) !== 'off',
     version: d.admin.nodeUpdate.master,
     lent_week: null,
   };
@@ -131,7 +132,7 @@ function nodeStatus(d: CoreHost) {
   const last = d.admin.nodeUpdate.actions.last(MASTER_NODE, 'update', 'make_main');
   const nodes = [
     { ...mine, update_to: newest || null, updating: d.admin.nodeUpdate.masterUpdating(), ...(last ? { last_action: last } : {}) },
-    ...lent.map((n) => ({ ...n, unshared_sessions: unsharedOf(d).on(String(n.id)) })),
+    ...lent.map((n) => ({ ...n, shared: d.admin.shares.mode(String(n.id)) !== 'off', unshared_sessions: unsharedOf(d).on(String(n.id)) })),
   ];
   return {
     master: { id: own.id, number: 1 },

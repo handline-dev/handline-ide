@@ -161,6 +161,11 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 		if e.NodeUnshared != nil {
 			row["unshared_sessions"] = e.NodeUnshared(id)
 		}
+		share, err := settingsreg.ShareOf(e.Home, e.DB, id)
+		if err != nil {
+			return nil, err
+		}
+		row["shared"] = share.Mode != settingsreg.ShareOff
 		row["lent_week"] = nil
 		if w, ok := lent[id]; ok && id != self {
 			row["lent_week"] = w

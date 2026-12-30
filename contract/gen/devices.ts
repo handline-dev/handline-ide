@@ -188,6 +188,8 @@ export type Node = {
     /** Their wall minutes, to a tenth. */
     minutes: number;
   } | null;
+  /** Whether its Share is in force: set to share (the share setting) and approved by an owner. Every caller reads it of every machine. Absent on a daemon that does not serve it. */
+  shared?: boolean;
   /** Sessions running on this machine whose person it no longer shares with (its Share, read as the launch check reads it). Narrowing the Share stops none of them; node.sessions.stop takes them back. On the master's own machine too: its sessions are stopped as a runner's are. */
   unshared_sessions?: {
     /** The key of the agent whose session it is. */

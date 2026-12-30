@@ -770,6 +770,10 @@
       ],
       "description": "The heavy runs of the main computer's this machine took over the last 7 days (hl use heavy, lease.run) and their minutes; null on the main computer's row and for a machine that took none."
      },
+     "shared": {
+      "type": "boolean",
+      "description": "Whether its Share is in force: set to share (the share setting) and approved by an owner. Every caller reads it of every machine. Absent on a daemon that does not serve it."
+     },
      "unshared_sessions": {
       "type": "array",
       "items": {

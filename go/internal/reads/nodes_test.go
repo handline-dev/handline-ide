@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/owners"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/version"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -35,9 +37,9 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 	b, _ := json.Marshal(v)
 	none := func(dev string) string {
-		return `"device":"` + dev + `","cpu_limit_pct":null,"cellular_limit":true,"relayed":false,"metered":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null,"lent_week":null,"unshared_sessions":[]`
+		return `"device":"` + dev + `","cpu_limit_pct":null,"cellular_limit":true,"relayed":false,"metered":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null,"lent_week":null,"shared":false,"unshared_sessions":[]`
 	}
-	self := `"device":"dev_m","cpu_limit_pct":null,"cellular_limit":true,"relayed":false,"metered":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null,"lent_week":null,"unshared_sessions":[]`
+	self := `"device":"dev_m","cpu_limit_pct":null,"cellular_limit":true,"relayed":false,"metered":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null,"lent_week":null,"shared":false,"unshared_sessions":[]`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"workspaces":2,"door":null,` + self + `},` +
 		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"workspaces":0,"door":null,` + none("dev_a") + `},` +
@@ -195,6 +197,32 @@ func TestNodeStatusListsTheUnsharedSessionsOfAMachine(t *testing.T) {
 		got := row["unshared_sessions"].([]any)
 		if self := row["self"].(bool); self != (len(got) == 0) {
 			t.Fatalf("%v: %v", row["id"], got)
+		}
+	}
+}
+
+// node.status says on every row whether that machine's Share is in force, to a member too: set to share and approved by an owner.
+func TestNodeStatusSaysToAMemberWhichMachinesAreShared(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, working, share) VALUES('waits', 1, 50, 0, 'team'), ('approved', 1, 60, 0, 'team'), ('off', 1, 70, 0, 'off')")
+	for node, state := range map[string]string{"waits": owners.ShareWaiting, "approved": owners.ShareApproved, "off": owners.ShareApproved} {
+		if _, err := owners.KeepShare(protected.New(e.Home), node, owners.ShareRecord{Person: "p1", State: state, By: "p1", At: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v, err := e.nodeStatus(&rpc.Conn{Caller: rpc.Caller{Role: "member"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]any{}
+	for _, n := range v.(map[string]any)["nodes"].([]any) {
+		row := n.(map[string]any)
+		got[row["id"].(string)] = row["shared"]
+	}
+	for node, want := range map[string]bool{"waits": false, "approved": true, "off": false} {
+		if got[node] != want {
+			t.Errorf("%s: shared %v, want %v", node, got[node], want)
 		}
 	}
 }
