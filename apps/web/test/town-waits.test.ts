@@ -20,6 +20,14 @@ describe('waitsOf', () => {
     expect(w.more).toBe(2);
   });
 
+  it('puts the asks to share a device above the rows, within the first few', () => {
+    const ask = { lead: '', title: 'Share MacBook Air' };
+    const w = waitsOf([[row(1, 'a'), row(2, 'b'), row(3, 'c')]], 4, { ...names, first: [ask] });
+    expect(w.top.map((t) => t.title)).toEqual(['Share MacBook Air', 'title 1', 'title 2']);
+    expect(w.more).toBe(1);
+    expect(waitsOf([[]], 1, { ...names, first: [ask] })).toEqual({ count: 1, top: [ask], more: 0 });
+  });
+
   it('lists several clusters newest first, and nothing for none', () => {
     expect(waitsOf([[row(1, '2026-01-01')], [row(2, '2026-02-01')]], 2, names).top.map((t) => t.lead)).toEqual(['T2', 'T1']);
     expect(waitsOf([[]], 0, names)).toEqual({ count: 0, top: [], more: 0 });

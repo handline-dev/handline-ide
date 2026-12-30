@@ -5,6 +5,7 @@ import { useProposalWords } from '@handline/app-data';
 import type { ReactNode } from 'react';
 import { useAllRequests, useTurnCount } from '#src/requests/shared.tsx';
 import { leadOf } from '#src/requests/rows.tsx';
+import { useShareAsks } from '#src/requests/ShareAskRows.tsx';
 import { YOUR_TURN } from '@handline/app-core/shared';
 import { useRefs } from '#src/ui/refs.tsx';
 import { DragSpot } from '#src/town/DragSpot.tsx';
@@ -59,6 +60,7 @@ function useWaits(): Waits | null {
   const words = useProposalWords();
   const refs = useRefs();
   const count = useTurnCount();
+  const asks = useShareAsks();
   const own = all?.find((a) => a.cluster === '')?.data;
   if (!all || !own?.loaded || own.failed) return null;
   return waitsOf(
@@ -68,6 +70,8 @@ function useWaits(): Waits | null {
       titleOf: (p) => refs(p.proposal ? words.title(p.proposal) : p.title),
       // A proposal has no lead in Requests, where its icon says what it is; the board has no icons.
       leadOf: (p) => (p.task !== null ? `T${p.task}` : leadOf(p) || (p.source === 'proposal' ? 'Proposal' : '')),
+      // An ask has no task either: the word says what it is, as for a proposal.
+      first: asks.map((a) => ({ lead: 'Device', title: `Share ${a.name}` })),
     },
   );
 }

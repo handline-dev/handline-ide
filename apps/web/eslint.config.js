@@ -72,6 +72,8 @@ const town = unit(import.meta.dirname, {
     'chat/agent/SetGoing.tsx',
     'requests/rows.tsx',
     'requests/shared.tsx',
+    // the asks to share a device, rows of the HQ's waits board
+    'requests/ShareAskRows.tsx',
     'palette/Palette.tsx',
     'palette/store.ts',
     'settings/open.ts',
