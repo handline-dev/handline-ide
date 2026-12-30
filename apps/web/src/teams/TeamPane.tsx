@@ -91,7 +91,7 @@ function AgentRow({ agent }: { agent: TeamTemplate['agents'][number] }) {
       {schedule && (
         <p className="flex items-center gap-1.5 pt-1 pl-8 text-xs">
           <Clock size={12} className="shrink-0 text-muted" />
-          <span className="text-fg">{schedule.sentence}</span>
+          <span className="shrink-0 text-fg">{schedule.sentence}</span>
           <span className="min-w-0 truncate text-muted">· {schedule.message}</span>
         </p>
       )}
@@ -109,7 +109,8 @@ function PlanCard({ team, plan }: { team: TeamTemplate; plan: NonNullable<TeamTe
           <p className="text-xs text-muted">
             {/* The agreed copy, a sentence on purpose. */}
             {/* eslint-disable-next-line handline/copy */}
-            Enough for {team.agents.length} agents and {schedules} schedules. Schedules stay off until you turn them on.
+            Enough for {team.agents.length} agents and {schedules} {schedules === 1 ? 'schedule' : 'schedules'}. Schedules stay off until
+            you turn them on.
           </p>
         </div>
         <p className="text-sm font-medium tabular-nums">
