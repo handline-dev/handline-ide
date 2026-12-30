@@ -460,12 +460,12 @@ func TestWithChosenAddressesALoopbackDoorThatCannotBeBoundFailsTheStartAndAnothe
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := held.Addr().(*net.TCPAddr).Port
+	defer held.Close()
 	// 10.9.9.9 is listed as this machine's, so its door is wanted, but no interface has it: its bind fails
 	hosts := hostsOf(netAddress{Host: "10.9.9.9", Kind: kindLAN, Iface: "en0", IPs: []net.IP{net.ParseIP("10.9.9.9")}})
 	var mu sync.Mutex
 	var logged []string
-	start := func() (*Daemon, error) {
+	start := func(port int) (*Daemon, error) {
 		dir, err := os.MkdirTemp("", "hl") // short: the socket path has a length limit
 		if err != nil {
 			t.Fatal(err)
@@ -479,16 +479,15 @@ func TestWithChosenAddressesALoopbackDoorThatCannotBeBoundFailsTheStartAndAnothe
 				mu.Unlock()
 			}})
 	}
-	if d, err := start(); err == nil || !strings.Contains(err.Error(), "127.0.0.1") {
+	if d, err := start(held.Addr().(*net.TCPAddr).Port); err == nil || !strings.Contains(err.Error(), "127.0.0.1") {
 		if d != nil {
 			d.Close()
 		}
 		t.Fatalf("the start went on without the desktop app's door: %v", err)
 	}
-	held.Close()
-	d, err := start()
+	d, err := start(0)
 	if err != nil {
-		t.Fatalf("with the port free: %v", err)
+		t.Fatalf("with an available port: %v", err)
 	}
 	defer d.Close()
 	if boundAddr(t, d, loopback) == "" || boundAddr(t, d, "10.9.9.9") != "" {
