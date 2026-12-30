@@ -1,4 +1,4 @@
-// A device's AI logins: the accounts logged in on it, each with its log out, and one Log in for the others. Over them, the logins agents
+// A device's AI logins: the accounts logged in on it, each opening its account, and one Log in for the others. Over them, the logins agents
 // wait for there.
 import type { Account } from '@handline/client';
 import {
@@ -12,10 +12,9 @@ import {
   useMyAccounts,
   useRead,
   useRequests,
-  useWrite,
   type LoginNeed,
 } from '@handline/app-data';
-import { Ellipsis, ExternalLink, KeyRound, LogOut, Plus } from 'lucide-react';
+import { ChevronRight, KeyRound, Plus } from 'lucide-react';
 import { useLost } from '#src/connection/lost.ts';
 import { useLitLoginNeeds } from '#src/settings/data/litDevice.ts';
 import { Block } from '#src/settings/Meter.tsx';
@@ -23,11 +22,9 @@ import { openSettings } from '#src/settings/open.ts';
 import { isSpare, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Appearing, GrowList } from '#src/ui/Grow.tsx';
-import { IconButton } from '#src/ui/IconButton.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 import { CancelLogin, LoginActions } from '#src/usage/LoginNeed.tsx';
 import { useLoginWindow } from '#src/usage/LoginSteps.tsx';
 
@@ -96,14 +93,7 @@ export function DeviceAccounts({ row }: { row: DeviceRow }) {
     >
       {shown.length === 0 && <p className="px-4 py-2.5 text-sm text-muted">None</p>}
       {shown.map((a) => (
-        <AccountLine
-          key={a.name}
-          account={a}
-          agents={a.agents.filter((k) => here.has(k)).length}
-          row={row}
-          machine={node.id}
-          running={running(a)}
-        />
+        <AccountLine key={a.name} account={a} agents={a.agents.filter((k) => here.has(k)).length} row={row} running={running(a)} />
       ))}
     </Block>
   );
@@ -152,24 +142,9 @@ function LogInHere({ accounts, machine, offline }: { accounts: Account[]; machin
   );
 }
 
-function AccountLine({
-  account: a,
-  agents,
-  row,
-  machine,
-  running,
-}: {
-  account: Account;
-  agents: number;
-  row: DeviceRow;
-  machine: string;
-  running: boolean;
-}) {
-  const logout = useWrite('account.logout', a.name);
-  const out = () =>
-    logout.mutate({ account: a.name, ...(row.master ? {} : { machine }) }, { onError: (e) => toastFailed("Couldn't log out", e) });
-  return (
-    <div className="flex h-11 items-center gap-2.5 px-4">
+function AccountLine({ account: a, agents, row, running }: { account: Account; agents: number; row: DeviceRow; running: boolean }) {
+  const line = (
+    <>
       <ToolLogo tool={a.vendor} size={14} brand />
       <span className="min-w-0 flex-1 truncate text-sm text-fg">
         {toolName(a.vendor)} · <span className="text-muted">{a.label}</span>
@@ -177,32 +152,28 @@ function AccountLine({
       <span className="shrink-0 text-xs text-muted tabular-nums">
         {agents === 0 ? 'No agents' : `${agents} ${agents === 1 ? 'agent' : 'agents'}`}
       </span>
-      {running ? (
+    </>
+  );
+  // A login under way has its own button, so its row is not one.
+  if (running)
+    return (
+      <div className="flex h-11 items-center gap-2.5 px-4">
+        {line}
         <span className="flex items-center gap-2 text-sm text-muted">
           <Spinner />
           Logging in
           {row.mine && <CancelLogin account={a} />}
         </span>
-      ) : (
-        <Menu
-          side="bottom"
-          align="end"
-          trigger={
-            <IconButton label={`More for ${a.label}`} className="size-7 rounded-md">
-              <Ellipsis size={16} />
-            </IconButton>
-          }
-        >
-          {row.mine && (
-            <MenuItem icon={<LogOut />} disabled={logout.isPending} onClick={out}>
-              {`Log out of ${row.name}`}
-            </MenuItem>
-          )}
-          <MenuItem icon={<ExternalLink />} onClick={() => openSettings({ section: 'accounts', account: a.name })}>
-            Open in Accounts
-          </MenuItem>
-        </Menu>
-      )}
-    </div>
+      </div>
+    );
+  return (
+    <button
+      type="button"
+      onClick={() => openSettings({ section: 'accounts', account: a.name })}
+      className="flex h-11 w-full items-center gap-2.5 px-4 text-left outline-none hover:bg-hover/30 focus-visible:bg-hover/30"
+    >
+      {line}
+      <ChevronRight size={16} className="shrink-0 text-muted" aria-hidden />
+    </button>
   );
 }

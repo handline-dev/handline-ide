@@ -6,7 +6,7 @@ import { AccountHistory } from '#src/usage/AccountHistory.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 // Settings > Accounts: one card per account, its row Usage's, opened in place; several stay open and which is kept.
-import { ClaudeNotice } from '#src/settings/AiLogin.tsx';
+import { ClaudeNotice, CodexNotice } from '#src/settings/AiLogin.tsx';
 import { AccountFacts } from '#src/usage/AccountFacts.tsx';
 import { removeAccount, renameAccount } from '#src/usage/AccountParts.tsx';
 import { DidntLine } from '#src/ui/DidntLine.tsx';
@@ -22,6 +22,7 @@ import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode 
 import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { pressedScope } from '#src/ui/modal.tsx';
+import { LogOutButton } from '#src/usage/LogOutButton.tsx';
 import { useAccountSteps } from '#src/usage/LoginSteps.tsx';
 import { useInstall, useMissing } from '#src/install/install.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
@@ -98,11 +99,12 @@ export function AccountsTab({ focus }: { focus?: string }) {
               <h1 className="font-semibold text-fg">AI accounts</h1>
               <p className="text-sm text-muted">The Claude and Codex plans your agents work on.</p>
             </div>
-            <ClaudeNotice />
             <span className="flex-1" />
             <AddAccount onAdded={cards.openAdded} />
           </div>
           <div className="flex flex-col divide-y divide-border rounded-xl border border-border bg-bg">
+            <ClaudeNotice />
+            <CodexNotice />
             {q.isPending && <RowsLoading rows={6} />}
             {q.isError && <LoadFailed what="Accounts" retry={q.refetch} error={q.error} busy={q.isFetching} />}
             {q.isSuccess && !accounts.length && <p className="px-4 py-3 text-sm text-muted">No AI accounts yet</p>}
@@ -263,6 +265,7 @@ export function AccountActions({ account: a, out }: { account: Account; out: boo
           {a.paused ? <Play size={13} /> : <Pause size={13} />}
           {a.paused ? 'Continue' : 'Stop new agents'}
         </Button>
+        <LogOutButton account={a} />
         <Button className="text-danger" onClick={() => void removeAccount(a)}>
           <Trash2 size={13} />
           Remove
