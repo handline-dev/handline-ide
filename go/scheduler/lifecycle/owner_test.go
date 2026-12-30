@@ -234,6 +234,11 @@ func TestStartsOnTakesThisMachinesLoginsAsLastLookedAt(t *testing.T) {
 	if starts() {
 		t.Fatal("with none looked at, the logins were not read")
 	}
+	seen = map[string]bool{}
+	r.l.Ports.Accounts = loginsOf{in: map[string]bool{"a": true}}
+	if !starts() {
+		t.Fatal("an account added since the last look was taken as logged out")
+	}
 }
 
 // With no account to start on, StartsOn names the one a person frees with the least and what keeps the agent off it; a pin is named alone.

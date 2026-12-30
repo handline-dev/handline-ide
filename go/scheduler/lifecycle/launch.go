@@ -319,13 +319,13 @@ func (l *Launcher) nearest(m machine, agent, vendor string) (off team.AccountOff
 }
 
 // loggedInOn is whether acct is logged in on m, the one machine of team.Logins a start asks: on a runner, its heartbeat names the login
-// good; here, nothing says it is not (Accounts.MayStart).
+// good; here, nothing says it is not (Accounts.MayStart). An account added since this machine was last looked at is read now.
 func (l *Launcher) loggedInOn(m machine, acct string) bool {
-	switch {
-	case m.node != "":
+	if m.node != "" {
 		return m.dirs[acct] != "" && (l.Ports.AccountStalled == nil || !l.Ports.AccountStalled(acct))
-	case m.logins != nil:
-		return m.logins[acct]
+	}
+	if in, looked := m.logins[acct]; looked {
+		return in
 	}
 	return l.Ports.Accounts.MayStart(acct)
 }
