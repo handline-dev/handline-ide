@@ -27,6 +27,14 @@ func TestTeamTemplatesCarryEachTeamWithItsAgentsPlanAndPicture(t *testing.T) {
 	if solo["picture"] != "solo-app" || plan["key"] != "pro" || len(solo["agents"].([]any)) != 2 {
 		t.Errorf("%v", solo)
 	}
+	// Each agent lands its own work unless a person picks who does, so no team hires one to merge.
+	for _, tm := range teams {
+		for _, agent := range tm.(map[string]any)["agents"].([]any) {
+			if job := agent.(map[string]any)["job"]; job == "merger" {
+				t.Errorf("%s hires a merger", tm.(map[string]any)["key"])
+			}
+		}
+	}
 }
 
 func TestAnAgentsTemplateShowsItsJobAndWhichSuggestionsItHas(t *testing.T) {

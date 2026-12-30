@@ -18,7 +18,7 @@ func TestEachSeedTeamNamesItsSmallestPlanAndLoad(t *testing.T) {
 	want := map[string]struct {
 		plan string
 		pct  int
-	}{"solo-app": {"pro", 62}, "web-product": {"max", 28}, "product-company": {"max", 57}, "app-marketing": {"max", 15}}
+	}{"solo-app": {"pro", 62}, "web-product": {"max", 26}, "product-company": {"max", 55}, "app-marketing": {"max", 15}}
 	for key, w := range want {
 		team, ok := Shipped().Team(key)
 		if !ok || team.Plan.Key != w.plan || team.Plan.LoadPct != w.pct {

@@ -79,3 +79,30 @@ test("a land_by rule put is kept as the agent's key, by name or key, and a name 
   assert.equal(await landBy(), agent.key);
   client.close();
 });
+
+test('agent.retire takes the agent out of the rules that name it, and clears one left naming none', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const [a] = (await client.call('workspaces.list', {})).workspaces;
+  assert.ok(a, 'a seeded workspace');
+  const agent = (await client.call('agents.list', {})).agents.find((x) => x.workspace === a.key && x.name !== 'lead');
+  assert.ok(agent, 'an agent of the workspace');
+  daemon.sessions.get(agent.key)!.state = 'idle';
+  daemon.rules.put({ workspace: a.key, key: 'land_by', value: agent.key });
+  daemon.rules.put({ workspace: a.key, key: 'agent_cap', value: 2 });
+  await client.call('agent.retire', { agent: agent.key, request_id: 'ret-rules' });
+  const { rules } = await client.call('workspace.rules', { workspace: a.key });
+  assert.deepEqual(
+    rules.map((r) => r.key),
+    ['agent_cap'],
+  );
+
+  // A workspace delete retires its agents the same way, so the machine default forgets them too.
+  const [other] = (await client.call('agents.list', {})).agents.filter((x) => x.workspace === a.key);
+  assert.ok(other, 'another agent of the workspace');
+  daemon.rules.put({ key: 'screen_check_by', value: other.key });
+  for (const s of daemon.sessions.values()) if (s.state === 'running') s.state = 'idle';
+  await client.call('workspace.delete', { workspace: a.key, worktree: 'force', request_id: 'del-rules' });
+  assert.deepEqual((await client.call('workspace.rules', {})).rules, []);
+  client.close();
+});

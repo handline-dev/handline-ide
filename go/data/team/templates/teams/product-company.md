@@ -20,11 +20,9 @@ agents:
     name: service
     schedules: []
     owns: "The background service and its data"
-  - job: merger
   - job: auditor
   - job: product
   - job: legal
-rules: {land_by: merger}
 ---
 One person's product built daily by many agents. Work is a task with a stated end. A screen change is a designer task first, a problem goes to the architect before anyone fixes it, and only the researcher studies other tools.
 

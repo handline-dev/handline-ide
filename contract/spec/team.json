@@ -3625,13 +3625,6 @@
            }
           ],
           "description": "The smallest plan that runs the team, computed at load from its jobs and suggested schedules. Claude plans only; null when none is known."
-         },
-         "rules": {
-          "type": "object",
-          "additionalProperties": {
-           "type": "string"
-          },
-          "description": "Kept rules set when the team is made, by rule name; an agent value names an agent of the team. Absent for none."
          }
         },
         "required": [

@@ -74,7 +74,6 @@ type Team struct {
 	WorkTags     []string
 	SizeTag      string
 	Agents       []Agent
-	Rules        map[string]string
 	Text         string
 	Plan         *Plan
 }
@@ -114,12 +113,11 @@ func (c *Catalogue) Job(key string) (Job, bool) {
 var keyForm = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 
 type teamFile struct {
-	Key    string            `yaml:"key"`
-	Title  string            `yaml:"title"`
-	Line   string            `yaml:"line"`
-	Tags   []string          `yaml:"tags"`
-	Agents []agentFile       `yaml:"agents"`
-	Rules  map[string]string `yaml:"rules"`
+	Key    string      `yaml:"key"`
+	Title  string      `yaml:"title"`
+	Line   string      `yaml:"line"`
+	Tags   []string    `yaml:"tags"`
+	Agents []agentFile `yaml:"agents"`
 	// Suggest false keeps the team out of team.suggest: it is not told by what a folder holds.
 	Suggest *bool `yaml:"suggest"`
 }
@@ -256,7 +254,7 @@ func (c *Catalogue) loadTeams(f fs.FS, cron Cron, rule planRule, plans []planFil
 		if tf.Title == "" || tf.Line == "" || len(tf.Agents) == 0 {
 			return fmt.Errorf("%s: title, line and agents are needed", n)
 		}
-		t := Team{Key: tf.Key, Title: tf.Title, Line: tf.Line, Tags: tf.Tags, Rules: tf.Rules, Text: text, NotSuggested: tf.Suggest != nil && !*tf.Suggest}
+		t := Team{Key: tf.Key, Title: tf.Title, Line: tf.Line, Tags: tf.Tags, Text: text, NotSuggested: tf.Suggest != nil && !*tf.Suggest}
 		for _, tag := range tf.Tags {
 			if !known(c.Tags.Make, tag) {
 				return fmt.Errorf("%s: tag %q is not a what-you-make tag in tags.yaml", n, tag)
@@ -291,11 +289,6 @@ func (c *Catalogue) loadTeams(f fs.FS, cron Cron, rule planRule, plans []planFil
 				if !slices.Contains(t.WorkTags, tag) {
 					t.WorkTags = append(t.WorkTags, tag)
 				}
-			}
-		}
-		for k, v := range t.Rules {
-			if k == "land_by" && !names[v] {
-				return fmt.Errorf("%s: land_by %q is not an agent of the team", n, v)
 			}
 		}
 		slices.Sort(t.WorkTags)

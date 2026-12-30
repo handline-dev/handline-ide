@@ -44,9 +44,6 @@ func (e *Env) teamTemplates(_ *rpc.Conn, _ map[string]any) (any, error) {
 		}
 		all := append(append(append([]string{}, t.Tags...), t.WorkTags...), t.SizeTag)
 		row := map[string]any{"key": t.Key, "picture": t.Key, "title": t.Title, "line": t.Line, "text": t.Text, "tags": all, "agents": agents, "plan": nil}
-		if len(t.Rules) > 0 {
-			row["rules"] = t.Rules
-		}
 		if p := t.Plan; p != nil {
 			row["plan"] = map[string]any{"vendor": p.Vendor, "key": p.Key, "name": p.Name, "usd_month": p.UsdMonth, "load_pct": p.LoadPct}
 		}

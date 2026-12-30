@@ -772,8 +772,6 @@ export interface TeamMethods {
         /** The team's weekly load as a share of that plan's week, rounded. */
         load_pct: number;
       } | null;
-      /** Kept rules set when the team is made, by rule name; an agent value names an agent of the team. Absent for none. */
-      rules?: { [key: string]: string };
     }[];
     jobs: {
       key: string;

@@ -799,8 +799,8 @@ func NewRosterOn(q db.Q, home string) *Roster {
 	return &Roster{DB: q, Home: home, Store: protected.New(home)}
 }
 
-// Remove deletes the agent's row. When it leads a workspace others are still in, the oldest of them (NextLead) leads it from then on; the
-// workspace goes with its last agent.
+// Remove deletes the agent's row and takes it out of the rules that name it. When it leads a workspace others are still in, the oldest of
+// them (NextLead) leads it from then on; the workspace goes with its last agent.
 func (r *Roster) Remove(name string) error {
 	if r.err != nil {
 		return r.err
@@ -835,6 +835,9 @@ func (r *Roster) Remove(name string) error {
 			return err
 		}
 		if err := dropEmptyGroups(q, at.ws); err != nil {
+			return err
+		}
+		if err := dropFromRules(q, actor.Key(actor.Agent, at.id)); err != nil {
 			return err
 		}
 		if others == 0 {

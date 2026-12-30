@@ -521,3 +521,58 @@ func readOK(t *testing.T, r *Roster, who string) Config {
 	}
 	return cfg
 }
+
+func TestRemovingAnAgentTakesItOutOfTheRulesThatNameIt(t *testing.T) {
+	home := newHome(t)
+	r := NewRoster(home)
+	register(t, r, "shop/lead", "shop/one", "shop/two", "shop/check")
+	key := keyer(home)
+	one, two, check := key("shop/one"), key("shop/two"), key("shop/check")
+	d, _ := store.Shared(paths.DBFile(home))
+	ws, _, err := WorkspaceID(d, "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range []struct {
+		ws    int64
+		key   string
+		value string
+	}{{ws, RuleLandBy, one + "," + two}, {MachineRules, RuleLandBy, one}, {ws, RuleScreenCheckBy, check}, {ws, RuleLandCheck, one}} {
+		if err := SetRule(d, rule.ws, rule.key, rule.value, "owner", 5); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := func(level int64) map[string]KeptRule {
+		rules, err := KeptRules(d, level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]KeptRule{}
+		for _, rule := range rules {
+			out[rule.Key] = rule
+		}
+		return out
+	}
+	if err := r.Remove(one); err != nil {
+		t.Fatal(err)
+	}
+	if got := kept(ws)[RuleLandBy]; got.Value != two || got.SetBy != "owner" || got.SetAt != 5 {
+		t.Errorf("one of two landers left: %+v", got)
+	}
+	if got, named := kept(MachineRules)[RuleLandBy]; named {
+		t.Errorf("the machine's only lander left: %+v", got)
+	}
+	if got := kept(ws)[RuleLandCheck].Value; got != one {
+		t.Errorf("a command is no agent, whatever it reads: %v", got)
+	}
+	for _, who := range []string{two, check} {
+		if err := r.Remove(who); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, rule := range []string{RuleLandBy, RuleScreenCheckBy} {
+		if got, named := kept(ws)[rule]; named {
+			t.Errorf("the only agent of %s left: %+v", rule, got)
+		}
+	}
+}

@@ -290,6 +290,7 @@ export class FakeDaemon {
     publishEvent(this, { conns: this.conns, seeded: this.seeded }, { topic, type, ...f });
     if (type === 'agent.removed' && f.agent) {
       this.admin.prefs.forget(f.agent);
+      this.rules.forget(f.agent);
       this.groups.left();
       this.emit('for_you', 'for_you.changed'); // its open prompt's row went with it
     }

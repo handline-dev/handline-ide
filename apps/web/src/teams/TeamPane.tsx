@@ -1,5 +1,5 @@
 // The picker's right pane: the team's Town still, what it is, who is on it and the plan it needs.
-import { ChartColumn, Clock, CreditCard, Crown, GitMerge, Hammer, Maximize2, PenTool, Rocket, Server, User, Users } from 'lucide-react';
+import { ChartColumn, Clock, CreditCard, Crown, Hammer, Maximize2, PenTool, Rocket, Server, User, Users } from 'lucide-react';
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { TEAM_ICON } from '#src/teams/TeamList.tsx';
 import type { TeamTemplate } from '#src/teams/templateSearch.ts';
@@ -12,7 +12,6 @@ const JOB_ICON: Record<string, ComponentType<{ size?: number; className?: string
   architect: Server,
   service: Server,
   designer: PenTool,
-  merger: GitMerge,
   release: Rocket,
   researcher: ChartColumn,
   analyst: ChartColumn,

@@ -111,7 +111,7 @@ const TEMPLATES: Templates = {
       text: 'A small web product with a site and a service behind it.',
       tags: ['web', 'builds', 'small-team'],
       agents: [lead, { ...builder, name: 'web' }, { ...builder, name: 'api' }],
-      plan: { vendor: 'claude', key: 'max', name: 'Claude Max', usd_month: 100, load_pct: 28 },
+      plan: { vendor: 'claude', key: 'max', name: 'Claude Max', usd_month: 100, load_pct: 26 },
     },
   ],
   jobs: [lead, builder].map((a) => ({

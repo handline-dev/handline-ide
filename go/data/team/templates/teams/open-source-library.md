@@ -8,7 +8,5 @@ agents:
   - job: builder
   - job: issue-triager
   - job: docs-writer
-  - job: merger
-rules: {land_by: merger}
 ---
 A library other people depend on. Issues arrive from strangers, so one agent sorts them and the builder only sees real bugs. Docs and changelog follow what merged.

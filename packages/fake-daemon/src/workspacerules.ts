@@ -66,6 +66,19 @@ export class FakeRules {
     this.set({ ws: this.workspace(p.workspace), p, ok: () => ({}), actor: { kind: 'user', name: 'owner' } });
   }
 
+  /** Takes a retired agent out of the rules that name it, as the live one does; a rule left naming none is cleared. */
+  forget(agent: string): void {
+    for (const rows of this.rows.values())
+      for (const key of ['land_by', 'screen_check_by'] as const) {
+        const row = rows.get(key);
+        const named = String(row?.value ?? '').split(',');
+        if (!row || !named.includes(agent)) continue;
+        const left = named.filter((a) => a !== agent);
+        if (left.length) rows.set(key, { ...row, value: left.join(',') });
+        else rows.delete(key);
+      }
+  }
+
   rules(p: Record<string, unknown>): unknown {
     const ws = this.workspace(p.workspace);
     const rules = this.inForce(ws);

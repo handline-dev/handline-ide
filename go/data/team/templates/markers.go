@@ -101,7 +101,7 @@ type Suggestion struct {
 }
 
 // Suggest is the team that makes most of the found tags (the keys of found). Ties go to the team with fewest tags the folders do not
-// show, then, when review is true, to one with a reviewer or a merger (a review work tag or a land_by rule), then to the fewest agents,
+// show, then, when review is true, to one with a reviewer (a review work tag), then to the fewest agents,
 // then the key. With nothing in common the team of fewest agents is the answer.
 func (c *Catalogue) Suggest(found map[string]int, review bool) (Suggestion, bool) {
 	type score struct {
@@ -122,8 +122,7 @@ func (c *Catalogue) Suggest(found map[string]int, review bool) (Suggestion, bool
 				s.absent++
 			}
 		}
-		_, landBy := t.Rules["land_by"]
-		s.reviewer = review && (landBy || slices.Contains(t.WorkTags, "review"))
+		s.reviewer = review && slices.Contains(t.WorkTags, "review")
 		if best == nil || better(s.overlap, s.absent, s.reviewer, len(s.t.Agents), s.t.Key, best.overlap, best.absent, best.reviewer, len(best.t.Agents), best.t.Key) {
 			cp := s
 			best = &cp

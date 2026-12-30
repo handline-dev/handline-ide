@@ -35,7 +35,6 @@ func TestTheCatalogueRefusesWhatIsWrong(t *testing.T) {
 		"plan no source":    {"plans.yaml", "source: https://x, ", "", "no source"},
 		"plan no date":      {"plans.yaml", ", checked: 2026-12-26", "", "no checked date"},
 		"bad size":          {"jobs/lead.md", "size: large", "size: huge", "size is"},
-		"bad land_by":       {"teams/one.md", "agents:", "rules: {land_by: ghost}\nagents:", "land_by"},
 	}
 	for name, c := range cases {
 		f := base()
