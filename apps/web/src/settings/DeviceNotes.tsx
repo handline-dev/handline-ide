@@ -4,11 +4,11 @@ import { useNameOf, useOwnerOf } from '@handline/app-data';
 import { ChevronRight, Clock, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { canInstall, InstallButton, Installing } from '#src/install/install.tsx';
-import { CpuWait } from '#src/settings/DeviceCpuWait.tsx';
 import { useDeviceUpdating } from '#src/settings/DeviceUpdate.tsx';
 import { refused } from '#src/settings/DeviceControls.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { Appearing, GrowList } from '#src/ui/Grow.tsx';
 import { canUpdate, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 
 type Devices = ReturnType<typeof useDevices>;
@@ -19,38 +19,45 @@ const NAMED = 3;
 
 export function Blockers({ row, q }: { row: DeviceRow; q: Devices }) {
   // A missing login is asked for once an agent waits for it (LoginNeeds); here only while it is why the device cannot be turned on.
-  const blockers = row.blockers.filter((b) => b.kind !== 'login' || (b.all && !row.on));
-  if (blockers.length === 0) return null;
+  // The CPU limit is said in the Load card, under the number that causes it.
+  const blockers = row.blockers.filter((b) => b.kind !== 'load' && (b.kind !== 'login' || (b.all && !row.on)));
   return (
-    <div className="@container flex flex-col divide-y divide-border rounded-xl border border-border bg-bg">
-      {blockers.map((b) => {
-        if (b.kind === 'load' && b.agents?.length) return <CpuWait key="load" agents={b.agents} />;
-        const Icon = passesByItself(b) ? Clock : TriangleAlert;
-        const tool = toolToInstall(b, row);
-        return (
-          <div key={`${b.kind}:${b.text}:${b.detail ?? ''}:${b.account ?? ''}:${b.cause ?? ''}:${b.workspace ?? ''}`} className="grow-in">
-            <div data-blocker={b.kind} className="flex flex-col px-4 py-1.5 text-sm">
-              <div className="flex min-h-7 items-center gap-3">
-                <Icon size={14} className={`shrink-0 ${passesByItself(b) ? 'text-muted' : 'text-warning-text'}`} />
-                <div className="flex min-w-0 flex-1 flex-col gap-x-4 @lg:flex-row @lg:items-center">
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span>{b.text}</span>
-                    {b.detail && <span className="text-xs text-muted">{b.detail}</span>}
-                  </span>
-                  {stopsAll(b, row) ? <span className="shrink-0 font-medium">All agents</span> : <Stopped agents={b.agents ?? []} />}
+    <Appearing gap={6}>
+      {blockers.length > 0 && (
+        <div className="@container flex flex-col divide-y divide-border rounded-xl border border-border bg-bg">
+          <GrowList>
+            {blockers.map((b) => {
+              const Icon = passesByItself(b) ? Clock : TriangleAlert;
+              const tool = toolToInstall(b, row);
+              return (
+                <div
+                  key={`${b.kind}:${b.text}:${b.detail ?? ''}:${b.account ?? ''}:${b.cause ?? ''}:${b.workspace ?? ''}`}
+                  data-blocker={b.kind}
+                  className="flex flex-col px-4 py-1.5 text-sm"
+                >
+                  <div className="flex min-h-7 items-center gap-3">
+                    <Icon size={14} className={`shrink-0 ${passesByItself(b) ? 'text-muted' : 'text-warning-text'}`} />
+                    <div className="flex min-w-0 flex-1 flex-col gap-x-4 @lg:flex-row @lg:items-center">
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span>{b.text}</span>
+                        {b.detail && <span className="text-xs text-muted">{b.detail}</span>}
+                      </span>
+                      {stopsAll(b, row) ? <span className="shrink-0 font-medium">All agents</span> : <Stopped agents={b.agents ?? []} />}
+                    </div>
+                    <Fix b={b} row={row} q={q} />
+                  </div>
+                  {tool && (
+                    <div className="pl-6.5">
+                      <Installing tool={tool} />
+                    </div>
+                  )}
                 </div>
-                <Fix b={b} row={row} q={q} />
-              </div>
-              {tool && (
-                <div className="pl-6.5">
-                  <Installing tool={tool} />
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      })}
-    </div>
+              );
+            })}
+          </GrowList>
+        </div>
+      )}
+    </Appearing>
   );
 }
 
@@ -89,8 +96,6 @@ function Fix({ b, row, q }: { b: Blocker; row: DeviceRow; q: Devices }) {
           </InstallButton>
         )
       );
-    case 'load':
-      return null;
     default:
       return null;
   }

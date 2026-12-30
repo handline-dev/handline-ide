@@ -29,8 +29,6 @@ export function useMachine() {
     loading: status.isPending || !awake.ready,
     error: status.isError,
     resources,
-    /** Why the daemon starts no new work now, or null. */
-    startHold: resources?.start_hold ?? null,
     awake: String(awake.value ?? ''),
     /** keep_awake's choices and label, from settings.list. */
     awakeChoices: choicesOf(awake.item),

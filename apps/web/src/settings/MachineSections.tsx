@@ -28,15 +28,12 @@ export function MachineSections({ row, q }: { row: DeviceRow; q: ReturnType<type
   // The boxes at the top are the machine's own reading (node.status), never a sum of the processes' sizes: shared pages count once in each.
   // The status is sent on a change of state, not for each sample: read on the load's clock, the agents and what is beside them agree.
   useRead('daemon.status', {}, { refetchMs: LOAD_EVERY_MS });
+  // The CPU number and the limit's notice are one answer of node.status, which is not sent again for a new CPU reading.
+  useRead('node.status', {}, { refetchMs: LOAD_EVERY_MS });
   const use = m.resources && cores ? new Map(m.agents.map((a) => [a.name, { ...a, cpu_pct: a.cpu_pct / cores }])) : undefined;
   return (
     <>
       <DeviceResources node={row.node} disk={m.resources?.machine} row={row} q={q} />
-      {m.startHold && !row.blockers.some((b) => b.kind === 'load') && (
-        <div className="grow-in">
-          <p className="text-xs text-muted">Starts are paused: {m.startHold}</p>
-        </div>
-      )}
       <DeviceAgents
         row={row}
         use={use}
