@@ -122,6 +122,6 @@ export function usePictures(name: string) {
     busy: up.busy,
     retry: up.retry,
     remove: up.remove,
-    clear: up.clear,
+    takeOut: up.takeOut,
   };
 }

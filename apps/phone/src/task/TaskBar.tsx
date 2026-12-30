@@ -7,6 +7,8 @@ import { useDraft, useNameOf, usePendingVerdicts, useSettledVerdict, useVerdictP
 import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
 import { Composer } from '#src/chat/Composer.tsx';
+import { usePictures } from '#src/chat/pictures.ts';
+import { useMarked, useNotesAdded } from '#src/marks/held.ts';
 import { SettledBar } from '#src/requests/SettledBar.tsx';
 import { unanswered } from '#src/keptAnswers.ts';
 import { AssignLine, MentionList, useReach } from '#src/task/CommentAssign.tsx';
@@ -16,6 +18,10 @@ import { Button, RoundButton } from '#src/ui/Button.tsx';
 import { BoxHead, NoteBox, useWords } from '#src/ui/NoteBox.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { notice } from '#src/ui/toasts.ts';
+
+/** The one draft of a task's comment, Send back and Approve with a note: its words, its pictures and the notes on them stay in whichever
+ *  is opened. Pictures marked on the screen go here too (Task.tsx). */
+export const taskBox = (task: number) => `task:${task}`;
 
 /** The answers of a task at the foot of its screen: Approve or Send back, Run for a draft, else the box that answers the person's turn or
  *  comments. */
@@ -31,6 +37,13 @@ export function TaskBar({ t }: { t: TaskDetail }) {
   const draft = t.state === 'draft' || storyDrafts;
   const turn = !answered && foundersTurn(t, me) ? t.turns?.at(-1) : undefined;
   const close = () => setWriting(null);
+  // Notes just added to a picture show at once, in the comment box where only the buttons are.
+  const added = useNotesAdded(taskBox(t.id));
+  const [seen, setSeen] = useState(added);
+  if (added !== seen) {
+    setSeen(added);
+    if (!writing && (isReady || draft)) setWriting('comment');
+  }
   // Its end already held elsewhere: said where the buttons were.
   const settled = useSettledVerdict(t.id);
   if (settled) return <SettledBar settled={settled} />;
@@ -60,10 +73,22 @@ const refusedPress = (e: unknown) => notice(why(e));
 
 function Verdict({ t, write }: { t: TaskDetail; write: (answer: 'back' | 'approve') => void }) {
   const { approve } = useVerdictPress(t, { refused: refusedPress });
+  const [typed] = useDraft(taskBox(t.id));
+  const pictures = usePictures(taskBox(t.id));
+  const marked = useMarked(taskBox(t.id));
+  // What is written already is shown before it goes with the Approve, never left behind.
+  const written = !!typed.trim() || pictures.drafts.length > 0 || marked.length > 0;
   return (
     <>
       <Button label={SEND_BACK.label} icon={Undo2} onPress={() => write('back')} style={s.fill} />
-      <Button label="Approve" icon={Check} tone="primary" onPress={approve} onHold={() => write('approve')} style={s.fill} />
+      <Button
+        label="Approve"
+        icon={Check}
+        tone="primary"
+        onPress={written ? () => write('approve') : approve}
+        onHold={() => write('approve')}
+        style={s.fill}
+      />
     </>
   );
 }
@@ -100,11 +125,16 @@ function RunStory({ t }: { t: TaskDetail }) {
   );
 }
 
+type Outcome = { going: () => void; then: () => void; undone: (e?: unknown) => void };
+/** Whether an answer went, for its box: not after an Undo or a refusal. One with no answer yet is kept and goes again, so it counts as gone. */
+const outcome = (letGo: () => void, press: (on: Outcome) => void) =>
+  new Promise<boolean>((went) => press({ going: letGo, then: () => went(true), undone: (e) => went(e !== undefined && unanswered(e)) }));
+
 function SendBackBox({ t, close }: { t: TaskDetail; close: () => void }) {
   const nameOf = useNameOf();
-  const { keptNote, sendBack } = useVerdictPress(t, { pressed: close, refused: refusedPress });
-  const send = (words: string) => {
-    if (words) return sendBack(words);
+  const { sendBack } = useVerdictPress(t, { pressed: close, refused: refusedPress });
+  const send = (words: string, letGo: () => void) => {
+    if (words) return outcome(letGo, (on) => sendBack(words, on));
     Alert.alert('Send back without a note?', undefined, [
       { text: 'Cancel', style: 'cancel' },
       { text: SEND_BACK.label, onPress: () => sendBack('') },
@@ -112,12 +142,11 @@ function SendBackBox({ t, close }: { t: TaskDetail; close: () => void }) {
   };
   return (
     <NoteBox
-      box={`back:${t.id}`}
+      box={taskBox(t.id)}
       head={SEND_BACK.to(nameOf(t.to))}
       hint={SEND_BACK.hint}
       label={SEND_BACK.label}
       icon={Undo2}
-      kept={keptNote('back')}
       send={send}
       close={close}
       mayBeEmpty
@@ -126,16 +155,15 @@ function SendBackBox({ t, close }: { t: TaskDetail; close: () => void }) {
 }
 
 function ApproveBox({ t, close }: { t: TaskDetail; close: () => void }) {
-  const { keptNote, approveWith } = useVerdictPress(t, { pressed: close, refused: refusedPress });
+  const { approveWith } = useVerdictPress(t, { pressed: close, refused: refusedPress });
   return (
     <NoteBox
-      box={`approve:${t.id}`}
+      box={taskBox(t.id)}
       head="Approve with a note"
       hint="Anything to add"
       label="Approve"
       icon={Check}
-      kept={keptNote('approve')}
-      send={approveWith}
+      send={(words, letGo) => outcome(letGo, ({ then, ...on }) => approveWith(words, { ...on, sent: then }))}
       close={close}
       mayBeEmpty
     />
@@ -146,7 +174,7 @@ function CommentBox(p: { t: TaskDetail; placeholder: string; above: ReactNode; a
   const { t, placeholder, above, autoFocus, sent } = p;
   const me = useMe();
   const wordsOf = useWords();
-  const box = `task:${t.id}`;
+  const box = taskBox(t.id);
   const [typed, setDraft] = useDraft(box);
   const to = useAssignTo(t.id);
   const nameOf = useNameOf();

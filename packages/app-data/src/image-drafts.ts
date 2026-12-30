@@ -141,6 +141,7 @@ export function useImageDrafts({
     return {
       back: () => {
         was.forEach((l, key) => live.set(key, l));
+        for (const d of out) if (d.attachment) rememberAttachment(d.attachment); // the text sent took their names
         held.set((s) => ({ drafts: [...out, ...s.drafts] }));
       },
       gone: () => {

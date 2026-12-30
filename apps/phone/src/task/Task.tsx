@@ -24,7 +24,7 @@ import { FoldRow } from '#src/task/FoldRow.tsx';
 import { taskLayout, TaskShape } from '#src/task/Shape.tsx';
 import { State } from '#src/task/State.tsx';
 import { TaskMenu } from '#src/task/TaskMenu.tsx';
-import { TaskBar } from '#src/task/TaskBar.tsx';
+import { TaskBar, taskBox } from '#src/task/TaskBar.tsx';
 import { threadOf, type Asked, type ThreadItem } from '#src/task/thread.ts';
 import { AgentLink } from '#src/ui/AgentLink.tsx';
 import { Face } from '#src/ui/Face.tsx';
@@ -75,7 +75,7 @@ function Whole({ t }: { t: TaskDetail }) {
   const ended = t.state === 'done' || t.state === 'discarded';
   return (
     <Screen bar={!ended && <TaskBar t={t} />}>
-      <SendBox.Provider value={`task:${t.id}`}>
+      <SendBox.Provider value={taskBox(t.id)}>
         <FilesOf.Provider value={files}>
           <FlatList
             ref={list}

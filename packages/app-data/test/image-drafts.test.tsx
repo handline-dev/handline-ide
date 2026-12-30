@@ -2,7 +2,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setup } from '@handline/fake-daemon/helpers';
 import { Store } from '@handline/app-core/shared';
-import { useImageDrafts } from '#src/index.ts';
+import { knownAttachments, useImageDrafts } from '#src/index.ts';
 import { setKeptDraft, takeKept } from '#src/kept-files.ts';
 import { mount, probe, unmount, until } from '#test/harness.tsx';
 import { files, kept } from '#test/port.ts';
@@ -159,10 +159,12 @@ describe('taking the files out for an answer that can be undone', () => {
     let out!: ReturnType<ReturnType<typeof useImageDrafts>['takeOut']>;
     await act(async () => void (out = box.get().takeOut()));
     expect(box.get().drafts).toEqual([]);
+    knownAttachments([id]); // the text it went in took its name
     await act(async () => void box.get().add([shot('two.png')]));
     await act(async () => out.back());
     await until(() => !box.get().busy, 'the second upload');
     expect(box.get().drafts.map((d) => d.name)).toEqual(['one.png', 'two.png']);
     expect(box.get().ids[0]).toBe(id);
+    expect(knownAttachments([id])).toMatchObject([{ name: 'one.png' }]);
   });
 });

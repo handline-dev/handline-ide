@@ -29,9 +29,11 @@ it('a Send back taken back keeps its words for the next one, and sends nothing',
 it('a Send back taken back gives its words to what put them back', async () => {
   const { v } = await screen();
   const undone = vi.fn();
-  await act(async () => v.get().sendBack('smaller', { undone }));
+  const going = vi.fn();
+  await act(async () => v.get().sendBack('smaller', { going, undone }));
   await act(async () => offers[0].undo());
   expect(undone).toHaveBeenCalledOnce();
+  expect(going).not.toHaveBeenCalled();
 });
 
 it('once sent its words go, read as they are when it goes', async () => {
@@ -90,15 +92,18 @@ it('an Approve with words says once whether they went: not after an Undo or a re
   });
   const undone = vi.fn();
   const sent = vi.fn();
-  await act(async () => v.get().approveWith('good', { undone, sent }));
+  const going = vi.fn();
+  await act(async () => v.get().approveWith('good', { going, undone, sent }));
   await act(async () => offers[0].undo());
   expect(undone).toHaveBeenCalledOnce();
-  await act(async () => v.get().approveWith('good', { undone, sent }));
+  await act(async () => v.get().approveWith('good', { going, undone, sent }));
   await act(async () => leave());
   await until(() => undone.mock.calls.length === 2, 'the refusal');
+  expect(going).toHaveBeenCalledOnce(); // its time to undo was over before the no
   no = false;
-  await act(async () => v.get().approveWith('good', { undone, sent }));
+  await act(async () => v.get().approveWith('good', { going, undone, sent }));
   await act(async () => leave());
   await until(() => sent.mock.calls.length, 'the approve');
   expect(undone).toHaveBeenCalledTimes(2);
+  expect(undone.mock.calls).toEqual([[], [expect.objectContaining({ code: 'refused' })]]); // the error, and none for an Undo
 });

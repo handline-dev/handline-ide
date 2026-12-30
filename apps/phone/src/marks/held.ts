@@ -12,10 +12,16 @@ export const SendBox = createContext<string | null>(null);
 const boxes = new Map<string, Marked[]>();
 const listeners = new Set<() => void>();
 const NONE: Marked[] = [];
+/** How many times notes were added to a box from the viewer. */
+const additions = new Map<string, number>();
 const put = (box: string, list: Marked[]) => {
   if (list.length) boxes.set(box, list);
   else boxes.delete(box);
   listeners.forEach((l) => l());
+};
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
 };
 export const markedIn = (box: string): Marked[] => boxes.get(box) ?? NONE;
 
@@ -29,6 +35,7 @@ export function holdMarks(box: string, picture: Marked): void {
       list.filter((m) => m.id !== picture.id),
     );
   const next = { ...picture, marks };
+  additions.set(box, (additions.get(box) ?? 0) + 1);
   put(box, list.some((m) => m.id === picture.id) ? list.map((m) => (m.id === picture.id ? next : m)) : [...list, next]);
 }
 export const dropMarked = (box: string, id: string) =>
@@ -37,12 +44,12 @@ export const dropMarked = (box: string, id: string) =>
     markedIn(box).filter((m) => m.id !== id),
   );
 export const clearMarked = (box: string) => put(box, []);
+/** Puts back what a message that did not go had taken, before what was marked since. */
+export const giveBackMarked = (box: string, list: Marked[]) => {
+  const since = markedIn(box);
+  put(box, [...list.filter((m) => !since.some((x) => x.id === m.id)), ...since]);
+};
 
-export const useMarked = (box: string): Marked[] =>
-  useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => void listeners.delete(l);
-    },
-    () => markedIn(box),
-  );
+export const useMarked = (box: string): Marked[] => useSyncExternalStore(subscribe, () => markedIn(box));
+/** Changes each time notes are added to the box from the viewer. */
+export const useNotesAdded = (box: string): number => useSyncExternalStore(subscribe, () => additions.get(box) ?? 0);

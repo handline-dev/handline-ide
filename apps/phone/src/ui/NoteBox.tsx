@@ -38,8 +38,9 @@ interface Props {
   label: string;
   icon: LucideIcon;
   /** The words of one that did not go (an Undo, a refusal): in the box again. */
-  kept: string | undefined;
-  send: (words: string) => void;
+  kept?: string;
+  /** See Composer's onSend. */
+  send: (words: string, letGo: () => void) => void | Promise<boolean>;
   close: () => void;
   mayBeEmpty?: boolean;
   withPictures?: boolean;
@@ -62,7 +63,7 @@ export function NoteBox({ box, head, hint, label, icon: Icon, kept, send, close,
       mayBeEmpty={mayBeEmpty}
       withPictures={withPictures}
       flush={flush}
-      onSend={(text, ids) => send(wordsOf(text, ids))}
+      onSend={(text, ids, letGo) => send(wordsOf(text, ids), letGo)}
       sendAs={({ press, disabled }) => (
         <Button label={label} icon={Icon} tone="primary" disabled={disabled} onPress={press} style={s.send} />
       )}

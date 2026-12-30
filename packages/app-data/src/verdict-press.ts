@@ -10,7 +10,7 @@ import { useVerdict } from '#src/verdict.ts';
 const notes = new Map<string, string>();
 
 /** A Ready task's answers, held a few seconds so they can be undone: `sendBack` with the words (or `note` read as it goes), `approve`,
- * `approveWith` words (`undone` when they did not go, `sent` when they did). `keptNote` gives the words of such an answer that did not go (an Undo, a refusal). `pressed` runs at each press, `refused` takes the daemon's no. */
+ * `approveWith` words (`undone` when they did not go, with the error when it was one, `sent` when they did; `going` as the time to undo ends, before the answer). `keptNote` gives the words of such an answer that did not go (an Undo, a refusal). `pressed` runs at each press, `refused` takes the daemon's no. */
 export function useVerdictPress(
   t: Pick<TaskDetail, 'id' | 'title' | 'review'>,
   { pressed, refused }: { pressed?: () => void; refused: (e: unknown) => void },
@@ -23,17 +23,28 @@ export function useVerdictPress(
     notes.delete(keyOf('back'));
     notes.delete(keyOf('approve'));
   };
-  const press = (p: { ok: boolean; said?: string; note?: () => string; then?: () => void; undone?: () => void }) => {
+  const press = (p: {
+    ok: boolean;
+    said?: string;
+    note?: () => string;
+    going?: () => void;
+    then?: () => void;
+    undone?: (e?: unknown) => void;
+  }) => {
     answer({
       ok: p.ok,
       ready: t.review?.comment ?? 0,
       said: p.said ?? '',
       note: p.note,
-      confirm: () => undoable(`${verdictWord(p.ok)} T${t.id} ${t.title}`),
+      confirm: async () => {
+        const goes = await undoable(`${verdictWord(p.ok)} T${t.id} ${t.title}`);
+        if (goes) p.going?.();
+        return goes;
+      },
     }).then(
       (sent) => (sent ? p.then?.() : p.undone?.()),
       (e) => {
-        p.undone?.();
+        p.undone?.(e);
         if (isRefused(e)) refused(e);
       },
     );
@@ -41,13 +52,19 @@ export function useVerdictPress(
   };
   const sendBack = (
     words: string,
-    { note = () => words, then = () => {}, undone }: { note?: () => string; then?: () => void; undone?: () => void } = {},
+    {
+      note = () => words,
+      going,
+      then = () => {},
+      undone,
+    }: { note?: () => string; going?: () => void; then?: () => void; undone?: (e?: unknown) => void } = {},
   ) => {
     notes.set(keyOf('back'), words); // until it is sent: an Undo or a refusal gives the words back
     press({
       ok: false,
       said: note(),
       note,
+      going,
       undone,
       then: () => {
         forget();
@@ -56,11 +73,15 @@ export function useVerdictPress(
     });
   };
   const approve = () => press({ ok: true, then: forget });
-  const approveWith = (words: string, { undone, sent }: { undone?: () => void; sent?: () => void } = {}) => {
+  const approveWith = (
+    words: string,
+    { going, undone, sent }: { going?: () => void; undone?: (e?: unknown) => void; sent?: () => void } = {},
+  ) => {
     notes.set(keyOf('approve'), words);
     press({
       ok: true,
       said: words,
+      going,
       undone,
       then: () => {
         forget();

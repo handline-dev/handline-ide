@@ -7,7 +7,7 @@ import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanim
 import { useDraft } from '@handline/app-data';
 import { tellTooMany, usePictures } from '#src/chat/pictures.ts';
 import { useBakeMarked } from '#src/marks/Baker.tsx';
-import { clearMarked, dropMarked, useMarked, type Marked } from '#src/marks/held.ts';
+import { clearMarked, dropMarked, giveBackMarked, useMarked, type Marked } from '#src/marks/held.ts';
 import { notice } from '#src/ui/toasts.ts';
 import { Thumb } from '#src/ui/Pictures.tsx';
 import { RoundButton } from '#src/ui/Button.tsx';
@@ -20,7 +20,9 @@ interface Props {
   placeholder: string;
   /** Words it opens with when it holds none. */
   initial?: string;
-  onSend: (text: string, pictures: string[]) => void;
+  /** One that may not go (an Undo, a refusal) answers whether it went: with false the words, the pictures and their notes are in the box again.
+   *  It calls `letGo` once it is on its way: from then the phone keeps no copy of the pictures for a restart, which would send them twice. */
+  onSend: (text: string, pictures: string[], letGo: () => void) => void | Promise<boolean>;
   /** Shows Stop in place of Send while nothing is written. */
   stop?: () => void;
   above?: ReactNode;
@@ -87,9 +89,15 @@ export function Composer(p: Props) {
       }
       clearMarked(box);
     }
-    onSend(words, ids);
+    const out = pictures.takeOut();
+    const went = onSend(words, ids, out.gone);
     setText('');
-    pictures.clear();
+    if (!went) return out.gone();
+    if (await went) return;
+    // What was written meanwhile stays, after it.
+    setText((now) => [text, now].filter(Boolean).join('\n\n'));
+    out.back();
+    giveBackMarked(box, marked);
   };
   const press = () => void send();
   const add = withPictures && <RoundButton label="Add a picture" icon={Plus} size={36} onPress={() => nav.navigate('Attach', { box })} />;

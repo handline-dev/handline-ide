@@ -207,7 +207,7 @@ export function PromptBar({ p, a, name }: { p: Prompt; a: Answers; name: string 
     <Composer
       box={`prompt:${p.id}`}
       placeholder={`Your answer to ${name}`}
-      onSend={(text) => text && a.send({ text })}
+      onSend={(text) => void (text && a.send({ text }))}
       withPictures={false}
     />
   );
