@@ -49,7 +49,7 @@ func (e *editRun) changeRequest(tx *sql.Tx) (string, string, error) {
 }
 
 // setRequest makes task tid serve the person's request of task serves, or none when serves is 0: by its opener or a person, on a task
-// with no parent and no sub-task that no other task serves. A task that was a request of its own from a message stops being one (its turn_origin goes).
+// with no parent and no sub-task that no other task serves. A task that was a request of its own from a message stops being one.
 func setRequest(tx *sql.Tx, home string, tid int64, by string, serves int64) (string, string, error) {
 	t, err := getTask(tx, tid)
 	if err != nil || t == nil {
@@ -92,7 +92,7 @@ func setRequest(tx *sql.Tx, home string, tid int64, by string, serves int64) (st
 	if old == req {
 		return fmt.Sprintf("T%d already serves %s - nothing to edit", tid, requestWords(req)), "", nil
 	}
-	if _, err := tx.ExecContext(context.Background(), "UPDATE tasks SET request = ?, own_part = CASE WHEN request=id THEN NULL ELSE own_part END, turn_origin = NULL, edited_by = ?, edited_at = ? WHERE id = ?", req, by, db.Now(), tid); err != nil {
+	if _, err := tx.ExecContext(context.Background(), "UPDATE tasks SET request = ?, own_part = CASE WHEN request=id THEN NULL ELSE own_part END, from_request = CASE WHEN request=id AND opened_by NOT GLOB 'p[0-9]*' THEN NULL ELSE from_request END, edited_by = ?, edited_at = ? WHERE id = ?", req, by, db.Now(), tid); err != nil {
 		return "", "", err
 	}
 	if req.Valid {

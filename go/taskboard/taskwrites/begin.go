@@ -69,15 +69,18 @@ func begin(c *rpc.Conn, p map[string]any) (any, error) {
 		if !actor.IsPerson(req.Requester) || req.Target != me {
 			return nil, refusal(fmt.Sprintf("request %s is not a message from the owner to %s: only that lets you start a task without approval", db.MsgName(tx, chat), me))
 		}
-		used, err := db.TasksForRequest(tx, chat)
+		used, err := requestTask(tx, chat)
 		if err != nil {
 			return nil, err
 		}
-		if len(used) > 0 {
-			return nil, refusal(fmt.Sprintf("request %s already opened T%d", db.MsgName(tx, chat), used[0].ID))
+		if used != 0 {
+			return accepted(fmt.Sprintf("%s is already T%d", db.MsgName(tx, chat), used), map[string]any{"task": used, "existing": true}), nil
 		}
 		tid, err := db.NewTask(tx, clean, me, me, 0, prio, "report", 0, req.Requester)
 		if err != nil {
+			return nil, err
+		}
+		if err := db.SetMessageOrigin(tx, tid, chat); err != nil {
 			return nil, err
 		}
 		if err := db.LinkRequest(tx, tid, chat); err != nil {

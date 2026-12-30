@@ -13,7 +13,6 @@ import (
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/taskresult"
-	"github.com/handline/handline/go/taskboard/watch"
 )
 
 // newForFounder is the refusal when an agent opens a task for the founder: the task is the agent's, and the founder's decision is a turn on it.
@@ -138,6 +137,9 @@ type NewIn struct {
 	Lines              []string      // its done lines, numbered from 1 in order
 	Covers             []int64       // the lines of its parent it carries
 	Device             string        // the machine (node id) its session starts on; "" lets placement pick a shared one
+	DuplicateParent    int64         // the existing request checked before its promotion
+	Prepare            func() (int64, sql.NullInt64, error)
+	Created            func(int64) error
 }
 
 // newLines are task.new's lines: each a new line's text, numbered in order.
@@ -154,43 +156,6 @@ func newLines(p map[string]any) ([]string, error) {
 		out[i] = e.text
 	}
 	return out, nil
-}
-
-// watchParam is task.new's watch {vendor, target, until?}: required with owner gate, refused with any other.
-func watchParam(p map[string]any, owner string) (*db.Watch, error) {
-	raw, given := p["watch"]
-	switch {
-	case owner == db.Gate && !given:
-		return nil, rpc.BadParam("a gate watches something: watch {vendor, target, until}", "watch")
-	case owner != db.Gate && given:
-		return nil, rpc.BadParam("watch goes with owner gate", "watch")
-	case !given:
-		return nil, nil
-	}
-	w, err := parseWatch(raw)
-	if err != nil {
-		return nil, err
-	}
-	return w, watchReady(w)
-}
-
-// parseWatch is a watch param made whole by its vendor without reading anything (watch.Parse); every refusal is a bad watch.
-func parseWatch(raw any) (*db.Watch, error) {
-	m, ok := raw.(map[string]any)
-	if !ok {
-		return nil, rpc.BadParam("watch is {vendor, target, until}", "watch")
-	}
-	vendor, _ := m["vendor"].(string)
-	target, _ := m["target"].(string)
-	until, isText := m["until"].(string)
-	if m["until"] != nil && !isText {
-		return nil, rpc.BadParam("watch.until is text", "watch")
-	}
-	w, err := watch.Parse(vendor, target, until)
-	if err != nil {
-		return nil, rpc.BadParam(err.Error(), "watch")
-	}
-	return &w, nil
 }
 
 // OpenTask opens a task in the caller's transaction: the owner is asked through the routing table and the task row, its link and
@@ -257,6 +222,11 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 			}
 		}
 	}
+	if in.DuplicateParent != 0 && !in.DuplicateOK {
+		if err := duplicateRefusal(tx, in.DuplicateParent, clean); err != nil {
+			return 0, nil, err
+		}
+	}
 	if len(in.Covers) > 0 {
 		at := int64(0)
 		if hasParent {
@@ -271,8 +241,21 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 	unsent := false // queued for a temp: not the owner's current task
 	open := func(rid int64) error {
 		var err error
+		if in.Prepare != nil {
+			parent, in.Request, err = in.Prepare()
+			if err != nil {
+				return err
+			}
+			hasParent = parent != 0
+			in.PlacementOnly = hasParent
+		}
 		if tid, err = db.NewTaskServing(tx, clean, owner, me, parent, prio, expects, secs, reporter, in.Request); err != nil {
 			return err
+		}
+		if in.Created != nil {
+			if err := in.Created(tid); err != nil {
+				return err
+			}
 		}
 		if in.Estimate != 0 {
 			if _, err := tx.Exec("UPDATE tasks SET estimate = ? WHERE id = ?", in.Estimate, tid); err != nil {

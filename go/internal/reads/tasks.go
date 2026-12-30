@@ -597,9 +597,9 @@ func requestedBy(t row, origin, linked string) any {
 // ownRequest is whether task row t is a founder request of its own (Task.my_request).
 func ownRequest(t row) bool { return t.set("request") && t.i("request") == t.i("id") }
 
-// originsIn is, for each task of ids that became a request from a person's message (turn_origin), that person.
+// originsIn is, for each task of ids that became a request from a person's message, that person.
 func (e *Env) originsIn(ids []int64) (map[int64]string, error) {
-	return e.sendersIn("SELECT t.id, r.requester FROM tasks t JOIN requests r ON r.id = t.turn_origin "+
+	return e.sendersIn("SELECT t.id, r.requester FROM tasks t JOIN requests r ON r.id = t.from_request "+
 		"WHERE t.id IN ("+sqltext.Marks(len(ids))+") AND +r.requester GLOB 'p[0-9]*'", ids) // + as in askerSQL
 }
 

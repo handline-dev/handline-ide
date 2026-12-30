@@ -204,7 +204,7 @@ func RequestWords(q Q, tid int64) (string, error) {
 	rows, err := q.Query("SELECT body FROM ("+
 		"SELECT 0 AS k, l.rowid AS n, r.body FROM task_requests l JOIN requests r ON r.id = l.request_id WHERE l.task_id = ?1 AND r.requester = ?2 "+
 		"AND l.rowid = (SELECT MIN(rowid) FROM task_requests WHERE task_id = ?1) "+
-		"UNION ALL SELECT 1, r.id, r.body FROM tasks t JOIN requests r ON r.id = t.turn_origin WHERE t.id = ?1 AND r.requester = ?2 "+
+		"UNION ALL SELECT 1, r.id, r.body FROM tasks t JOIN requests r ON r.id = t.from_request WHERE t.id = ?1 AND r.requester = ?2 "+
 		"UNION ALL SELECT 2, c.id, c.body FROM task_comments c JOIN tasks t ON t.id = c.task_id WHERE t.request = ?1 AND c.author = ?2"+
 		") WHERE COALESCE(body, '') != '' ORDER BY k, n", req.Int64, who)
 	if err != nil {

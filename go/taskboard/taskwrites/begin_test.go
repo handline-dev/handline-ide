@@ -43,7 +43,7 @@ func TestBeginOpensATaskOnTheFoundersMessageAndStartsIt(t *testing.T) {
 	if said := msgtest.IDs(db, r[0]["result"].(map[string]any)["said"].(string)); said != "task T1 begun from owner message #1 and is now your current task" {
 		t.Fatalf("%v", r[0])
 	}
-	if e := r[1]["error"].(map[string]any); msgtest.IDs(db, e["message"].(string)) != "request #1 already opened T1" {
+	if result := r[1]["result"].(map[string]any); result["task"].(float64) != 1 || result["existing"] != true {
 		t.Fatalf("a message opens one task: %v", r[1])
 	}
 	if said := msgtest.IDs(db, r[2]["result"].(map[string]any)["said"].(string)); said != "task T2 begun from owner message #2; T1 is still current - `hl task start T2` when you switch" {

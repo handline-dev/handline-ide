@@ -232,10 +232,11 @@ type newRun struct {
 	freed []string
 	said  func()        // the say's typing, after the commit
 	took  sql.NullInt64 // the request a task with no parent took by inference, not by request
+	plan  *messagePlan
 }
 
 func (n *newRun) write(tx *sql.Tx) (map[string]any, error) {
-	n.freed, n.said, n.took = nil, nil, sql.NullInt64{}
+	n.freed, n.said, n.took, n.plan = nil, nil, sql.NullInt64{}, nil
 	if err := claimImages(tx, n.home, n.me, n.body, "", "body"); err != nil {
 		return nil, err
 	}
@@ -252,33 +253,35 @@ func (n *newRun) write(tx *sql.Tx) (map[string]any, error) {
 			n.parent, n.hasParent, n.placementOnly = req.Int64, true, true
 		}
 	}
-	if !n.hasParent && !n.noParent && !n.hasServes && n.owner != db.Gate {
-		check, err := (db.Story{Q: tx}).CheckAgent(n.owner)
+	if !n.hasParent && !n.noParent && !n.hasServes && n.owner != db.Gate && !actor.IsPerson(n.me) && !actor.IsPerson(n.owner) && !actor.IsPerson(n.reporter) {
+		req, err = n.inferMessageRequest(tx, req)
 		if err != nil {
 			return nil, err
-		}
-		if !check {
-			n.parent, err = requestHeld(tx, n.me)
-		}
-		if err != nil {
-			return nil, err
-		}
-		n.hasParent = n.parent != 0
-		if n.hasParent {
-			part, err := (db.Story{Q: tx}).Part(n.parent)
-			if err != nil {
-				return nil, err
-			}
-			n.placementOnly = part.Valid
 		}
 	}
-	if n.tid, n.asked, err = OpenTask(tx, n.tell, n.me, n.newIn(req)); err != nil {
+	in := n.newIn(req)
+	if n.plan != nil && n.plan.promote {
+		in.DuplicateParent = n.plan.task
+		in.Prepare = func() (int64, sql.NullInt64, error) {
+			story, err := promoteMessage(tx, n.plan, n.me, n.draft)
+			if err != nil {
+				return 0, sql.NullInt64{}, err
+			}
+			n.parent, n.hasParent, n.placementOnly = story, true, true
+			return story, sql.NullInt64{Int64: story, Valid: true}, nil
+		}
+	} else if n.plan != nil && n.plan.task == 0 {
+		in.Created = func(tid int64) error {
+			return db.ClaimMessage(tx, tid, n.plan.message.ID)
+		}
+	}
+	if n.tid, n.asked, err = OpenTask(tx, n.tell, n.me, in); err != nil {
 		return nil, err
 	}
 	if !n.asked.OK {
 		return nil, &rpc.CommitThen{Err: refusal(n.asked.Msg)}
 	}
-	if !n.hasParent && !n.hasServes && !actor.IsPerson(n.me) {
+	if n.plan != nil {
 		if n.took, err = db.TaskRequest(tx, n.tid); err != nil {
 			return nil, err
 		}
@@ -385,7 +388,7 @@ func (n *newRun) opened() string {
 		if n.took.Int64 == n.tid {
 			what = "it is an owner's request, from the message they sent you this turn"
 		}
-		msg += fmt.Sprintf("\n%s; if not, `hl task edit T%d --request T<n>|none`", what, n.tid)
+		msg += fmt.Sprintf("\n%s; to take it out, `hl task edit T%d --no-parent`", what, n.tid)
 	}
 	return fmt.Sprintf("task T%d opened for %s (P%d%s): %s", n.tid, addr.Ref(n.owner), n.prio, limit, msg)
 }

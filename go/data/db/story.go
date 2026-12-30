@@ -37,12 +37,12 @@ func (s Story) Guess(id int64) (sql.NullInt64, sql.NullInt64, sql.NullInt64, str
 	var request, origin, from sql.NullInt64
 	var openedBy string
 	var served int
-	err := s.Q.QueryRow("SELECT request, turn_origin, from_request, opened_by, (SELECT COUNT(*) FROM tasks o WHERE o.request=t.id AND o.id!=t.id) FROM tasks t WHERE id=?", id).Scan(&request, &origin, &from, &openedBy, &served)
+	err := s.Q.QueryRow("SELECT request, CASE WHEN (reporter IS NULL OR reporter NOT GLOB 'p[0-9]*') AND opened_by NOT GLOB 'p[0-9]*' THEN from_request END, CASE WHEN reporter GLOB 'p[0-9]*' OR opened_by GLOB 'p[0-9]*' THEN from_request END, opened_by, (SELECT COUNT(*) FROM tasks o WHERE o.request=t.id AND o.id!=t.id) FROM tasks t WHERE id=?", id).Scan(&request, &origin, &from, &openedBy, &served)
 	return request, origin, from, openedBy, served, err
 }
 
 func (s Story) ClearGuess(id int64) error {
-	_, err := s.Q.Exec("UPDATE tasks SET own_part=NULL, turn_origin=NULL WHERE id=?", id)
+	_, err := s.Q.Exec("UPDATE tasks SET own_part=NULL, from_request=NULL WHERE id=?", id)
 	return err
 }
 
@@ -119,7 +119,7 @@ func (s Story) Handoffs(id int64) ([][2]string, error) {
 
 func (s Story) HeldRoot(id int64) (bool, error) {
 	var held bool
-	err := s.Q.QueryRow("SELECT EXISTS (SELECT 1 FROM tasks WHERE id=? AND (own_part IS NOT NULL OR from_request IS NOT NULL) AND done_evidence IS NULL AND discarded_by IS NULL)", id).Scan(&held)
+	err := s.Q.QueryRow("SELECT EXISTS (SELECT 1 FROM tasks WHERE id=? AND (own_part IS NOT NULL OR from_request IS NOT NULL AND opened_by GLOB 'p[0-9]*') AND done_evidence IS NULL AND discarded_by IS NULL)", id).Scan(&held)
 	return held, err
 }
 

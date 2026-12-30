@@ -12,15 +12,15 @@ func TestTasksListSaysWhichPersonARequestIsFrom(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES"+
-		"(1, 1, 'p1', 'amy', 'b', 'landed', 'say', 1), (2, 2, 'p2', 'amy', 'b', 'landed', 'say', 1), (3, 3, 'sys', 'amy', 'b', 'landed', 'say', 1)")
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, reporter, created_at, request, turn_origin) VALUES"+
+		"(1, 1, 'p1', 'amy', 'b', 'landed', 'say', 1), (2, 2, 'p2', 'amy', 'b', 'landed', 'say', 1), (3, 3, 'sys', 'amy', 'b', 'landed', 'say', 1), (4, 4, 'p1', 'amy', 'b', 'landed', 'say', 1), (5, 5, 'sys', 'amy', 'b', 'landed', 'say', 1)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, reporter, created_at, request, from_request) VALUES"+
 		"(1, 'p1 opened it', 'bob', 'p1', NULL, 1, 1, NULL), "+
 		"(2, 'p2 opened it', 'bob', 'p2', NULL, 1, 2, NULL), "+
-		"(3, 'it answers to p2', 'bob', 'amy', 'p2', 1, 3, 1), "+
+		"(3, 'it answers to p2', 'bob', 'amy', 'p2', 1, 3, 4), "+
 		"(4, 'from the message of p1', 'bob', 'amy', NULL, 1, 4, 1), "+
 		"(5, 'from the message of p2, one of p1 linked', 'bob', 'amy', 'amy', 1, 5, 2), "+
 		"(6, 'a message of p2 linked', 'bob', 'amy', NULL, 1, 6, 3), "+
-		"(7, 'no person', 'bob', 'amy', NULL, 1, 7, 3), "+
+		"(7, 'no person', 'bob', 'amy', NULL, 1, 7, 5), "+
 		"(8, 'under a request', 'bob', 'p1', NULL, 1, 1, NULL), "+
 		"(9, 'own work', 'bob', 'amy', NULL, 1, NULL, NULL), "+
 		"(10, 'p1 opened it, it answers to p2', 'bob', 'p1', 'p2', 1, 10, NULL)")

@@ -53,6 +53,34 @@ func requestTask(tx *sql.Tx, rid int64) (tid int64, err error) {
 	return tid, err
 }
 
+// makeMessageStory creates the person's request without changing the agent's current task.
+func makeMessageStory(tx *sql.Tx, rid int64, req *db.Request, owner, title, by string) (int64, error) {
+	clean := strings.TrimSpace(textsafe.Oneline(title))
+	if clean == "" {
+		clean = headline(req.Body)
+	}
+	tid, err := db.NewTask(tx, clean, owner, req.Requester, 0, db.DefaultPriority, "report", 0, "")
+	if err != nil {
+		return 0, err
+	}
+	if err := db.SetMessageOrigin(tx, tid, rid); err != nil {
+		return 0, err
+	}
+	if err := db.LinkRequest(tx, tid, rid); err != nil {
+		return 0, err
+	}
+	if _, err := store.ExecRequests(tx, "UPDATE @requests SET state_at = ? WHERE id = ?", db.Now(), rid); err != nil {
+		return 0, err
+	}
+	if _, err := db.SetTaskQueued(tx, tid, req.Requester); err != nil {
+		return 0, err
+	}
+	if err := addEvent(tx, by, "task_request", kv{"task_id", tid}, kv{"chat_request", rid}, kv{"owner", owner}); err != nil {
+		return 0, err
+	}
+	return tid, nil
+}
+
 // requestMethod is task.request: a founder's message becomes a task the founder opened (opened_by human), held by the lead it was sent to,
 // with the message, its images and path refs as its brief. A message converts once.
 func requestMethod(home string) func(*rpc.Conn, map[string]any) (any, error) {
@@ -87,24 +115,8 @@ func requestMethod(home string) func(*rpc.Conn, map[string]any) (any, error) {
 			if owner == "" {
 				owner = req.Target
 			}
-			clean := strings.TrimSpace(textsafe.Oneline(title))
-			if clean == "" {
-				clean = headline(req.Body)
-			}
-			tid, err := db.NewTask(tx, clean, owner, req.Requester, 0, db.DefaultPriority, "report", 0, "")
+			tid, err := makeMessageStory(tx, rid, req, owner, title, c.Caller.Actor())
 			if err != nil {
-				return nil, err
-			}
-			if _, err := tx.Exec("UPDATE tasks SET from_request = ? WHERE id = ?", rid, tid); err != nil {
-				return nil, err
-			}
-			if err := db.LinkRequest(tx, tid, rid); err != nil {
-				return nil, err
-			}
-			if _, err := store.ExecRequests(tx, "UPDATE @requests SET state_at = ? WHERE id = ?", db.Now(), rid); err != nil {
-				return nil, err
-			}
-			if _, err := db.SetTaskQueued(tx, tid, req.Requester); err != nil { // the founder's own task needs no one's approval
 				return nil, err
 			}
 			if _, held, err := db.CurrentTask(tx, owner); err != nil {
@@ -113,9 +125,6 @@ func requestMethod(home string) func(*rpc.Conn, map[string]any) (any, error) {
 				if err := db.SetCurrentTask(tx, owner, tid, true); err != nil {
 					return nil, err
 				}
-			}
-			if err := addEvent(tx, c.Caller.Actor(), "task_request", kv{"task_id", tid}, kv{"chat_request", rid}, kv{"owner", owner}); err != nil {
-				return nil, err
 			}
 			return accepted(fmt.Sprintf("%s is now request T%d, held by %s", name, tid, addr.Ref(owner)), map[string]any{"task": tid}), nil
 		})

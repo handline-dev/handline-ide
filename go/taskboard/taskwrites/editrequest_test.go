@@ -7,7 +7,7 @@ import (
 )
 
 // Its opener sets or clears the founder request a task serves; a sub-task, another's task and a task that serves none as the target are
-// refused, and a task opened after the founder's message says the request it took, the next one nothing.
+// refused, and tasks opened after a message say which request they took.
 func TestTheOpenerSetsOrClearsTheRequestATaskServes(t *testing.T) {
 	t.Parallel()
 	db, mk := discardEnv(t)
@@ -55,19 +55,24 @@ func TestTheOpenerSetsOrClearsTheRequestATaskServes(t *testing.T) {
 
 	exec(t, db, "INSERT INTO board_requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth) VALUES(7, 'p1', 'manager', 'fix it', 'landed', 'say', 2, 2, 1)")
 	open := func(id int, title string) string {
-		r := call(t, srv, requestLine("task.new", id, fmt.Sprintf(`"owner":"worker","title":%q,"body":"b","no_parent":true,`, title), title))[0]
+		r := call(t, srv, requestLine("task.new", id, fmt.Sprintf(`"owner":"worker","title":%q,"body":"b",`, title), title))[0]
 		return fmt.Sprint(r["result"].(map[string]any)["said"])
 	}
-	if first := open(20, "first"); !strings.Contains(first, "it is an owner's request") || !strings.Contains(first, "--request T<n>|none") {
+	if first := open(20, "first"); !strings.Contains(first, "it is an owner's request") || !strings.Contains(first, "--no-parent") {
 		t.Errorf("the first task after the message: %q", first)
 	}
-	if second := open(21, "second"); strings.Contains(second, "request") {
-		t.Errorf("the second task took no request: %q", second)
+	if second := open(21, "second"); !strings.Contains(second, "serves the owner's request") || !strings.Contains(second, "--no-parent") {
+		t.Errorf("the second task should name its story: %q", second)
 	}
 	exec(t, db, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request, from_request) VALUES(30, 'held', 'manager', 'p1', 1, 30, 9)",
-		"INSERT INTO agent_state(agent, state, current_task, updated) VALUES('manager', 'idle', 30, 1)")
+		"INSERT INTO agent_state(agent, state, current_task, updated) VALUES('manager', 'idle', 30, 1)",
+		"INSERT INTO events(ts, agent, kind) VALUES(3, 'manager', 'Stop')")
 	r := call(t, srv, requestLine("task.new", 22, `"owner":"worker","title":"under held","body":"b",`, "under held"))[0]
 	if said := fmt.Sprint(r["result"].(map[string]any)["said"]); strings.Contains(said, "request") || count(t, db, "SELECT COUNT(*) FROM tasks WHERE title = 'under held' AND parent_task = 30") != 1 {
 		t.Errorf("a task under the held request says no request line: %q", said)
+	}
+	exec(t, db, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request) VALUES(40, 'old request', 'manager', 'p1', 1, 40), (41, 'beside old request', 'worker', 'manager', 1, 40)")
+	if got := edit(41, `"no_parent":true,`); !strings.Contains(got, "serves no owner request") || request(41) != 0 {
+		t.Errorf("taking root work out of an old request: %q", got)
 	}
 }

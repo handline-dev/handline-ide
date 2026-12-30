@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/jsontext"
 )
 
@@ -26,6 +27,17 @@ func setParent(tx *sql.Tx, home string, tid, parent int64, by string) (why strin
 		return why, m, err
 	}
 	if t.Parent.Int64 == parent {
+		if parent == 0 && !actor.IsPerson(t.OpenedBy) {
+			isRoot, err := db.AgentRequestRoot(tx, tid)
+			if err != nil {
+				return "", m, err
+			}
+			if isRoot {
+				why, msg, err := setRequest(tx, home, tid, by, 0)
+				m.msg = msg
+				return why, m, err
+			}
+		}
 		return fmt.Sprintf("task T%d already sits there - nothing to move", tid), m, nil
 	}
 	p, why, err := parentFor(tx, tid, parent)

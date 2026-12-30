@@ -89,7 +89,9 @@ func TestAFoundersUnansweredMessageHoldsTheStopOncePerMessage(t *testing.T) {
 		t.Fatalf("an answered message is not nudged: %s", out)
 	}
 	stopped(106)
-	exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, from_request) VALUES(8, 'asked', 'a.one', 'human', 1, ?)", typed(108))
+	request := typed(108)
+	exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, from_request) VALUES(8, 'asked', 'a.one', 'human', 1, ?)", request)
+	exec("INSERT INTO task_requests(task_id, request_id) VALUES(8, ?)", request)
 	exec("INSERT INTO task_requests(task_id, request_id) VALUES(8, ?)", typed(109))
 	exec("UPDATE board_requests SET founder_auth = 0 WHERE id = ?", typed(109))
 	if out := stop(false); out != "" {
@@ -120,6 +122,16 @@ func TestAFoundersUnansweredMessageHoldsTheStopOncePerMessage(t *testing.T) {
 	exec("DROP TABLE task_requests")
 	if out := stop(false); out != "" {
 		t.Fatalf("an error lets the stop through: %s", out)
+	}
+}
+
+func TestAnAgentOpenedTaskAloneDoesNotAnswerTheMessage(t *testing.T) {
+	f := newFounderStops(t)
+	message := f.typed(100)
+	f.exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, from_request) VALUES(8, 'work', 'a.one', 'a.one', 1, ?)", message)
+	const active = false
+	if out := f.stop(active, ""); out != f.held(message) {
+		t.Fatalf("an agent-opened task alone should leave the message unanswered: %s", out)
 	}
 }
 

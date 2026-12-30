@@ -30,7 +30,7 @@ func TestReadsOverSeveralStoresLookRowsUpByIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, ref) VALUES(1, 1, 'p1', 'bob', 'b', 'queued', 'task', 1, 'abcdef0123')")
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, turn_origin) VALUES(1, 'a', 'bob', 'p1', 1, 1)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, from_request) VALUES(1, 'a', 'bob', 'p1', 1, 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1)")
 
 	// A founder's message in bob's turn, and a task bob opened in it.

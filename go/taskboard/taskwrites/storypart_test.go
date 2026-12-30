@@ -461,17 +461,18 @@ func TestMergeMovesWorkBetweenStoriesAndReleasesTheOldStory(t *testing.T) {
 func TestMovingGuessedRequestJoinsOnlyWhenNobodyServesIt(t *testing.T) {
 	sdb, _, run := reportEnv(t,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, request, own_part, queued_by) VALUES(1, 'story', 'boss', 'p1', 1, 1, 'open', 'p1'), (2, 'unserved guess', 'w', 'boss', 1, 2, 'open', 'boss'), (3, 'served guess', 'w', 'boss', 1, 3, 'open', 'boss')",
-		"UPDATE tasks SET turn_origin=100 WHERE id IN (2,3)",
+		"UPDATE tasks SET from_request=98+id WHERE id IN (2,3)",
+		"UPDATE tasks SET reporter='mgr' WHERE id=2",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, request, queued_by) VALUES(4, 'serves guess', 'mgr', 'boss', 1, 3, 'boss')")
 	for _, task := range []struct{ id, call string }{{"2", "unserved"}, {"3", "served"}} {
 		if got := run("boss", "task.edit", task.call, `,"task":`+task.id+`,"parent":1`); got["error"] != nil {
 			t.Fatalf("move %s: %v", task.call, got)
 		}
 	}
-	if got := count(t, sdb, "SELECT COUNT(*) FROM tasks WHERE id=2 AND request=1 AND own_part IS NULL AND turn_origin IS NULL"); got != 1 {
+	if got := count(t, sdb, "SELECT COUNT(*) FROM tasks WHERE id=2 AND request=1 AND own_part IS NULL AND from_request IS NULL"); got != 1 {
 		t.Fatal("the unserved guessed request did not join the story")
 	}
-	if got := count(t, sdb, "SELECT COUNT(*) FROM tasks WHERE id=3 AND request=3 AND own_part='open' AND turn_origin=100"); got != 1 {
+	if got := count(t, sdb, "SELECT COUNT(*) FROM tasks WHERE id=3 AND request=3 AND own_part='open' AND from_request=101"); got != 1 {
 		t.Fatal("the served guessed request did not keep its identity")
 	}
 }

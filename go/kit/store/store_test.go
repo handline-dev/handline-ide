@@ -471,6 +471,18 @@ func TestRunIsOnAndPauseAndOffAreOff(t *testing.T) {
 	wantText(t, db, "SELECT group_concat(id || working, ' ') FROM (SELECT id, working FROM nodes ORDER BY id)", "a1 b0 c0")
 }
 
+func TestMessageTaskOriginMigrationKeepsExistingOrigins(t *testing.T) {
+	db := runStep(t, 278,
+		"ALTER TABLE tasks ADD COLUMN turn_origin INTEGER",
+		"CREATE INDEX tasks_turn_origin ON tasks(turn_origin) WHERE turn_origin IS NOT NULL",
+		"DROP INDEX tasks_from_request", "CREATE INDEX tasks_from_request ON tasks(from_request) WHERE from_request IS NOT NULL",
+		"INSERT INTO tasks(id, title, owner, opened_by, created_at, from_request, turn_origin) VALUES(1, 'inferred', 'a1', 'a1', 1, NULL, 11), (2, 'explicit', 'a1', 'a1', 1, 22, 33), (3, 'none', 'a1', 'a1', 1, NULL, NULL), (4, 'duplicate explicit', 'a1', 'a1', 1, 22, NULL), (5, 'duplicate inferred', 'a1', 'a1', 1, NULL, 11), (6, 'origin already explicit', 'a1', 'a1', 1, NULL, 22)")
+	wantText(t, db, "SELECT group_concat(id || ':' || COALESCE(from_request, '-'), ' ') FROM (SELECT id, from_request FROM tasks ORDER BY id)", "1:11 2:22 3:- 4:- 5:- 6:-")
+	if _, err := db.Exec("SELECT turn_origin FROM tasks"); err == nil {
+		t.Fatal("old origin column remains")
+	}
+}
+
 // wantText fails t unless query reads want.
 func wantText(t *testing.T, db *sql.DB, query sqltext.SQL, want string) {
 	t.Helper()
@@ -596,6 +608,7 @@ func stepBack(t *testing.T, p string) {
 		"ALTER TABLE nodes ADD COLUMN keep_copy INTEGER NOT NULL DEFAULT 1 CHECK (keep_copy IN (0, 1))",
 		"ALTER TABLE nodes DROP COLUMN cellular_limit", "DROP TABLE session_claims", "ALTER TABLE node_sessions DROP COLUMN session",
 		"ALTER TABLE task_refs DROP COLUMN started_at", "DROP TABLE slow_spells", "DELETE FROM table_changes WHERE name = 'slow_spells'", "ALTER TABLE tasks DROP COLUMN own_part",
+		"ALTER TABLE tasks ADD COLUMN turn_origin INTEGER", "CREATE INDEX tasks_turn_origin ON tasks(turn_origin) WHERE turn_origin IS NOT NULL",
 		"CREATE TABLE heavy_commands (workspace INTEGER NOT NULL, command TEXT NOT NULL, cheap INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, "+
 			"PRIMARY KEY (workspace, command))", "ALTER TABLE nodes ADD COLUMN share_with TEXT", switchColumn, minutesColumn, "ALTER TABLE nodes DROP COLUMN own_tasks")
 }
