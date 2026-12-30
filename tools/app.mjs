@@ -366,12 +366,7 @@ const commands = {
       for (const file of phoneFiles()) fs.writeFileSync(file, JSON.stringify({ ...readLease(file), recorder: null }, null, 2));
       const meta = JSON.parse(fs.readFileSync(path.join(rec.dir, 'meta.json'), 'utf8'));
       const gaps = meta.gaps.filter((gap) => gap.seconds > 3);
-      if (gaps.length) {
-        fs.rmSync(recordFile, { force: true });
-        die(
-          `recording has capture gaps: ${gaps.map((gap) => `${gap.name} ${gap.window} ${gap.seconds.toFixed(2)}s`).join(', ')}; frames and record.log kept at ${rec.dir} for 2 hours`,
-        );
-      }
+      for (const gap of gaps) console.log(`capture gap: ${gap.name} ${gap.window} at ${gap.at.toFixed(2)}s for ${gap.seconds.toFixed(2)}s`);
       const macOut = rec.phones?.length ? path.join(rec.dir, 'mac.mp4') : path.resolve(out);
       joinVideo(rec.dir, macOut);
       if (rec.phones?.length) joinPhones(rec.dir, macOut, rec.phones, path.resolve(out), 856);
@@ -379,6 +374,7 @@ const commands = {
       fs.rmSync(rec.dir, { recursive: true, force: true });
       fs.rmSync(recordFile, { force: true });
       console.log(path.resolve(out));
+      if (gaps.some((gap) => gap.seconds > 10)) die('recording has a capture gap over 10 seconds');
     } else die('usage: node tools/app.mjs record start | record stop --out FILE.mp4');
   },
   async 'record-run'() {

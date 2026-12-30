@@ -168,6 +168,7 @@ export async function recordRun(dir, states, limit = RECORD_MS) {
     try {
       const picture = await capture(t);
       const now = Date.now();
+      if (now - t.freshAt > 3000) t.gaps.push({ name: t.name, window: t.key, at: (t.freshAt - started) / 1000, seconds: (now - t.freshAt) / 1000 });
       t.longest = Math.max(t.longest, now - t.freshAt);
       const slot = Math.max(1, Math.floor((now - started) / 200) + 1);
       for (let n = t.written + 1; n < slot; n++) fs.writeFileSync(frameFile(t, n), t.last ?? picture);
@@ -188,7 +189,7 @@ export async function recordRun(dir, states, limit = RECORD_MS) {
     }
   };
   for (const c of columns) for (const t of c.targets) if (t.still) fs.writeFileSync(frameFile(t, 0), await capture(t));
-  const moving = columns.flatMap((c, index) => c.targets.filter((t) => !t.still).map((t) => ({ ...t, name: c.name, state: states[index], written: 0, freshAt: started, longest: 0 })));
+  const moving = columns.flatMap((c, index) => c.targets.filter((t) => !t.still).map((t) => ({ ...t, name: c.name, state: states[index], written: 0, freshAt: started, longest: 0, gaps: [] })));
   await Promise.all(moving.map(async (t) => {
     while (!stopping) {
       const tick = Date.now();
@@ -198,12 +199,13 @@ export async function recordRun(dir, states, limit = RECORD_MS) {
   }));
   const ended = Date.now();
   const seconds = (ended - started) / 1000;
-  const gaps = moving.map((t) => {
+  const gaps = moving.flatMap((t) => {
+    if (ended - t.freshAt > 3000) t.gaps.push({ name: t.name, window: t.key, at: (t.freshAt - started) / 1000, seconds: (ended - t.freshAt) / 1000 });
     t.longest = Math.max(t.longest, ended - t.freshAt);
     if (t.last) for (let n = t.written + 1; n <= Math.ceil(seconds * 5); n++) fs.writeFileSync(frameFile(t, n), t.last);
     console.log(`${t.name} ${t.key}: longest capture gap ${(t.longest / 1000).toFixed(2)}s`);
     t.conn.close();
-    return { name: t.name, window: t.key, seconds: t.longest / 1000 };
+    return t.gaps;
   });
   fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ started, seconds, gaps, names: columns.map((c) => c.name) }));
   process.exit(0);

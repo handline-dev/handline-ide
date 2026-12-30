@@ -25,8 +25,10 @@ test('stopping a named instance with keep-home preserves its files and state', (
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('a stalled window is recorded as a gap without stopping other windows', async () => {
+for (const [delay, fails] of [[5500, false], [12000, true]]) test(`a ${delay}ms capture stall writes the video`, async () => {
   const dir = fs.mkdtempSync(path.resolve('.bench/recorder-test-'));
+  const recording = path.join(dir, 'recording');
+  fs.mkdirSync(recording);
   const server = http.createServer();
   const sockets = new WebSocketServer({ server });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -42,25 +44,26 @@ test('a stalled window is recorded as a gap without stopping other windows', asy
     if (req.url !== '/browser') socket.send(JSON.stringify({ id: call.id, result: { data: Buffer.from('picture').toString('base64') } }));
   }));
   const state = { name: 'Ana', home: dir, debugPort: port, webPort: port, bench: { browserPort: browser.address().port } };
-  const script = `import { recordRun } from './tools/app-bench.mjs'; await recordRun(${JSON.stringify(dir)}, ${JSON.stringify([state])});`;
-  const beforeStart = Date.now();
+  const script = `import { recordRun } from './tools/app-bench.mjs'; await recordRun(${JSON.stringify(recording)}, ${JSON.stringify([state])});`;
   const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: 'ignore' });
   try {
-    await new Promise((resolve) => setTimeout(resolve, 5500));
+    await new Promise((resolve) => setTimeout(resolve, delay));
     const stateDir = path.join(dir, 'app-instances');
     fs.mkdirSync(stateDir);
-    fs.writeFileSync(path.join(stateDir, `${path.basename(process.cwd())}.record.json`), JSON.stringify({ dir, pid: child.pid }));
-    const stop = spawn(process.execPath, ['tools/app.mjs', 'record', 'stop', '--out', path.join(dir, 'video.mp4')], { env: { ...process.env, HANDLINE_HOME: dir } });
+    fs.writeFileSync(path.join(stateDir, `${path.basename(process.cwd())}.record.json`), JSON.stringify({ dir: recording, pid: child.pid }));
+    const ffmpeg = path.join(dir, 'ffmpeg');
+    fs.writeFileSync(ffmpeg, '#!/bin/sh\nfor last do :; done\ntouch "$last"\n', { mode: 0o755 });
+    const video = path.join(dir, 'video.mp4');
+    const stop = spawn(process.execPath, ['tools/app.mjs', 'record', 'stop', '--out', video], { env: { ...process.env, HANDLINE_HOME: dir, HANDLINE_FFMPEG: ffmpeg } });
     let error = '';
+    let output = '';
     stop.stderr.on('data', (chunk) => { error += chunk; });
+    stop.stdout.on('data', (chunk) => { output += chunk; });
     const code = await new Promise((resolve) => stop.once('exit', resolve));
-    assert.notEqual(code, 0);
-    assert.match(error, /Ana browser .*frames and record\.log kept/);
-    const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
-    assert.ok(meta.started >= beforeStart && meta.started <= Date.now());
-    assert.ok(meta.gaps.find((gap) => gap.window === 'browser').seconds > 3);
-    assert.ok(meta.gaps.find((gap) => gap.window === 'app').seconds < 3);
-    assert.ok(fs.readdirSync(path.join(dir, 'Ana', 'app')).length >= 20);
+    assert.equal(code === 0, !fails, error);
+    assert.match(output, /capture gap: Ana browser at [\d.]+s for [\d.]+s/);
+    assert.ok(fs.existsSync(video));
+    if (fails) assert.match(error, /capture gap over 10 seconds/);
   } finally {
     child.kill('SIGKILL');
     for (const socket of sockets.clients) socket.terminate();
