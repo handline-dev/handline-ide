@@ -24,6 +24,8 @@ export interface Host {
   /** The tasks, and the turn a run proposal on one is, which its answer takes off. */
   tasks: TaskCounter & Pick<FakeTasks, 'endRunTurn'>;
   sessions(): Map<string, Session>;
+  /** The machine a session opening now runs on. */
+  startNode(s: Session): string;
   /** A session's state changed from `from` (it is `s.state` now). */
   moved(s: Session, from: string): void;
   emit(topic: Topic, type: string, f?: EventFields): void;
@@ -316,6 +318,7 @@ export class ScriptCore {
   startSession(s: Session, actor: Actor, { wake }: { wake: boolean }) {
     if (s.open) throw refused({ gate: 'state', reason: 'the session is already open' });
     if (wake && !s.sessionId) throw refused({ gate: 'state', reason: 'there is no closed session to resume' });
+    s.node = this.host.startNode(s);
     s.open = true;
     s.unprompted = !s.sessionId;
     s.hasTerminal = !s.structured;

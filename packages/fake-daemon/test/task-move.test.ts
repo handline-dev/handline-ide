@@ -56,6 +56,8 @@ test('a move runs as one action and changes the machine only when it ends', asyn
   await client.subscribe(['tasks']);
   const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.on && n.row.online !== false)!.node;
   daemon.admin.shares.set({ key: 'share', node: to }, 'team', daemon.admin.personOfNode(to)!);
+  const agentOn = async () => (await client.call('agents.list', {})).agents.find((x) => x.task?.id === TASK)?.node;
+  assert.equal(await agentOn(), 'm-fake');
   const first = await move(to, 'r1');
   assert.equal(first.action.kind, 'task_move');
   assert.equal(first.action.target, to);
@@ -69,6 +71,7 @@ test('a move runs as one action and changes the machine only when it ends', asyn
   assert.equal(done.last_action?.state, 'done');
   assert.equal(done.device, to);
   assert.equal(done.runs_on?.device, to);
+  assert.equal(await agentOn(), to);
   assert.match(done.comments.at(-1)!.text, /^Moved from mac to .* Uncommitted edits stay on mac\.$/);
   await until(() => stages.includes('done'));
   assert.deepEqual([...new Set(stages)], ['wait', 'draining', 'reading', 'done']);

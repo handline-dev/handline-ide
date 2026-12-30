@@ -178,6 +178,9 @@ function commit(call: MoveCall, id: number, { from, to, agent, offline }: Return
   const runAs = holder === agent && ownerOf(sessions, agent) !== person ? person : undefined;
   if (holder !== agent) handOver(call, { from: agent, to: holder });
   tasks.movedDevice(id, { device: to, runAs, note, ...(holder !== agent && { seat: { from: agent, to: holder } }) });
+  const seat = sessions.get(holder)!;
+  if (seat.open) seat.node = to; // live closes the source session: the agent's next one runs on the target
+  call.agentChanged(seat);
 }
 
 /** The task leaves the old agent's desk for the seat's. */

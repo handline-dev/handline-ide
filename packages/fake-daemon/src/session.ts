@@ -56,6 +56,7 @@ export interface Session {
   since: Timestamp;
   sessionId: string | null;
   open: boolean;
+  node?: string; // the machine its last session opened on
   unprompted?: boolean; // opened as an empty conversation (not a resume) and no prompt since
   hasTerminal: boolean;
   lines: string[];

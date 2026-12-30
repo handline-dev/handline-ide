@@ -17,6 +17,7 @@ import type { EventLog } from '#src/eventlog.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { FakePairing } from '#src/pairing.ts';
 import type { FakePeople } from '#src/people.ts';
+import { agentNode, type Places } from '#src/agentnode.ts';
 import { assignLooks } from '#src/looks.ts';
 import { joinPerson } from '#src/personjoin.ts';
 import { endDeviceConnections, revokeDevice } from '#src/devicecalls.ts';
@@ -28,7 +29,7 @@ import { detail, loadReply, newSession, promptsOf, statusReply, upOf, view, type
 /** What these methods need of the daemon that hosts them. */
 export interface CoreHost {
   readonly sessions: Map<string, Session>;
-  readonly tasks: TaskCounter & { waitsBetween(viewer: string, other: string): NonNullable<Person['waits']> };
+  readonly tasks: TaskCounter & Places['tasks'] & { waitsBetween(viewer: string, other: string): NonNullable<Person['waits']> };
   readonly inbox: FakeInbox;
   readonly admin: FakeAdmin;
   readonly knobs: Knobs;
@@ -38,6 +39,7 @@ export interface CoreHost {
     folderFor(key: string): string | null;
     modeOf(key: string): 'terminal' | 'chat';
     machineOf(key: string): string;
+    pinnedMachine(key: string): string | undefined;
     list(): { key: string }[];
   };
   readonly rules: FakeRules;
@@ -211,13 +213,10 @@ export function coreCall({
       const defaults = d.admin.effortDefaults();
       const person = viewerOf(c);
       return {
-        agents: [...d.sessions.values()]
-          .map((s) => loginNeedFor(view(s, d.tasks, defaults), person))
-          .map((v) => ({
-            ...v,
-            folder: d.spaces.folderFor(v.key),
-            node: d.spaces.machineOf(v.key),
-          })),
+        agents: [...d.sessions.values()].map((s) => {
+          const v = loginNeedFor(view(s, d.tasks, defaults), person);
+          return { ...v, folder: d.spaces.folderFor(v.key), node: agentNode(s, d) };
+        }),
       };
     }
     case 'people.list':

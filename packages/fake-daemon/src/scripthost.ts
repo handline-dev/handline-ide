@@ -4,6 +4,7 @@ import type { FakeAdmin } from '#src/admin.ts';
 import type { FakeChat } from '#src/chat.ts';
 import type { Conn } from '#src/conn.ts';
 import type { Host } from '#src/scriptcore.ts';
+import { startNode, type Places } from '#src/agentnode.ts';
 import { identOf } from '#src/names.ts';
 import { tid, type Session } from '#src/session.ts';
 import { hiredFrom } from '#src/tempview.ts';
@@ -15,11 +16,12 @@ interface Hub {
   readonly sessions: Map<string, Session>;
   readonly conns: Set<Conn>;
   readonly chat: FakeChat;
-  readonly tasks: Host['tasks'];
+  readonly tasks: Host['tasks'] & Places['tasks'];
   readonly context: Host['context'];
   readonly sandboxAlways: { keep(workspace: string, kind: SandboxKind, value: string): void };
   readonly offices: { hangAllowed: Host['hang']; hangPreview: Host['previewHang'] };
   readonly admin: Pick<FakeAdmin, 'settings'>;
+  readonly spaces: Places['spaces'];
   iso(): Timestamp;
   emit(topic: Topic, type: string, f?: { agent?: string; actor?: Actor; title?: string; data?: Record<string, unknown> }): void;
   notify(c: Conn, method: string, params: unknown): void;
@@ -35,6 +37,7 @@ export const scriptHost = (d: Hub): Host => ({
   keepSandboxAlways: (agent, { kind, value }) => d.sandboxAlways.keep(identOf(agent, hiredFrom(d.sessions, agent)).workspace, kind, value),
   emit: (topic, type, f) => d.emit(topic, type, f),
   sessions: () => d.sessions,
+  startNode: (s) => startNode(s, d),
   moved: (s, from) => d.chat.stateMoved(s.fx.name, from, s.state),
   broadcast: (s, method, params) => {
     for (const c of d.conns) {

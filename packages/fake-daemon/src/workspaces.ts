@@ -139,6 +139,9 @@ export class FakeWorkspaces {
   /** The node agent key's sessions run on: its workspace's machine. */
   machineOf = (key: string): string => this.machines.get(this.segOf(key)) ?? SELF_NODE;
 
+  /** The machine agent key's workspace is set to; none on the master. */
+  pinnedMachine = (key: string): string | undefined => this.machines.get(this.segOf(key));
+
   /** The folder agent key works in: its own, else its workspace's default. */
   folderFor(key: string): string | null {
     const ws = this.list().find((w) => w.key === identOf(key, hiredFrom(this.host.sessions, key)).workspace);

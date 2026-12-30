@@ -145,6 +145,13 @@ export class TaskStore {
     ];
   }
 
+  /** The device an open task runs on. */
+  deviceOf(id: number | undefined): string | undefined {
+    const t = this.rows.find((r) => r.id === id);
+    const ended = t?.state === 'done' || t?.state === 'discarded';
+    return (!ended && t?.device) || undefined;
+  }
+
   find(id: unknown): Row {
     const t = this.rows.find((r) => r.id === id);
     if (!t) throw new TaskFailure('not_found', `no task ${String(id)}`, 'task');

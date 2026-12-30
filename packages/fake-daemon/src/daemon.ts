@@ -14,6 +14,7 @@ import { FakeInbox } from '#src/inbox.ts';
 import { FakeWork } from '#src/workroom.ts';
 import { FakeWorkspaces } from '#src/workspaces.ts';
 import { agentOf } from '#src/tempview.ts';
+import { agentNode } from '#src/agentnode.ts';
 import { detailCarried, publishEvent, replayEvents, type EventFields } from '#src/carried.ts';
 import { FakeRules } from '#src/workspacerules.ts';
 import { FakeAgentContext } from '#src/agentcontext.ts';
@@ -284,6 +285,8 @@ export class FakeDaemon {
   }
   /** Public so a test can make changes while no client is connected. */
   emit(topic: Topic, type: string, f: EventFields = {}) {
+    const moved = type === 'agent.changed' && f.data ? this.sessions.get(f.agent ?? '') : undefined;
+    if (moved) f = { ...f, data: { ...f.data, node: agentNode(moved, this) } };
     publishEvent(this, { conns: this.conns, seeded: this.seeded }, { topic, type, ...f });
     if (type === 'agent.removed' && f.agent) {
       this.admin.prefs.forget(f.agent);
