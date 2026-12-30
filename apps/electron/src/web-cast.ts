@@ -1,9 +1,8 @@
-// A watched web tab's page as pictures for the daemon (webtab_watch, webtab.frame): only while watched, after a paint, at most one per
-// GAP_MS. capturePage takes it (a DevTools screencast stalls on a web tab). A hidden window paints nothing, so one is also taken after
-// IDLE_MS without a paint, and sent only if it changed.
+// A watched web tab's page as pictures for the daemon: the paint's own picture, or capturePage where nothing painted. No DevTools
+// screencast: the debugger is shared with developer tools and the driving agent, which would end each other's screencast.
 
-/** The least time between two pictures: a capture costs about 25 ms and 10% of a core at this rate (measured on a 2078x1510 px page). */
-export const GAP_MS = 100;
+/** 30 pictures a second: sending the paint's own picture, that costs what capturing anew at 10 did. */
+export const GAP_MS = 33;
 export const IDLE_MS = 1000;
 /** The widest picture sent, in the page's own units; a wider page is scaled down. */
 const MAX_WIDTH = 1280;
@@ -30,7 +29,7 @@ export interface CastImage {
 export interface CastPage {
   isDestroyed(): boolean;
   capturePage(): Promise<CastImage>;
-  beginFrameSubscription(onlyDirty: boolean, callback: () => void): void;
+  beginFrameSubscription(onlyDirty: boolean, callback: (image: CastImage) => void): void;
   endFrameSubscription(): void;
 }
 export type Frame = { data: string; width: number; height: number };
@@ -51,6 +50,8 @@ export class PageCast {
   private idle: unknown = null;
   private busy = false;
   private again = false;
+  /** The last paint's picture not yet taken. */
+  private painting: CastImage | null = null;
   private stopped = false;
   private sent: Buffer | null = null;
   private page: CastPage;
@@ -62,8 +63,11 @@ export class PageCast {
 
   /** The first picture at once (a still page paints nothing), then one after each paint. */
   start(): void {
-    const onlyDirty = true;
-    this.page.beginFrameSubscription(onlyDirty, () => this.painted());
+    const onlyDirty = false; // the whole page, so the paint's own picture is the one sent
+    this.page.beginFrameSubscription(onlyDirty, (image) => {
+      this.painting = image;
+      this.painted();
+    });
     this.painted();
   }
 
@@ -104,19 +108,25 @@ export class PageCast {
     this.busy = true;
     this.again = false;
     this.last = this.d.now();
+    let settled = false;
     try {
-      const shot = this.frame(await within(this.page.capturePage(), STALL_MS));
+      const painted = this.painting;
+      this.painting = null;
+      const image = painted ?? (await within(this.page.capturePage(), STALL_MS));
+      const shot = this.frame(image);
       if (shot && !this.stopped) {
         await within(this.d.send(shot.frame), STALL_MS);
         this.sent = shot.jpeg; // only once taken: a picture that did not go is sent again
       }
+      // A paint's picture that went needs no idle capture: the same view encodes differently when captured, and would go twice.
+      settled = !!painted && !image.isEmpty();
     } catch {
       // a page gone or stalled, or a frame the daemon did not take: the next paint tries again
     } finally {
       this.busy = false;
     }
     if (this.again) return this.painted();
-    if (!this.stopped)
+    if (!this.stopped && !settled)
       this.idle = this.d.setTimeout(() => {
         this.idle = null;
         this.painted();

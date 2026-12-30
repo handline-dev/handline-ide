@@ -27,7 +27,7 @@ function setup() {
         page.captures++;
         return image({ width: 2000, height: 1000 }, page.picture, resized);
       },
-      beginFrameSubscription: (_dirty, cb) => void (page.painted = cb),
+      beginFrameSubscription: (_dirty, cb) => void (page.painted = () => cb(image({ width: 2000, height: 1000 }, page.picture, resized))),
       endFrameSubscription: () => void page.ended++,
     },
     {
@@ -77,12 +77,14 @@ test('a watched page is pictured at once, then after it paints, at most once a g
   await t.settle();
   t.page.picture = 'c';
   t.page.painted();
+  t.page.picture = 'd';
   t.page.painted();
   await t.settle();
-  assert.equal(t.page.captures, 2, 'paints within a gap wait for it');
+  assert.deepEqual(t.pictures(), ['a', 'b'], 'paints within a gap wait for it');
   await t.advance(GAP_MS);
-  assert.equal(t.page.captures, 3, 'and are pictured once after it');
-  assert.deepEqual(t.pictures(), ['a', 'b', 'c']);
+  assert.deepEqual(t.pictures(), ['a', 'b', 'd'], 'and the last one is sent once after it');
+  await t.advance(IDLE_MS * 2);
+  assert.equal(t.page.captures, 1, "a paint's own picture is sent, not taken again, also once painting stops");
 });
 
 test('a page that paints nothing (its window hidden) is pictured once an idle time, and sent only when it changed', async () => {
