@@ -10,7 +10,6 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
-	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
@@ -18,6 +17,7 @@ import (
 	"github.com/handline/handline/go/internal/gates"
 	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/internal/office"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
@@ -190,7 +190,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		strays := &dangling.Sweep{Q: q, Home: home, Ports: danglingPorts{p: p}, Log: cfg.Log}
 		t.Passes = append(t.Passes, tick.NamedSweep{Name: "dangling-terminals", Run: func(_ db.Q, now int64) error { return strays.Run(now) }})
 	}
-	dev := &tick.DevMode{Enabled: func() bool { return config.DevMode.Of(home) }, Log: logLine, Now: nowOf(cfg.Now)}
+	dev := &tick.DevMode{Enabled: func() bool { return settingsreg.On(home, "dev_mode") }, Log: logLine, Now: nowOf(cfg.Now)}
 	dev.Exe, _ = os.Executable()
 	dev.Baseline()
 	fds := &housekeeping.FDs{Log: logLine}

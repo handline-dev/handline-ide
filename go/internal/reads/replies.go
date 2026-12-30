@@ -1,8 +1,8 @@
 package reads
 
 import (
-	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 )
@@ -40,5 +40,5 @@ func (e *Env) ReplyNotice(r Reply) (title, body string, silent bool) {
 		body = "New message"
 	}
 	return addr.For(e.DB, e.person(), r.Agent), body,
-		!config.PushSound.Of(e.Home)
+		!settingsreg.On(e.Home, "push_sound")
 }

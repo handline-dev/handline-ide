@@ -34,10 +34,7 @@ const (
 	SharePeople = "people"
 )
 
-const (
-	on  = true
-	off = false
-)
+const off = false
 
 func flag(name string, def bool) Flag { return Flag{Key{Name: name, Kind: Bool, Default: def}} }
 
@@ -84,16 +81,6 @@ var (
 	// ReadDeadline is how long a read of the daemon's board may run before it is cancelled and logged with its statement. A read that
 	// runs for minutes keeps the WAL from being checkpointed, and every read then slows. Off by default.
 	ReadDeadline = choice("read_deadline", ReadsNoDeadline, "10s", "30s", "1m", "5m")
-	// DevMode: the daemon restarts itself when its own code changed.
-	DevMode = flag("dev_mode", off)
-	// RecentAsks: the lead's first task may read the first line of the person's recent asks to their own Claude Code and Codex, a consent
-	// given on the Bring your setup card.
-	RecentAsks = flag("recent_asks", on)
-	// SlowWatch: the daemon records spells of slow requests and tells the founder of them.
-	SlowWatch = flag("slow_watch", off)
 	// ProjectsFolder is the folder a new workspace's or a clone's folder is made in when none is given.
 	ProjectsFolder = text("projects_folder", Folder, nil)
-
-	// PushSound: whether a notice that is not silent by its kind plays a sound.
-	PushSound = flag("push_sound", on)
 )

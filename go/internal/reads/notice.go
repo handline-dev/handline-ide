@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -170,7 +170,7 @@ func (e *Env) notice(id, kind, verb, where, body string) map[string]any {
 	if where != "" {
 		title += " · " + where
 	}
-	silent := kind == NoticeDone || !config.PushSound.Of(e.Home)
+	silent := kind == NoticeDone || !settingsreg.On(e.Home, "push_sound")
 	return map[string]any{"id": id, "kind": kind, "title": title, "body": noticeLine(body), "silent": silent}
 }
 

@@ -49,36 +49,28 @@ const env = (name: string, value: string): Item => ({
   changed_at: null,
 });
 
-/** The fake's sample cluster sets review needed. */
-const needed = true;
+/** The registry's settings the fake does not list; every other one is a row, so a new setting is listed. */
+const UNLISTED = new Set<RegistryKey>([
+  ...(['default_model_codex', 'default_effort_codex', 'recent_asks', 'network_addresses', 'dev_mode', 'read_deadline'] as const),
+  ...(['fold_required', 'land_check', 'screen_check_by', 'office_arrange', 'office_hang', 'mode_max', 'tools_deny'] as const),
+  ...(['browser', 'sandbox', 'sandbox_allow', 'session_mode', 'repo', 'account_split', 'accounts', 'agent_cap', 'cluster_name'] as const),
+  ...(['icon', 'tint', 'on', 'label', 'recover', 'paused', 'cycle', 'cycle_end', 'plan_fee'] as const),
+]);
+
+/** The rows the fake's sample cluster holds at another value than the built-in one. */
+const SAMPLE: Partial<Record<RegistryKey, unknown>> = {
+  model: 'opus',
+  effort: 'high',
+  review_required: true,
+  // the team's; the daemon takes it from the main computer's app, which the fake does not run
+  update_channel: 'stable',
+  projects_folder: DEFAULTS.projects_folder,
+};
 
 const seed = (): Item[] => [
-  row('model', 'opus'),
-  row('effort', 'high'),
-  row('context_k'),
-  row('review_required', needed),
-  row('summary_required'),
-  row('land_by'),
-  row('compact_at_task_end'),
-  row('mode'),
+  ...(Object.keys(SETTINGS) as RegistryKey[]).filter((key) => !UNLISTED.has(key)).map((key) => row(key, SAMPLE[key])),
   env('NODE_ENV', 'development'),
   env('PORT', '5173'),
-  // the agent's own look, no default: one the daemon gave (looks.ts), or none yet
-  row('look'),
-  // the team's; the daemon takes it from the main computer's app, which the fake does not run
-  row('update_channel', 'stable'),
-  row('cpu_limit_pct'),
-  row('cellular_limit'),
-  // the cluster's settings the owner's own screens draw (Notifications, AI accounts, keep awake, General)
-  row('push_sound'),
-  row('usage_policy'),
-  row('pace_ahead_pts'),
-  row('keep_awake'),
-  row('slow_watch'),
-  row('projects_folder', DEFAULTS.projects_folder),
-  // a machine's own, by its person (share.ts)
-  row('share'),
-  row('share_with'),
 ];
 
 type Scope = Item['scopes'][number];

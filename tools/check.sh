@@ -176,7 +176,8 @@ group_golint() { [ -z "$base" ] || heavy tools/check-go-lint.sh "$base"; }
 group_contract() {
     local r=0
     python3 contract/generate.py --check || r=1
-    heavy go -C go test ./internal/settingsreg -run '^TestSettingsTSIsCurrent$' || r=1
+    # -count=1: the files it reads are outside the go module, so the test cache would not see them change.
+    heavy go -C go test -count=1 ./internal/settingsreg -run '^TestSettingsFilesAreCurrent$' || r=1
     python3 contract/test_generate_app.py || r=1
     python3 contract/test_conformance_keys.py || r=1
     python3 tools/go_schema.py --check || r=1

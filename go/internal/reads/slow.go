@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/slowspells"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -19,7 +19,7 @@ const slowKind = "slow"
 func (e *Env) slowSpell() (slowspells.Spell, bool) {
 	// the spell first: every status read asks, and with none on there is no config to read
 	s, ok, err := slowspells.Current(e.DB)
-	return s, ok && err == nil && config.SlowWatch.Of(e.Home)
+	return s, ok && err == nil && settingsreg.On(e.Home, "slow_watch")
 }
 
 // slowNeed is s as a needs-you item.

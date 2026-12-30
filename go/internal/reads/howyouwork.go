@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 )
@@ -320,7 +321,7 @@ func writeHowYouWork(q db.Q, home, agent, path string) error {
 		return err
 	}
 	cfg, read := config.Load(home)
-	text := HowYouWork(paths.UserHome(), signedIn(home), folders, Asks(read && config.RecentAsks.In(cfg)), time.Now())
+	text := HowYouWork(paths.UserHome(), signedIn(home), folders, Asks(read && settingsreg.OnIn(cfg, "recent_asks")), time.Now())
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}

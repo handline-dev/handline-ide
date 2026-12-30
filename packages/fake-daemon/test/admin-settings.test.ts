@@ -1,26 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type RpcError } from '@handline/client';
+import spec from '@handline/contract/spec/core.settings.json' with { type: 'json' };
 import { setup, until } from '#src/helpers.ts';
 
-const KEYS = [
-  'dev_mode',
-  'projects_folder',
-  'push_sound',
-  'read_deadline',
-  'compact_at_task_end',
-  'usage_policy',
-  'pace_ahead_pts',
-  'cluster_name',
-  'network_addresses',
-  'keep_awake',
-  'default_model_claude',
-  'default_effort_claude',
-  'default_model_codex',
-  'default_effort_codex',
-  'recent_asks',
-  'slow_watch',
-];
+// The team's update_channel is only a row of the registry in the fake, not a value.
+const KEYS = Object.keys(spec.components.schemas.SettingsValues.properties).filter((k) => k !== 'update_channel');
 
 test('settings.get serves every SettingsValues key, a setting reads back, and null restores the default', async () => {
   const { client, daemon } = setup();

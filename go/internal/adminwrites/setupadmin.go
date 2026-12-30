@@ -6,6 +6,7 @@ import (
 	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -30,7 +31,7 @@ func (e *Env) setupScan(*rpc.Conn, map[string]any) (any, error) {
 		out = append(out, map[string]any{"kind": k.Kind, "count": k.Count, "items": items})
 	}
 	cfg, _ := config.Load(e.Home)
-	return map[string]any{"kinds": out, "recent_asks": config.RecentAsks.In(cfg)}, nil
+	return map[string]any{"kinds": out, "recent_asks": settingsreg.OnIn(cfg, "recent_asks")}, nil
 }
 
 func (e *Env) setupBring(c *rpc.Conn, p map[string]any) (any, error) {

@@ -2,7 +2,13 @@
 
 `spec/*.json` is the daemon's protocol, one file per method group: `core.json` holds the `x-` sections and the errors, and each file its group's methods and the schemas only that group uses. A schema two groups use lives in `core.json`. `protocol.md`, `protocol.ts` and `gen/` (one `.md` and `.ts` per group) are generated from it (`python3 contract/generate.py`).
 
-`settings.gen.ts` is the settings registry (`go/internal/settingsreg` Defs) as TypeScript, written by its Go test (in go/, `HANDLINE_WRITE_SETTINGS=1 go test ./internal/settingsreg -run TestSettingsTSIsCurrent`); a schema with `"x-setting-key": true` (setting.set's key, a SettingItem's key) is typed by its `SettingKey`, so a key the registry does not have fails the apps' typecheck.
+A setting is defined once, in `go/internal/settingsreg` Defs. Its Go test writes three things from it (in go/, `HANDLINE_WRITE_SETTINGS=1 go test ./internal/settingsreg -run TestSettingsFilesAreCurrent`): `settings.gen.ts` (the registry as TypeScript, which the fake daemon loops over), `spec/core.settings.json` (core's `SettingsValues` and `SettingsChanges`) and the table of config.yaml settings in `docs/configuration.md`. To add an on/off setting of config.yaml:
+
+1. Add a `toggle(key, on or off, label, group, scopes, says)` entry to Defs.
+2. Read it with `settingsreg.On(home, key)`. A package below `settingsreg` cannot: there, declare a `config.Flag` in `go/data/config/keys.go` and name it in the entry with `cfg` instead.
+3. Run the command above, then `python3 contract/generate.py`.
+
+A schema with `"x-setting-key": true` (setting.set's key, a SettingItem's key) is typed by its `SettingKey`, so a key the registry does not have fails the apps' typecheck.
 
 A field that holds an entity's key has `"x-ref": "account" | "agent" | "node" | "person" | "workspace"` (a list for a key of more than one kind, as Who), and is typed by that kind's branded string (`AccountRef`, `AgentRef`, `NodeRef`, `PersonRef`, `WorkspaceRef` in `gen/core.ts`), so an app knows a key by its type and shows the entity's name instead. Every conformance run checks it (Keys below).
 

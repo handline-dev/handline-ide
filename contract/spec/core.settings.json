@@ -1,0 +1,389 @@
+{
+ "components": {
+  "schemas": {
+   "SettingsChanges": {
+    "additionalProperties": false,
+    "description": "The config.yaml settings setting.set writes, by key: any of SettingsValues' keys; null removes one.",
+    "properties": {
+     "cluster_name": {
+      "description": "The cluster's name, one line. A board without one gets two random words in Title Case (\"Blue Harbor\") at the daemon's start; the owner renames it. A write is trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a cluster always has a name.",
+      "maxLength": 40,
+      "minLength": 1,
+      "type": "string"
+     },
+     "compact_at_task_end": {
+      "description": "Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "default_effort_claude": {
+      "description": "The effort a new claude agent gets when it is made without one. Existing agents keep theirs. null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "enum": [
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "default_effort_codex": {
+      "description": "The effort a new codex agent gets when it is made without one; codex runs xhigh and max as high. Existing agents keep theirs. null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "enum": [
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "default_model_claude": {
+      "description": "The model a new claude agent gets when it is made without one: an agent.options model alias or a full model id, passed to the CLI as is. One word, not starting with -. Existing agents keep theirs. null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "maxLength": 100,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "default_model_codex": {
+      "description": "The model a new codex agent (one hired by proposal; agent.create makes claude agents) gets when it is made without one, passed to codex as is. One word, not starting with -. Default \"\": codex's own default. Existing agents keep theirs. null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "maxLength": 100,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "dev_mode": {
+      "description": "The daemon restarts itself when its own code changed (hl dev-mode). null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "keep_awake": {
+      "description": "Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "enum": [
+         "off",
+         "on",
+         "working"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "network_addresses": {
+      "description": "Hosts the network listener serves, from connection.addresses, each on the -listen port: a door on each of their addresses, made again within seconds when the setting or the interfaces change (no restart). The web page is served on each. null (the default) serves each host a live pairing code or a paired device names (device.pair opens a door for the host it names), and loopback alone while there is neither; [] serves none. For tests and servers: a person never sets it. A host the machine has no address for now is served when it has one again. A write answers unreachable_devices: the paired devices whose host is no longer served. A host the machine cannot be reached on is refused, gate address. A client connected through a host it drops is cut off before the answer; its retry with the same request_id reads it. null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 16,
+        "type": "array",
+        "uniqueItems": true
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "pace_ahead_pts": {
+      "description": "Under the pace usage policy, how many points of the week an account may run ahead of its pace line and still count as ahead, not over (a person may lose a day of work, and what is spent early is drawn from later). Beyond it the account is over its pace. Fast has no weekly line, so it is not read there. null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "enum": [
+         "0",
+         "10",
+         "20",
+         "30"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "projects_folder": {
+      "description": "The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders. A write takes an absolute folder path; anything else is bad_request naming projects_folder. null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "push_sound": {
+      "description": "Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "read_deadline": {
+      "description": "Cancel a read of the daemon's board that runs past this long, and log it with its statement: off, the default, or 10s, 30s, 1m, 5m. A read that runs for minutes keeps the board's log from being checkpointed and slows every read. A read already returning rows is ended at its next row. Re-read every 10 seconds, without a restart. null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "enum": [
+         "off",
+         "10s",
+         "30s",
+         "1m",
+         "5m"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "recent_asks": {
+      "description": "Whether the lead's first task may read the first line of each recent ask the person typed to their own Claude Code and Codex (how they already work); asked on the Bring your setup card (setup.scan). On unless set off. null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "slow_watch": {
+      "description": "Watch for slowness: tells the owner when Handline is slow for several minutes, and records why (hl daemon slow). null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "update_channel": {
+      "description": "The release channel the team updates from, kept on the board: the main computer's Mac app follows it (app.set_channel, at each connect and each change) and every other Mac's app runs its release. null until the first app of a main computer told the one it reads, which the team then keeps. It has no default to go back to.",
+      "enum": [
+       "stable",
+       "nightly",
+       "canary"
+      ],
+      "type": "string"
+     },
+     "usage_policy": {
+      "description": "The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. null removes the key (back to the default).",
+      "oneOf": [
+       {
+        "enum": [
+         "pace",
+         "fast"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "SettingsValues": {
+    "additionalProperties": false,
+    "description": "Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are setting.set at the account; per-agent keys are setting.set at the agent and schedule.*; a key marked Per agent is also set at an agent.",
+    "properties": {
+     "cluster_name": {
+      "description": "The cluster's name, one line. A board without one gets two random words in Title Case (\"Blue Harbor\") at the daemon's start; the owner renames it. A write is trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a cluster always has a name.",
+      "maxLength": 40,
+      "minLength": 1,
+      "type": "string"
+     },
+     "compact_at_task_end": {
+      "default": false,
+      "description": "Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one.",
+      "type": "boolean"
+     },
+     "default_effort_claude": {
+      "default": "medium",
+      "description": "The effort a new claude agent gets when it is made without one. Existing agents keep theirs.",
+      "enum": [
+       "low",
+       "medium",
+       "high",
+       "xhigh",
+       "max"
+      ],
+      "type": "string"
+     },
+     "default_effort_codex": {
+      "default": "medium",
+      "description": "The effort a new codex agent gets when it is made without one; codex runs xhigh and max as high. Existing agents keep theirs.",
+      "enum": [
+       "low",
+       "medium",
+       "high",
+       "xhigh",
+       "max"
+      ],
+      "type": "string"
+     },
+     "default_model_claude": {
+      "default": "sonnet",
+      "description": "The model a new claude agent gets when it is made without one: an agent.options model alias or a full model id, passed to the CLI as is. One word, not starting with -. Existing agents keep theirs.",
+      "maxLength": 100,
+      "type": "string"
+     },
+     "default_model_codex": {
+      "default": "",
+      "description": "The model a new codex agent (one hired by proposal; agent.create makes claude agents) gets when it is made without one, passed to codex as is. One word, not starting with -. Default \"\": codex's own default. Existing agents keep theirs.",
+      "maxLength": 100,
+      "type": "string"
+     },
+     "dev_mode": {
+      "default": false,
+      "description": "The daemon restarts itself when its own code changed (hl dev-mode).",
+      "type": "boolean"
+     },
+     "keep_awake": {
+      "default": "off",
+      "description": "Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart.",
+      "enum": [
+       "off",
+       "on",
+       "working"
+      ],
+      "type": "string"
+     },
+     "network_addresses": {
+      "default": null,
+      "description": "Hosts the network listener serves, from connection.addresses, each on the -listen port: a door on each of their addresses, made again within seconds when the setting or the interfaces change (no restart). The web page is served on each. null (the default) serves each host a live pairing code or a paired device names (device.pair opens a door for the host it names), and loopback alone while there is neither; [] serves none. For tests and servers: a person never sets it. A host the machine has no address for now is served when it has one again. A write answers unreachable_devices: the paired devices whose host is no longer served. A host the machine cannot be reached on is refused, gate address. A client connected through a host it drops is cut off before the answer; its retry with the same request_id reads it.",
+      "oneOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "pace_ahead_pts": {
+      "default": "10",
+      "description": "Under the pace usage policy, how many points of the week an account may run ahead of its pace line and still count as ahead, not over (a person may lose a day of work, and what is spent early is drawn from later). Beyond it the account is over its pace. Fast has no weekly line, so it is not read there.",
+      "enum": [
+       "0",
+       "10",
+       "20",
+       "30"
+      ],
+      "type": "string"
+     },
+     "projects_folder": {
+      "description": "The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders. A write takes an absolute folder path; anything else is bad_request naming projects_folder.",
+      "type": "string"
+     },
+     "push_sound": {
+      "default": true,
+      "description": "Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this.",
+      "type": "boolean"
+     },
+     "read_deadline": {
+      "default": "off",
+      "description": "Cancel a read of the daemon's board that runs past this long, and log it with its statement: off, the default, or 10s, 30s, 1m, 5m. A read that runs for minutes keeps the board's log from being checkpointed and slows every read. A read already returning rows is ended at its next row. Re-read every 10 seconds, without a restart.",
+      "enum": [
+       "off",
+       "10s",
+       "30s",
+       "1m",
+       "5m"
+      ],
+      "type": "string"
+     },
+     "recent_asks": {
+      "default": true,
+      "description": "Whether the lead's first task may read the first line of each recent ask the person typed to their own Claude Code and Codex (how they already work); asked on the Bring your setup card (setup.scan). On unless set off.",
+      "type": "boolean"
+     },
+     "slow_watch": {
+      "default": false,
+      "description": "Watch for slowness: tells the owner when Handline is slow for several minutes, and records why (hl daemon slow).",
+      "type": "boolean"
+     },
+     "update_channel": {
+      "description": "The release channel the team updates from, kept on the board: the main computer's Mac app follows it (app.set_channel, at each connect and each change) and every other Mac's app runs its release. null until the first app of a main computer told the one it reads, which the team then keeps. It has no default to go back to.",
+      "oneOf": [
+       {
+        "enum": [
+         "stable",
+         "nightly",
+         "canary"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "usage_policy": {
+      "default": "pace",
+      "description": "The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing.",
+      "enum": [
+       "pace",
+       "fast"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "methods": [],
+ "x-generated": "From go/internal/settingsreg (Defs) by its TestSettingsFilesAreCurrent; do not edit."
+}

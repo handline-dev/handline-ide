@@ -28,7 +28,10 @@ HEADER = "Generated from contract/spec/ by contract/generate.py; do not edit."
 def parts() -> dict[str, dict]:
     """Each spec file by its group, core first."""
     files = sorted(SPECS.glob("*.json"), key=lambda p: (p.stem != "core", p.stem))
-    return {p.stem: json.loads(p.read_text()) for p in files}
+    out = {p.stem: json.loads(p.read_text()) for p in files}
+    # core.settings.json holds core's schemas that the settings registry writes (go/internal/settingsreg).
+    out["core"]["components"]["schemas"].update(out.pop("core.settings")["components"]["schemas"])
+    return out
 
 
 def join(groups: dict[str, dict]) -> dict:

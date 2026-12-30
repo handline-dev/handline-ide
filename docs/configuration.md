@@ -79,16 +79,29 @@ edits in `agents/<key>/memory-use.json`.
 Set these in the app's Settings page, or with `hl settings set <key> <value>`; every key it takes, with its kind, is
 `settingKinds` in `go/data/team/roster.go`. A time is in seconds. The ones marked "per
 agent" can also be set on one agent's row (the app's agent settings), which then wins over
-`config.yaml` for that agent. The most used:
+`config.yaml` for that agent. Each of them:
+
+<!-- settings:begin, generated from go/internal/settingsreg (Defs); do not edit -->
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `compact_at_task_end` | off | Once the context passes the compact line, nothing more is typed into a running turn (it goes to the fresh session), and a task in progress closes before the compact runs. Per agent too. |
-| `usage_policy` | pace | Whether extra hands (a subagent, a temp) start while an account is over its pace for the week: more than 10 points ahead of a line that ends at 98%. `pace`: they do not, and the agent does the work itself. `fast`: they start until the account's limit. An agent's own work and a subagent with a definition file always go. |
-| `keep_awake` | off | `on` keeps the Mac awake while the daemon runs, `working` only while an agent is mid-turn. |
-| `read_deadline` | off | `10s`, `30s`, `1m` or `5m` cancels a read of the daemon's board that runs past it and logs the statement to `daemon.log`; a read already returning rows ends at its next row. Re-read every 10 seconds. |
-| `dev_mode` | off | Developer switches in the app. |
-| `push_sound` | on | Whether a notification plays a sound; off, every one is silent. |
+| `default_model_claude` (per agent) | sonnet | The model a new claude agent gets when it is made without one: an agent.options model alias or a full model id, passed to the CLI as is. One word, not starting with -. Existing agents keep theirs. |
+| `default_effort_claude` (per agent) | medium | The effort a new claude agent gets when it is made without one. Existing agents keep theirs. |
+| `default_model_codex` | unset | The model a new codex agent (one hired by proposal; agent.create makes claude agents) gets when it is made without one, passed to codex as is. One word, not starting with -. Default "": codex's own default. Existing agents keep theirs. |
+| `default_effort_codex` | medium | The effort a new codex agent gets when it is made without one; codex runs xhigh and max as high. Existing agents keep theirs. |
+| `compact_at_task_end` (per agent) | off | Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. |
+| `usage_policy` | pace | The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. |
+| `pace_ahead_pts` | 10 | Under the pace usage policy, how many points of the week an account may run ahead of its pace line and still count as ahead, not over (a person may lose a day of work, and what is spent early is drawn from later). Beyond it the account is over its pace. Fast has no weekly line, so it is not read there. |
+| `network_addresses` | unset | Hosts the network listener serves, from connection.addresses, each on the -listen port: a door on each of their addresses, made again within seconds when the setting or the interfaces change (no restart). The web page is served on each. null (the default) serves each host a live pairing code or a paired device names (device.pair opens a door for the host it names), and loopback alone while there is neither; [] serves none. For tests and servers: a person never sets it. A host the machine has no address for now is served when it has one again. A write answers unreachable_devices: the paired devices whose host is no longer served. A host the machine cannot be reached on is refused, gate address. A client connected through a host it drops is cut off before the answer; its retry with the same request_id reads it. |
+| `keep_awake` | off | Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. |
+| `dev_mode` | off | The daemon restarts itself when its own code changed (hl dev-mode). |
+| `slow_watch` | off | Watch for slowness: tells the owner when Handline is slow for several minutes, and records why (hl daemon slow). |
+| `read_deadline` | off | Cancel a read of the daemon's board that runs past this long, and log it with its statement: off, the default, or 10s, 30s, 1m, 5m. A read that runs for minutes keeps the board's log from being checkpointed and slows every read. A read already returning rows is ended at its next row. Re-read every 10 seconds, without a restart. |
+| `push_sound` | on | Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. |
+| `projects_folder` | unset | The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders. A write takes an absolute folder path; anything else is bad_request naming projects_folder. |
+| `recent_asks` | on | Whether the lead's first task may read the first line of each recent ask the person typed to their own Claude Code and Codex (how they already work); asked on the Bring your setup card (setup.scan). On unless set off. |
+
+<!-- settings:end -->
 
 ## Notifications
 

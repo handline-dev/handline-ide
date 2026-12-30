@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/slowwatch"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/tick"
@@ -19,7 +19,7 @@ import (
 func (d *Daemon) slowWatch() *slowwatch.Watch {
 	return &slowwatch.Watch{
 		DB: d.db,
-		On: func() bool { return config.SlowWatch.Of(d.cfg.Home) },
+		On: func() bool { return settingsreg.On(d.cfg.Home, "slow_watch") },
 		Counts: func(method, client string) bool {
 			return client != runner.Client && !hlclient.WaitsByDesign(method)
 		},
