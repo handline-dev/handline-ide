@@ -21,6 +21,7 @@ import type { FakeInbox } from '#src/inbox.ts';
 import type { Knobs } from '#src/knobs.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
 import { OWNER } from '#src/names.ts';
+import { landHandoff } from '#src/landhandoff.ts';
 import type { Asker } from '#src/devicemay.ts';
 import { accountValue } from '#src/account-values.ts';
 import type { FakeRequests } from '#src/requests.ts';
@@ -331,6 +332,7 @@ const AREAS: Area[] = [
   ({ d, c, method, p, ok }) =>
     d.spaces.owns(method) ? { value: d.spaces.call({ method, p, ok, actor: d.actor(c), person: viewerOf(c) }) } : null,
   ({ d, method, p }) => (d.rules.owns(method) ? { value: d.rules.rules(p) } : null),
+  ({ d, c, method, p }) => (method === 'land.handoff' ? { value: landHandoff(d, c, p) } : null),
   ({ d, c, method, p, ok }) =>
     d.offices.owns(method) ? { value: d.offices.call({ method, p, ok, actor: d.actor(c), owner: c.role === 'owner' }) } : null,
   ({ d, method, p, ok }) => (d.setup.owns(method) ? { value: d.setup.call(method, p, ok) } : null),
