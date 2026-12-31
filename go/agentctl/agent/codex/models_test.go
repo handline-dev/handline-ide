@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -31,4 +32,56 @@ func TestModelsAreTheListedOnesInPriorityOrderWithTheNewestOfEachFamilyShort(t *
 	if _, ok := (Account{}).Models(t.TempDir()); ok {
 		t.Fatal("a home with no model list read as one")
 	}
+}
+
+// Sessions opened before an update keep writing the model list with the old binary: only the installed version's list counts.
+func TestAModelListOfAnotherVersionIsNotTheInstalledOnes(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "codex"), nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	was := versionOf
+	t.Cleanup(func() { versionOf = was })
+	versionOf = func(string) ([3]int, bool) { return [3]int{0, 180, 0}, true }
+
+	dir := t.TempDir()
+	writes := 0
+	write := func(by, slug string) {
+		writes++ // another size each time, so no write passes for the one before
+		cache := `{"client_version":"` + by + `","pad":"` + strings.Repeat("x", writes) + `","models":[{"slug":"` + slug + `","visibility":"list"}]}`
+		if err := os.WriteFile(filepath.Join(dir, "models_cache.json"), []byte(cache), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(held, menu string) {
+		t.Helper()
+		ids, ok := Account{}.HeldModels(dir)
+		if got := strings.Join(ids, ","); got != held || ok != (held != "") {
+			t.Fatalf("held %q %v, want %q", got, ok, held)
+		}
+		c, ok := Account{}.Models(dir)
+		if !ok || len(c.Models) != 1 || c.Models[0].ID != menu {
+			t.Fatalf("menu %v %v, want %q", c.Models, ok, menu)
+		}
+	}
+	write("0.157.1", "old")
+	read("", "old") // nothing of the installed version read yet: placement holds nothing back, the menu is not emptied
+	write("0.180.0", "new")
+	read("new", "new")
+	write("0.157.1", "old")
+	read("new", "new")
+	// Either method's read of the installed version's list serves the other.
+	write("0.180.0", "newer")
+	Account{}.HeldModels(dir)
+	write("0.157.1", "old")
+	read("newer", "newer")
+	write("", "unsaid")
+	read("unsaid", "unsaid")
+	versionOf = func(string) ([3]int, bool) { return [3]int{}, false }
+	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte("unreadable"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write("0.157.1", "old")
+	read("old", "old")
 }

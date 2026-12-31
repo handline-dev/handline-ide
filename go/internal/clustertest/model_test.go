@@ -37,8 +37,11 @@ echo '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"t1","comp
 exec cat > /dev/null
 `
 
-// modelList writes the model list account folder cx holds on n.
-func modelList(t *testing.T, n *cluster.Node, folder string, models ...string) {
+// installedCodex and earlierCodex are the version of refusingCodex and one that wrote the list before an update.
+const installedCodex, earlierCodex = "0.179.0", "0.157.1"
+
+// modelList writes the model list account folder cx holds on n, as codex version by writes it.
+func modelList(t *testing.T, n *cluster.Node, folder, by string, models ...string) {
 	t.Helper()
 	list := ""
 	for i, m := range models {
@@ -47,11 +50,23 @@ func modelList(t *testing.T, n *cluster.Node, folder string, models ...string) {
 		}
 		list += fmt.Sprintf(`{"slug":%q,"visibility":"list"}`, m)
 	}
-	put(t, filepath.Join(paths.AccountsDir(n.Home), folder, ".codex", "models_cache.json"), `{"models":[`+list+`]}`, 0o600)
+	put(t, filepath.Join(paths.AccountsDir(n.Home), folder, ".codex", "models_cache.json"), `{"client_version":"`+by+`","models":[`+list+`]}`, 0o600)
+}
+
+// waitBeats waits until a heartbeat that node built from now on has reached the master.
+func waitBeats(t *testing.T, c *cluster.Cluster, node string) {
+	t.Helper()
+	for range 2 { // the first to arrive may have been built before
+		seen := fmt.Sprint(row(c.Master, node)["last_seen"])
+		waitFor(t, "a heartbeat", func() bool {
+			r := row(c.Master, node)
+			return r != nil && fmt.Sprint(r["last_seen"]) != seen
+		})
+	}
 }
 
 // Two devices on one codex account, one of whose model lists lacks the agents' model: that one is stopped for it until its list has
-// it, the other is not; a turn the vendor refuses for the model there stops its agent at once, with the reason and the device.
+// it, the other is not; a list an earlier codex writes afterwards changes neither; a turn the vendor refuses for the model there stops its agent at once, with the reason and the device.
 func TestACodexModelADeviceLacks(t *testing.T) {
 	t.Parallel()
 	o := onlyCLIs(t, refusingCodex, "claude", "codex")
@@ -59,8 +74,8 @@ func TestACodexModelADeviceLacks(t *testing.T) {
 	c := Start(t, o)
 	old, current := c.Runners[0], c.Runners[1]
 	oldFolder, currentFolder := codexLogin(t, c, old), codexLogin(t, c, current)
-	modelList(t, old, oldFolder, "gpt-6-luna")
-	modelList(t, current, currentFolder, "gpt-6-luna", "gpt-6.1-terra")
+	modelList(t, old, oldFolder, installedCodex, "gpt-6-luna")
+	modelList(t, current, currentFolder, installedCodex, "gpt-6-luna", "gpt-6.1-terra")
 	oldID, currentID := joined.NodeIDOf(old.Home), joined.NodeIDOf(current.Home)
 	agentOn(t, c, 91, "codex", oldID)
 	agentOn(t, c, 92, "codex", currentID)
@@ -74,6 +89,14 @@ func TestACodexModelADeviceLacks(t *testing.T) {
 	}
 	waitFor(t, "the device without the model", is(oldID, "[account None of their accounts can start here true [bob91]]"))
 	waitFor(t, "the device with it", is(currentID, "[]"))
+
+	modelList(t, old, oldFolder, earlierCodex, "gpt-6-luna", "gpt-6.1-terra")
+	modelList(t, current, currentFolder, earlierCodex, "gpt-6-luna")
+	waitBeats(t, c, oldID)
+	waitBeats(t, c, currentID)
+	if !is(oldID, "[account None of their accounts can start here true [bob91]]")() || !is(currentID, "[]")() {
+		t.Fatalf("after an earlier codex wrote the lists: %v, %v", blockersOf(c, oldID), blockersOf(c, currentID))
+	}
 
 	var folder string
 	if err := q.QueryRow("SELECT folder FROM workspaces WHERE id = 92").Scan(&folder); err != nil {
@@ -90,7 +113,7 @@ func TestACodexModelADeviceLacks(t *testing.T) {
 		t.Fatalf("%s %q, on %q", state, detail, name)
 	}
 
-	modelList(t, old, oldFolder, "gpt-6-luna", "gpt-6.1-terra")
+	modelList(t, old, oldFolder, installedCodex, "gpt-6-luna", "gpt-6.1-terra")
 	waitFor(t, "the device once its list has the model", is(oldID, "[]"))
 }
 
