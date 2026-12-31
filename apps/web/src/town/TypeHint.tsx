@@ -20,7 +20,7 @@ function clearOfFoot(root: HTMLElement, width: number): boolean {
 
 function placeOf(root: HTMLElement, inside: boolean, width: number): At {
   const box = root.querySelector<HTMLTextAreaElement>('textarea:not([disabled])');
-  if (!box) return !inside && root.querySelector('[data-enter-row]') ? { kind: 'list' } : null;
+  if (!box) return !inside && root.querySelector('[data-enter-row], [data-desk-item]') ? { kind: 'list' } : null;
   const from = root.getBoundingClientRect().top;
   if (inside) {
     const form = box.closest('form');

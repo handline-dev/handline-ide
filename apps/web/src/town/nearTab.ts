@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { Size } from '#src/layout/tree.ts';
 import { previewOf, throughPreview, withPreview, type NearShown } from '#src/town/previewTab.ts';
 import { nearIn } from '#src/town/nearPlace.ts';
+import { isDeskId } from '#src/town/deskTab.ts';
 import { holdsOpen, type Side, type WindowAction, type Windows } from '#src/town/windows.ts';
 
 /** The nearby window's thing up now, and how to shut it for this stop. */
@@ -23,8 +24,8 @@ export function useNearTab({ w, width, min, narrow, keyed }: { w: Windows; width
   const tabbed = !!up && !narrow && !!near.pane;
   const pane = tabbed ? near.pane! : null;
   if (pane !== kept) setKept(pane);
-  // Pinned, it is a tab of its own: the preview goes as that comes.
-  const preview = tabbed && near.pane && !holdsOpen(w, { opens: up.opens }) ? previewOf(up, near.pane) : null;
+  // Pinned, it is a tab of its own: the preview goes as that comes. The desk's stays, its row being there only.
+  const preview = tabbed && near.pane && (isDeskId(up.id) || !holdsOpen(w, { opens: up.opens })) ? previewOf(up, near.pane) : null;
   return {
     near,
     /** Whether it floats over the town now. */

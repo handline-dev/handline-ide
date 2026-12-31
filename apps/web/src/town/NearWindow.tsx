@@ -23,6 +23,8 @@ import type { Founder } from '#src/town/founder.tsx';
 import { nearOf, type Near } from '#src/town/near.ts';
 import { useEnterTypes, useEscapeWalks, useWalkKey } from '#src/town/nearKeys.ts';
 import { TypeHint } from '#src/town/TypeHint.tsx';
+import { DeskRow, resetDeskPage, useDeskPage } from '#src/town/DeskRow.tsx';
+import { DESK_TITLE, deskTabId } from '#src/town/deskTab.ts';
 import { useLaidNear } from '#src/town/nearLaid.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { atTop, thrownUp } from '#src/town/windowGrip.tsx';
@@ -87,7 +89,19 @@ export function NearWindow({
     setPicked(null);
     setShut(near.key);
   }
-  const pinned = !!near && keeps(near.opens);
+  // At the founder's desk it shows the page its row has chosen, and opens whether or not a tab holds that: the row is there only.
+  const desk = near?.key === 'mine';
+  const page = useDeskPage();
+  useEffect(resetDeskPage, [near?.key]);
+  // Kept as a tab while it shows it (its pin, a click on the desk), it is done with for this stop.
+  const held = desk ? { page, kept: keeps(page) } : null;
+  const [wasHeld, setWasHeld] = useState(held);
+  if (wasHeld?.page !== held?.page || wasHeld?.kept !== held?.kept) {
+    setWasHeld(held);
+    if (held?.kept && wasHeld?.page === held.page) setShut(near!.key);
+  }
+  const at = near && (desk ? page : near.opens);
+  const pinned = !!near && !desk && keeps(near.opens);
   // Beside something already in a tab bar, that tab comes up, unless it is up already.
   const bringUp = useEffectEvent((key: string) => {
     const n = things.find((t) => t.key === key);
@@ -122,24 +136,26 @@ export function NearWindow({
   useEnterTypes(box, open || pinned);
   useEscapeWalks(box, open || pinned);
   // What it shows as a tab, a new one each time it comes up: pinned, that tab stays, its page as it was.
-  const showing = open ? `${near.key} ${picked?.opens ?? ''}` : null;
-  const [made, setMade] = useState({ showing, id: newId() });
-  if (made.showing !== showing) setMade({ showing, id: newId() });
+  const showing = open ? `${near.key} ${picked?.opens ?? (desk ? page : '')}` : null;
+  const makeId = () => (desk ? deskTabId(newId()) : newId());
+  const [made, setMade] = useState({ showing, id: makeId() });
+  if (made.showing !== showing) setMade({ showing, id: makeId() });
+  const bare = picked?.opens ?? at;
   const shown = near && {
     id: made.id,
-    opens: opensIn(here, picked?.opens ?? near.opens),
-    title: picked?.title ?? near.title,
+    opens: opensIn(here, bare!),
+    title: picked?.title ?? (desk ? labelOf(page) : near.title),
   };
   useLaidNear(open ? shown : null);
   const report = useEffectEvent((up: boolean) => {
     // The provider adds the cluster to what it opens (ShownIn).
-    nearUp(up && near && shown ? { ...shown, opens: picked?.opens ?? near.opens, shut: () => setShut(near.key) } : null);
+    nearUp(up && near && shown ? { ...shown, opens: bare!, shut: () => setShut(near.key) } : null);
   });
   const reported = open && !narrow ? made.id : null;
   useEffect(() => {
     report(!!reported);
     return () => report(false);
-  }, [reported, near?.opens, near?.title]);
+  }, [reported, near?.opens, near?.title, made.id]);
   // Up, or turned to someone else, it has the keys as a window brought up has them; gone, it gives them back.
   const hold = useEffectEvent(nearHold);
   const upKey = open ? near.key : null;
@@ -147,8 +163,12 @@ export function NearWindow({
     hold(!!upKey);
     return () => hold(false);
   }, [upKey]);
+  // Pinned, the desk's page is done with for this stop, though a tab may have held it already.
+  const deskPinned = () => desk && setShut(near.key);
   const pinShown = () => {
-    if (near && shown) pin(picked?.opens ?? near.opens, shown.title, { side: nearBox.side, id: shown.id });
+    if (!shown) return;
+    pin(bare!, shown.title, { side: nearBox.side, id: shown.id });
+    deskPinned();
   };
   useWalkKey('town.pin', pinShown, open);
   if (!open || tabbed || !shown) return null;
@@ -162,6 +182,8 @@ export function NearWindow({
   const { tab, cluster } = tabIn(shown);
   // A thing pressed in a board's list takes the list's place, unless a tab has it; what anything else links to opens in a tab.
   const listed = near.opens.startsWith('hung:') && !picked;
+  // What has the focus in it, whichever page the desk's row has chosen.
+  const holding = `${near.key} ${picked?.opens ?? ''}`;
   const openFrom: Open = (opens, how, made) => {
     if (listed && how === 'here' && !keeps(opens)) return setPicked({ key: near.key, opens, title: labelOf(opens) });
     openHere(opens, labelOf(opens), made?.from === undefined ? askedIn(opens, agent).from : made.from);
@@ -201,15 +223,16 @@ export function NearWindow({
   const dropped = (_d: unknown, p: At, speed: At) => {
     const bar = barAt(p)?.getAttribute(PANE_BAR);
     const end = endAt(p);
-    if ((topAt(p) || (thrownUp(speed) && !bar)) && endAt(p))
-      nearMove.fill({ opens: picked?.opens ?? near.opens, title: shown.title, id: shown.id });
-    else if (bar) nearMove.pinTo({ opens: picked?.opens ?? near.opens, title: shown.title, pane: bar, id: shown.id });
-    else if (end) nearMove.set(end);
+    if ((topAt(p) || (thrownUp(speed) && !bar)) && endAt(p)) nearMove.fill({ opens: bare!, title: shown.title, id: shown.id });
+    else if (bar) nearMove.pinTo({ opens: bare!, title: shown.title, pane: bar, id: shown.id });
+    else if (end) return nearMove.set(end);
+    else return;
+    deskPinned();
   };
-  const inside = focused === shown.id;
+  const inside = focused === holding;
   const focusIn = () => {
     nearHold(true);
-    setFocused(shown.id);
+    setFocused(holding);
   };
   return (
     <div
@@ -252,7 +275,7 @@ export function NearWindow({
               <ChevronLeft size={14} />
             </IconButton>
           )}
-          <span className="truncate font-medium">{p?.name ?? shown.title}</span>
+          <span className="truncate font-medium">{p?.name ?? (desk ? DESK_TITLE : shown.title)}</span>
           <span className="flex shrink-0 items-center gap-1 rounded-sm bg-surface px-1.5 py-0.5 text-xs text-muted">
             <Footprints size={12} />
             Nearby
@@ -266,6 +289,7 @@ export function NearWindow({
             <X size={14} />
           </IconButton>
         </div>
+        {desk && <DeskRow />}
         <div className="@container relative flex min-h-0 flex-1">
           <PaneFocused.Provider value={nearKeys}>
             <PaneAgent.Provider value={agent}>
@@ -273,7 +297,7 @@ export function NearWindow({
                 <TabBody
                   tab={tab}
                   cluster={cluster}
-                  who={agentOf(picked?.opens ?? near.opens)}
+                  who={agentOf(bare!)}
                   onOpen={openFrom}
                   onChoose={(opens, title) => openHere(opensIn(cluster, opens), title)}
                   onLeave={() => setShut(near.key)}

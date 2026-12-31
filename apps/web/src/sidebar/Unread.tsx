@@ -50,8 +50,7 @@ export function UnreadList({ shown, here, onSelect }: { shown: string[]; here?: 
   return <UnreadRows selected={(key) => markOf(shown, here, key)} onSelect={onSelect} onClear={() => change({ unread_only: false })} />;
 }
 
-/** The agents that wrote to the founder unread, newest first, as agents: the unread view's rows, and the Unread tab's (the town's
- *  mailbox). One read here stays until the list is left. */
+/** The agents that wrote to the founder unread, newest first, as agents: the unread view's rows, and the Unread tab's. One read here stays until the list is left. */
 export function UnreadRows({
   selected,
   onSelect,
@@ -76,6 +75,7 @@ export function UnreadRows({
       {list.map((a) => (
         <Row
           key={a.key}
+          enterRow
           opens={chatOf(a.key)}
           title={nameOf(a.key)}
           icon={<ActivityIcon act={activityOf(a)} cacheUntil={a.cache_until} />}

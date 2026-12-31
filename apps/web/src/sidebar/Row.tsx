@@ -17,6 +17,7 @@ export function Row({
   unread = 0,
   menu = true,
   onShow,
+  enterRow,
 }: {
   opens: string;
   title: string;
@@ -37,6 +38,8 @@ export function Row({
   /** False when the row sits in a menu of its own (an agent's), which has the open items at its top. */
   menu?: boolean;
   onShow: () => void;
+  /** A row that Enter goes into, where the list stands in the town (nearKeys.ts). */
+  enterRow?: boolean;
 }) {
   // Held there, dragged files show the row, to be dropped where they go.
   const spring = useSpringOpen(onShow);
@@ -44,6 +47,7 @@ export function Row({
     <div
       {...spring.props}
       role="button"
+      data-enter-row={enterRow || undefined}
       aria-current={selected === true || undefined}
       data-other={selected === 'other' || undefined}
       tabIndex={0}

@@ -1,12 +1,11 @@
 // The city, drawn like the offices (street.ts, live.ts). The wheel, the office's zoom buttons, + and - and M zoom (camera.tsx). A click on a building
 // walks the founder in, on the street walks there; a double click, or any zoomed all the way out, races it there.
-// The building site adds a workspace; the town's places (places.ts) open Settings, the mail, the board or Help; the HQ's screen, Requests.
+// The building site adds a workspace; the HQ's screen opens Requests.
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type UIEvent } from 'react';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
 import { openPalette } from '#src/palette/store.ts';
 import { Placed, useCamera, type Camera, useTownKeys, useWheelZoom } from '#src/town/camera.tsx';
 import { SITE, type City } from '#src/town/city.ts';
-import { isPlace, usePlaces } from '#src/town/places.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { stepOf, useCity, type Drawn, type Town } from '#src/town/cityPicture.ts';
 import { CityCanvas } from '#src/town/CityCanvas.tsx';
@@ -146,9 +145,8 @@ export function CityView({
   /** A new team was made at the building site: its name. */
   onMade: (name: string) => void;
 }) {
-  const townPlaces = usePlaces();
   const { show } = useTownShown();
-  const town = useCity(city, townPlaces.live);
+  const town = useCity(city);
   // Placed from the step of where the camera stands now (useCamera), from by the door before it is placed: in between it leans (Placed).
   const [eye, setEye] = useState<number | null>(null);
   const drawn = town.at(eye ?? town.start);
@@ -174,29 +172,15 @@ export function CityView({
     live.current = next;
     setSwing(next);
   };
-  // The place last used by walking up into it: it opens once, until the founder has stepped away from it.
-  const used = useRef<string | null>(null);
-  /** What a place opens, once while the founder stays at it. */
-  const openOnce = (key: string) => {
-    if (used.current === key) return;
-    used.current = key;
-    townPlaces.open(key, show);
-  };
   /** Out of door `d`, one square out, where the door shuts behind the founder. */
   const goOut = (f: Founder, d: Door) =>
     f.go(d.out, () => {
       if (live.current?.key === d.key && live.current.way === 'held') swingTo({ key: d.key, way: 'shut' });
     });
-  /** In through a door: into its office; at a place, what it opens, and back out of its door. */
-  const goIn = (f: Founder, d: Door) => {
-    if (!isPlace(d.key)) return onEnter(d.key);
-    openOnce(d.key);
-    goOut(f, d);
-  };
-  /** Through an open door: from its doorstep into its doorway and in; a place opens from the doorstep. */
+  /** Through an open door: from its doorstep into its doorway and into its office. */
   const walkIn = (f: Founder, d: Door) => {
     const me = f.get();
-    const inside = () => (isPlace(d.key) ? goIn(f, d) : f.through([d.inside], () => goIn(f, d)));
+    const inside = () => f.through([d.inside], () => onEnter(d.key));
     if (!me || me.at[1] - d.front < DOORSTEP) inside();
     else f.go(d.in, inside);
   };
@@ -211,23 +195,11 @@ export function CityView({
   const founder = useWalker(walk, 'city', (at, [, dz], f) => {
     if (dz >= 0) return;
     const door = drawn.doors.find((d) => atDoor(d, at));
-    if (door && !(isPlace(door.key) && used.current === door.key)) enter(f, door);
-    const stop = drawn.stops.find((d) => d.key !== SITE && atDoor(d, at));
-    if (stop) openOnce(stop.key);
+    if (door) enter(f, door);
   });
   useHeadFor(founder, drawn.doors, { toward, onThere });
   const walked = useEffectEvent(() => onWalk?.());
   useEffect(() => founder.subscribe(() => founder.get()?.moving && walked()), [founder]);
-  // Away from the place it used, the founder may use it again.
-  useEffect(
-    () =>
-      founder.subscribe(() => {
-        const me = founder.get();
-        const at = [...drawn.doors, ...drawn.stops].find((d) => d.key === used.current);
-        if (!me || !at || !atDoor(at, me.at)) used.current = null;
-      }),
-    [founder, drawn],
-  );
   // The whole town is the city's ground in the pane, the lawn round it left to run past the pane's edges.
   const [x0, x1] = drawn.shape.side(drawn.shape.bottom);
   // A drag looks round the city till the founder moves.
@@ -272,7 +244,7 @@ export function CityView({
     clearTimeout(opening.current);
     opening.current = window.setTimeout(() => void newWorkspace('New workspace').then((made) => made && onMade(made.name)), FORM_MS);
   };
-  const others = useByHq(city, drawn.stops);
+  const others = useByHq(city, drawn.doors);
   const evening = useEvening();
   const lawn = lawnAt(evening, EVENING_OUT);
   // The lawn is all there is to see till the city's first picture is drawn: a turning mark covers it, not a green flash.
@@ -281,7 +253,6 @@ export function CityView({
   /** What arriving before a building does: its door opens and the founder goes in; at the building site, the form that adds a team. */
   const arrive = (d: Door) => {
     if (d.key === SITE) addTeam();
-    else if (drawn.stops.some((s) => s.key === d.key)) townPlaces.open(d.key, show);
     else enter(founder, d);
   };
   const pick = (d: Door, { twice }: { twice: boolean }) => {
@@ -348,13 +319,7 @@ export function CityView({
             aria-label="Your workspaces as a city"
           >
             <rect width={drawn.w} height={drawn.h} fill="transparent" onClick={walkToFloor} />
-            <Signs
-              doors={places}
-              signs={{ ...signs, ...townPlaces.signs, [SITE]: SITE_SIGN }}
-              boxes={drawn.boxes}
-              scale={scale}
-              onPick={pick}
-            />
+            <Signs doors={places} signs={{ ...signs, [SITE]: SITE_SIGN }} boxes={drawn.boxes} scale={scale} onPick={pick} />
             {[...rising.keys()].map((key) => {
               const box = drawn.boxes.get(`house:${key}`);
               return box && <Dust key={key} box={box} />;

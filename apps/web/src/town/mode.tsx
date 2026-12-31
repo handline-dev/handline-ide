@@ -9,6 +9,7 @@ export { editLook } from '#src/town/LookEditor.tsx';
 export { PieceMenuItems } from '#src/town/pieceContext.ts';
 export { useLook, useSetLook } from '#src/town/look.ts';
 export { seekInTown } from '#src/town/whereabouts.ts';
+export { DESK_TITLE, isDeskPreview } from '#src/town/deskTab.ts';
 // The town's tabs count as laid out from the start, Town shown or not (persist/tabState sweeps what no layout has).
 import '#src/town/placesKept.ts';
 import type { Proposal } from '@handline/client';
@@ -26,6 +27,17 @@ const TownTab = lazy(() => import('#src/town/Town.tsx').then((m) => ({ default: 
 
 /** What hangs on an office's board, in a tab (layout/TabBody.tsx). */
 export const HungTab = lazy(() => import('#src/town/HungTab.tsx').then((m) => ({ default: m.HungTab })));
+
+const Row = lazy(() => import('#src/town/DeskRow.tsx').then((m) => ({ default: m.DeskRow })));
+
+/** The row over the founder's desk's page, where it stands in a tab bar (Workspace.tsx). */
+export function DeskRow() {
+  return (
+    <Boundary loading={null} failed={() => null}>
+      <Row />
+    </Boundary>
+  );
+}
 
 const Still = lazy(() => import('#src/town/PlaceStill.tsx').then((m) => ({ default: m.PlaceStill })));
 

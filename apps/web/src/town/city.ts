@@ -8,11 +8,6 @@ import type { Activity } from '@handline/app-core/shared';
 export const HQ = 'hq';
 /** The building site's key among the buildings: no workspace has it. */
 export const SITE = '+team';
-/** What stands on the HQ's pavement: the mailbox (unread messages), the notice board (Tasks), the help post and the Settings post. */
-export const SETTINGS = '+settings';
-export const MAIL = '+mail';
-export const BOARD = '+tasks';
-export const HELP = '+help';
 
 const WALL = 3; // two floors of windows over the ground floor
 /** The depth of a large building and of a cottage, in tiles. */

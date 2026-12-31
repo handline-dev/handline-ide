@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Activity } from '@handline/app-core/shared';
-import { BOARD, cityOf, doorTile, fits, footprint, HELP, HQ, MAIL, SETTINGS, SITE, turnedOn, type City } from '#src/town/city.ts';
+import { cityOf, doorTile, fits, footprint, HQ, SITE, turnedOn, type City } from '#src/town/city.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { STOPPED_GLOW } from '#src/town/palette.ts';
 import { cityRoom, U } from '#src/town/street.ts';
@@ -163,41 +163,6 @@ describe('the houses', () => {
     const door = room.blocks.find((b) => b.tag === 'door:a' && b.kind === 'door')!;
     const body = room.blocks.find((b) => b.part === 'b:a' && b.kind === 'wall')!;
     expect(door.to[0]).toBeLessThanOrEqual(body.from[0] + 0.1);
-  });
-});
-
-describe("the town's own places", () => {
-  const city = cityOf([house('a', ['working'])]);
-  const flagTop = (mail: boolean) =>
-    Math.max(
-      ...cityRoom(city, { mail })
-        .blocks.filter((b) => b.tag === `house:${MAIL}`)
-        .map((b) => b.to[1]),
-    );
-
-  it("raises the mailbox's flag only while there is mail", () => {
-    expect(flagTop(true)).toBeGreaterThan(flagTop(false));
-  });
-
-  it("stands the mailbox, the notice board, the help post and the Settings post on the HQ's pavement, each named and with a free spot before it", () => {
-    const room = cityRoom(city);
-    const hq = room.doors.find((d) => d.key === HQ)!;
-    for (const key of [MAIL, BOARD, HELP, SETTINGS]) {
-      const stop = room.stops.find((d) => d.key === key);
-      expect(stop, key).toBeDefined();
-      expect(
-        room.blocks.filter((b) => b.tag === `sign:${key}`),
-        key,
-      ).toHaveLength(1);
-      expect(
-        room.blocks.some((b) => b.tag === `house:${key}`),
-        key,
-      ).toBe(true);
-      const [x, z] = stop!.at;
-      expect(z, key).toBeGreaterThan(hq.front);
-      const solid = room.blocks.filter((b) => b.solid && covers(b, x, z));
-      expect(solid, key).toHaveLength(0);
-    }
   });
 });
 

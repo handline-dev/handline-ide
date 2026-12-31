@@ -8,6 +8,7 @@ import { helperLabel, joinedLabel, screenLabel } from '#src/layout/tabTitles.tsx
 import { PaneAgent, PaneFocused, setShownWorkspace, TabClose, ShownTabs, type How } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { DeskRow, DESK_TITLE, isDeskPreview } from '#src/town/mode.tsx';
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { newTabKinds } from '#src/layout/newTabKinds.ts';
 import { agentKind, choices, iconOf, labelOf, ownedBy, sameNames, shellHandle, shellOf, withAgent } from '#src/layout/kinds.tsx';
@@ -194,7 +195,8 @@ function PaneView({
               dot: t.id === pane.active ? null : dotOf(t.opens, who),
               // The screen's last Empty tab is what closing leaves: it has no close to offer.
               closable: !(root.kind === 'pane' && pane.tabs.length === 1 && !t.opens),
-              ...(t.preview && previewLook(t.title, () => dispatch({ type: 'keep', pane: pane.id, tab: t.id }))),
+              ...(t.preview &&
+                previewLook(isDeskPreview(t) ? DESK_TITLE : t.title, () => dispatch({ type: 'keep', pane: pane.id, tab: t.id }))),
             }))}
             active={pane.active}
             onSelect={(tab) => dispatch({ type: 'select', pane: pane.id, tab })}
@@ -226,7 +228,13 @@ function PaneView({
           />
         )}
       </div>
-      <div ref={body} {...{ [PANE_BODY]: pane.id }} className="@container relative flex min-h-0 min-w-0 flex-1 bg-bg" {...onBody.handlers}>
+      <div
+        ref={body}
+        {...{ [PANE_BODY]: pane.id }}
+        className={`@container relative flex min-h-0 min-w-0 flex-1 bg-bg ${isDeskPreview(current) ? 'flex-col' : ''}`}
+        {...onBody.handlers}
+      >
+        {isDeskPreview(current) && <DeskRow />}
         <PaneFocused.Provider value={keyed}>
           <TabClose.Provider value={current ? () => close([current.id]) : undefined}>
             <PaneAgent.Provider value={whoKey}>

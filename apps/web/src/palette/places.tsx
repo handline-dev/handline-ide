@@ -42,6 +42,7 @@ export function tabEntry(opens: string, nameOf: (key: string) => string): Place 
 const PAGES: { kind: string; tab: boolean }[] = [
   { kind: 'tasks', tab: true },
   { kind: 'requests', tab: true },
+  { kind: 'unread', tab: true },
   { kind: 'usage', tab: true },
   { kind: 'preferences', tab: false },
   { kind: 'help', tab: true },

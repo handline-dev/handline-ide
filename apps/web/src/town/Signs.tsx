@@ -6,7 +6,6 @@ import type { Founder, Ground } from '#src/town/founder.tsx';
 import { AtFeet } from '#src/town/walking.tsx';
 import { SIGN_INK, SIGN_PLATE } from '#src/town/palette.ts';
 import { DragSpot } from '#src/town/DragSpot.tsx';
-import { isPlace } from '#src/town/places.ts';
 import { useMenuAt } from '#src/town/CityMenu.tsx';
 import type { Box } from '#src/town/people.ts';
 import { badgeWidth, platesOf, tagFont, type Measure, type Plate, type Post } from '#src/town/signs.ts';
@@ -82,13 +81,11 @@ export function Signs({
   onPick: (door: Door, o: { twice: boolean }) => void;
 }) {
   const menuAt = useMenuAt();
-  // Zoomed out, the HQ's places (Help, Unread, Tasks, Settings) show no plate: theirs would pile on each other by the HQ's own.
-  const plated = scale >= 1 ? doors : doors.filter((d) => !isPlace(d.key));
-  const posts = plated.flatMap((d): Post[] => {
+  const posts = doors.flatMap((d): Post[] => {
     const [s, house, box] = [signs[d.key], boxes.get(`house:${d.key}`), boxes.get(`sign:${d.key}`)];
     if (!s || !house || !box) return [];
     const [roof, marks] = [boxes.get(`eave:${d.key}`)?.y, marksOf(s).map((m) => m.text)];
-    return [{ key: d.key, box, room: house.w, row: d.row ?? d.front, roof, name: s.name, short: s.short, sub: s.sub, marks }];
+    return [{ key: d.key, box, room: house.w, row: d.front, roof, name: s.name, short: s.short, sub: s.sub, marks }];
   });
   const plates = new Map(platesOf(posts, scale, measure).map((p) => [p.key, p]));
   return doors.map((d) => {
@@ -96,7 +93,7 @@ export function Signs({
     const house = boxes.get(`house:${d.key}`);
     const plate = plates.get(d.key);
     if (!s || !house) return null;
-    const drags = s.page ?? s.drags;
+    const drags = s.page;
     const label = [s.name, s.sub].filter(Boolean).join(' · ');
     return (
       // Tab reaches each building, Enter or Space goes there, as a click does; its name is its tooltip.

@@ -1,6 +1,6 @@
 import type { Person as BoardPerson } from '@handline/client';
 import { describe, expect, it } from 'vitest';
-import { BOARD, cityOf } from '#src/town/city.ts';
+import { cityOf, HQ } from '#src/town/city.ts';
 import { onSquares } from '#src/town/ground.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { officeOf } from '#src/town/officeWork.ts';
@@ -63,14 +63,18 @@ describe('the other people of the board', () => {
     expect(cast.spots.some((s) => s.person.other)).toBe(false);
   });
 
-  it('stand apart on the pavement by the HQ, clear of the notice board, the first telling those with no room', () => {
+  it('stand apart on the pavement of the HQ, two on each side of its door, the first telling those with no room', () => {
     const city = cityOf([team('search')]);
-    const { stops } = cityRoom(city);
-    const board = stops.find((s) => s.key === BOARD)!;
-    const spots = spotsByHq(stops);
+    const { doors } = cityRoom(city);
+    const hq = doors.find((d) => d.key === HQ)!;
+    const spots = spotsByHq(doors);
     expect(spots).toHaveLength(4);
-    const [first, last] = [city.spine[0].x * U, (city.spine[0].x + city.spine[0].w) * U];
-    for (const [x] of spots) expect(x > first && x < last && (x < board.x0 || x > board.x1)).toBe(true);
+    const lot = city.lots.find((l) => l.key === HQ)!;
+    for (const [x, z] of spots) {
+      expect(x > lot.x * U && x < (lot.x + lot.w) * U && (x < hq.x0 || x > hq.x1)).toBe(true);
+      expect(z).toBeGreaterThan(hq.front);
+    }
+    expect(spots.filter(([x]) => x < hq.x0)).toHaveLength(2);
     const by = othersByHq(
       Array.from({ length: 6 }, (_, i) => person(`p${i}`)),
       'me',

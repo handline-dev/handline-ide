@@ -3,6 +3,7 @@
 import type { Action, Node, Tab, Target } from '#src/layout/tree.ts';
 import { panes } from '#src/layout/tree.ts';
 import { isTab } from '#src/layout/webFrom.ts';
+import { isDeskId } from '#src/town/deskTab.ts';
 import { reduceWindows, sideOf, type WindowAction, type Windows } from '#src/town/windows.ts';
 
 /** What the nearby window shows, the thing beside the founder (near.ts) or a board's pick, as the tab it is; pinned, it keeps its `id`. */
@@ -53,10 +54,12 @@ export function throughPreview(w: Windows, a: WindowAction, p: Preview): { act: 
   const tree = (action: Action): WindowAction => ({ type: 'tree', action });
   const keepAt = (to: Target) => tree({ type: 'open', opens: p.tab.opens, title: p.tab.title, id, to });
   if ((t?.type === 'select' || t?.type === 'closeTab') && t.tab === id) return { act: null, shut: t.type !== 'select' };
-  if (t?.type === 'keep' && t.tab === id) return { act: keepAt({ pane: p.pane }), shut: false };
+  // The desk's goes for this stop as it is kept: it would stay up over a tab that held its page already.
+  const kept = (to: Target) => ({ act: keepAt(to), shut: isDeskId(id) });
+  if (t?.type === 'keep' && t.tab === id) return kept({ pane: p.pane });
   if (t?.type === 'move' && (t.tab === id || t.tabs?.includes(id))) {
     const rest = (t.tabs ?? [t.tab]).filter((x) => x !== id);
-    if (!rest.length) return { act: keepAt(t.to), shut: false };
+    if (!rest.length) return kept(t.to);
     return { act: tree({ ...t, tabs: rest, tab: t.tab === id ? rest[0] : t.tab }), shut: false };
   }
   if (a.type === 'place' && 'tabs' in a.what && a.what.tabs.includes(id)) {

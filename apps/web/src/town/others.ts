@@ -4,7 +4,7 @@ import { useRead } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Person as BoardPerson } from '@handline/client';
 import { useMemo } from 'react';
-import { BOARD, SETTINGS, type City } from '#src/town/city.ts';
+import { HQ, type City } from '#src/town/city.ts';
 import type { Sprite } from '#src/town/cover.ts';
 import type { Ground } from '#src/town/founder.tsx';
 import type { House, Person } from '#src/town/model.ts';
@@ -55,16 +55,26 @@ export function useWithOthers(house: House, on: boolean): House {
   }, [house, on, people, me]);
 }
 
-/** How far apart two by the HQ stand, and one from the notice board, in metres. */
+/** How far apart two by the HQ stand, one from its doorway, and all of them from its front, in metres. */
 const APART = 0.67;
+const FROM_DOOR = 0.45;
+const FROM_FRONT = 0.8;
 
-/** Where people stand by the HQ, side by side on its pavement clear of its door: two between its Settings post and its notice board, then
- *  two past the board. */
-export function spotsByHq(stops: readonly Door[]): Spot[] {
-  const [settings, board] = [SETTINGS, BOARD].map((key) => stops.find((s) => s.key === key));
-  if (!settings || !board) return [];
-  const past = board.x1 + APART / 2;
-  return [settings.x1 + APART, settings.x1 + APART * 2, past, past + APART].map((x) => [x, settings.front]);
+/** Where people stand by the HQ: on its own pavement, two on each side of its door and clear of it, the nearer ones first. */
+export function spotsByHq(doors: readonly Door[]): Spot[] {
+  const hq = doors.find((d) => d.key === HQ);
+  if (!hq) return [];
+  // Out from the front, and along it: the HQ may stand turned.
+  const [ax, az] = [hq.at[0] - hq.in[0], hq.at[1] - hq.in[1]];
+  const far = Math.hypot(ax, az);
+  const [nx, nz] = [ax / far, az / far];
+  const half = (hq.x1 - hq.x0) / 2;
+  return [0, 1].flatMap((n) =>
+    [-1, 1].map((side): Spot => {
+      const along = side * (half + FROM_DOOR + n * APART);
+      return [hq.in[0] + nx * FROM_FRONT + nz * along, hq.in[1] + nz * FROM_FRONT + nx * along];
+    }),
+  );
 }
 
 /** One by the HQ, where they stand and the name under them. */
@@ -78,8 +88,8 @@ export function standingByHq(by: readonly ByHq[], spots: readonly Spot[]): Stand
     .map((o, i) => ({ ...o, at: spots[i], name: i === 0 && more > 0 ? `${o.person.name} +${more} more` : o.person.name }));
 }
 
-/** Who stands by the HQ of `city`, whose things on the pavement are `stops`. */
-export function useByHq(city: City, stops: readonly Door[]): StandsByHq[] {
+/** Who stands by the HQ of `city`, whose doors are `doors`. */
+export function useByHq(city: City, doors: readonly Door[]): StandsByHq[] {
   const people = useBoardPeople();
   const me = useMe();
   return useMemo(() => {
@@ -88,8 +98,8 @@ export function useByHq(city: City, stops: readonly Door[]): StandsByHq[] {
       me,
       city.lots.map((l) => l.key),
     );
-    return standingByHq(by, spotsByHq(stops));
-  }, [people, me, city, stops]);
+    return standingByHq(by, spotsByHq(doors));
+  }, [people, me, city, doors]);
 }
 
 /** Those by the HQ as drawn with the founder `me`, each standing still: who is `behind` them, and who is `before`. */

@@ -1,8 +1,7 @@
 // The city in metres, built from boxes and cylinders as the office is (scene3d.ts draws it): city.ts's layout, a tile to U metres, with
 // each workspace a building as wide as its team, a window per seat lit while that agent works and red while it is stopped on a fault, the
-// town's own places (landmarks.ts), the building site where a new team is added (site.ts), and the street things between them.
-import { BOARD, CITY_PITCH, footprint, HELP, HQ, MAIL, SETTINGS, SITE, type Area, type City, type Lot, type Turn } from '#src/town/city.ts';
-import { helpPost, mailbox, noticeBoard, settingsPost } from '#src/town/landmarks.ts';
+// the building site where a new team is added (site.ts), and the street things between them.
+import { CITY_PITCH, footprint, HQ, SITE, type Area, type City, type Lot, type Turn } from '#src/town/city.ts';
 import { atWork } from '#src/town/motion.ts';
 import { SCREEN_DARK, STOPPED_GLOW } from '#src/town/palette.ts';
 import { DOOR, pen, SQUARE, type Kind, type Put, type Room } from '#src/town/room.ts';
@@ -37,9 +36,6 @@ const LOOKS: { wall: RGB; roof: RGB; brick: boolean }[] = [
   { wall: [150, 96, 78], roof: [86, 74, 70], brick: true },
   { wall: [186, 204, 196], roof: [110, 120, 124], brick: false },
 ];
-
-/** What the city shows that changes as the founder works: whether any agent wrote to the founder unread. */
-export type Live = { mail: boolean };
 
 /** A building on a lot, its front at z = `front`, named `name` on the sign over its door; `lit[k]` lights window k. */
 function building({ put, lot, front }: { put: Put; lot: Lot; front: number }) {
@@ -206,41 +202,12 @@ export type Door = {
   front: number;
   /** Which way its front faces, in quarter turns from the camera's (city.ts). */
   turn?: Turn;
-  /** The row of buildings its sign stands in, when not the one its front is: a thing on a building's pavement is named in that
-   *  building's row, so their names make room for each other. */
-  row?: number;
 };
-/** `stops`: where the founder stands before what has no doorway to go through (the building site's board, the HQ's mailbox, notice
- *  board, help post and Settings post), as before a door. */
+/** `stops`: where the founder stands before what has no doorway to go through (the building site's board), as before a door. */
 export type CityRoom = Room & { doors: Door[]; stops: Door[] };
 
 /** How far into its doorway (doorway.ts) the founder stands, in metres, between going in and coming out. */
 const INSIDE = 0.3;
-
-/** The spot before a thing standing at x whose front is at z: where the founder stands to use it. */
-const stopAt = ({ key, x, z, half, row }: { key: string; x: number; z: number; half: number; row?: number }): Door => {
-  const at: [number, number] = [x, z + 0.45];
-  return { key, at, in: at, inside: at, out: at, x0: x - half, x1: x + half, front: z, row };
-};
-
-/** On the HQ's pavement, its front at z = `front`, from x0 to x1: the help post left of its door and the mailbox right of it, so their
- *  signs and the mailbox's count stand clear of each other; and the Settings post and the notice board before its square, past the
- *  HQ's right end. */
-function hqPavement({ put, span: [x0, x1], front, live }: { put: Put; span: [number, number]; front: number; live: Live }): Door[] {
-  const mid = (x0 + x1) / 2;
-  const z = front + 0.85;
-  const [help, mail, settings, board] = [mid - 1.2, mid + 1.1, x1 + 0.6, x1 + 3.5];
-  helpPost({ put, key: HELP, at: [help, z], y: CURB });
-  settingsPost({ put, key: SETTINGS, at: [settings, z], y: CURB });
-  mailbox({ put, key: MAIL, at: [mail, z], y: CURB, flag: live.mail });
-  noticeBoard({ put, key: BOARD, at: [board, z], y: CURB });
-  return [
-    stopAt({ key: HELP, x: help, z: z + 0.09, half: 0.3, row: front }),
-    stopAt({ key: MAIL, x: mail, z: z + 0.13, half: 0.2, row: front }),
-    stopAt({ key: SETTINGS, x: settings, z: z + 0.09, half: 0.3, row: front }),
-    stopAt({ key: BOARD, x: board, z: z + 0.06, half: 0.6, row: front }),
-  ];
-}
 
 const PAVING: RGB = [150, 152, 160];
 const STONE_RIM: RGB = [196, 198, 204];
@@ -357,7 +324,7 @@ function runs(tiles: Area[]): Area[] {
 
 /** The whole city: grass under everything, the roads (roadsArt.ts) and a path to each door, the HQ and the houses where they stand and
  *  turned as they are, the squares' fountains, the hamlets' campfires, lamps, and benches. Trees stand round the rim (yard.ts). */
-export function cityRoom(city: City, live: Live = { mail: false }): CityRoom {
+export function cityRoom(city: City): CityRoom {
   const { blocks, put } = pen();
   const [W, D] = [city.w * U, city.h * U];
   put({ from: [0, -0.02, 0], to: [W, CURB + 0.02, D], kind: 'grass' });
@@ -399,7 +366,6 @@ export function cityRoom(city: City, live: Live = { mail: false }): CityRoom {
       front,
       turn: l.turn,
     });
-    if (l.key === HQ) stops.push(...hqPavement({ put, span: [l.x * U, (l.x + l.w) * U], front, live }));
   }
   const site = city.site;
   const [sx0, sx1] = [site.x * U + 0.15, (site.x + site.w) * U - 0.15];

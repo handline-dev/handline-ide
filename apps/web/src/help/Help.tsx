@@ -1,5 +1,5 @@
 // Help: the first steps, the keys, what is new and where to send feedback; each mark explains itself on click. A tab of its own in the IDE, a town window in the town, opened from
-// the sidebar's foot or the city's help post.
+// the sidebar's foot or the founder's desk in the town.
 import { keyLabel, keysOf, releasesPage, SHORTCUTS, type ShortcutId } from '@handline/app-core/shared';
 import { ArrowUpRight, MessageSquare } from 'lucide-react';
 import type { ReactNode } from 'react';
