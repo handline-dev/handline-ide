@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/kit/joined"
@@ -82,10 +81,7 @@ func TestACodexModelADeviceLacks(t *testing.T) {
 	}
 	gitIn(t, folder, "init", "-q", "-b", "main")
 	gitIn(t, folder, "commit", "-q", "--allow-empty", "-m", "first")
-	waitFor(t, "the session's start", func() bool {
-		_, err := c.Master.Call("session.start", map[string]any{"agent": "bob92", "repo": folder, "request_id": fmt.Sprint("model-", time.Now().UnixNano())})
-		return err == nil
-	})
+	startSession(t, c, "bob92", folder)
 	var state, detail string
 	waitFor(t, "the refused turn to stop the agent", func() bool {
 		return q.QueryRow("SELECT state, COALESCE(detail, '') FROM agent_state WHERE agent = 'a92' AND stop_kind = 'model'").Scan(&state, &detail) == nil
