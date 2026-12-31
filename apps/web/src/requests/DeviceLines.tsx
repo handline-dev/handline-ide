@@ -3,8 +3,10 @@ import { Line } from '#src/requests/Line.tsx';
 import { agentsWait, tasksWait, useLoginNeed, type LoginNeed } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { turnRow } from '@handline/app-core/requests';
-import { ArrowLeftRight, CloudOff, KeyRound } from 'lucide-react';
-import { type ReactNode } from 'react';
+import { ArrowLeftRight, CloudOff, KeyRound, RotateCw } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { toast } from '#src/ui/toast.tsx';
+import { useLoginWindow } from '#src/usage/LoginSteps.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { openTakeOver } from '#src/tools/TakeOverDialog.tsx';
 import { agoOrDate } from '@handline/app-core/shared';
@@ -25,9 +27,29 @@ export type TurnLineProps = {
   chosen?: boolean;
 };
 
-/** A login agents wait for on a device: how many wait, and the account and Log in under it. It opens the device's page. */
+/** A login that fails while its row is listed is told where the app tells failures, not in the row. */
+function useLoginFailureToast(need: LoginNeed, seen: { running?: string; full?: boolean }) {
+  const { running, full } = seen;
+  const { accounts } = useLoginNeed(need);
+  const login = useLoginWindow();
+  // The account seen logging in: a failure from before the row was shown is old news.
+  const [tried, setTried] = useState(running);
+  if (running && running !== tried) setTried(running);
+  // That account's own failure: another account may still carry an older one.
+  const last = accounts.find((a) => a.name === tried)?.login;
+  const failed = last?.state === 'failed' ? `Login failed: ${last.reason ?? ''}` : undefined;
+  useEffect(() => {
+    const account = tried;
+    if (!full || running || !failed || !account) return;
+    const again = () => void login.open({ account, vendor: need.vendor, machine: need.machine });
+    toast(failed, { tone: 'warning', ms: null, action: { label: 'Try again', icon: <RotateCw />, run: again } });
+  }, [running, failed, full]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** A login agents wait for on a device: how many wait, and the account and Log in at its corner. It opens the device's page. */
 export function LoginLine({ p, need, full, peek, word, onOpened }: TurnLineProps & { need: LoginNeed }) {
-  const { title, running, failed } = useLoginNeed(need);
+  const { title, running } = useLoginNeed(need);
+  useLoginFailureToast(need, { running: running?.name, full });
   const cluster = useCluster();
   const agents = (p as RequestsViewRow).agents?.length ?? 0;
   return (
@@ -42,12 +64,7 @@ export function LoginLine({ p, need, full, peek, word, onOpened }: TurnLineProps
       {...(full && {
         lead: '',
         wait: agoOrDate(p.last_at),
-        below: (
-          <span className="flex flex-col items-start gap-2 px-2 pb-3">
-            {failed && <span className="break-words text-danger">{failed}</span>}
-            <LoginActions need={need} />
-          </span>
-        ),
+        answers: <LoginActions need={need} />,
       })}
       opens={null}
       here={() => openSettings({ section: 'devices', device: need.machine, cluster })}
@@ -56,7 +73,7 @@ export function LoginLine({ p, need, full, peek, word, onOpened }: TurnLineProps
   );
 }
 
-/** A device offline with tasks waiting on it: how many, how long, and Take over under it. It opens the device's page. */
+/** A device offline with tasks waiting on it: how many, how long, and Take over at its corner. It opens the device's page. */
 export function OfflineLine({
   p,
   offline,
@@ -79,12 +96,10 @@ export function OfflineLine({
       {...(full && {
         lead: '',
         wait: until ?? agoOrDate(offline.since),
-        below: (
-          <span className="flex flex-col items-start gap-2 px-2 pb-3">
-            <Button variant="primary" icon={<ArrowLeftRight />} onClick={() => void openTakeOver(offline.tasks)}>
-              Take over
-            </Button>
-          </span>
+        answers: (
+          <Button variant="primary" icon={<ArrowLeftRight />} onClick={() => void openTakeOver(offline.tasks)}>
+            Take over
+          </Button>
         ),
       })}
       opens={null}

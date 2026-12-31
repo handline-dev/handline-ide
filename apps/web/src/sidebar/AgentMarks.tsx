@@ -7,7 +7,7 @@ import { useMe } from '@handline/app-react';
 import type { AgentView } from '@handline/client';
 import { Globe, ListChecks, MessageSquare, Monitor, Server } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { waitsOf } from '#src/layout/agentList.ts';
+import { holdLine, waitsOf } from '#src/layout/agentList.ts';
 import { chatOf, withAgent } from '#src/layout/kinds.tsx';
 import { useOpenTab } from '#src/layout/openTab.tsx';
 import { pageServersOf } from '#src/tools/pageServers.ts';
@@ -64,6 +64,8 @@ export function ActivityMark({ agent, act, mark }: { agent: AgentView; act: Acti
     >
       {act === 'you' ? (
         <YourTurnLine agent={agent} name={name} />
+      ) : agent.needs_you?.source === 'daemon' ? (
+        `${name}: ${holdLine(agent)}`
       ) : (
         (LINES[act]?.(name) ?? `${name} is ${ACTIVITY_WORD[act].toLowerCase()}.`)
       )}

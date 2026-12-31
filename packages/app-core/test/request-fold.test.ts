@@ -24,3 +24,15 @@ test('bundles, secrets, running runs, rows on a task and a joined Mac never fold
   assert.equal(kindOf({ ...row('1', 'settings').p, task: 4 }), null);
   assert.equal(foldTurn([row('1', 'settings', { cluster: 'mac' }), row('2', 'settings', { cluster: 'mac' })]).length, 2);
 });
+
+test('two stopped agents fold into one restart row; a lone one stays single', () => {
+  const stopped = (id: string) => ({ cluster: '', p: { source: 'stopped_agent', id, task: null, items: [] } as unknown as PendingRequest });
+  assert.deepEqual(
+    foldTurn([stopped('a'), stopped('b')]).map((f) => ('one' in f ? 'one' : f.kind)),
+    ['restart'],
+  );
+  assert.deepEqual(
+    foldTurn([stopped('a')]).map((f) => ('one' in f ? 'one' : f.kind)),
+    ['one'],
+  );
+});

@@ -142,7 +142,7 @@ export function ToastHost() {
                   type="button"
                   aria-label={t.action.label}
                   title={t.action.label}
-                  className="flex shrink-0 items-center gap-1 font-medium text-accent hover:underline [&_svg]:size-3.5"
+                  className="flex shrink-0 items-center gap-1 py-0.5 font-medium text-accent hover:underline [&_svg]:size-3.5"
                   onClick={runAction}
                 >
                   {t.action.icon}

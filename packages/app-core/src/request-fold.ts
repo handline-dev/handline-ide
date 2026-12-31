@@ -7,6 +7,7 @@ export const GROUP_LABEL: Record<string, string> = {
   context: 'Change prompts',
   hang: 'Show in Town',
   pull: 'Merge pull requests',
+  restart: 'Restart agents',
   retire: 'Retire agents',
   rules: 'Change rules',
   run: 'Run a command',
@@ -15,10 +16,11 @@ export const GROUP_LABEL: Record<string, string> = {
   settings: 'Change settings',
 };
 
-/** The kind a proposal row folds by; none for any other row, for a bundle, whose changes differ, for a run already running, for a
+/** The kind a row folds by: a stopped agent's restart or a proposal's kind; none for any other row, for a bundle, whose changes differ, for a run already running, for a
  *  secret ask, which only its own values answer, and for a run on a task, which is that task's row. */
 export const kindOf = (p: PendingRequest): string | null => {
   if ((p as RequestsViewRow).pull?.kind === 'merge') return 'pull';
+  if (p.source === 'stopped_agent') return 'restart';
   const x = p.source === 'proposal' && p.id ? (p as RequestsViewRow).proposal : undefined;
   const alone = x?.kind === 'bundle' || x?.kind === 'secret' || x?.run?.state === 'running' || p.task !== null;
   return x?.kind && !alone ? x.kind : null;
@@ -26,7 +28,7 @@ export const kindOf = (p: PendingRequest): string | null => {
 
 export type Fold<T> = { one: T } | { kind: string; rows: T[] };
 
-/** The rows in order, two or more proposals of one kind folded where the first of them stands. Rows of a joined Mac stay single. */
+/** The rows in order, two or more stopped agents or proposals of one kind folded where the first of them stands. Rows of a joined Mac stay single. */
 export function foldTurn<T extends { p: PendingRequest; cluster: string }>(rows: T[]): Fold<T>[] {
   const of = (x: T) => (x.cluster ? null : kindOf(x.p));
   const count = new Map<string, number>();

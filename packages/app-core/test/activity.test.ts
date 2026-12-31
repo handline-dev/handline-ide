@@ -21,3 +21,10 @@ test('a login is expired only for an agent in error whose account needs one, wit
   assert.equal(loginExpired({ ...agent, needs_login: {} }, accounts), false);
   assert.equal(loginExpired(agent, [{ name: 'a', login_state: 'ok' }]), false);
 });
+
+test('a stop the daemon raised reads as stopped, not as their turn', () => {
+  const needs_you = { kind: 'stuck', source: 'daemon' };
+  assert.equal(activityOf({ state: 'waiting', needs_you }), 'error');
+  assert.equal(activityOf({ state: 'queued', status, needs_you }), 'error');
+  assert.equal(activityOf({ state: 'waiting', needs_you: { kind: 'ask', source: 'agent' } }), 'you');
+});

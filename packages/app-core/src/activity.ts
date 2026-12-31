@@ -3,11 +3,11 @@ import { dotOf } from '#src/model.ts';
 
 export type DotFacts = Parameters<typeof dotOf>[0];
 export type AgentLike = { key: string; name: string; state: string } & Partial<Omit<DotFacts, 'state'>> & {
-    needs_you?: { kind: string } | null;
+    needs_you?: { kind: string; source?: string } | null;
   };
 
 /** Which mark the agent shows, from the daemon's status: working, waking (starting or restarting), asleep, you (a person must answer),
- * held (a wait by design), error (a real fault), or resting. */
+ * held (a wait by design), error (a real fault, or a stop the daemon raised for a person), or resting. */
 export type Activity = 'working' | 'waking' | 'asleep' | 'you' | 'held' | 'error' | 'resting';
 /** Each state's one word, wherever the IDE or Town names it. */
 // @sort-keys
@@ -21,6 +21,8 @@ export const ACTIVITY_WORD: Record<Activity, string> = {
   you: 'Your turn',
 };
 export function activityOf(a: Pick<AgentLike, keyof DotFacts | 'needs_you'>): Activity {
+  // A need the daemon raised is a stop, red as the chat's words for it, whatever state it left the agent in.
+  if (a.needs_you?.source === 'daemon') return 'error';
   // From the rail dot, which reads AgentView.status first: background work at the prompt is working only while the agent owes something.
   const dot = dotOf({ ...a, has_dialog: a.has_dialog ?? false });
   if (dot === 'running') return 'working';

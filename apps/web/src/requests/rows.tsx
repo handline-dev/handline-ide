@@ -1,5 +1,6 @@
 import { LoginLine, OfflineLine, type TurnLineProps } from '#src/requests/DeviceLines.tsx';
 import { Line } from '#src/requests/Line.tsx';
+import { StoppedLine } from '#src/requests/StoppedLine.tsx';
 import { useNameOf, useProposalWords, useRead, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { askerName, turnRow } from '@handline/app-core/requests';
@@ -58,6 +59,8 @@ const answersShown = (p: PendingRequest) => p.source === 'proposal' || 'pull' in
 export function TurnLine(props: TurnLineProps) {
   const offline = 'offline_device' in props.p ? (props.p as RequestsViewRow).offline_device : undefined;
   if (offline) return <OfflineLine {...props} offline={offline} />;
+  const stopped = 'stopped_agent' in props.p ? (props.p as RequestsViewRow).stopped_agent : undefined;
+  if (stopped) return <StoppedLine {...props} stopped={stopped} />;
   const need = 'login_need' in props.p ? (props.p as RequestsViewRow).login_need : undefined;
   return need ? <LoginLine {...props} need={need} /> : <AskedLine {...props} />;
 }

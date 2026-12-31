@@ -1,6 +1,7 @@
 // Proposals of one kind waiting together fold into one row of Your turn, answered at once: Deny all, Allow all (Run all for commands).
+// Stopped agents fold the same way, under Restart all.
 import { Unfold } from '#src/ui/Grow.tsx';
-import { useAnyUnread, usePending, useWrite } from '@handline/app-data';
+import { tasksWait, useAnyUnread, usePending, useWrite } from '@handline/app-data';
 import { GROUP_LABEL, turnKey } from '@handline/app-core/requests';
 import type { PendingRequest } from '@handline/client';
 import { Check, ChevronRight, Play, X } from 'lucide-react';
@@ -12,6 +13,8 @@ import { Button } from '#src/ui/Button.tsx';
 import { KindIcon } from '#src/requests/KindIcon.tsx';
 import { useKept } from '@handline/app-react';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
+import { ActivityIcon } from '#src/ui/activityIcon.tsx';
+import { RestartAll, stoppedWaits } from '#src/requests/StoppedLine.tsx';
 
 const SHUT_AT_FIRST = false;
 
@@ -24,6 +27,7 @@ export function GroupRow({ kind, rows, children }: { kind: string; rows: Pending
   const keep = useKeepPlace(open);
   const run = kind === 'run';
   const pull = kind === 'pull';
+  const restart = kind === 'restart';
   const approve = useWrite('task.ok');
   const [merging, setMerging] = useState(false);
   const mergeAll = async () => {
@@ -58,11 +62,20 @@ export function GroupRow({ kind, rows, children }: { kind: string; rows: Pending
           className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <ChevronRight size={14} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
-          <KindIcon kind={kind} className="shrink-0" />
+          {restart ? (
+            <span className="grid size-4 shrink-0 place-items-center">
+              <ActivityIcon act="error" />
+            </span>
+          ) : (
+            <KindIcon kind={kind} className="shrink-0" />
+          )}
           <span className="truncate font-medium text-fg">{GROUP_LABEL[kind] ?? kind}</span>
           <span className="shrink-0 rounded-full bg-hover px-1.5 text-xs text-muted tabular-nums">{rows.length}</span>
+          {restart && <span className="truncate text-muted">{tasksWait(stoppedWaits(rows))}</span>}
         </button>
-        {pull ? (
+        {restart ? (
+          <RestartAll rows={rows} />
+        ) : pull ? (
           <Button variant="primary" icon={<Check />} busy={merging} disabled={merging || lost} onClick={() => void mergeAll()}>
             Merge all
           </Button>
