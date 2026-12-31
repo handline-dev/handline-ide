@@ -338,10 +338,20 @@ export class ScriptCore {
 
   restartSession(s: Session, actor: Actor, { fresh }: { fresh: boolean }) {
     if (s.stop?.refuse) throw refused({ gate: 'state', reason: s.stop.refuse });
+    return this.endStop(s, () => {
+      if (s.open) this.stopSession(s, 'close', actor);
+      if (fresh) s.sessionId = null;
+      return this.startSession(s, actor, { wake: false });
+    });
+  }
+
+  /** Runs what ends an agent's stop, then tells Requests that its stopped row went. */
+  endStop<T>(s: Session, run: () => T): T {
+    const wasStopped = s.stop !== undefined;
     delete s.stop;
-    if (s.open) this.stopSession(s, 'close', actor);
-    if (fresh) s.sessionId = null;
-    return this.startSession(s, actor, { wake: false });
+    const result = run();
+    if (wasStopped) this.host.emit('for_you', 'for_you.changed', { data: {} });
+    return result;
   }
 
   stopSession(s: Session, mode: unknown, actor: Actor) {
