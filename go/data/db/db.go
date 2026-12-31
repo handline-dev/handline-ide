@@ -365,6 +365,9 @@ func ToldAhead(q Q, agent string, rid int64) (bool, error) {
 	return id == rid, err
 }
 
+// ForgetToldAhead drops the out-of-turn mark of request rid.
+func ForgetToldAhead(q Q, agent string, rid int64) error { return ClearCursor(q, aheadKey(agent, rid)) }
+
 // ForgetTold drops what agent was told, so the head is announced again to whatever session runs next.
 func ForgetTold(q Q, agent string) error {
 	if _, err := q.Exec("DELETE FROM cursors WHERE name = ? OR name LIKE ? ESCAPE '\\'", "notify:"+agent, sqltext.LikePrefix("ahead:"+agent+":")); err != nil {

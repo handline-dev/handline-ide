@@ -161,7 +161,7 @@ func (e *Env) markWritten(q db.Q, row *db.Request) {
 		return
 	}
 	must(db.MarkDelivered(q, row.ID))
-	check(db.MarkTyped(q, row.ID, e.liveSession(q, row.Target)))
+	e.noteTyped(q, row.ID, e.liveSession(q, row.Target))
 }
 
 // ReopenConfirmed puts a confirmed message of the person's back among the open requests so chat.cancel can close it: a say that the CLI

@@ -13,15 +13,23 @@ import (
 
 // Typing the tell and recording what it left behind.
 
-// recordTold is what a delivered tell leaves behind, once it is known to have landed.
-func (e *Env) recordTold(q db.Q, agent string, head *db.Request, depth int, session string, aheadOf *db.Request, parked bool) {
+// noteTyped records that request rid was written into session.
+func (e *Env) noteTyped(q db.Q, rid int64, session string) {
+	check(db.MarkTyped(q, rid, session))
+	e.NoteTyped(rid)
+}
+
+// recordTold is what a tell the send path took leaves behind. held is a write still waiting behind a running turn: it is not typed
+// until SessionWritten says so, or the landing sweep would take it as landed where the vendor keeps no transcript.
+func (e *Env) recordTold(q db.Q, agent string, head *db.Request, depth int, session string, aheadOf *db.Request, parked, held bool) {
 	more := depth - 1
 	typedInto := session // what the request was typed into: the live session when none was given; notified_session takes only what was given
 	if typedInto == "" {
 		typedInto = e.liveSession(q, agent)
 	}
-	check(db.MarkTyped(q, head.ID, typedInto))
-	e.NoteTyped(head.ID)
+	if !held {
+		e.noteTyped(q, head.ID, typedInto)
+	}
 	if aheadOf == nil {
 		check(db.SetCursor(q, "notify:"+agent, head.ID))
 		check(db.SetNotifiedSession(q, agent, session))
@@ -95,12 +103,13 @@ func (e *Env) tellBatch(q db.Q, agent string, batch []*db.Request, depth int, ah
 			if aheadOf == nil {
 				told = session
 			}
-			e.recordTold(q, agent, r, depth, told, aheadOf, parked)
+			e.recordTold(q, agent, r, depth, told, aheadOf, parked, state == Held)
 			continue
 		}
 		// Told with the first, to the session that is running: becoming the head is not news.
-		check(db.MarkTyped(q, r.ID, session))
-		e.NoteTyped(r.ID)
+		if state != Held {
+			e.noteTyped(q, r.ID, session)
+		}
 		check(db.MarkToldAhead(q, agent, r.ID, requestIDs(must(db.QueuedFor(q, agent)))))
 		must(db.AddEvent(q, agent, "notified", db.KV{K: "request_id", V: r.ID}, db.KV{K: "more_waiting", V: depth - 1}))
 		e.log("  %s: told about request %d (batched with request %d)", agent, r.ID, live[0].ID)
@@ -144,7 +153,8 @@ func (e *Env) WaitingPrompt(q db.Q, agent string) (text string, owed Owed, ok bo
 			if session == "" { // a fresh start: its id is the live session's
 				session = e.liveSession(q, agent)
 			}
-			e.recordTold(q, agent, head, depth, session, nil, false)
+			const held = false // a session took it as its prompt
+			e.recordTold(q, agent, head, depth, session, nil, notParked, held)
 			// A say stays queued for the landing sweep, unless nothing will show it: a launch held at a screen.
 			if head.Kind.String == "say" && settled {
 				e.FinishSay(q, head)

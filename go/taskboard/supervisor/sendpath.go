@@ -205,6 +205,9 @@ func (e *Env) SessionConfirmed(q db.Q, agent, op string) (err error) {
 		if row == nil || row.LandedAt.Valid {
 			continue
 		}
+		if !row.TypedAt.Valid { // held until now, and written by a port that reports only the echo
+			check(db.MarkTyped(q, rid, e.liveSession(q, agent)))
+		}
 		check(db.MarkSeenLanded(q, rid))
 		must(db.AddEvent(q, agent, "landed", db.KV{K: "request_id", V: rid}))
 	}
@@ -239,7 +242,8 @@ func (e *Env) ResumeSends(q db.Q, agent string, rewatch func(op string, written 
 			check(db.ClearCursor(q, key))
 			rids := ridsOfOp(l.op)
 			for _, rid := range rids {
-				check(db.ClearDelivered(q, rid))
+				e.oweAgain(q, agent, rid)
+				check(db.ForgetToldAhead(q, agent, rid)) // held behind an open head, it would count as told once that head ends
 			}
 			if len(rids) == 1 && e.openSession(agent, stateOf(q, agent)) && e.structuredAgent(agent) {
 				row := must(db.GetRequest(q, rids[0]))

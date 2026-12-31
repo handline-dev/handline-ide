@@ -203,6 +203,83 @@ func TestDeliverQueuedHoldsATaskBehindTheRunningTurn(t *testing.T) {
 	}
 }
 
+// A vendor that keeps no transcript lands what was typed at once, so a task still held behind a turn must not count as typed.
+func TestAHeldTaskIsNotLandedUntilItIsWritten(t *testing.T) {
+	r, fa := structuredRig(t)
+	fa.state = delivery.Queued
+	bob := r.k("bob")
+	r.must(db.SetAccount(r.DB, bob, "acct", "recorded"))
+	a, b := r.ask(r.k("human"), bob, "one", "task"), r.ask(r.k("human"), bob, "two", "task")
+	_, err := r.DeliverQueued(r.DB, bob)
+	r.must(err)
+	r.must(r.LandingSweep(r.DB, bob))
+	for _, rid := range []int64{a, b} {
+		if row, _ := db.GetRequest(r.DB, rid); row.State != "queued" || row.LandedAt.Valid {
+			t.Fatalf("landed before it was written: %+v", row)
+		}
+	}
+	op := requestOp(a, b)
+	if v, _ := db.Cursor(r.DB, ledgerKey(bob, op)); v != sendHeld {
+		t.Fatalf("the held write lost its ledger entry: %d", v)
+	}
+	r.must(r.WriteHeld(bob, op, func() error { return nil }))
+	r.must(r.LandingSweep(r.DB, bob))
+	for _, rid := range []int64{a, b} {
+		if row, _ := db.GetRequest(r.DB, rid); !row.LandedAt.Valid {
+			t.Fatalf("written and not landed: %+v", row)
+		}
+	}
+}
+
+func TestAHeldTaskTheEchoConfirmsIsStampedTyped(t *testing.T) {
+	r, fa := structuredRig(t)
+	fa.state = delivery.Queued
+	bob := r.k("bob")
+	rid := r.ask(r.k("human"), bob, "one", "task")
+	_, err := r.DeliverQueued(r.DB, bob)
+	r.must(err)
+	r.must(r.SessionConfirmed(r.DB, bob, requestOp(rid)))
+	if row, _ := db.GetRequest(r.DB, rid); !row.TypedAt.Valid || !row.LandedAt.Valid {
+		t.Fatalf("%+v", row)
+	}
+}
+
+func TestARestartForgetsThatATaskHeldBehindTheHeadWasTold(t *testing.T) {
+	r, fa := structuredRig(t)
+	bob := r.k("bob")
+	r.ask(r.k("human"), bob, "one", "task")
+	_, err := r.DeliverQueued(r.DB, bob)
+	r.must(err)
+	fa.state = delivery.Queued
+	rid := r.ask(r.k("human"), bob, "two", "task")
+	_, err = r.DeliverQueued(r.DB, bob)
+	r.must(err)
+	if told, _ := db.ToldAhead(r.DB, bob, rid); !told {
+		t.Fatalf("not held behind the head: %+v", fa.sent)
+	}
+	r.must(r.ResumeSends(r.DB, bob, nil))
+	if told, _ := db.ToldAhead(r.DB, bob, rid); told {
+		t.Fatal("a task that was never written still counts as told")
+	}
+}
+
+func TestAHeldTaskIsToldAgainAfterADaemonRestart(t *testing.T) {
+	r, fa := structuredRig(t)
+	fa.state = delivery.Queued
+	bob := r.k("bob")
+	r.must(db.SetTerminal(r.DB, bob, "%bob", "/w/bob"))
+	rid := r.ask(r.k("human"), bob, "one", "task")
+	_, err := r.DeliverQueued(r.DB, bob)
+	r.must(err)
+	r.must(r.ResumeSends(r.DB, bob, nil))
+	fa.state, fa.seen = delivery.Sent, nil // the new daemon's port holds nothing
+	_, err = r.DeliverQueued(r.DB, bob)
+	r.must(err)
+	if len(fa.sent) != 2 || fa.sent[1].op != requestOp(rid) {
+		t.Fatalf("the held task was not told again: %+v", fa.sent)
+	}
+}
+
 func TestNoticesAndCancelsGoThroughTheSendPath(t *testing.T) {
 	r, fa := structuredRig(t)
 	if ok, _ := r.TypeNotice(r.DB, r.k(("bob")), "a line"); !ok {
