@@ -3,8 +3,38 @@
   "globalPassThroughEnv": ["TMPDIR", "HANDLINE_AGENT"],
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
-    "test": {},
-    "typecheck": {},
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
+    "test": {
+      "dependsOn": ["transit"]
+    },
+    "typecheck": {
+      "dependsOn": ["transit"]
+    },
+    "@handline/web#test": {
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/electron/src/preload.ts"]
+    },
+    "@handline/phone#test": {
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/web/public/town/**"]
+    },
+    "@handline/app-data#test": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/**/*.ts",
+        "$TURBO_ROOT$/apps/web/**/*.tsx",
+        "$TURBO_ROOT$/apps/phone/**/*.ts",
+        "$TURBO_ROOT$/apps/phone/**/*.tsx",
+        "!$TURBO_ROOT$/apps/*/node_modules/**"
+      ]
+    },
+    "@handline/config#test": {
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/*/eslint.config.js", "$TURBO_ROOT$/packages/*/eslint.config.js"]
+    },
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
