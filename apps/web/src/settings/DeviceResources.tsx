@@ -7,7 +7,7 @@ import { hotTone } from '#src/settings/ClusterList.tsx';
 import type { Node } from '@handline/client';
 import { CpuMenu } from '#src/settings/CpuMenu.tsx';
 import { CpuWait } from '#src/settings/DeviceCpuWait.tsx';
-import type { DeviceRow, useDevices } from '#src/settings/data/devices.ts';
+import { cpuLimitOf, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 import { Block } from '#src/settings/Meter.tsx';
 import { Bar, toneOf, type Tone } from '#src/ui/Meter.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
@@ -99,8 +99,8 @@ export function DeviceResources({
                 of={node?.cores ? `${node.cores} cores` : null}
                 share={Math.min(100, cpu)}
                 tone={hotTone(cpu)}
-                mark={row.node?.cpu_limit_pct ?? undefined}
-                limit={row.may.includes('switch') && <LimitMenu row={row} q={q} />}
+                mark={cpuLimitOf(row)}
+                limit={<LimitMenu row={row} q={q} />}
               />
             )}
             {mem !== null && (
@@ -134,9 +134,9 @@ export function DeviceResources({
   );
 }
 
-/** The CPU limit, always at hand on the CPU box. */
+/** The CPU limit, always at hand on the CPU box; words only for a device the caller may not change. */
 function LimitMenu({ row, q }: { row: DeviceRow; q: ReturnType<typeof useDevices> }) {
-  const limit = row.node?.cpu_limit_pct;
+  if (!row.may.includes('switch')) return <span className="text-xs text-muted">Limit {cpuLimitOf(row)}%</span>;
   return (
     <CpuMenu
       row={row}
@@ -147,7 +147,7 @@ function LimitMenu({ row, q }: { row: DeviceRow; q: ReturnType<typeof useDevices
           disabled={q.pending === `cpu_limit_pct:${row.id}`}
           className="flex items-center gap-0.5 rounded-sm text-xs text-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-accent"
         >
-          {limit ? `Limit ${limit}%` : 'No limit'}
+          Limit {cpuLimitOf(row)}%
           <ChevronDown size={12} aria-hidden />
         </button>
       }

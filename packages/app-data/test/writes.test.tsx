@@ -299,7 +299,7 @@ describe('writes', () => {
     await until(() => qc.getQueryData<{ values: { push_sound: boolean } }>(key)!.values.push_sound === false, 'the edit');
   });
 
-  it("a machine's cellular and CPU limits show on its own row at once; a limit's reset is no limit", async () => {
+  it("a machine's cellular and CPU limits show on its own row at once; a CPU limit's reset is its default", async () => {
     const store = openStore(stubClient(() => new Promise(() => {})));
     const w = probe(() => useWrite('setting.set'));
     const { qc } = await mount(store, w.node);
@@ -318,7 +318,7 @@ describe('writes', () => {
     await until(() => rows()[1].cpu_limit_pct === 25, 'the limit');
     expect(rows()[0]).toMatchObject({ cellular_limit: true, cpu_limit_pct: 50 });
     act(() => w.get().mutate({ key: 'cpu_limit_pct', reset: true, device: '' }));
-    await until(() => rows()[0].cpu_limit_pct === null, 'no limit on the master');
+    await until(() => rows()[0].cpu_limit_pct === 90, 'the default limit on the master');
     expect(rows()[1].cpu_limit_pct).toBe(25);
   });
 

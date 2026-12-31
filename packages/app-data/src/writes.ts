@@ -27,7 +27,7 @@ import { deviceWrites } from '#src/device-writes.ts';
 import { classify, isRefused, isSettled } from '#src/errors.ts';
 import { noteSettled, promptSettledKey, settledOf } from '#src/settled.ts';
 import { viewAfterLater } from '#src/later-view.ts';
-import { APP_WRITES, RpcError, type WriteKind } from '@handline/client';
+import { APP_WRITES, RpcError, SETTINGS, type WriteKind } from '@handline/client';
 import { officeVersion } from '#src/office-version.ts';
 import { keyOf, qk } from '#src/reads.ts';
 import { placeWrites } from '#src/place-writes.ts';
@@ -194,7 +194,7 @@ const onNode = (key: unknown, device: unknown): device is string =>
 
 const isNode = (n: Node, device: string) => (device ? n.id === device || n.device === device : n.self);
 
-/** A machine's CPU limit (null for none) or cellular limit on its row; '' is the master's own. */
+/** A machine's CPU limit or cellular limit on its row; '' is the master's own. */
 const changeNode = (c: Ctx, device: string, change: Partial<Pick<Node, 'cpu_limit_pct' | 'cellular_limit'>>) =>
   edit<List<'nodes', Node>>({
     qc: c.qc,
@@ -234,8 +234,9 @@ const settings: Record<string, Patch> = {
     },
     patch: (c, p) => {
       const { key, value, reset, comment: _c, request_id: _r, ...scope } = as<Record<string, unknown>>(p);
-      // A CPU limit's reset is no limit.
-      if (onNode(key, scope.device) && (!reset || key === 'cpu_limit_pct')) changeNode(c, scope.device, { [key as string]: value ?? null });
+      // A CPU limit's reset is its default.
+      if (onNode(key, scope.device) && (!reset || key === 'cpu_limit_pct'))
+        changeNode(c, scope.device, { [key as string]: value ?? SETTINGS.cpu_limit_pct.default });
       if (reset) return;
       // An account's value shows at once on its row.
       if (typeof scope.account === 'string')

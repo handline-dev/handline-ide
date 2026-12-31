@@ -1,7 +1,7 @@
 // Settings > Devices: one list of every device, the master's own Mac first. A Mac's or a server's row joins its paired device (devices.list)
 // with its node (node.status: online, what stops it).
 import { useSetOne } from '#src/settings/data/setOne.ts';
-import type { Device, Node, SettingValue } from '@handline/client';
+import { SETTINGS, type Device, type Node, type SettingValue } from '@handline/client';
 import { useAgents, usePending, useRead, isSettled, useWrite, why, useTaskDevice } from '@handline/app-data';
 import { passesByItself } from '@handline/app-core/devices';
 import { useHello, useThisDevice } from '@handline/app-react';
@@ -19,10 +19,10 @@ export const MASTER = 'master';
 /** One per row. A runner the master has not heard yet is starting. */
 export type State = 'online' | 'offline' | 'starting' | 'connected' | 'seen';
 
-/** A CPU limit in percent, one of the values settings.list allows; null for none. */
-export type CpuLimit = number | null;
-
 export type Control = NonNullable<Device['may']>[number];
+
+/** The CPU limit in force on a row's machine; the default for a row with no node, or whose daemon is too old to say. */
+export const cpuLimitOf = (row: DeviceRow): number => row.node?.cpu_limit_pct ?? SETTINGS.cpu_limit_pct.default;
 
 export type DeviceRow = {
   /** The paired device's id; the master's node id while devices.list names no device for it (isPaired). */
@@ -209,8 +209,8 @@ export function useDevices() {
     opts: { me, here, onMaster: useOnMaster(), owner },
   });
   const pending = usePendingOf(rows);
-  /** A machine's CPU limit on its node; null puts it back to its default. */
-  const setCpu = (row: DeviceRow, value: SettingValue<'cpu_limit_pct'> | null) =>
+  /** A machine's CPU limit on its node. */
+  const setCpu = (row: DeviceRow, value: SettingValue<'cpu_limit_pct'>) =>
     said(() => {
       const node = row.node?.id ?? (row.master ? '' : null);
       if (node === null) return Promise.reject(new Error(`${row.name} has not joined yet`));
@@ -226,8 +226,8 @@ export function useDevices() {
     /** The cluster's newest version when newer than the master's build, else ''. */
     newest: nodes.data?.newest ?? '',
     pushPlatforms: list.data?.push_platforms ?? [],
-    /** The share of the machine's CPU new sessions may push it to; null for no limit. */
-    setCpuLimit: (row: DeviceRow, pct: CpuLimit) => setCpu(row, pct),
+    /** The share of the machine's CPU new sessions may push it to, one of the values settings.list allows. */
+    setCpuLimit: (row: DeviceRow, pct: SettingValue<'cpu_limit_pct'>) => setCpu(row, pct),
     canRename: (row: DeviceRow) => row.may.includes('rename'),
     rename: (row: DeviceRow, name: string) => said(() => rename.mutateAsync({ device: row.id, name })),
     revoke: (id: string) => said(() => revoke.mutateAsync({ device: id })),
