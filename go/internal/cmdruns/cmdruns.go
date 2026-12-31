@@ -86,6 +86,10 @@ type Run struct {
 	Carried int64  `json:"carried,omitempty"`
 	// Secrets is the file of each secret a run proposal's command was given, by name: its values are masked in what is told and kept.
 	Secrets map[string]string `json:"secrets,omitempty"`
+	// Device is the device row of the runner the window opened on, "" for this machine. RemovedDevice is the name that device had when
+	// its removal stopped the run, "" when not kept.
+	Device        string  `json:"device,omitempty"`
+	RemovedDevice *string `json:"removed_device,omitempty"`
 }
 
 // Tag is what the window carries to tell it from a later pane with the same id.
@@ -102,7 +106,12 @@ func (r Run) Seconds() int64 {
 // StartWith records agent's run of command for block in terminal, replacing the one the block had, with the secrets in files (name to
 // file, secrets.RunFiles).
 func StartWith(q db.Q, b Block, terminal, agent, command string, started int64, files map[string]string) (Run, error) {
-	r := Run{Block: b.String(), Terminal: terminal, Agent: agent, Command: command, Started: started, State: "running", Secrets: files}
+	return StartOn(q, b, terminal, agent, command, started, files, "")
+}
+
+// StartOn is StartWith for a window on the runner whose device row is device: the run ends if that device is removed.
+func StartOn(q db.Q, b Block, terminal, agent, command string, started int64, files map[string]string, device string) (Run, error) {
+	r := Run{Block: b.String(), Terminal: terminal, Agent: agent, Command: command, Started: started, State: "running", Secrets: files, Device: device}
 	enc, _ := json.Marshal(r)
 	return r, db.SetMetaAt(q, prefix+r.Block, string(enc), started)
 }
@@ -216,6 +225,9 @@ func Settle(d *sql.DB, host func() (panes map[string]term.PaneRun, answered func
 	if err != nil {
 		return err
 	}
+	if err := db.PruneRemovedDevices(d, now-keep); err != nil {
+		return err
+	}
 	var panes map[string]term.PaneRun
 	var answered func(string) bool
 	if slices.ContainsFunc(runs, func(r Run) bool { return r.State == "running" }) {
@@ -229,6 +241,19 @@ func Settle(d *sql.DB, host func() (panes map[string]term.PaneRun, answered func
 				}
 			}
 			continue
+		}
+		if r.Device != "" { // its device was removed: a rejoined node is another device
+			gone, name, err := db.DeviceRemoval(d, r.Device)
+			if err != nil {
+				return err
+			}
+			if gone {
+				r.State, r.Ended, r.RemovedDevice = "stopped", now, &name
+				if err := end(d, r, now, ended); err != nil {
+					return err
+				}
+				continue
+			}
 		}
 		if panes == nil || answered != nil && !answered(r.Terminal) {
 			continue

@@ -63,6 +63,9 @@ func runView(r cmdruns.Run) map[string]any {
 	if r.State != "running" && r.Ended > 0 {
 		m["ended_at"] = stamp(r.Ended)
 	}
+	if r.RemovedDevice != nil {
+		m["removed_device"] = *r.RemovedDevice
+	}
 	if b, ok := cmdruns.ParseBlock(r.Block); ok && b.Owner == cmdruns.ByProposal {
 		m["proposal"] = b.Message
 	}

@@ -230,6 +230,14 @@ func (e *Env) checkAttachHandle(handle string) error {
 	if !remote {
 		return e.checkLocalAttachHandle(handle)
 	}
+	// a run its device's removal ended has no host to ask: the tab keeps what it last heard
+	last, err := lastRun(e.DB, handle)
+	if err != nil {
+		return err
+	}
+	if last != nil && last.RemovedDevice != nil {
+		return notFound("no terminal "+handle, "terminal", handle)
+	}
 	if e.RunnerTerminals == nil {
 		return rpc.Refused("the terminal host could not be reached", "state", "")
 	}

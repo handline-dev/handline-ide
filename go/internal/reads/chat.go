@@ -280,9 +280,17 @@ func runMaps(runs []cmdruns.Run) []any {
 		if r.Output != "" {
 			m["output"] = r.Output
 		}
+		addRemovedDevice(m, r)
 		out = append(out, m)
 	}
 	return out
+}
+
+// addRemovedDevice sets removed_device on a run's view when its device's removal stopped it.
+func addRemovedDevice(view map[string]any, r cmdruns.Run) {
+	if r.RemovedDevice != nil {
+		view["removed_device"] = *r.RemovedDevice
+	}
 }
 
 func (c *chat) messagesOf(rs []row) ([]any, error) {

@@ -249,30 +249,6 @@ func (e *Env) SettleRuns() error {
 	return cmdruns.Settle(e.DB, e.RunsAnswered, cmdruns.Now(), cmdruns.Telling(e.Tail))
 }
 
-// createRun opens the run's window and writes its row in q; a row that cannot be written closes the window.
-func (e *Env) createRun(q db.Q, host term.Shells, agent, cwd, command string, block cmdruns.Block, secretFiles map[string]string) (string, func(), error) {
-	runner, can := host.(term.Runs)
-	if !can {
-		return "", nil, rpc.Refused("the terminal host ("+e.Backend().Name()+") cannot run a command", "unsupported", "")
-	}
-	started := cmdruns.Now()
-	const keepDone = true
-	handle, why := runner.CreateRun(cwd, agent+"-run", agent, cmdruns.Run{Block: block.String(), Started: started}.Tag(), secretsPrelude(secretFiles), command, keepDone)
-	if handle == "" {
-		return "", nil, rpc.Refused("no shell was opened: "+why, "state", "")
-	}
-	undo := func() {
-		if h, ok := host.(term.Host); ok { // a window with no row is no run: nothing would settle it
-			h.CloseTerminal(handle, true)
-		}
-	}
-	if _, err := cmdruns.StartWith(q, block, handle, agent, command, started, secretFiles); err != nil {
-		undo()
-		return "", nil, err
-	}
-	return handle, undo, nil
-}
-
 // worktreeOf is the worktree agent's windows open in, a folder on the machine it is on (gitrun.On), or why there is none.
 func worktreeOf(q db.Q, agent string) (string, error) {
 	var recorded sql.NullString

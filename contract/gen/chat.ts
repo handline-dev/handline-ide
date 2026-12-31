@@ -351,6 +351,8 @@ export type CommandRun = {
   seconds?: number;
   /** Only for the run of a person's `!` message (chat.send), once it ended with a status: the last 200 rows of its window, at most 20000 characters (the end kept), so the card shows them after the window is gone. */
   output?: string;
+  /** Only when the run was stopped because its device was removed: the name the device had, "" when that is not known. Absent for every other stop. */
+  removed_device?: string;
 };
 
 /** Lines added to and removed from one text part since the session before: every non-blank line, in order, up to 32 KiB over all of a start's parts. */

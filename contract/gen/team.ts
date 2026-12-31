@@ -131,6 +131,8 @@ export type Proposal = {
     exit?: number;
     /** Once it ended with a status: the last 200 rows of its window, at most 20000 characters (the end kept), so a card shows them after the window is gone. Absent when it kept none. */
     output?: string;
+    /** Only when the run was stopped because its device was removed: the name the device had, "" when that is not known. Absent for every other stop. */
+    removed_device?: string;
   };
   /** Kind secret only: what the agent asks to change: names to add, kept names to delete, kept names to move between its sessions and runs only. The owner answers with proposal.secret_save; no value is ever here. */
   secret?: {

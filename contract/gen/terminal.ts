@@ -105,6 +105,8 @@ export type TerminalRun = {
   ended_at?: Timestamp;
   /** The run proposal whose command this is (proposal.stop stops it); null for a chat block's run, which shell.close stops. */
   proposal: number | null;
+  /** Only when the run was stopped because its device was removed: the name the device had, "" when that is not known. Absent for every other stop. */
+  removed_device?: string;
 };
 
 export interface TerminalMethods {

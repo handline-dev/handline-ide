@@ -274,6 +274,15 @@ func (m *Machines) machineOf(cwd string) (node, why string) {
 	return node, ""
 }
 
+// RunnerOf is the runner a command run for cwd opens on, "" for this machine, or why that runner cannot be reached.
+func (m *Machines) RunnerOf(cwd string) (string, error) {
+	node, why := m.machineOf(cwd)
+	if why != "" {
+		return "", errors.New(why)
+	}
+	return node, nil
+}
+
 func (m *Machines) CreateShell(cwd, title, agent string) (string, string) {
 	node, why := m.machineOf(cwd)
 	if why != "" {

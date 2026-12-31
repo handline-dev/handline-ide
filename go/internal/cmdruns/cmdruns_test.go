@@ -436,3 +436,55 @@ func TestAStoppedProposalRunKeepsTheOutputItHadShown(t *testing.T) {
 		t.Fatalf("stopped, no exit, and what its window had shown: %+v", got)
 	}
 }
+
+// A run on a runner ends, for good, when that runner's device is removed: also while the host cannot answer, and whatever device
+// takes the same node id after it.
+func TestSettleStopsARunWhoseDeviceWasRemoved(t *testing.T) {
+	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	if _, err := q.Exec("INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_old', 'p1', 'Mac mini', 'h1', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	old := Block{Message: 7, N: 0}
+	if _, err := StartOn(q, old, "n1:%5", "", "make", 1100, nil, "dev_old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Settle(q, answer(nil), 1200, nil); err != nil {
+		t.Fatal(err)
+	}
+	if runs, _ := OfBlocks(q, old); runs[0].State != "running" {
+		t.Fatalf("a device still paired: %v", runs)
+	}
+	if _, err := q.Exec("DELETE FROM devices WHERE id = 'dev_old'"); err != nil {
+		t.Fatal(err)
+	}
+	// the same node comes back as another device, and starts a run of its own
+	if _, err := q.Exec("INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_new', 'p1', 'Mac mini', 'h2', 2)"); err != nil {
+		t.Fatal(err)
+	}
+	fresh := Block{Message: 7, N: 1}
+	if _, err := StartOn(q, fresh, "n1:%5", "", "make", 1300, nil, "dev_new"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // a second pass leaves what the first wrote
+		if err := Settle(q, answer(nil), 1400, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs, _ := OfBlocks(q, Block{Message: 7})
+	for _, r := range runs {
+		switch r.Block {
+		case old.String():
+			if r.State != "stopped" || r.Ended != 1400 || r.RemovedDevice == nil || *r.RemovedDevice != "Mac mini" {
+				t.Fatalf("the removed device's run: %+v", r)
+			}
+		case fresh.String():
+			if r.State != "running" || r.RemovedDevice != nil {
+				t.Fatalf("the rejoined device's run: %+v", r)
+			}
+		}
+	}
+}

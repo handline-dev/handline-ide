@@ -1,6 +1,7 @@
 package termchan
 
 import (
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/internal/cmdruns"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 func deadModesLine(dead int) string {
@@ -161,5 +163,38 @@ func TestATabIsToldItsRunStoppedWhenItsWindowWent(t *testing.T) {
 	r.e.RunChanged(handle)
 	if run := in.wait(t, 1)[0]["params"].(map[string]any)["run"].(map[string]any); run["state"] != "stopped" || run["exit"] != nil {
 		t.Fatalf("%v", run)
+	}
+}
+
+func TestARunEndedByItsDevicesRemovalIsToldToItsTabAndNotFoundOnAttach(t *testing.T) {
+	r := newRig(t)
+	if _, err := r.e.DB.Exec("INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_mini', 'p1', 'Mac mini', 'h', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	const handle = "n1:%5"
+	if _, err := cmdruns.StartOn(r.e.DB, cmdruns.Block{Message: 12, N: 1}, handle, "", "make", 100, nil, "dev_mini"); err != nil {
+		t.Fatal(err)
+	}
+	in := &inbox{}
+	c := NewBytesClient(in.send, func() {})
+	ch := r.e.Bytes.Channel(handle, nil)
+	ch.clients, c.live = append(ch.clients, c), true
+	ch.Begin(c)
+	if _, err := r.e.DB.Exec("DELETE FROM devices WHERE id = 'dev_mini'"); err != nil {
+		t.Fatal(err)
+	}
+	r.e.RunnerTerminals = func(string) ([]string, error) { return nil, errors.New("no link") }
+	if err := cmdruns.Settle(r.e.DB, r.e.RunsAnswered, 200, nil); err != nil {
+		t.Fatal(err)
+	}
+	r.e.RunChanged(handle)
+	run := in.wait(t, 1)[0]["params"].(map[string]any)["run"].(map[string]any)
+	if run["state"] != "stopped" || run["removed_device"] != "Mac mini" {
+		t.Fatalf("%v", run)
+	}
+	err := r.e.checkAttachHandle(handle)
+	var rpcErr *rpc.Error
+	if !errors.As(err, &rpcErr) || rpcErr.Code != rpc.NotFoundError("").Code || rpcErr.Data["what"] != "terminal" {
+		t.Fatalf("attach: %v", err)
 	}
 }

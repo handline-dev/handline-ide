@@ -359,6 +359,7 @@ func (e *Env) runView(p proposal) map[string]any {
 		if r.Output != "" {
 			v["output"] = r.Output
 		}
+		addRemovedDevice(v, r)
 	}
 	return v
 }

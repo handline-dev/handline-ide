@@ -411,6 +411,14 @@ func TestAShellAndACommandOfAnAgentOnARunnerOpenThereAndAnOfflineOneSaysSo(t *te
 		return "box", nil
 	}}
 	r.e.Backend = func() term.Backend { return m }
+	for _, statement := range []sqltext.SQL{
+		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_box', 'p1', 'box', 'h', 1)",
+		"INSERT INTO nodes(id, device, joined_at) VALUES('box', 'dev_box', 1)",
+	} {
+		if _, err := r.e.DB.Exec(string(statement)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	got, err := r.e.shellOpen(person("casey"), map[string]any{"agent": r.ann})
 	if err != nil || got.(map[string]any)["terminal"] != "box:%8" {
 		t.Fatalf("the shell: %v %v", got, err)
@@ -522,5 +530,62 @@ func TestATabCloseKeepsARunningProposalsWindowAndStopEndsIt(t *testing.T) {
 	h.ended[taken] = term.PaneRun{Tag: "a later window's"} // its row still says running, but the handle is another window's now
 	if _, err := r.e.shellClose(person("casey"), map[string]any{"terminal": taken}); err != nil || len(h.closed) != 3 {
 		t.Fatalf("a handle a later window took was kept: %v %v", err, h.closed)
+	}
+}
+
+// onRunner is a host that opens its windows on runner node n1, whose device a run's row is bound to.
+type onRunner struct {
+	*shellHost
+	whileOpening func() // runs while a window is opening, as a removal or a rejoin of the device does
+}
+
+func (h onRunner) RunnerOf(string) (string, error) { return "n1", nil }
+
+func (h onRunner) CreateRun(cwd, title, agent, tag, prelude, command string, keep bool) (string, string) {
+	if h.whileOpening != nil {
+		h.whileOpening()
+	}
+	return h.shellHost.CreateRun(cwd, title, agent, tag, prelude, command, keep)
+}
+
+func TestARunIsBoundToTheDeviceItsWindowOpenedOn(t *testing.T) {
+	r, h, _ := shellRig(t)
+	for _, statement := range []sqltext.SQL{
+		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_old', 'p1', 'Mac mini', 'h1', 1)",
+		"INSERT INTO nodes(id, device, joined_at) VALUES('n1', 'dev_old', 1)",
+	} {
+		if _, err := r.e.DB.Exec(string(statement)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	host := onRunner{shellHost: h}
+	r.e.Backend = func() term.Backend { return host }
+	open := func(block string) (any, error) {
+		return r.e.shellOpen(person("casey"), map[string]any{"agent": r.ann, "command": "make", "block": block})
+	}
+	if _, err := open("12:1"); err != nil {
+		t.Fatal(err)
+	}
+	if run, _ := cmdruns.OfBlocks(r.e.DB, cmdruns.Block{Message: 12}); len(run) != 1 || run[0].Device != "dev_old" {
+		t.Fatalf("a run is bound to its device: %+v", run)
+	}
+	// The device is replaced, the same node id coming back as another device, while the window opens: the window is closed and no run kept.
+	host.whileOpening = func() {
+		for _, statement := range []sqltext.SQL{
+			"DELETE FROM devices WHERE id = 'dev_old'",
+			"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_new', 'p1', 'Mac mini', 'h2', 2)",
+			"UPDATE nodes SET device = 'dev_new' WHERE id = 'n1'",
+		} {
+			if _, err := r.e.DB.Exec(string(statement)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	closed := len(h.closed)
+	if _, err := open("12:2"); err == nil || len(h.closed) != closed+1 {
+		t.Fatalf("the window of a replaced device is closed: %v %v", err, h.closed)
+	}
+	if run, _ := cmdruns.OfBlocks(r.e.DB, cmdruns.Block{Message: 12}); len(run) != 1 || run[0].Block != "12:1" {
+		t.Fatalf("no run is kept for it: %+v", run)
 	}
 }
