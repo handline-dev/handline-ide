@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
+	"github.com/handline/handline/go/scheduler/worktreepool"
 )
 
 // A run proposal: an agent proposes a shell command, and the founder's approve runs it in a window of
@@ -32,6 +33,30 @@ const (
 type Runs interface {
 	StartRun(agent, cwd, command string, block cmdruns.Block, secretFiles map[string]string) (string, error)
 	CloseRun(r cmdruns.Run) error
+}
+
+// diskOf is the machine agent's folder is on: nil for this one, or why that machine cannot be reached now.
+func (e *Env) diskOf(agent string) (worktreepool.Disk, string) {
+	if e.Disk == nil {
+		return nil, ""
+	}
+	return e.Disk(agent)
+}
+
+// isDir is whether path is a folder on the machine agent runs on, or why that machine could not be asked.
+func (e *Env) isDir(agent, path string) (bool, string) {
+	disk, why := e.diskOf(agent)
+	if why != "" {
+		return false, why
+	}
+	if disk == nil {
+		return gitrun.IsDir(path), ""
+	}
+	info, err := disk.Path(path)
+	if err != nil {
+		return false, fmt.Sprintf("the machine of %s did not answer: %v", addr.Ref(agent), err)
+	}
+	return info.Dir, ""
 }
 
 // draftRun checks a run proposal's command and cwd and keeps them on prop, or says why not.
@@ -52,14 +77,19 @@ func (e *Env) draftRun(asker, agent string, args map[string]any, prop *Prop) str
 		if err := e.DB.QueryRow("SELECT worktree FROM agent_state WHERE agent = ?", agent).Scan(&recorded); err != nil && err != sql.ErrNoRows {
 			return fmt.Sprintf("the worktree of %s cannot be read (%v)", agent, err)
 		}
-		wt := worktreepaths.WorktreePath(recorded.String)
+		wt := worktreepaths.RecordedPath(recorded.String)
+		if disk, _ := e.diskOf(agent); disk == nil { // a folder on another machine is not on this disk to look at
+			wt = worktreepaths.WorktreePath(recorded.String)
+		}
 		if wt == "" {
 			return fmt.Sprintf("cwd %s is relative and %s has no worktree to take it from: give an absolute folder", cwd, agent)
 		}
 		cwd = filepath.Join(wt, cwd)
 	}
 	cwd = filepath.Clean(cwd)
-	if !gitrun.IsDir(cwd) { // on the machine the folder is on now, which a move changes
+	if isDir, why := e.isDir(agent, cwd); why != "" { // on the machine the folder is on now, which a move changes
+		return why
+	} else if !isDir {
 		return fmt.Sprintf("cwd %s is not a folder", cwd)
 	}
 	open := 0
@@ -152,7 +182,10 @@ func (e *Env) startRun(prop *Prop) (bool, string, error) {
 		return false, "this daemon cannot run commands (no terminal host)", nil
 	}
 	command, cwd := prop.runCommand()
-	if !gitrun.IsDir(cwd) { // read at the approve, on the machine the workspace is on then: a move since the proposal changed it
+	// read at the approve, on the machine the workspace is on then: a move since the proposal changed it
+	if isDir, why := e.isDir(prop.str("agent"), cwd); why != "" {
+		return false, why, nil
+	} else if !isDir {
 		return false, fmt.Sprintf("cwd %s is not a folder any more", cwd), nil
 	}
 	files, why, err := e.runFiles(prop)

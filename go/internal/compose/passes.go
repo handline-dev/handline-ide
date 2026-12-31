@@ -44,6 +44,9 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	p.healer = healer
 	held := &proposalwrites.Env{DB: lc.Env.DB, Home: cfg.Home, Say: lc.Env, Log: cfg.Log,
 		ProposalView: (&reads.Env{DB: lc.Env.DB, Home: cfg.Home}).ProposalView, Gone: cfg.Gone}
+	if cfg.Nodes != nil {
+		held.Disk = cfg.Nodes.DiskOf
+	}
 	if lc.Env.Observer != nil {
 		held.Live = lc.Env.Observer.LiveSessions
 	}

@@ -382,6 +382,9 @@ func (d *Daemon) proposalEnv() *proposalwrites.Env {
 	if d.tchan != nil {
 		h.Runs = d.tchan
 	}
+	if d.nodes != nil {
+		h.Disk = d.nodes.DiskOf
+	}
 	if t := d.teller(); t != nil {
 		h.Turns = taskwrites.RunTurns{Home: d.cfg.Home, Tell: t}
 	}

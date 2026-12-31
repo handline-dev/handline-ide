@@ -25,6 +25,7 @@ import (
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/taskboard/rulesfold"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -44,6 +45,9 @@ type Env struct {
 	Moving func(ws int64) bool
 	// Wait is how long a call that answers with its outcome waits for a held change to be applied; 0 is outcome.Limit.
 	Wait time.Duration
+	// Disk is the machine an agent's folder is on (nodes.Registry.DiskOf): nil for this one, or why it cannot be reached; a run proposal's
+	// folder is looked at there.
+	Disk func(agent string) (worktreepool.Disk, string)
 	// Runs opens a run proposal's window; nil refuses its apply.
 	Runs Runs
 	// Settings reads settings by the registry, for setting.set.

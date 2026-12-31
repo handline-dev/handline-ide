@@ -855,30 +855,41 @@ func releaseWorktreeLocks(q db.Q, home string, diskOf func(agent string) (worktr
 	if err != nil {
 		return err
 	}
-	type folder struct{ agent, repo string }
+	type folder struct {
+		agent, repo string
+		ofRoster    bool
+	}
 	var repos []folder
 	roster := team.NewRoster(home)
 	for _, a := range paths.ListAgents(home) {
-		repos = append(repos, folder{a, lifecycle.ExpandRepo(roster.RepoOf(a))})
+		repos = append(repos, folder{a, lifecycle.ExpandRepo(roster.RepoOf(a)), true})
 	}
 	for _, r := range rows {
 		// a repo its row does not name is reached through a worktree
-		repos = append(repos, folder{r.Agent, worktreepaths.WorktreePath(r.Worktree.String)})
+		repos = append(repos, folder{agent: r.Agent, repo: r.Worktree.String})
 	}
 	seen := map[worktreepool.Disk]map[string]bool{}
 	for _, f := range repos {
-		if f.repo == "" {
-			continue
-		}
 		var d worktreepool.Disk = worktreepool.Local{}
+		remote := false
 		if diskOf != nil {
 			got, why := diskOf(f.agent)
 			if why != "" {
 				continue
 			}
 			if got != nil {
-				d = got
+				d, remote = got, true
 			}
+		}
+		switch {
+		case f.ofRoster:
+		case remote:
+			f.repo = worktreepaths.RecordedPath(f.repo) // a folder on another machine is not on this disk to look at
+		default:
+			f.repo = worktreepaths.WorktreePath(f.repo)
+		}
+		if f.repo == "" {
+			continue
 		}
 		if seen[d] == nil {
 			seen[d] = map[string]bool{}
