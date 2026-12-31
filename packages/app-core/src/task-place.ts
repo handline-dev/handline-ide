@@ -10,7 +10,7 @@ type LoginNeed = NonNullable<AgentView['needs_login']>;
 /** What holds the work or is being done about it: a move first, then the machine, then the login. */
 type PlaceState =
   | { kind: 'moving'; to: string; stage: string }
-  | { kind: 'failed'; to: string; why: string; action: number }
+  | { kind: 'failed'; to: string; why: string; action: number; endedAt: number | null }
   | { kind: 'offline'; since: string | null }
   /** A waiting task sent to a device, until it works there. */
   | { kind: 'starting' }
@@ -100,7 +100,8 @@ function moveOf(action: TaskDetail['last_action'], nodes: readonly Node[]): Plac
   if (action?.kind !== 'task_move') return null;
   const to = nameOf(nodes, action.target);
   if (action.state === 'running') return { kind: 'moving', to, stage: action.stage };
-  if (action.state === 'failed') return { kind: 'failed', to, why: action.said.trim(), action: action.id };
+  if (action.state === 'failed')
+    return { kind: 'failed', to, why: action.said.trim(), action: action.id, endedAt: action.ended_at ?? null };
   return null;
 }
 

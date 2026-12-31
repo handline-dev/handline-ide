@@ -127,7 +127,7 @@ test('the task of an agent says where it waits, moves or did not move', () => {
   assert.deepEqual(bar(placed({ kind: 'offline', since: null }, { canMove: false }))?.actions, []);
   const moving = bar(placed({ kind: 'moving', to: 'Mac mini', stage: 'reading' }));
   assert.deepEqual([moving?.tone, moving?.subject, moving?.reason], ['busy', 'Moving to Mac mini', 'checking its branch']);
-  const state = { kind: 'failed', to: 'Mac mini', why: 'It restarted.', action: 7 } as const;
+  const state = { kind: 'failed', to: 'Mac mini', why: 'It restarted.', action: 7, endedAt: null } as const;
   const failed = bar(placed(state));
   assert.deepEqual(
     [failed?.subject, failed?.reason, failed?.actions],
@@ -175,4 +175,46 @@ test("the agent's own waiting task, sent to a device, says where it starts or th
   assert.equal(at({ kind: 'starting' })?.subject, 'Starting on mini');
   const failed = at({ kind: 'unstarted', to: 'mini', why: 'No account.' });
   assert.deepEqual([failed?.subject, failed?.reason, failed?.actions], ['Did not start on mini', 'No account', ['start_on']]);
+});
+
+const later = '2026-01-02T00:00:00Z';
+const stalled = view({ state: 'stalled', needs_you: need('stuck') });
+const moveFailed = (at: string | null) => {
+  const ms = at ? Date.parse(at) : null;
+  return { kind: 'failed', to: 'mini', why: 'No room.', action: 7, endedAt: ms === null ? null : ms / 1000 } as const;
+};
+
+test("the person's device move takes a stop's place, and Dismiss gives it back", () => {
+  const at = (o: Partial<BarContext>) => agentBarOf(stalled, { ...ctx, ...o });
+  const moving = at({ deviceMove: { kind: 'moving', to: 'mini', stage: 'reading' } });
+  assert.deepEqual([moving?.kind, moving?.tone, moving?.over?.kind], ['task_moving', 'busy', 'stuck']);
+  const failed = at({ deviceMove: moveFailed(later) });
+  assert.deepEqual([failed?.subject, failed?.tone, failed?.actions], ['Did not move to mini', 'stop', ['try_move', 'dismiss_task_move']]);
+  const state = moveFailed(null);
+  assert.equal(at(placed(state))?.kind, 'task_move_failed');
+  assert.equal(at({ deviceMove: moveFailed(later), dismissedTaskMove: 7 })?.kind, 'stuck');
+});
+
+test('an account move takes a stop place too: a waiting one keeps its tone, a failed one turns red', () => {
+  const pending = { to: 'personal', since, phase: 'scheduled' } as const;
+  const waiting = agentBarOf({ ...stalled, pending_move: pending }, ctx)!;
+  assert.deepEqual([waiting.kind, waiting.tone, waiting.actions], ['pending_move', 'wait', ['move_now', 'cancel_move']]);
+  assert.equal(footShownOf({ bar: waiting, pins: true, turn: true }), 'stop');
+  const failed = agentBarOf({ ...stalled, move_failed: { to: 'gamma', reason: 'r', at: later } }, ctx);
+  assert.deepEqual([failed?.kind, failed?.tone], ['move_failed', 'stop']);
+});
+
+test('a move that failed before the stop began stays behind it', () => {
+  const now = view({ state: 'stalled', needs_you: need('stuck', { since: later }) });
+  assert.equal(kind(now, { deviceMove: moveFailed(since) }), 'stuck');
+  assert.equal(kind({ ...now, move_failed: { to: 'gamma', reason: 'r', at: since } }), 'stuck');
+});
+
+test('an account move picked after a device move failed takes its place', () => {
+  const deviceMove = moveFailed(since);
+  const pending = { to: 'personal', since: later, phase: 'scheduled' } as const;
+  assert.equal(kind({ ...stalled, pending_move: pending }, { deviceMove }), 'pending_move');
+  const failed = { to: 'gamma', reason: 'r', at: later };
+  assert.equal(kind({ ...stalled, move_failed: failed }, { deviceMove }), 'move_failed');
+  assert.equal(kind({ ...stalled, move_failed: { ...failed, at: since } }, { deviceMove: moveFailed(later) }), 'task_move_failed');
 });

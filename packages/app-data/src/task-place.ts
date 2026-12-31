@@ -123,7 +123,8 @@ export function useAgentDevicePick(agent: string) {
   let deviceMove: BarContext['deviceMove'] = null;
   if (sent && !stays) deviceMove = { kind: 'moving', to: nameOf(sent.to === 'automatic' ? (places.automatic ?? '') : sent.to), stage: '' };
   else if (last?.state === 'running') deviceMove = { kind: 'moving', to: nameOf(last.target), stage: last.stage };
-  else if (last?.state === 'failed') deviceMove = { kind: 'failed', to: nameOf(last.target), why: last.said.trim(), action: last.id };
+  else if (last?.state === 'failed')
+    deviceMove = { kind: 'failed', to: nameOf(last.target), why: last.said.trim(), action: last.id, endedAt: last.ended_at ?? null };
   const choices = choicesOf({ at: current, asks: [{ ...places, chosen }], nodes, me });
   const moving = !!sent || last?.state === 'running';
   const send = (to: string) => write.mutate({ agent, from: current, to });

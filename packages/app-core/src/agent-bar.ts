@@ -42,6 +42,8 @@ export type AgentBar = {
   title: string | null;
   /** Every task the pause or the busy device holds, the one that starts first on top. */
   tasks: number[];
+  /** The stop a move's bar stands over: the agent is still stopped. */
+  over?: AgentBar;
 };
 
 /** What shows in the one slot over the message box: one thing at a time, in this order. */
@@ -49,7 +51,7 @@ export type FootShown = 'stop' | 'pins' | 'wait' | 'turn' | null;
 
 /** Which one thing the slot shows: a stop or a try under way, the requests that wait on the person, a wait, then the turn's own row. */
 export function footShownOf(input: { bar: AgentBar | null; pins: boolean; turn: boolean }): FootShown {
-  if (input.bar && input.bar.tone !== 'wait') return 'stop';
+  if (input.bar && (input.bar.tone !== 'wait' || input.bar.over)) return 'stop';
   if (input.pins) return 'pins';
   if (input.bar) return 'wait';
   return input.turn ? 'turn' : null;
@@ -83,7 +85,10 @@ export type BarContext = {
   /** Where the start of a helper's own task stands, while it has not started. */
   helperStart?: HelperStart | null;
   /** The move of the agent's device under way or failed (agent.places.last_action), with a task or without. */
-  deviceMove?: { kind: 'moving'; to: string; stage: string } | { kind: 'failed'; to: string; why: string; action: number } | null;
+  deviceMove?:
+    | { kind: 'moving'; to: string; stage: string }
+    | { kind: 'failed'; to: string; why: string; action: number; endedAt: number | null }
+    | null;
   /** The failed task move the person closed (its action's id), so its bar stays away. */
   dismissedTaskMove?: number | null;
   clock: (iso: string) => string;
@@ -114,7 +119,26 @@ export function agentBarOf(a: AgentView, c: BarContext): AgentBar | null {
   const act = activityOf(a);
   if (a.status?.reason === 'retry')
     return bar('busy', 'starting_again', 'Starting again', { reason: plain(a.status.text).replace(/^Starting again\s*·\s*/i, '') || null });
-  return loginOnOf(a, c) ?? stopOf(a, c, act) ?? placeOf(c) ?? waitOf(a, c);
+  const stop = stopOf(a, c, act);
+  return loginOnOf(a, c) ?? (stop ? (moveOverOf(a, c, stop) ?? stop) : (placeOf(c) ?? waitOf(a, c)));
+}
+
+/** The person's own move, under way or failed, in the stop's place: a failed one only while it is the later of the two. */
+function moveOverOf(a: AgentView, c: BarContext, stop: AgentBar): AgentBar | null {
+  const began = stop.since ?? a.status?.since;
+  const older = (ms: number | null) => ms !== null && !!began && ms < Date.parse(began);
+  const at = c.deviceMove ?? c.place?.state;
+  const device = at?.kind === 'moving' || (at?.kind === 'failed' && !older(at.endedAt && at.endedAt * 1000)) ? taskMoveOf(c) : null;
+  const account = accountMoveOf(a, c);
+  const accountAt = account?.since ? Date.parse(account.since) : null;
+  const stays = account?.kind === 'move_failed' && older(accountAt);
+  // An account move picked after the device move failed is the later of the two.
+  const failedAt = device?.kind === 'task_move_failed' && at?.kind === 'failed' ? (at.endedAt ?? 0) * 1000 : null;
+  const newer = failedAt !== null && !!account && !stays && (accountAt === null || accountAt > failedAt);
+  const move = newer ? account : (device ?? (stays ? null : account));
+  if (!move) return null;
+  const failed = move.kind === 'task_move_failed' || move.kind === 'move_failed';
+  return { ...move, tone: failed ? 'stop' : move.tone, over: stop };
 }
 
 function helperStartOf(at: HelperStart): AgentBar {
@@ -241,6 +265,19 @@ function waitOf(a: AgentView, c: BarContext): AgentBar | null {
     return bar('wait', 'seat_machine', `${c.device ?? 'Device'} unavailable`, { reason: 'starts when it is back' });
   if (a.seat_wait === 'not_allowed')
     return bar('wait', 'seat_allowed', `None of your accounts allowed ${c.workspace ? `in ${c.workspace}` : 'here'}`);
+  const move = accountMoveOf(a, c);
+  if (move) return move;
+  if (a.limit_wait) {
+    const { subject, reason, action } = limitLine(a.limit_wait, c);
+    return bar('wait', 'limit', subject, { reason, actions: action ? [action] : [] });
+  }
+  if (a.held_on && a.held_on.silent_since !== null)
+    return bar('wait', 'machine_silent', `${a.held_on.machine} is offline`, { reason: `silent ${c.ago(a.held_on.silent_since)}` });
+  return null;
+}
+
+/** The move to another account, waiting, under way or failed and not dismissed. */
+function accountMoveOf(a: AgentView, c: BarContext): AgentBar | null {
   const move = a.pending_move;
   if (move?.phase === 'stopping')
     return bar('busy', 'moving', `Switching to account ${c.account(move.to)}`, { reason: 'writing the handoff note' });
@@ -257,11 +294,5 @@ function waitOf(a: AgentView, c: BarContext): AgentBar | null {
       since: failed.at,
       actions: a.limit_wait?.accounts.length ? ['switch', 'dismiss_move'] : ['dismiss_move'],
     });
-  if (a.limit_wait) {
-    const { subject, reason, action } = limitLine(a.limit_wait, c);
-    return bar('wait', 'limit', subject, { reason, actions: action ? [action] : [] });
-  }
-  if (a.held_on && a.held_on.silent_since !== null)
-    return bar('wait', 'machine_silent', `${a.held_on.machine} is offline`, { reason: `silent ${c.ago(a.held_on.silent_since)}` });
   return null;
 }

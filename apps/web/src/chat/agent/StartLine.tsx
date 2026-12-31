@@ -6,7 +6,9 @@ import { useAgentBar } from '#src/chat/agent/AgentBar.tsx';
 /** In the stream where it happened: a quiet record of the stop the daemon raised (a start that failed, a stall, a start-up dialog) with
  * the time and the daemon's raw reason behind Details. What gets it going is the bar over the message box, not this line. */
 export function StartLine({ agent }: { agent: string }) {
-  const { bar } = useAgentBar(agent);
+  const { bar: shown } = useAgentBar(agent);
+  // A move's bar may stand over the stop, whose record stays.
+  const bar = shown?.over ?? shown;
   if (bar?.tone !== 'stop' || !bar.since) return null;
   return (
     <NoteLine
