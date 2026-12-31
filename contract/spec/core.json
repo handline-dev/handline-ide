@@ -3263,8 +3263,8 @@
      },
      "kind": {
       "type": "string",
-      "enum": ["move", "task_move", "agent_device_move", "agent_start", "continue_chat", "login", "github", "update", "make_main", "pair"],
-      "description": "move: a workspace's move to another machine. task_move: a task's move to another machine. agent_device_move: an agent's move to another device without a task, or its return to Automatic. agent_start: a new agent's first start (agent.create), kept on the agent. continue_chat: an agent taking over a person's own chat, kept on the agent. login: an account's login (account.login). github: a person's GitHub connection (github.connect). update: a machine's Update (device.update). make_main: a machine taking over as the main computer (device.make_master). pair: a pairing code's life (device.pair)."
+      "enum": ["move", "task_move", "agent_device_move", "agent_start", "continue_chat", "login", "github", "update", "make_main", "pair", "cli_update"],
+      "description": "move: a workspace's move to another machine. task_move: a task's move to another machine. agent_device_move: an agent's move to another device without a task, or its return to Automatic. agent_start: a new agent's first start (agent.create), kept on the agent. continue_chat: an agent taking over a person's own chat, kept on the agent. login: an account's login (account.login). github: a person's GitHub connection (github.connect). update: a machine's Update (device.update). make_main: a machine taking over as the main computer (device.make_master). pair: a pairing code's life (device.pair). cli_update: a vendor's CLI being updated on a machine (device.update_cli)."
      },
      "state": {
       "type": "string",

@@ -28,7 +28,9 @@ export class FakeActions {
   /** Records the stage a running action reached. */
   stage(kind: LastAction['kind'], subject: string, stage: string): void {
     const row = this.running(kind, subject);
-    if (row) row.stage = stage;
+    if (!row || row.stage === stage) return;
+    row.stage = stage;
+    delete row.progress; // a count is of its stage, as the daemon keeps it
   }
 
   /** Records how far a running action has come in its stage: done of of. */

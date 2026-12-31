@@ -11,6 +11,7 @@ import type { FakeAgentContext } from '#src/agentcontext.ts';
 import type { FakeAdmin } from '#src/admin.ts';
 import type { CoreHost } from '#src/core.ts';
 import { revokeDevice } from '#src/devicecalls.ts';
+import { busyOn } from '#src/cliupdate.ts';
 import type { FakeAttachments } from '#src/attachments.ts';
 import type { FakeChat } from '#src/chat.ts';
 import type { FakeDocs } from '#src/docs.ts';
@@ -328,7 +329,9 @@ const AREAS: Area[] = [
                 ? { ...p, device: own }
                 : method === 'devices.list' || method === 'device.update' || method === 'device.make_master'
                   ? { ...p, asker: askerOf(c) }
-                  : p,
+                  : method === 'device.update_cli' || method === 'device.cli_update'
+                    ? { ...p, asker: askerOf(c), busy: (node: string, vendor: string) => busyOn(d, node, vendor) }
+                    : p,
               ok,
             );
     if (method === 'device.update') d.emit('devices', 'device.changed', { data: d.admin.device(String(p.device)) });

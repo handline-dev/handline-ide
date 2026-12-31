@@ -19,6 +19,7 @@ import {
 import { Failure, badRequest, settledGone } from '#src/errors.ts';
 import { moveSideIn, reachIn } from '#src/reach.ts';
 import { deviceCall } from '#src/devicecalls.ts';
+import { FakeCliUpdate, type CliDevices } from '#src/cliupdate.ts';
 import { deviceList, type Asker } from '#src/devicemay.ts';
 import { AGENTS, statsOf } from '#src/usage.ts';
 import { FakeWorktrees } from '#src/worktrees.ts';
@@ -31,7 +32,7 @@ type Accepted = (said: string) => unknown;
 
 /** The methods this answers. */
 const ADMIN =
-  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|devices?\.(list|revoke|update|make_master|rename|notices|push_token)|daemon\.(pause|resume|slow)|task\.send_now)/;
+  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|devices?\.(list|revoke|update|update_cli|cli_update|make_master|rename|notices|push_token)|daemon\.(pause|resume|slow)|task\.send_now)/;
 
 export class FakeAdmin {
   readonly worktrees: FakeWorktrees;
@@ -73,6 +74,8 @@ export class FakeAdmin {
   readonly workspacesOn: (node: string) => number;
   /** A lent machine's Update. */
   readonly nodeUpdate: FakeNodeUpdate;
+  /** The machines' updates of a vendor's CLI. */
+  readonly cliUpdate: FakeCliUpdate;
   constructor({
     now,
     on,
@@ -103,6 +106,7 @@ export class FakeAdmin {
     );
     this.prefs = new FakePrefs(host, now);
     this.nodeUpdate = new FakeNodeUpdate(() => host.emit('nodes', 'nodes.changed', { data: {} }), this.nodeName);
+    this.cliUpdate = new FakeCliUpdate(this.nodeUpdate.actions, () => this.nodeUpdate.restartMs);
   }
 
   /** Whether the daemon lists this method. */
@@ -226,6 +230,10 @@ export class FakeAdmin {
   call(method: string, p: Record<string, unknown>, accepted: Accepted): unknown {
     if (this.worktrees.owns(method)) return this.worktrees.call(method, p);
     if (this.prefs.owns(method)) return this.prefs.call(method, p, accepted);
+    if (method === 'device.update_cli' || method === 'device.cli_update') {
+      const of = { devices: this.devices, lent: this.lent, at: this.now(), asker: p.asker as Asker, busy: p.busy as CliDevices['busy'] };
+      return this.cliUpdate.call(of, { method, p }, accepted);
+    }
     if (method.startsWith('device.')) return this.deviceCall(method, p, accepted);
     switch (method) {
       case 'stats.get':
