@@ -63,8 +63,8 @@ func TestTheProcessesNoAgentOwnsAreHandlinesOrTheRest(t *testing.T) {
 	if err := tr.Sample(101); err != nil {
 		t.Fatal(err)
 	}
-	for i := range rows { // its CPU seconds become its percent over the next 5s
-		rows[i].CPUSecs += rows[i].CPUSecs / 20
+	for i := range rows { // a share of its CPU seconds over the next 5s, under 100% in all, so no machine has too few cores for it
+		rows[i].CPUSecs += rows[i].CPUSecs / 250
 	}
 	if err := tr.Sample(106); err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func TestTheProcessesNoAgentOwnsAreHandlinesOrTheRest(t *testing.T) {
 	if got := pids(v.Other); !slices.Equal(got, []int{300, 301, 302}) {
 		t.Errorf("other %v", got)
 	}
-	if v.Handline.Processes != 6 || int(v.Handline.CPU+0.5) != 935 || v.Other.Processes != 3 || int(v.Other.CPU+0.5) != 78 {
+	if v.Handline.Processes != 6 || int(v.Handline.CPU+0.5) != 75 || v.Other.Processes != 3 || int(v.Other.CPU+0.5) != 6 {
 		t.Errorf("handline %+v other %+v", v.Handline.Use, v.Other.Use)
 	}
 	var sum Use
