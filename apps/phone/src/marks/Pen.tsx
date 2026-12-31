@@ -1,22 +1,12 @@
 // The viewer's marking: the layer on the picture that takes one finger's drag, and the notes under it.
 import { Check, Send } from 'lucide-react-native';
 import { useRef, useState, type Dispatch } from 'react';
-import {
-  Animated,
-  KeyboardAvoidingView,
-  type GestureResponderEvent,
-  PanResponder,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Animated, type GestureResponderEvent, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path, Polyline, Text as SvgText } from 'react-native-svg';
 import { keptMarks, marksToShapes, type Mark, type MarksAction, type MarksState } from '@handline/app-core/shared';
 import { shapesToSvg } from '@handline/app-core/requests';
 import { RoundButton } from '#src/ui/Button.tsx';
+import { KeyboardRoom } from '#src/ui/KeyboardRoom.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 
 type Size = { width: number; height: number };
@@ -87,7 +77,7 @@ function Badge({ n }: { n: number }) {
 /** The words of the mark that is open, above the keyboard. */
 export function NoteDock({ n, mark, dispatch }: { n: number; mark: Mark; dispatch: Dispatch<MarksAction> }) {
   return (
-    <KeyboardAvoidingView behavior="padding" style={s.dock}>
+    <KeyboardRoom style={s.dock}>
       <View style={s.dockRow}>
         <Badge n={n} />
         <TextInput
@@ -109,7 +99,7 @@ export function NoteDock({ n, mark, dispatch }: { n: number; mark: Mark; dispatc
           onPress={() => dispatch({ type: 'open', id: null })}
         />
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
 }
 

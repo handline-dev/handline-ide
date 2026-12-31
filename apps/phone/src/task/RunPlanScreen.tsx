@@ -2,13 +2,13 @@
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
 import { Play, Send } from 'lucide-react-native';
 import { useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { groupsOf, isChanging, planDrafts, runPlanOf, startsAfter } from '@handline/app-core/tasks';
 import { useAskChange, useNameOf, useTask, useTasks, useWrite, why } from '@handline/app-data';
 import type { Task, TaskDetail } from '@handline/client';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Face } from '#src/ui/Face.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { KeyboardRoom } from '#src/ui/KeyboardRoom.tsx';
 import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { NoteBox } from '#src/ui/NoteBox.tsx';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
@@ -70,8 +70,6 @@ function PlanShape() {
 function Window({ story }: { story: TaskDetail }) {
   const nav = useNavigation();
   const theme = useTheme();
-  // The sheet starts below the screen's top edge; the keyboard lifts it by what is left.
-  const top = useSafeAreaInsets().top;
   const nameOf = useNameOf();
   const queue = useWrite('task.queue');
   const ask = useAskChange();
@@ -94,7 +92,7 @@ function Window({ story }: { story: TaskDetail }) {
   };
   const waits = (d: Task) => Number(startsAfter(d, open).length > 0);
   return (
-    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={top} style={[s.sheet, { backgroundColor: theme.bg }]}>
+    <KeyboardRoom style={[s.sheet, { backgroundColor: theme.bg }]}>
       <SheetHead title="Run this plan" close={() => nav.goBack()} />
       <Txt kind="sub" tone="muted" style={s.goal} numberOfLines={2}>
         {story.title}
@@ -154,7 +152,7 @@ function Window({ story }: { story: TaskDetail }) {
           />
         </View>
       )}
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
 }
 

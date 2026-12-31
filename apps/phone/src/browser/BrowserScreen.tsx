@@ -1,7 +1,7 @@
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
 import { Globe, Square, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { newOperationId, useScreen, useScreenInput, useWrite } from '@handline/app-data';
 import { HoldPill } from '#src/browser/HoldPill.tsx';
@@ -11,6 +11,7 @@ import { SimWait } from '#src/browser/SimWait.tsx';
 import { TypeKeys } from '#src/browser/TypeKeys.tsx';
 import { nameOf, useAgentScreen, type Shown } from '#src/browser/useAgentScreen.ts';
 import type { Box } from '#src/browser/frameFit.ts';
+import { KeyboardRoom } from '#src/ui/KeyboardRoom.tsx';
 import { SIDE } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -46,7 +47,7 @@ export function BrowserScreen({ route }: StaticScreenProps<{ agent: string; sour
   const frame = sim && watched.ended ? null : watched.frame;
   const address = screen?.url?.replace(/^https?:\/\//, '') ?? '';
   return (
-    <KeyboardAvoidingView behavior="padding" enabled={sim} style={[s.fill, { backgroundColor: GROUND, paddingTop: top }]}>
+    <KeyboardRoom on={sim} style={[s.fill, { backgroundColor: GROUND, paddingTop: top }]}>
       <View style={s.head}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={12} onPress={close}>
           <X size={24} color="#fff" />
@@ -87,7 +88,7 @@ export function BrowserScreen({ route }: StaticScreenProps<{ agent: string; sour
       <View style={[s.foot, { paddingBottom: bottom + 8 }]}>
         {(!sim || frame) && <HoldPill agent={agent} source={source} screen={screen} watched={watched} view={sim ? {} : view} />}
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
 }
 
