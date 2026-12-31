@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -139,11 +140,36 @@ func (h here) Name() string { return h.reg.NodeName("") }
 // says it of its own.
 const originsEvery = 5 * 60
 
-// keepOwnOrigins keeps what each folder of the workspaces on this machine (self) is cloned from and how many of its branches are only here.
-func keepOwnOrigins(q db.Q, self string) error {
-	folders, err := team.FoldersOn(q, self)
-	if err != nil || len(folders) == 0 {
-		return err
+// origins is the sweep that keeps this machine's origins; it does nothing without runners.
+func (p *Parts) origins(cfg Config) func(q db.Q, now int64) error {
+	if cfg.Nodes == nil {
+		return func(db.Q, int64) error { return nil }
+	}
+	return originsSweep(cfg.Nodes.Self)
+}
+
+// originsSweep keeps the origins of the workspaces on this machine (self) every originsEvery, and at once when their folders change: a
+// new workspace's tasks can move to another device only once its remote is known.
+func originsSweep(self string) func(q db.Q, now int64) error {
+	var at int64
+	var read []string
+	return func(q db.Q, now int64) error {
+		folders, err := team.FoldersOn(q, self)
+		if err != nil || (now < at+originsEvery && slices.Equal(folders, read)) {
+			return err
+		}
+		if err := keepOwnOrigins(q, self, folders); err != nil {
+			return err
+		}
+		at, read = now, folders
+		return nil
+	}
+}
+
+// keepOwnOrigins keeps what each of self's folders is cloned from and how many of its branches are only here.
+func keepOwnOrigins(q db.Q, self string, folders []string) error {
+	if len(folders) == 0 {
+		return nil
 	}
 	if err := team.KeepOrigins(q, self, projectdir.Origins(folders)); err != nil {
 		return err

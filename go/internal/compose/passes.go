@@ -73,7 +73,6 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 		return taskwrites.HandOffAsDaemon(lc.Env.DB, cfg.Home, lc.Env, tid, agent, note)
 	}
 	lc.Env.Temps = hired
-	var originsAt int64
 	desks := &deskSweep{lc: lc, home: cfg.Home, log: cfg.Log}
 	return []tick.NamedSweep{
 		{Name: "person-stores", Run: func(db.Q, int64) error { return store.AttachOwners(p.db, cfg.Home) }},
@@ -111,13 +110,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 			return nil
 		}},
 		{Name: "work-copies", Run: p.workCopies(cfg)},
-		{Name: "origins", Run: func(q db.Q, now int64) error {
-			if cfg.Nodes == nil || now < originsAt+originsEvery {
-				return nil
-			}
-			originsAt = now
-			return keepOwnOrigins(q, cfg.Nodes.Self)
-		}},
+		{Name: "origins", Run: p.origins(cfg)},
 	}
 }
 
