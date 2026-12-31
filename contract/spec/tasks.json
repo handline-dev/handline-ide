@@ -75,6 +75,20 @@
    "Task": {
     "type": "object",
     "properties": {
+     "runs_on": {
+      "oneOf": [
+       {
+        "type": "object",
+        "description": "The person whose account runs the task and its kept machine, or the machine its current session runs on.",
+        "properties": {
+         "person": {"type": "string", "x-ref": "person"},
+         "device": {"type": "string", "x-ref": "node"}
+        },
+        "required": ["person", "device"]
+       },
+       {"type": "null"}
+      ]
+     },
      "id": {
       "type": "integer"
      },
@@ -894,20 +908,6 @@
        "last_action": {
         "$ref": "#/components/schemas/LastAction",
         "description": "The latest task move, if one has not been dismissed (task.get)."
-       },
-       "runs_on": {
-        "oneOf": [
-         {
-          "type": "object",
-          "description": "The person whose account runs the task and its kept machine, or the machine its current session runs on.",
-          "properties": {
-           "person": {"type": "string"},
-           "device": {"type": "string"}
-          },
-          "required": ["person", "device"]
-         },
-         {"type": "null"}
-        ]
        },
        "device": {
         "oneOf": [

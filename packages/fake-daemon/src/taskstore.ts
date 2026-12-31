@@ -14,6 +14,7 @@ import { refs, type FakeAttachments } from '#src/attachments.ts';
 import { between, tempComment } from '#src/tempview.ts';
 import { lineFields } from '#src/tasklines.ts';
 import { FakeTaskMoves, moveFields } from '#src/taskmove.ts';
+import { taskDevice } from '#src/agentnode.ts';
 
 export type { Row } from '#src/taskrow.ts';
 
@@ -34,6 +35,7 @@ export class TaskFailure extends Error {
 export interface Host {
   emit(topic: 'tasks' | 'for_you' | 'people', type: string, f: { title?: string; data: Record<string, unknown> }): void;
   sessions: Map<string, Session>;
+  spaces: { pinnedMachine(key: string): string | undefined };
   uploads: FakeAttachments;
   inbox: FakeInbox;
   /** The machine's needs, each a warning on the founder's turn. */
@@ -152,6 +154,11 @@ export class TaskStore {
     return (!ended && t?.device) || undefined;
   }
 
+  /** As the daemon reads it (taskDevice); deviceOf is the kept one alone, which pins an agent. */
+  deviceOn(t: Row): string | null {
+    return taskDevice(t, this.host.sessions, { tasks: this, spaces: this.host.spaces });
+  }
+
   find(id: unknown): Row {
     const t = this.rows.find((r) => r.id === id);
     if (!t) throw new TaskFailure('not_found', `no task ${String(id)}`, 'task');
@@ -229,7 +236,7 @@ export class TaskStore {
     const opener = this.draftOpener(row);
     return {
       ...taskFields(row),
-      ...moveFields(row, this.host.sessions, this.deviceMoves),
+      ...moveFields({ ...row, device: this.deviceOn(row) }, this.host.sessions, this.deviceMoves),
       ...(opener ? { acting: opener } : {}),
       unread: fresh.length,
       first_unread: fresh.length ? Math.min(...fresh.map((m) => m.id)) : null,
@@ -353,7 +360,7 @@ export class TaskStore {
       discarded:
         t.state === 'discarded' ? { by: t.from, reason: t.hold_reason ?? '', at: t.done ?? this.now(), withdrew: [], batch: null } : null,
       merged_into: null,
-      device: t.device ?? null,
+      device: this.deviceOn(t),
       time: t.state === 'done' || t.state === 'discarded' ? null : (t.clock ?? null),
       ...(t.todo && t.state !== 'done' && t.state !== 'discarded' ? { todo: t.todo } : {}),
       parent_title: this.rows.find((r) => r.id === t.parent)?.title ?? null,

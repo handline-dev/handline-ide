@@ -215,3 +215,49 @@ test("a helper's task that has not started is sent like a waiting one and stays 
   assert.equal(sent.acting ?? sent.to, holder);
   client.close();
 });
+
+test('a running task with no kept device is where its session runs, and moves from there', async () => {
+  const { client, daemon } = setup();
+  applySeeds(daemon, 'devices');
+  daemon.tasks.deviceMoves.stepMs = 1;
+  await client.start();
+  const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.row.online !== false)!.node;
+  daemon.admin.shares.set({ key: 'share', node: to }, 'team', daemon.admin.personOfNode(to)!);
+  const get = () => client.call('task.get', { task: TASK });
+  const holder = (await get()).to;
+  const session = daemon.sessions.get(holder)!;
+  assert.equal(session.fx.task?.id, TASK);
+  assert.equal(daemon.tasks.find(TASK).device, undefined);
+  assert.equal((await get()).device, 'm-fake');
+  assert.deepEqual((await get()).runs_on, { person: 'p1', device: 'm-fake' });
+  assert.equal(daemon.tasks.find(TASK).device, undefined); // reading keeps nothing, so placement stays free
+  const places = await client.call('task.places', { task: TASK });
+  assert.equal(places.can_move, true);
+  assert.ok(places.places.some((p) => p.node === 'm-fake'));
+  session.open = false;
+  assert.equal((await get()).device, null);
+  assert.equal((await client.call('task.places', { task: TASK })).can_move, false);
+  session.open = true;
+  session.node = to;
+  await assert.rejects(client.call('task.move', { task: TASK, from: 'm-fake', to, request_id: 's1' }), /moved already/);
+  session.node = 'm-fake';
+  await client.call('task.move', { task: TASK, from: 'm-fake', to, request_id: 's2' });
+  session.open = false; // closed under the move, as the daemon's drain closes it
+  await until(() => daemon.tasks.deviceMoves.last(TASK)?.state !== 'running');
+  assert.equal(daemon.tasks.deviceMoves.last(TASK)?.state, 'done');
+  assert.equal(daemon.tasks.find(TASK).device, to);
+  client.close();
+});
+
+test('a machine that can get no copy of the workspace is not a place to move to', async () => {
+  const { client, daemon, move } = await started();
+  const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.row.online !== false)!.node;
+  daemon.admin.shares.set({ key: 'share', node: to }, 'team', daemon.admin.personOfNode(to)!);
+  daemon.spaces.moves.copied.clear(); // no other machine holds it, and one of its folders has no remote
+  const places = await client.call('task.places', { task: TASK });
+  assert.match(places.places.find((p) => p.node === to)!.unavailable_reason!, /has no remote to copy$/);
+  assert.equal(places.places.find((p) => p.node === 'm-fake')!.unavailable_reason, null);
+  assert.notEqual(places.shared, to);
+  await assert.rejects(move(to, 'r1'), (e: RpcError) => e.gate === 'device' && /has no remote to copy$/.test(e.message));
+  client.close();
+});

@@ -9,7 +9,7 @@ import { badRequest, refused } from '#src/errors.ts';
 import { MASTER_NODE } from '#src/lentnode.ts';
 import { OWNER, identOf } from '#src/names.ts';
 import type { ModuleHost } from '#src/modules.ts';
-import { checkMoveTarget, commitWaiting, loggedIn, moveSource, type MovePlan } from '#src/taskwaiting.ts';
+import { checkMoveTarget, commitWaiting, moveSource, pickable, type MovePlan } from '#src/taskwaiting.ts';
 import { newSession, view, type Session } from '#src/session.ts';
 import { hiredFrom } from '#src/tempview.ts';
 import type { FakeTasks } from '#src/tasks.ts';
@@ -84,6 +84,8 @@ export type MoveCall = {
   now: string;
   /** Whether agent is its workspace's land_by agent, which keeps one seat for everyone. */
   lands: (agent: string) => boolean;
+  /** Why node can get no copy of agent's workspace, or null when it has one or one can be made. */
+  uncopyable: (agent: string, node: string) => string | null;
   /** Tells that an agent's row changed. */
   agentChanged: (s: Session) => void;
 };
@@ -151,12 +153,12 @@ export function destination(call: MoveCall, to: string, can?: (node: string) => 
 /** The checks before the action begins, in the daemon's order; the machine to move to and what kind of move it is. */
 function prepare(call: MoveCall, t: Row, from: string): MovePlan {
   const source = moveSource(call, t, from);
-  const { agent, waiting, waitingCurrent } = source;
-  const to = destination(call, String(call.p.to), waiting ? (node) => loggedIn(call, agent, node) : undefined);
+  const { waiting, waitingCurrent } = source;
+  const to = destination(call, String(call.p.to), pickable(call, source));
   if (!to) throw refused({ gate: 'device', reason: 'No machine shared with you can take it now.' });
   if (to === from && (!waiting || waitingCurrent)) throw refused({ gate: 'state', reason: 'The task is already on that machine.' });
   checkMoveTarget(call, to, source);
-  return { ...source, to, from };
+  return { ...source, to, from, fromSession: !t.device };
 }
 
 /** The end of a move: the checks again, then the task's machine and the daemon's note of it. */
@@ -166,11 +168,13 @@ function commit(call: MoveCall, id: number, plan: MovePlan) {
   const { tasks, admin, sessions } = call;
   const person = call.caller.key;
   const t = tasks.find(id);
-  checkTarget(call, to);
+  checkMoveTarget(call, to, { agent, waiting: false });
   if (t.state === 'done' || t.state === 'discarded') throw new Error('the task is not held by a working agent');
   if (holderOf(t) !== agent) throw new Error('the task holder changed while it was moving');
   if (sessions.get(agent)?.fx.task?.id !== id) throw new Error("the task is not the agent's current task");
-  if (t.device !== from) throw new Error('the task moved already');
+  // A move from the session's machine holds though the session closed meanwhile: the daemon closes it itself before this.
+  const still = plan.fromSession ? !t.device && sessions.get(agent)?.node === from : t.device === from;
+  if (!still) throw new Error('the task moved already');
   const name = (node: string) => admin.moveSide(node)?.name ?? node;
   const note =
     `Moved from ${name(from)} to ${name(to)} to run on ${person}. Uncommitted edits stay on ${name(from)}.` +
@@ -205,16 +209,23 @@ export function dismissMove(tasks: FakeTasks, id: number): boolean {
 }
 
 /** What a move's hand over to a person's seat reads and tells. */
-export function seatPorts(d: ModuleHost): Pick<MoveCall, 'lands' | 'agentChanged'> {
+export function seatPorts(d: ModuleHost): Pick<MoveCall, 'lands' | 'uncopyable' | 'agentChanged'> {
   const lands = (agent: string): boolean => {
     const workspace = identOf(agent, hiredFrom(d.sessions, agent)).workspace;
     if (!d.spaces.list().some((w) => w.key === workspace)) return false;
     const { rules } = d.rules.rules({ workspace }) as { rules: { key: string; value: unknown }[] };
     return rules.some((r) => r.key === 'land_by' && r.value === agent);
   };
+  const uncopyable = (agent: string, node: string): string | null => {
+    const workspace = identOf(agent, hiredFrom(d.sessions, agent)).workspace;
+    const ws = d.spaces.list().find((w) => w.key === workspace);
+    if (!ws || node === d.spaces.machineOf(agent) || d.spaces.moves.copied.has(ws.name)) return null;
+    const remote = ws.folders.every((f) => d.admin.worktrees.repos.some((r) => r.path === f.path));
+    return remote ? null : `${ws.name} has no remote to copy`;
+  };
   const agentChanged = (s: Session) =>
     d.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, d.tasks) as unknown as Record<string, unknown> });
-  return { lands, agentChanged };
+  return { lands, uncopyable, agentChanged };
 }
 
 /** task.move: answers the action it began; the stages run behind, each telling the task's change. */

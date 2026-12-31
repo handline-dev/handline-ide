@@ -25,7 +25,7 @@ export function offlineRequests(d: ModuleHost, person: string): Pending[] {
     const age = since ? Date.parse(now) - Date.parse(since) : 0;
     if (!since || age < HOUR_MS || !admin.moveSide(node)?.offline) return [];
     const movable = tasks.all().filter((t) => {
-      if (t.device !== node || t.state === 'done' || t.state === 'discarded') return false;
+      if (tasks.deviceOn(t) !== node || t.state === 'done' || t.state === 'discarded') return false;
       const { can_move, places } = taskPlaces({ ...call, p: { task: t.id } });
       return can_move && places.some((p) => p.node !== node && p.unavailable_reason == null);
     });

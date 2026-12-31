@@ -2,13 +2,13 @@ import type { Methods, Node } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
 import { MASTER_NODE } from '#src/lentnode.ts';
 import { sharedPick, type MoveCall } from '#src/taskmove.ts';
-import { PERSON_SEAT_SERIAL, loggedIn, moveSource, unavailableReason } from '#src/taskwaiting.ts';
+import { PERSON_SEAT_SERIAL, loggedIn, moveSource, pickable, unavailableReason } from '#src/taskwaiting.ts';
 import type { Row } from '#src/taskrow.ts';
 
 /** Whether the caller may move the task now, and why it waits. */
 function standing(call: MoveCall, task: Row): { canMove: boolean; waiting: boolean; waitReason: string | null } {
   try {
-    const { waiting } = moveSource(call, task, task.device ?? '');
+    const { waiting } = moveSource(call, task, call.tasks.deviceOn(task) ?? '');
     const canMove = call.tasks.deviceMoves.last(task.id)?.state !== 'running';
     return { canMove, waiting, waitReason: waiting ? (task.hold_reason ?? 'Waiting for its agent or a helper') : null };
   } catch (e) {
@@ -24,7 +24,7 @@ export function taskPlaces(call: MoveCall): Methods['task.places']['result'] {
   const task = tasks.find(call.p.task);
   const agent = task.acting ?? task.to;
   const isAgent = tasks.isAgent(agent);
-  const source = task.device;
+  const source = tasks.deviceOn(task);
   const person = caller.key;
   const { canMove, waiting, waitReason } = standing(call, task);
   const nodes = [MASTER_NODE, ...(admin.lentNodes(now) as unknown as Node[]).map((node) => node.id)];
@@ -37,6 +37,6 @@ export function taskPlaces(call: MoveCall): Methods['task.places']['result'] {
       logged_in: isAgent && loggedIn(call, agent, node),
       unavailable_reason: unavailableReason(call, node, { agent, waiting }),
     }));
-  const picked = isAgent ? sharedPick(call, waiting ? (node) => loggedIn(call, agent, node) : undefined) : '';
+  const picked = isAgent ? sharedPick(call, pickable(call, { agent, waiting })) : '';
   return { can_move: canMove, wait_reason: waitReason, shared: picked || null, places };
 }

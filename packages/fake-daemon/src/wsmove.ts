@@ -99,6 +99,9 @@ function ended(action: LastAction, end: Pick<LastAction, 'state' | 'said'> & { s
 
 /** The moves held open, by workspace key: the daemon's move takes minutes, and a screen needs one to draw. */
 export class HeldMoves implements ActionSource {
+  /** The workspaces every other machine already holds a copy of, by name; another one is copied there from its folders' remotes. */
+  readonly copied = new Set(['handline']);
+
   private held = new Map<string, Moving>();
 
   private timers = new Map<string, NodeJS.Timeout[]>();

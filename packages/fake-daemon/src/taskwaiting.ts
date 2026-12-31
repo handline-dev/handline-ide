@@ -41,14 +41,14 @@ export function moveSource(call: MoveCall, t: Row, from: string): MoveSource {
     if (!own) throw refused({ gate: 'role', reason: 'Only the person this agent works for can send a task that is still waiting.' });
     checkWaiting(call, t, agent);
   }
-  if ((t.device ?? '') !== from || (!waiting && !from)) throw state('The task moved already.');
+  if ((tasks.deviceOn(t) ?? '') !== from || (!waiting && !from)) throw state('The task moved already.');
   const side = from ? admin.moveSide(from) : undefined;
   const offline = !!from && (!side || side.offline);
   if (!offline && !own) throw state('Take over is for a task whose device is offline.');
   return { agent, waiting, waitingCurrent: waiting && current, offline };
 }
 
-export type MovePlan = MoveSource & { to: string; from: string };
+export type MovePlan = MoveSource & { to: string; from: string; fromSession: boolean };
 
 /** An account of the caller's for the agent's tool is logged in there. */
 export function loggedIn({ accounts, sessions, caller }: MoveCall, agent: string, node: string): boolean {
@@ -60,17 +60,27 @@ export function loggedIn({ accounts, sessions, caller }: MoveCall, agent: string
     );
 }
 
+/** Which machines "shared" may pick: one that can get the workspace, and for a waiting task has a login. */
+export const pickable =
+  (call: MoveCall, { agent, waiting }: { agent: string; waiting: boolean }) =>
+  (node: string): boolean =>
+    !call.uncopyable(agent, node) && (!waiting || loggedIn(call, agent, node));
+
 /** The few words a menu shows beside a machine that cannot run the task, or null. Only a waiting task needs a login there. */
 export function unavailableReason(call: MoveCall, node: string, { agent, waiting }: { agent: string; waiting: boolean }): string | null {
   const side = call.admin.moveSide(node);
   if (!side || side.down) return 'Offline';
   if (side.runs) return 'Too old for new tasks';
+  const why = call.uncopyable(agent, node);
+  if (why) return why;
   return waiting && !loggedIn(call, agent, node) ? 'Not logged in' : null;
 }
 
 /** The target checks of a move; a waiting task also needs a login there. */
 export function checkMoveTarget(call: MoveCall, to: string, { agent, waiting }: { agent: string; waiting: boolean }): void {
   checkTarget(call, to);
+  const why = call.uncopyable(agent, to);
+  if (why) throw refused({ gate: 'device', reason: why });
   if (waiting && !loggedIn(call, agent, to)) throw refused({ gate: 'device', reason: 'Not logged in' });
 }
 

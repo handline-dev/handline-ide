@@ -22,6 +22,10 @@ export type TaskClock = {
 
 /** A task row without its body. */
 export type Task = {
+  runs_on?: {
+    person: PersonRef;
+    device: NodeRef;
+  } | null;
   id: number;
   from: AgentRef | PersonRef;
   to: AgentRef | PersonRef;
@@ -197,10 +201,6 @@ export type TaskDetail = Task & {
   } | null;
   /** The latest task move, if one has not been dismissed (task.get). */
   last_action?: LastAction;
-  runs_on?: {
-    person: string;
-    device: string;
-  } | null;
   device?: string | null;
   merged_into: number | null;
   /** The task's clock; null once it is done or discarded. */
