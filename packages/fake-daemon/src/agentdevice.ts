@@ -2,7 +2,7 @@
 import type { LastAction, Methods } from '@handline/contract';
 import { badRequest, refused } from '#src/errors.ts';
 import { MASTER_NODE } from '#src/lentnode.ts';
-import { ownerOf, sharedPick, checkTarget, type MoveCall } from '#src/taskmove.ts';
+import { ownerOf, sharedPick, checkTarget, moveTask, type MoveCall } from '#src/taskmove.ts';
 import { loggedIn, unavailableReason } from '#src/taskwaiting.ts';
 import { placeNodes } from '#src/taskplaces.ts';
 import type { Row } from '#src/taskrow.ts';
@@ -71,19 +71,27 @@ export function agentDeviceMove(call: MoveCall): { accepted: boolean; action: La
   const current = currentOf(call, agent);
   if (String(p.from) !== current) throw refused({ gate: 'state', reason: 'The agent moved already.' });
   if (moves.agentLast(key, task?.id)?.state === 'running') throw refused({ gate: 'state', reason: 'the task is moving already' });
-  const target = targetOf(call, to, current);
-  if (target !== current) checkTarget(call, target);
-  const action = moves.beginAgent(key, target);
   const keep = () => {
     if (to === 'automatic') moves.picks.delete(key);
     else moves.picks.set(key, to);
-    if (task && to !== 'automatic') moves.chosen.add(task.id);
-    if (task && to === 'automatic') moves.chosen.delete(task.id);
-    if (task) moves.auto.delete(task.id);
   };
+  if (task) {
+    // An agent holding a task moves that task: one task_move on it, and the pick follows when the move ends well.
+    const { action } = moveTask({ ...call, p: { task: task.id, from: current, to, request_id: p.request_id } });
+    const follow = () => {
+      const last = moves.last(task.id);
+      if (last?.id === action.id && last.state === 'running') return void setTimeout(follow, moves.stepMs).unref();
+      if (last?.id === action.id && last.state === 'done') keep();
+      call.agentChanged(session);
+    };
+    follow();
+    return { accepted: true, action };
+  }
+  const target = targetOf(call, to, current);
+  if (target !== current) checkTarget(call, target);
+  const action = moves.beginAgent(key, target);
   const finish = () => {
     keep();
-    if (task && target !== current) tasks.movedDevice(task.id, { device: target, runAs: undefined, note: '' });
     if (target !== current) session.node = target;
     moves.endAgent(key, { state: 'done', said: '' });
     call.agentChanged(session);

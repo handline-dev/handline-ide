@@ -342,3 +342,20 @@ test('a picked device stays until Automatic takes it back', async () => {
   assert.deepEqual([after.current, after.picked, after.chosen], [to, null, false]);
   client.close();
 });
+
+test('an agent holding a task moves it as one task_move, and a resent request returns the same action', async () => {
+  const { client, daemon, holder } = await queued();
+  daemon.tasks.deviceMoves.stepMs = 1;
+  const before = await client.call('agent.places', { agent: holder });
+  const to = before.places.find((p) => p.node !== before.current && !p.unavailable_reason)!.node;
+  const call = { agent: holder, from: before.current!, to, request_id: 'a3' };
+  const first = await client.call('agent.device.move', call);
+  assert.equal(daemon.tasks.deviceMoves.last(TASK)?.id, first.action.id);
+  assert.equal(first.action.kind, 'task_move');
+  await until(() => daemon.tasks.deviceMoves.last(TASK)?.state !== 'running');
+  const again = await client.call('agent.device.move', call);
+  assert.equal(again.action.id, first.action.id);
+  assert.equal(daemon.tasks.deviceMoves.agentLast(holder, TASK)?.id, first.action.id);
+  assert.equal((await client.call('agent.places', { agent: holder })).picked, to);
+  client.close();
+});
