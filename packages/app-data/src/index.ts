@@ -52,6 +52,7 @@ export * from '#src/send-back.ts';
 export * from '#src/verdict-press.ts';
 export * from '#src/request-progress.ts';
 export * from '#src/requests.ts';
+export * from '#src/discard-request.ts';
 export * from '#src/login-need.ts';
 export * from '#src/proposal-answer.ts';
 export * from '#src/proposal-words.ts';
