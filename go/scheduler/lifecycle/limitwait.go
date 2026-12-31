@@ -43,23 +43,39 @@ type AccountReset struct {
 // what holds the agent does.
 func (v *Mover) LimitWait(agent string, row *db.AgentState) (w *LimitWait, err error) {
 	defer catch(&err)
-	s, _ := v.waiting(agent, row)
-	if s == nil {
+	w, from := v.limitHeld(agent, row)
+	if w == nil {
 		return nil, nil
 	}
-	w = &LimitWait{Account: s.From, Cause: s.Cause, Since: s.Since}
+	can := switchable
+	if v.startsAnew(row) {
+		can = noSwitch
+	}
+	w.LimitChoices = v.launch().LimitChoices(agent, v.waitExclude(agent, from), can)
+	return w, nil
+}
+
+// LimitHeld is LimitWait without the choices, for a caller that asks only what holds the agent and until when.
+func (v *Mover) LimitHeld(agent string, row *db.AgentState) (w *LimitWait, err error) {
+	defer catch(&err)
+	w, _ = v.limitHeld(agent, row)
+	return w, nil
+}
+
+// limitHeld is the wait and the account it is on, nil for none.
+func (v *Mover) limitHeld(agent string, row *db.AgentState) (*LimitWait, string) {
+	s, _ := v.waiting(agent, row)
+	if s == nil {
+		return nil, ""
+	}
+	w := &LimitWait{Account: s.From, Cause: s.Cause, Since: s.Since}
 	if full := v.launch().FullWait(agent, s.From); full != nil {
 		w.Until, w.Text = full.Reset, DescribeWakeWait(full)
 	} else { // a park whose window is no longer full: it waits for the wake the park set
 		w.Until = row.WakeAt.Int64
 		w.Text = "wakes at " + timefmt.Stamp(w.Until, timefmt.Clock)
 	}
-	can := switchable
-	if v.startsAnew(row) {
-		can = noSwitch
-	}
-	w.LimitChoices = v.launch().LimitChoices(agent, v.waitExclude(agent, s.From), can)
-	return w, nil
+	return w, s.From
 }
 
 // startsAnew is a closed agent with nothing to wake it in: it gets a new start, which switch_now cannot make.

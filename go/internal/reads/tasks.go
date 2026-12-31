@@ -827,8 +827,12 @@ func waitingOf(t row, state string, waits []row, rec map[string]any, f *taskFact
 	if len(rec) == 0 {
 		return nil, 0
 	}
-	cause, since := holdCause(rec)
-	return map[string]any{"on": cause, "text": setText(rec["why"]), "tasks": []int64{}, "since": ts(since)}, since
+	word, since := holdCause(rec)
+	waiting := map[string]any{"on": word, "text": setText(rec["why"]), "tasks": []int64{}, "since": ts(since)}
+	if cause, ok := rec["cause"].(map[string]any); ok {
+		waiting["cause"] = cause
+	}
+	return waiting, since
 }
 
 // selfTodoSQL is a request r a person sent themselves, such as the brief of a todo of their own: it asks them nothing.

@@ -52,26 +52,32 @@ func (p *Placer) pickFor(agent, person string, accepts func(string) bool, ignore
 }
 
 // RoomForTask selects the machine a waiting task would use and checks its load.
-func (p *Placer) RoomForTask(agent string, taskID int64) (string, string, bool, error) {
+func (p *Placer) RoomForTask(agent string, taskID int64) (string, string, hold.Reason, error) {
 	task, err := db.GetTask(p.DB, taskID)
 	if err != nil {
-		return "", "", false, err
+		return "", "", hold.Reason{}, err
 	}
 	if task == nil {
-		return "", "", false, fmt.Errorf("task no longer exists")
+		return "", "", hold.Reason{}, fmt.Errorf("task no longer exists")
 	}
 	return p.roomForChoice(agent, task.RunAs.String, task.Device.String)
 }
 
 // RoomForNewTask asks the same question before a task has been written.
-func (p *Placer) RoomForNewTask(agent, device string) (string, string, bool, error) {
+func (p *Placer) RoomForNewTask(agent, device string) (string, string, hold.Reason, error) {
 	return p.roomForChoice(agent, "", device)
 }
 
-func (p *Placer) roomForChoice(agent, person, device string) (string, string, bool, error) {
+// CountsAsFull is whether busy, as RoomForTask answers it, is what a wait's words name: every device busy, or one at its CPU limit.
+func CountsAsFull(busy hold.Reason) bool {
+	return busy.Kind == hold.DevicesBusy || busy.Cause == atLimit
+}
+
+// roomForChoice is the machine picked, why no start fits it in words, "" when one does, and the busy condition behind that, if it is one.
+func (p *Placer) roomForChoice(agent, person, device string) (string, string, hold.Reason, error) {
 	n, err := p.needWith(agent, withoutTerminal)
 	if err != nil {
-		return "", "", false, err
+		return "", "", hold.Reason{}, err
 	}
 	n.task, n.machine, n.wait = 0, n.home, hold.Reason{}
 	n.moves, n.placed = false, false
@@ -81,21 +87,29 @@ func (p *Placer) roomForChoice(agent, person, device string) (string, string, bo
 	}
 	if device == "" {
 		if device, err = p.pickOf(n.agent, 0); err != nil {
-			return "", "", false, err
+			return "", "", hold.Reason{}, err
 		}
 	}
 	if device != "" {
 		n.machine = device
 	} else if n, err = p.waitingTaskMachine(n, person); err != nil {
-		return "", "", false, err
+		return "", "", hold.Reason{}, err
 	}
 	if !n.wait.None() {
-		return n.machine, n.wait.Text(), n.wait.Kind == hold.DevicesBusy, nil
+		busy := hold.Reason{}
+		if n.wait.IsBusy() {
+			busy = n.wait
+		}
+		return n.machine, n.wait.Text(), busy, nil
 	}
 	p.mu.Lock()
 	why := p.full(n.machine)
 	p.mu.Unlock()
-	return n.machine, why, why == atLimit, nil
+	var busy hold.Reason
+	if why == atLimit || why == underPressure {
+		busy = p.on(hold.CPULimit, n.machine, why)
+	}
+	return n.machine, why, busy, nil
 }
 
 func (p *Placer) waitingTaskMachine(n need, person string) (need, error) {

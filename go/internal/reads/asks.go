@@ -83,6 +83,12 @@ func (e *Env) asksOn(ids []int64, person string) (map[int64]*taskAsk, error) {
 	return out, nil
 }
 
+// Asked is whether a question to person is open on task tid: Task.waiting then says they are needed, and names no other cause.
+func (e *Env) Asked(tid int64, person string) (bool, error) {
+	asks, err := e.asksOn([]int64{tid}, person)
+	return asks[tid] != nil, err
+}
+
 // taskNeed is what an ask on task tid wants: approval while it is Ready, else a decision.
 func (e *Env) taskNeed(tid int64) (string, error) {
 	r, err := db.TaskReview(e.DB, tid)

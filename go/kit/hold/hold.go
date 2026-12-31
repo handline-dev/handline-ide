@@ -68,6 +68,8 @@ type Reason struct {
 	Account, Vendor string
 	// Until is when the hold ends by itself, unix seconds; 0 for none known.
 	Until int64
+	// Since is when an offline device went, unix seconds; 0 for none known.
+	Since int64
 	// Blockers are the tasks a BlockedBy waits on.
 	Blockers []int64
 }

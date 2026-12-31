@@ -9,7 +9,9 @@ import (
 	"time"
 
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/hold"
 )
 
 // atPct writes acct's status at pct of its 5h window, as a session's statusline leaves it.
@@ -65,4 +67,31 @@ func TestAWaitOnAClosedAgentIsFiledUnderCapWhenItsAccountIsPausedAndWallAtItsLim
 	d.Exec("UPDATE accounts SET paused = 0 WHERE name = 'a1'")
 	atPct(t, home, "a1", 100)
 	check("wall", "wall")
+	// Once the task is given to it, its live cause remains available without creating a task hold.
+	const taskCurrent = true
+	if err := dbpkg.SetCurrentTask(d, alice, tid, taskCurrent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dbpkg.AddEvent(d, alice, "task_begin", dbpkg.KV{K: "task_id", V: tid}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec("UPDATE board_requests SET delivered_at = 1 WHERE id = ?", rid); err != nil {
+		t.Fatal(err)
+	}
+	until := time.Now().Unix() + 3600
+	if err := dbpkg.SetParked(d, alice, states.Parked, until, "wall", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbpkg.SetSwitch(d, dbpkg.AccountSwitch{Agent: alice, Cause: "usage", From: "a1", Phase: dbpkg.SwitchWaiting, Since: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.SweepHolds(time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _, _ := dbpkg.Meta(d, fmt.Sprintf("taskhold:%d", tid)); raw != "" {
+		t.Fatalf("begun task got a hold: %s", raw)
+	}
+	if cause := env.LiveHold(alice).WaitCause(); cause == nil || cause.Kind != hold.UsageWall || cause.Account != "a1" || cause.Until == "" {
+		t.Fatalf("cause %+v", cause)
+	}
 }

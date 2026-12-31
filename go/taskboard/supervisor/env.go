@@ -29,6 +29,9 @@ type Env struct {
 	Sleep func(time.Duration)
 	// LoadHeld is every reason new work for an agent waits (loadgate), none when it does not; nil holds nothing.
 	LoadHeld func(agent string) hold.List
+	// LiveHold is the typed condition that holds agent now, on its device or its account (never the pause), the zero Reason for none; nil
+	// holds nothing.
+	LiveHold func(agent string) hold.Reason
 	// FreshHeld is whether request rid, a task for agent, waits for the new session agent starts before it. Nil
 	// is never.
 	FreshHeld func(q db.Q, agent string, rid int64) (bool, error)
@@ -81,6 +84,8 @@ type noted struct {
 	why         string
 	at          int64
 	contestable bool
+	cause       *hold.Cause // the typed condition the words are of, nil for none
+	symptom     bool        // the words name no condition of their own: what holds the agent says why
 }
 
 type failure struct {

@@ -149,11 +149,17 @@ func (e *Env) NoteFailure(agent, why string) {
 // NoteHold remembers why work could not reach the agent this tick; "" forgets it. contestable is for a reason a screen read gives and the
 // agent's own state may contradict.
 func (e *Env) NoteHold(agent, why string, contestable bool) {
+	e.noteHeld(agent, noted{why: why, contestable: contestable})
+}
+
+// noteHeld is NoteHold of note, as of now.
+func (e *Env) noteHeld(agent string, note noted) {
 	e.init()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if why != "" {
-		e.noted[agent] = noted{why, e.now(), contestable}
+	if note.why != "" {
+		note.at = e.now()
+		e.noted[agent] = note
 	} else {
 		delete(e.noted, agent)
 	}
@@ -189,11 +195,17 @@ func (e *Env) FailedSince(agent string, since int64) string {
 
 // HeldReason is (why, contestable) the agent's work was not typed on its latest try; ok false when that is not recent.
 func (e *Env) HeldReason(agent string, now int64) (why string, contestable, ok bool) {
+	n, ok := e.heldNote(agent, now)
+	return n.why, n.contestable, ok
+}
+
+// heldNote is HeldReason's record, with where its words come from.
+func (e *Env) heldNote(agent string, now int64) (noted, bool) {
 	e.init()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if n, have := e.noted[agent]; have && now-n.at <= HeldFreshS {
-		return n.why, n.contestable, true
+		return n, true
 	}
-	return "", false, false
+	return noted{}, false
 }

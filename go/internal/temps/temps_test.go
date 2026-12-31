@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	. "github.com/handline/handline/go/internal/temps"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/kit/yamlcompat"
@@ -51,7 +52,7 @@ func newRig(t *testing.T) *rig {
 			_, err := d.Exec("UPDATE tasks SET owner = ? WHERE id = ?", agent, tid)
 			return err
 		},
-		Room:    func(string, int64) (string, bool) { return r.room, false },
+		Room:    func(string, int64) (string, bool, hold.Reason) { return r.room, false, hold.Reason{} },
 		Session: func(a string) (bool, bool) { return r.present[a], r.idle[a] },
 		Close: func(a string) (bool, string) {
 			r.closed = append(r.closed, a)
@@ -167,10 +168,10 @@ func TestNoRoomOrAFailedHandoffPutsNoSeatToWork(t *testing.T) {
 	before := len(r.agents())
 	var asked []string
 	var askedTask int64
-	r.env.Room = func(a string, task int64) (string, bool) {
+	r.env.Room = func(a string, task int64) (string, bool, hold.Reason) {
 		asked = append(asked, a)
 		askedTask = task
-		return r.room, false
+		return r.room, false, hold.Reason{}
 	}
 	tid := r.task(ui)
 	r.room = "no account can take one more agent"

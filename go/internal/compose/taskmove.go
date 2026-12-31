@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/internal/taskmove"
@@ -64,7 +65,7 @@ func (p *Parts) startTaskMove(cfg Config) sessionrpc.StartTaskMove {
 			return ""
 		}
 		ports.policy = taskmove.Policy{WaitingReason: waitingReason, DB: p.db, Self: reg.Self, PickFor: placer.PickFor, PickMove: placer.PickForMove, PickWaiting: ports.pickWaiting, Offline: reg.Offline, Known: knownMachine(p.db, reg.Self), ShareOf: reg.ShareOf, Takes: reg.Takes, RunWhy: ports.runWhy, WorkspaceWhy: placer.WorkspaceMoveWhy,
-			Current: placer.Machine, Automatic: placer.Automatic, DropSession: nodes.DropTaskSession}
+			Current: placer.Machine, Automatic: placer.Automatic, Asked: (&reads.Env{DB: p.db}).Asked, LiveHold: func(agent string) hold.Reason { return p.liveHold(cfg, agent) }, DropSession: nodes.DropTaskSession}
 		ports.mover = &taskmove.Mover{DB: p.db, Ports: ports, Now: cfg.Now}
 		p.taskMoves = ports.mover
 	})

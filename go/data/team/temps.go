@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/sqltext"
 )
 
@@ -175,4 +176,5 @@ func agentKeys(q db.Q, query sqltext.SQL, args ...any) ([]string, error) {
 type Placement struct {
 	Auto, Seated, Room, Full bool
 	NoRoom                   string
+	Busy                     hold.Reason // the busy device behind NoRoom, the zero Reason for none
 }

@@ -274,6 +274,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 			return (vendors{home: home, roster: roster}).AgentVendor(agent) == team.DefaultVendor
 		}}
 	hp.limit = tickUsage{roster: roster}.ContextLimit
+	lc.Env.LiveHold = func(agent string) hold.Reason { return p.liveHold(cfg, agent) }
 	if pl, ok := placerOf(cfg); ok {
 		// The start decides whether it goes past the CPU limit (a person's force start, a wake for a person or for work begun) and passes
 		// the gate; placement only reads that pass.

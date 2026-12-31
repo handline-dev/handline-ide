@@ -140,6 +140,10 @@ func TestRoomForWaitingTaskUsesItsMachineInsteadOfTheCurrentTask(t *testing.T) {
 	if err != nil || node != "m0" || why == "" {
 		t.Fatalf("busy machine room: %q %q %v", node, why, err)
 	}
+	_, _, busy, err := p.RoomForTask("bob", 2)
+	if err != nil || busy.Kind != hold.CPULimit || busy.Device != "m0" || !CountsAsFull(busy) {
+		t.Fatalf("busy machine: %+v %v", busy, err)
+	}
 }
 
 func TestWorkspaceMoveRequiresAReachableCopy(t *testing.T) {

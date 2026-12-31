@@ -26,10 +26,11 @@ type Place struct {
 
 // Places is the task's move eligibility and the machines available to its reader.
 type Places struct {
-	CanMove    bool    `json:"can_move"`
-	WaitReason *string `json:"wait_reason"`
-	Shared     *string `json:"shared"`
-	Places     []Place `json:"places"`
+	CanMove    bool        `json:"can_move"`
+	WaitReason *string     `json:"wait_reason"`
+	WaitCause  *hold.Cause `json:"wait_cause,omitempty"`
+	Shared     *string     `json:"shared"`
+	Places     []Place     `json:"places"`
 	choice
 }
 
@@ -42,6 +43,9 @@ func (p Policy) ListPlaces(taskID int64, person string, loggedIn func(agent, per
 	}
 	if task == nil {
 		return out, rpc.NotFoundError("The task does not exist.")
+	}
+	if out.WaitCause, err = p.waitCause(task, person); err != nil {
+		return out, err
 	}
 	device, err := db.EffectiveTaskDevice(p.DB, taskID, p.Self)
 	if err != nil {
@@ -109,6 +113,41 @@ func (p Policy) ListPlaces(taskID int64, person string, loggedIn func(agent, per
 	}
 	out.Places, err = p.devices(agent, person, device, plan.Waiting, loggedIn)
 	return out, err
+}
+
+// waitCause is the typed cause the supervisor keeps beside the task's wait, the one Task.waiting.cause shows; nil for none.
+func (p Policy) waitCause(task *db.Task, person string) (*hold.Cause, error) {
+	if task.Ended() {
+		return nil, nil
+	}
+	if waits, err := db.TaskWaits(p.DB, task.ID); waits || err != nil {
+		return nil, err
+	}
+	if p.Asked != nil {
+		if asked, err := p.Asked(task.ID, person); asked || err != nil {
+			return nil, err
+		}
+	}
+	raw, found, err := db.Meta(p.DB, fmt.Sprintf("taskhold:%d", task.ID))
+	if err != nil {
+		return nil, err
+	}
+	var rec struct {
+		Cause *hold.Cause `json:"cause"`
+	}
+	_ = json.Unmarshal([]byte(raw), &rec)
+	if found || p.LiveHold == nil || actor.KindOf(task.Acting) != actor.Agent {
+		return rec.Cause, nil
+	}
+	current, held, err := db.CurrentTask(p.DB, task.Acting)
+	if err != nil || !held || current != task.ID {
+		return nil, err
+	}
+	asking, err := db.CurrentTaskStillAsking(p.DB, task.Acting)
+	if err != nil || !asking {
+		return nil, err
+	}
+	return p.LiveHold(task.Acting).WaitCause(), nil
 }
 
 // devices is the machines offered to person for agent (its key, "" for a task no agent holds): theirs, those shared with them, and

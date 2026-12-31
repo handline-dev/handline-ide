@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/workrows"
 	"github.com/handline/handline/go/internal/heal"
+	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/proposalwrites"
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/internal/sessionrpc"
@@ -56,9 +57,9 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 		}
 		return ok, why
 	}
-	hired := &temps.Env{DB: lc.Env.DB, Home: cfg.Home, Room: func(a string, task int64) (string, bool) {
+	hired := &temps.Env{DB: lc.Env.DB, Home: cfg.Home, Room: func(a string, task int64) (string, bool, hold.Reason) {
 		return helperRoom(cfg, lc, a, task)
-	}, NewRoom: func(a, device string) (string, bool) {
+	}, NewRoom: func(a, device string) (string, bool, hold.Reason) {
 		return helperRoomNew(cfg, lc, a, device)
 	}, Log: cfg.Log, Now: cfg.Now,
 		Session: func(a string) (bool, bool) { return tk.Delivery.SessionPresent(a), tk.Host.SessionIdle(a) },
@@ -114,56 +115,65 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	}
 }
 
-func helperRoom(cfg Config, lc *Lifecycle, agent string, task int64) (string, bool) {
+func helperRoom(cfg Config, lc *Lifecycle, agent string, task int64) (string, bool, hold.Reason) {
 	if task == 0 || cfg.Nodes == nil {
-		if why := lc.Gate.Held(""); len(why) > 0 {
-			return why.Text(), why.First().Kind == hold.CPULimit
-		}
-		return lc.Launch.HelperRoomOn(lc.Env.DB, agent, "")
+		return localHelperRoom(lc, agent)
 	}
 	placer, ok := cfg.Nodes.Placer.(interface {
-		RoomForTask(string, int64) (string, string, bool, error)
+		RoomForTask(string, int64) (string, string, hold.Reason, error)
 	})
 	if !ok {
-		if why := lc.Gate.Held(""); len(why) > 0 {
-			return why.Text(), why.First().Kind == hold.CPULimit
-		}
-		return lc.Launch.HelperRoomOn(lc.Env.DB, agent, "")
+		return localHelperRoom(lc, agent)
 	}
 	if why := lc.Env.Paused(); len(why) > 0 {
-		return why.Text(), false
+		return why.Text(), false, hold.Reason{}
 	}
-	node, why, full, err := placer.RoomForTask(agent, task)
+	node, why, busy, err := placer.RoomForTask(agent, task)
 	if err != nil {
-		return err.Error(), false
+		return err.Error(), false, hold.Reason{}
 	}
 	if why != "" {
-		return why, full
+		return why, placement.CountsAsFull(busy), busy
 	}
-	return lc.Launch.HelperRoomOn(lc.Env.DB, agent, localNode(cfg.Nodes.Self, node))
+	why, full := lc.Launch.HelperRoomOn(lc.Env.DB, agent, localNode(cfg.Nodes.Self, node))
+	return why, full, hold.Reason{}
 }
 
-func helperRoomNew(cfg Config, lc *Lifecycle, agent, device string) (string, bool) {
+// localHelperRoom is helperRoom where no device is picked for the task: the load gate, then the accounts here.
+func localHelperRoom(lc *Lifecycle, agent string) (string, bool, hold.Reason) {
+	if held := lc.Gate.Held(""); len(held) > 0 {
+		var busy hold.Reason
+		if held.First().IsBusy() {
+			busy = held.First()
+		}
+		return held.Text(), held.First().Kind == hold.CPULimit, busy
+	}
+	why, full := lc.Launch.HelperRoomOn(lc.Env.DB, agent, "")
+	return why, full, hold.Reason{}
+}
+
+func helperRoomNew(cfg Config, lc *Lifecycle, agent, device string) (string, bool, hold.Reason) {
 	if cfg.Nodes == nil {
 		return helperRoom(cfg, lc, agent, 0)
 	}
 	placer, ok := cfg.Nodes.Placer.(interface {
-		RoomForNewTask(string, string) (string, string, bool, error)
+		RoomForNewTask(string, string) (string, string, hold.Reason, error)
 	})
 	if !ok {
 		return helperRoom(cfg, lc, agent, 0)
 	}
 	if why := lc.Env.Paused(); len(why) > 0 {
-		return why.Text(), false
+		return why.Text(), false, hold.Reason{}
 	}
-	node, why, full, err := placer.RoomForNewTask(agent, device)
+	node, why, busy, err := placer.RoomForNewTask(agent, device)
 	if err != nil {
-		return err.Error(), false
+		return err.Error(), false, hold.Reason{}
 	}
 	if why != "" {
-		return why, full
+		return why, placement.CountsAsFull(busy), busy
 	}
-	return lc.Launch.HelperRoomOn(lc.Env.DB, agent, localNode(cfg.Nodes.Self, node))
+	why, full := lc.Launch.HelperRoomOn(lc.Env.DB, agent, localNode(cfg.Nodes.Self, node))
+	return why, full, hold.Reason{}
 }
 
 // heldPorts are the tick's session calls for a roster change held until a turn ends: a session is closed only at its prompt.

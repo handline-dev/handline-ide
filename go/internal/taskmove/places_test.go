@@ -127,6 +127,47 @@ func TestPlacesDropsTheOldDevicesWaitReasonOnceTheTaskMoved(t *testing.T) {
 	}
 }
 
+func TestPlacesShowsLiveCauseForTheTaskInHand(t *testing.T) {
+	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "board.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { q.Close() })
+	seedAgent(t, q)
+	storetest.Exec(t, q, "INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at, device) VALUES(1, 'work', 'a1', 'p1', 1, 1, 'old')")
+	const start = true
+	if err := db.SetCurrentTask(q, "a1", 1, start); err != nil {
+		t.Fatal(err)
+	}
+	p := teamMachines(q, "p1")
+	var held hold.Reason
+	p.LiveHold = func(string) hold.Reason { return held }
+	for _, why := range []hold.Reason{
+		{Kind: hold.DeviceOffline, Device: "old", Since: 60},
+		{Kind: hold.UsageWall, Account: "a1", Until: 120},
+		{},
+	} {
+		held = why
+		out, err := p.ListPlaces(1, "p1", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.WaitReason != nil {
+			t.Fatalf("begun task offered Start now: %+v", out)
+		}
+		want := why.WaitCause()
+		if (want == nil) != (out.WaitCause == nil) || want != nil && *want != *out.WaitCause {
+			t.Fatalf("cause %+v, want %+v", out.WaitCause, want)
+		}
+	}
+	held = hold.Reason{Kind: hold.DeviceOffline, Device: "old"}
+	storetest.Exec(t, q, `INSERT INTO meta(name, value, updated) VALUES('taskhold:1', '{"why":"a prompt is open"}', 1)`)
+	out, err := p.ListPlaces(1, "p1", nil)
+	if err != nil || out.WaitCause != nil {
+		t.Fatalf("unrelated task hold got a live cause: %+v %v", out, err)
+	}
+}
+
 // teamMachines is a policy under which every machine is person's, shared with the team and able to take work.
 func teamMachines(q *sql.DB, person string) Policy {
 	return Policy{DB: q, Self: "self", Offline: func(string) (string, bool) { return "", false }, Known: func(string) (bool, error) { return true, nil },

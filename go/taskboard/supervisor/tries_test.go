@@ -61,7 +61,7 @@ func TestAChaseIsSaidToHaveStoppedOnceAndShownOnItsTask(t *testing.T) {
 	}
 	tk, err := db.GetTask(r.DB, 1)
 	r.must(err)
-	why, _, _, ok := r.taskReason(r.DB, tk, r.clock)
+	why, _, _, _, ok := r.taskReason(r.DB, tk, r.clock)
 	if !ok || !strings.HasPrefix(why, "Handline stopped asking ") || !strings.HasSuffix(why, "its session closes and the task stays open") {
 		t.Fatalf("%v %q", ok, why)
 	}

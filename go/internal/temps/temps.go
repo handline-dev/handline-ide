@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 )
@@ -32,9 +33,9 @@ type Env struct {
 	Home string
 	// Room is why one more session like agent's, beside its own, could not start now (the machine's load, then
 	// lifecycle.Launcher.RoomBeside, the usage policy's pace among them), "" when it could. It is asked before any row is written.
-	Room func(agent string, task int64) (why string, full bool)
+	Room func(agent string, task int64) (why string, full bool, busy hold.Reason)
 	// NewRoom asks where a task being opened would start before it has an id.
-	NewRoom func(agent, device string) (why string, full bool)
+	NewRoom func(agent, device string) (why string, full bool, busy hold.Reason)
 	// Session is whether agent has a session, and whether that session is at its prompt.
 	Session func(agent string) (present, idle bool)
 	// AtWork is whether agent is in a turn or waits for its own subagents; nil is never.
@@ -75,7 +76,7 @@ func (e *Env) Hire(agent string, tid int64, note string) string {
 	if origin, err = paths.KnowsAs(e.DB, origin); err != nil { // a temp's task goes to a seat of its agent
 		return ""
 	}
-	if why, _ := e.Room(origin, tid); why != "" {
+	if why, _, _ := e.Room(origin, tid); why != "" {
 		return ""
 	}
 	seat, err := e.seatFor(origin)
@@ -199,12 +200,12 @@ func (e *Env) Placement(agent string) team.Placement {
 
 // PlacementFor reads room for the task a helper would take.
 func (e *Env) PlacementFor(agent string, task int64) team.Placement {
-	return e.placement(agent, func(origin string) (string, bool) { return e.Room(origin, task) })
+	return e.placement(agent, func(origin string) (string, bool, hold.Reason) { return e.Room(origin, task) })
 }
 
 // PlacementForNew reads room for a task being opened.
 func (e *Env) PlacementForNew(agent, device string) team.Placement {
-	return e.placement(agent, func(origin string) (string, bool) {
+	return e.placement(agent, func(origin string) (string, bool, hold.Reason) {
 		if e.NewRoom == nil {
 			return e.Room(origin, 0)
 		}
@@ -212,7 +213,7 @@ func (e *Env) PlacementForNew(agent, device string) team.Placement {
 	})
 }
 
-func (e *Env) placement(agent string, room func(string) (string, bool)) team.Placement {
+func (e *Env) placement(agent string, room func(string) (string, bool, hold.Reason)) team.Placement {
 	var p team.Placement
 	origin, err := paths.AgentKeyIn(e.DB, agent)
 	if err != nil || origin == "" {
@@ -221,7 +222,7 @@ func (e *Env) placement(agent string, room func(string) (string, bool)) team.Pla
 	if from, err := paths.SeatOf(e.DB, origin); err != nil || from != "" {
 		return p
 	}
-	p.NoRoom, p.Full = room(origin)
+	p.NoRoom, p.Full, p.Busy = room(origin)
 	p.Auto, p.Room = true, p.NoRoom == ""
 	seats, err := team.TempsOf(e.DB, origin)
 	if err != nil {

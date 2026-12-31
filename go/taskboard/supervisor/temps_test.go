@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
@@ -22,6 +23,7 @@ type fakeTemps struct {
 	noRoom     bool   // no further seat could start
 	full       bool   // a load-spreading limit holds the helper
 	why        string // why not, with noRoom; "" is the usage policy's pace
+	busy       hold.Reason
 	hired      []string
 	roomByTask map[int64]bool
 	roomForNew bool
@@ -74,6 +76,7 @@ func (f *fakeTemps) Placement(agent string) team.Placement {
 	if f.noRoom {
 		p.NoRoom = cmp.Or(f.why, usage.OverPaceAll)
 		p.Full = f.full || usage.IsOverPace(p.NoRoom)
+		p.Busy = f.busy
 	}
 	seats, err := team.TempsOf(f.r.DB, agent)
 	f.r.must(err)

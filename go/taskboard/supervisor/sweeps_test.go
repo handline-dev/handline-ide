@@ -70,7 +70,7 @@ func TestSweepHoldsRecordsWhyEachTaskWaitsAndWarnsOnceWhenNothingIsInTheWay(t *t
 		t.Fatalf("%s", raw)
 	}
 	raw, _, _ = db.Meta(r.DB, "taskhold:2")
-	if r.named(raw) != `{"why": "behind T1, which bob holds (still open)", "on": "owner", "able": false, "since": 100000}` {
+	if r.named(raw) != `{"why": "behind T1, which bob holds (still open)", "on": "owner", "able": false, "since": 100000, "cause": {"kind":"behind_task","task":1}}` {
 		t.Fatalf("%s", raw)
 	}
 	// blocked

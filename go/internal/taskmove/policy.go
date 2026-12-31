@@ -30,6 +30,9 @@ type Policy struct {
 	RunWhy        func(agent, person, node string) (string, error)
 	WorkspaceWhy  func(agent, node string) (string, error)
 	WaitingReason func(agent string) string
+	LiveHold      func(agent string) hold.Reason
+	// Asked is whether a question to person is open on the task, which then waits on them and on no other cause; nil is never.
+	Asked func(task int64, person string) (bool, error)
 	// Current is the device agent is on or would start on, Automatic the one it would start on with no choice kept.
 	Current     func(agent string) string
 	Automatic   func(agent string, task int64, person string) (string, error)

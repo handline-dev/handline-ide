@@ -21,6 +21,11 @@ func TestATaskWaitsOnTheCauseTheSweepStored(t *testing.T) {
 	if task, _ = clockOf(t, e, 1); task["waiting"].(map[string]any)["on"] != "owner" {
 		t.Fatalf("%v", task["waiting"])
 	}
+	run(t, e, `UPDATE meta SET value = '{"why": "Mac mini is offline", "on": "owner", "since": 1, "cause": {"kind":"device_offline","device":"n2"}}' WHERE name = 'taskhold:1'`)
+	task, _ = clockOf(t, e, 1)
+	if got := task["waiting"].(map[string]any)["cause"]; !reflect.DeepEqual(got, map[string]any{"kind": "device_offline", "device": "n2"}) {
+		t.Fatalf("cause %v", got)
+	}
 	run(t, e, "UPDATE tasks SET done_evidence = 'x' WHERE id = 1")
 	if task, _ = clockOf(t, e, 1); task["waiting"] != nil {
 		t.Fatalf("a done task waits on nothing: %v", task["waiting"])

@@ -46,7 +46,13 @@ func (e *Env) effectiveTaskHead(q db.Q, agent string) *db.Request {
 
 // holdBack says once per reason why head is not typed at the agent yet; always false, the delivery's answer.
 func (e *Env) holdBack(agent string, head *db.Request, why string) bool {
-	e.NoteHold(agent, why, false)
+	return e.holdBackAs(agent, head, noted{why: why})
+}
+
+// holdBackAs is holdBack with what the words come from (noted.cause, noted.symptom), for a task's wait.
+func (e *Env) holdBackAs(agent string, head *db.Request, note noted) bool {
+	why := note.why
+	e.noteHeld(agent, note)
 	e.mu.Lock()
 	same := e.held[agent] == why
 	e.held[agent] = why
@@ -157,7 +163,7 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 	}
 	// Only a structured or peer session takes a write; nothing is typed at a terminal.
 	if !e.structuredAgent(agent) || !e.Agents.Live(agent) {
-		return e.holdBack(agent, head, "no live session"), nil
+		return e.holdBackAs(agent, head, noted{why: "no live session", symptom: true}), nil
 	}
 	// The founder's pause holds every task but those that pass it (db.PassesPause), mid-turn too: told, it is new work. Only those are
 	// told, and while the pause or no device On holds the gate is not asked after: they skip its machine reasons and CPU limit too, as
@@ -195,7 +201,7 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 	// mid-turn is told.
 	if e.LoadHeld != nil && !e.midTurn(agent) && len(paused) == 0 {
 		if why := e.LoadHeld(agent); len(why) > 0 {
-			return e.holdBack(agent, head, why.Text()), nil
+			return e.holdBackAs(agent, head, noted{why: why.Text(), cause: why.First().WaitCause()}), nil
 		}
 	}
 	depth := 0

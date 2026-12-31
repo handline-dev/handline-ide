@@ -167,8 +167,18 @@ func TestWaitingTaskOfAPersonsSeatIsSerialInMoveAndPlaces(t *testing.T) {
 		t.Fatal("another person sent the member's waiting task")
 	}
 	places, err := p.ListPlaces(2, "p2", nil)
-	if err != nil || places.CanMove || places.WaitReason == nil || *places.WaitReason != personSeatSerial {
+	if err != nil || places.CanMove || places.WaitReason == nil || *places.WaitReason != personSeatSerial || places.WaitCause != nil {
 		t.Fatalf("places %+v: %v", places, err)
+	}
+	if _, err := q.Exec(`INSERT INTO meta(name, value, updated) VALUES('taskhold:2', '{"why": "behind T1", "cause": {"kind":"behind_task","task":1}}', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if places, err = p.ListPlaces(2, "p2", nil); err != nil || places.WaitCause == nil || *places.WaitCause != (hold.Cause{Kind: hold.BehindTask, Task: 1}) {
+		t.Fatalf("places %+v: %v", places, err)
+	}
+	p.Asked = func(int64, string) (bool, error) { return true, nil }
+	if places, err = p.ListPlaces(2, "p2", nil); err != nil || places.WaitCause != nil {
+		t.Fatalf("a task that asks its reader: %+v %v", places, err)
 	}
 	task, err := db.GetTask(q, 2)
 	if err != nil || task.Device.Valid || task.DeviceBy.Valid {
