@@ -36,6 +36,36 @@ func TestMoveOfDaemonDeliveryUsesQueuedRequesterOrCaller(t *testing.T) {
 	}
 }
 
+func TestAssigneeEditReleasesOnlyUnstartedUnchosenDevice(t *testing.T) {
+	for _, tc := range []struct {
+		name, deviceBy string
+		started, kept  bool
+	}{
+		{name: "unstarted"},
+		{name: "started", started: true, kept: true},
+		{name: "chosen", deviceBy: "p1", kept: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			database, mk := discardEnv(t)
+			execArgs(t, database, "INSERT INTO tasks(id, title, owner, opened_by, created_at, device, device_by) VALUES(1, 'work', 'worker', 'manager', 1, 'n1', NULLIF(?, ''))", tc.deviceBy)
+			if tc.started {
+				exec(t, database, "INSERT INTO task_refs(task, claim, ref, started_at) VALUES(1, 0, 'ref', 1)")
+			}
+			result := call(t, mk("manager", &fakeTeller{}), `{"jsonrpc":"2.0","id":1,"method":"task.edit","params":{"task":1,"owner":"other","request_id":"move"}}`)[0]
+			if result["result"] == nil {
+				t.Fatalf("edit: %v", result)
+			}
+			var device *string
+			if err := qrow(database, "SELECT device FROM tasks WHERE id = 1 AND owner = 'other'").Scan(&device); err != nil {
+				t.Fatal(err)
+			}
+			if (device != nil) != tc.kept || device != nil && *device != "n1" {
+				t.Fatalf("device = %v, kept = %v", device, tc.kept)
+			}
+		})
+	}
+}
+
 func TestEditChangesATaskInOneTransactionAndLeavesTheTellingToTheTeller(t *testing.T) {
 	t.Parallel()
 	db, home, mk := discardEnvHome(t)

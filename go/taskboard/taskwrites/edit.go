@@ -281,6 +281,11 @@ func editTask(tx *sql.Tx, tid int64, by string, home string, owner, reporter, ti
 	if err := db.EditTask(tx, tid, by, db.TaskEdit{Owner: newOwner, Reporter: newReporter, Title: newTitle, Priority: newPriority, Estimate: estimate, TimeoutS: timeoutS, IsDoing: doing}); err != nil {
 		return "", "", err
 	}
+	if newOwner != nil {
+		if err := letGoDevice(tx, &Handover{Task: tid, From: t.Owner, To: *newOwner}); err != nil {
+			return "", "", err
+		}
+	}
 	if newEvidence != nil {
 		if _, err := tx.Exec("UPDATE tasks SET done_evidence = ? WHERE id = ?", *newEvidence, tid); err != nil {
 			return "", "", err

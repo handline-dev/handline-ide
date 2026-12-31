@@ -15,6 +15,32 @@ import (
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
+func TestDeviceMoveSkipsAnotherHoldersFinishedMove(t *testing.T) {
+	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "board.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { q.Close() })
+	own, _, err := actions.Begin(q, actions.KindAgentDeviceMove, "new", "own", "wait", nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = actions.End(q, own.ID, actions.Done, "done", 2); err != nil {
+		t.Fatal(err)
+	}
+	move, _, err := actions.Begin(q, actions.KindTaskMove, "t1", "move", "wait", map[string]any{"agent": "old"}, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = actions.End(q, move.ID, actions.Failed, "offline", 4); err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := DeviceMove(q, "new", 1)
+	if err != nil || !found || got.ID != own.ID {
+		t.Fatalf("move: %+v %v %v", got, found, err)
+	}
+}
+
 func TestPlacesUsesMovePolicyAndDoesNotShowOtherPeoplesPrivateMachines(t *testing.T) {
 	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "board.db"))
 	if err != nil {

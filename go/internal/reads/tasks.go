@@ -646,7 +646,7 @@ func (e *Env) taskOf(t row, state string, b *board, f *taskFacts) (map[string]an
 		return nil, err
 	}
 	task["runs_on"] = runsOn
-	if move, ok := f.moveActions["t"+fmt.Sprint(id)]; ok {
+	if move, ok := f.moveActions["t"+fmt.Sprint(id)]; ok && move.VisibleToHolder(t.str("acting")) {
 		task["last_action"] = move.Listed()
 	}
 	active := max(t.i("created_at"), t.i("edited_at"), t.i("done_at"), t.i("discarded_at"))

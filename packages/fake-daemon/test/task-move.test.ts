@@ -4,8 +4,23 @@ import type { RpcError } from '@handline/client';
 import type { AgentRef } from '@handline/contract';
 import { applySeeds } from '#src/seeds.ts';
 import { second, setup, until } from '#src/helpers.ts';
+import { FakeTaskMoves } from '#src/taskmove.ts';
 
 const TASK = 1684;
+
+test('a failed move belongs to its holder', () => {
+  const moves = new FakeTaskMoves();
+  moves.begin(TASK, 'target', 'worker');
+  assert.ok(moves.visible(TASK, 'other'));
+  moves.end(TASK, { state: 'failed', said: 'offline' });
+  assert.ok(moves.visible(TASK, 'worker'));
+  assert.equal(moves.visible(TASK, 'other'), undefined);
+  assert.equal(moves.agentLast('other', TASK), undefined);
+  assert.ok(moves.agentLast('worker', TASK));
+  moves.begin(TASK, 'target', 'worker');
+  moves.end(TASK, { state: 'done', said: '' });
+  assert.equal(moves.visible(TASK, 'other')?.state, 'done');
+});
 
 async function started(from = 'm-fake') {
   const { client, daemon, net } = setup();
@@ -124,6 +139,11 @@ test('a failed move keeps the machine and says why; a new request tries again', 
   const failed = await ended();
   assert.equal(failed.last_action?.said, 'it is still working');
   assert.equal(failed.device, 'm-fake');
+  const row = daemon.tasks.find(TASK);
+  const acting = row.acting;
+  row.acting = 'another-agent';
+  assert.equal((await client.call('task.get', { task: TASK })).last_action, undefined);
+  row.acting = acting;
   await assert.rejects(client.call('action.cancel', { id: action.id, request_id: 'c1' }), /Already failed/);
   await move(to, 'r2');
   assert.equal((await ended()).device, to);

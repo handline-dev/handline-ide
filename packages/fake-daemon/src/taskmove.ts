@@ -30,6 +30,7 @@ export class FakeTaskMoves {
   private actions = new FakeActions();
   private tasks = new Map<number, number>(); // action id -> task
   private agents = new Set<number>(); // ids of agent_device_move actions
+  private holders = new Map<number, string>();
   /** The device a person picked for each agent, the tasks a person chose a device for, and those set to Automatic. */
   picks = new Map<string, string>();
   chosen = new Set<number>();
@@ -50,7 +51,7 @@ export class FakeTaskMoves {
   /** The newest move of the agent's device: its own, or that of the task it holds. */
   agentLast(agent: string, task?: number): LastAction | undefined {
     const own = this.actions.last(agent, 'agent_device_move');
-    const held = task === undefined ? undefined : this.last(task);
+    const held = task === undefined ? undefined : this.visible(task, agent);
     return held && (!own || held.id > own.id) ? held : own;
   }
 
@@ -64,13 +65,19 @@ export class FakeTaskMoves {
   }
 
   /** Begins the move's action; null when one runs for the task already. */
-  begin(task: number, to: string): LastAction | null {
+  begin(task: number, to: string, holder: string): LastAction | null {
     if (this.actions.running('task_move', `t${task}`)) return null;
     const row = this.actions.begin('task_move', `t${task}`, 'wait');
     row.target = to;
     row.cancellable = false;
     this.tasks.set(row.id, task);
+    this.holders.set(row.id, holder);
     return { ...row };
+  }
+
+  visible(task: number, holder: string): LastAction | undefined {
+    const action = this.last(task);
+    return action && (action.state !== 'failed' || this.holders.get(action.id) === holder) ? action : undefined;
   }
 
   stage(task: number, stage: string): void {
@@ -120,7 +127,7 @@ function editsNote(edits: MoveEdits | null, source: string): string {
 export function moveFields(t: Row, sessions: Map<string, Session>, moves: FakeTaskMoves): Pick<TaskDetail, 'runs_on' | 'last_action'> {
   const holder = holderOf(t);
   const person = t.run_as ?? ownerOf(sessions, /^p\d+$|^human$/.test(holder) ? t.to : holder);
-  const last = moves.last(t.id);
+  const last = moves.visible(t.id, holder);
   return { runs_on: t.device ? { person, device: t.device } : null, ...(last && { last_action: last }) };
 }
 
@@ -301,7 +308,7 @@ function settle(call: MoveCall, t: Row, from: string): { action: LastAction } | 
   if (!(to === 'automatic' ? online : to === from && !kept)) return null;
   moveSource(call, t, from);
   const moves = call.tasks.deviceMoves;
-  moves.begin(t.id, from);
+  moves.begin(t.id, from, holderOf(t));
   moves.end(t.id, { state: 'done', said: '' });
   keepChoice(call.tasks, t.id, to);
   call.tasks.touch(t.id);
@@ -319,7 +326,7 @@ export function moveTask(call: MoveCall): { action: LastAction } {
   const settled = settle(call, t, from);
   if (settled) return settled;
   const plan = prepare(call, t, from);
-  const action = moves.begin(t.id, plan.to);
+  const action = moves.begin(t.id, plan.to, holderOf(t));
   if (!action) throw refused({ gate: 'state', reason: 'the task is moving already' });
   const step = (run: () => void) =>
     setTimeout(() => {

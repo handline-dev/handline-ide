@@ -54,6 +54,11 @@ type Row struct {
 // Progress is how far a running action has come: Done of Of, in the unit of its stage.
 type Progress struct{ Done, Of int64 }
 
+// VisibleToHolder keeps a failed task move with the agent it was made for.
+func (a Row) VisibleToHolder(holder string) bool {
+	return a.State != Failed || a.Facts["agent"] == holder
+}
+
 // Listed is the action as a list gives its subject's last one: what it is, how it stands, how far it has come and whether it can be
 // cancelled while it runs and, once it ended, what is said of it.
 func (a Row) Listed() map[string]any {

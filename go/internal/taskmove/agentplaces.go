@@ -163,7 +163,7 @@ func DeviceMove(q db.Q, agent string, task int64) (actions.Row, bool, error) {
 		return last, found, err
 	}
 	of, held, err := actions.LastOf(q, "t"+strconv.FormatInt(task, 10), actions.KindTaskMove)
-	if err != nil || !held || found && last.ID > of.ID {
+	if err != nil || !held || !of.VisibleToHolder(agent) || found && last.ID > of.ID {
 		return last, found, err
 	}
 	return of, true, nil

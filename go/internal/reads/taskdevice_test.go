@@ -74,3 +74,44 @@ func TestTaskViewsShowTheUnpinnedSessionDevice(t *testing.T) {
 		t.Fatalf("closed session task %v: %v", got, err)
 	}
 }
+
+func TestFailedMoveFollowsItsHolder(t *testing.T) {
+	e := testEnv(t)
+	addAgent(t, e, "worker", "")
+	addAgent(t, e, "other", "")
+	worker := teamtest.Key(t, e.Home, "worker")
+	other := teamtest.Key(t, e.Home, "other")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'work', ?, 'p1', 1)", worker)
+	move, _, err := actions.Begin(e.DB, actions.KindTaskMove, "t1", "move", "draining", map[string]any{"agent": worker}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := actions.End(e.DB, move.ID, actions.Failed, "offline", 3); err != nil {
+		t.Fatal(err)
+	}
+	get := func() map[string]any {
+		t.Helper()
+		got, err := e.taskGet(nil, map[string]any{"task": json.Number("1")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	if get()["last_action"] == nil {
+		t.Fatal("move missing for original holder")
+	}
+	run(t, e, "UPDATE tasks SET owner = ? WHERE id = 1", other)
+	if got := get()["last_action"]; got != nil {
+		t.Fatalf("old holder's move: %v", got)
+	}
+	done, _, err := actions.Begin(e.DB, actions.KindTaskMove, "t1", "move again", "draining", map[string]any{"agent": worker}, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := actions.End(e.DB, done.ID, actions.Done, "moved", 5); err != nil {
+		t.Fatal(err)
+	}
+	if got := get()["last_action"]; got == nil {
+		t.Fatal("completed move missing for new holder")
+	}
+}

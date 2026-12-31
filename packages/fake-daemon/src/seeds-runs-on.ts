@@ -50,7 +50,7 @@ function works(d: FakeDaemon, { id, agent, title, device, need, move, held, stat
     clock: { length_s: 7200, default: false, start: started, end: hoursAgo(-1.2), overdue_since: null, told: 0, left_s: null },
   });
   if (!move) return;
-  d.tasks.deviceMoves.begin(id, MINI);
+  d.tasks.deviceMoves.begin(id, MINI, agent);
   d.tasks.deviceMoves.stage(id, move.stage);
   if (move.failed) d.tasks.deviceMoves.end(id, { state: 'failed', said: move.failed });
 }
