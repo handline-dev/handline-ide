@@ -2,6 +2,7 @@ package compose
 
 import (
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
@@ -46,6 +47,23 @@ func (p *Parts) agentState(agent string) verdict.State {
 // midTurn is whether agent's session is in a turn now.
 func (p *Parts) midTurn(agent string) bool { return p.agentState(agent).Busy() }
 
+// awaitsFirstPrompt is db.AwaitsFirstPrompt of a session on a runner, false when the record cannot be read. A session here says in its
+// own file where it is.
+func (p *Parts) awaitsFirstPrompt(agent string) bool {
+	if p.db == nil {
+		return false
+	}
+	handle, err := db.Terminal(p.db, agent)
+	if err != nil {
+		return false
+	}
+	if _, _, onRunner := term.OnRunner(handle); !onRunner {
+		return false
+	}
+	awaits, err := db.AwaitsFirstPrompt(p.db, agent)
+	return err == nil && awaits
+}
+
 // turnOf is what agent's turn is said to be: a headless session's own word, else the hooks', unknown when neither has said.
 func (p *Parts) turnOf(agent, handle string) verdict.Turn {
 	if handle != "" {
@@ -63,6 +81,9 @@ func (p *Parts) turnOf(agent, handle string) verdict.Turn {
 		case turns.Idle:
 			return verdict.TurnIdle
 		}
+	}
+	if p.awaitsFirstPrompt(agent) {
+		return verdict.TurnIdle
 	}
 	return verdict.TurnUnknown
 }

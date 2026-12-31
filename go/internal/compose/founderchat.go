@@ -33,7 +33,7 @@ func (p *Parts) typeable(agent string) string {
 	if p.LC == nil || p.LC.term == nil || p.db == nil {
 		return "no terminal host"
 	}
-	if p.turns == nil || p.turns.State(agent) == turns.Unknown {
+	if p.turns == nil || p.turns.State(agent) == turns.Unknown && !p.awaitsFirstPrompt(agent) {
 		record, account, found := p.terminalSession(agent, p.LC.term.LocalTerminals())
 		if found != sessionFound || team.AccountVendor(p.home, account) != codex.Vendor ||
 			(record.Status != "idle" && record.Status != "busy") {

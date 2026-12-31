@@ -677,6 +677,9 @@ func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool,
 	if err := l.keepWhatItStartsWith(site, agent, extra, prompt, why, by, rec); err != nil {
 		return nil, err // only the waiting handoff's read fails a launch; the rest of the bookkeeping warns
 	}
+	if _, err := db.AddEvent(l.Q, agent, db.SessionPreparedKind, db.KV{K: "prompted", V: prompt != ""}); err != nil {
+		return nil, err
+	}
 	hold, err := l.chatHold(site, agent, prompt)
 	if err != nil {
 		return nil, err
