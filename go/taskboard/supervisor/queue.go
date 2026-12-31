@@ -130,7 +130,7 @@ func (e *Env) hireTemps(q db.Q, agent string, now int64) {
 	cur, _ := ok2(db.CurrentTask(q, agent))
 	for _, w := range must(db.WaitingTasks(q, agent)) {
 		t := w.Task
-		if t.ID == cur || ownTask(t, agent) {
+		if t.ID == cur || ownTask(q, t, agent) {
 			continue
 		}
 		note := team.TempInstructions(agent)
@@ -179,8 +179,16 @@ func landsFor(q db.Q, agent string) bool {
 
 // ownTask is whether task t, waiting for agent, stays agent's even while a seat of it works: one it queued for itself, was already sent, or
 // has a turn on (it acts on it but does not own it).
-func ownTask(t *db.Task, agent string) bool {
-	return t.Owner != agent || t.QueuedBy.String == agent || t.SentAt.Valid
+func ownTask(q db.Q, t *db.Task, agent string) bool {
+	if t.Owner != agent || t.QueuedBy.String == agent || must(db.Begun(q, t.ID)) {
+		return true
+	}
+	for _, request := range must(db.TaskRequests(q, t.ID)) {
+		if request.Kind.String != "say" && db.Asks(request) {
+			return true
+		}
+	}
+	return false
 }
 
 // seatsBusy is whether a seat of agent holds an open task and another could start (Ports.Temps.Placement): then agent only coordinates, and
@@ -195,7 +203,7 @@ func (e *Env) seatsBusyFor(q db.Q, agent string, task int64) bool {
 
 func (e *Env) seatsBusyWaiting(q db.Q, agent string) bool {
 	for _, waiting := range must(db.WaitingTasks(q, agent)) {
-		if !ownTask(waiting.Task, agent) && e.seatsBusyFor(q, agent, waiting.Task.ID) {
+		if !ownTask(q, waiting.Task, agent) && e.seatsBusyFor(q, agent, waiting.Task.ID) {
 			return true
 		}
 	}

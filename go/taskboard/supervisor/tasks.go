@@ -130,7 +130,7 @@ func (e *Env) AdvanceCurrentTask(q db.Q, agent string) (changed bool, refused ma
 	cur, hadBefore := ok2(db.CurrentTask(q, agent))
 	waiting, kept := e.releasedLast(q, agent, cur, must(db.WaitingTasks(q, agent)))
 	for _, w := range waiting {
-		if !ownTask(w.Task, agent) && e.seatsBusyFor(q, agent, w.Task.ID) {
+		if !ownTask(q, w.Task, agent) && e.seatsBusyFor(q, agent, w.Task.ID) {
 			continue
 		}
 		if e.makeCurrent(q, agent, w, refused) {
@@ -358,6 +358,14 @@ func (e *Env) freeBlockedBy(q db.Q, tid int64, by string) ([]db.Notice, []string
 		if dep == nil || dep.Ended() || e.releasedAtDone(q, tid, depID) {
 			continue
 		}
+		if len(must(db.TaskBlockers(q, depID))) == 0 {
+			if delivery := must(db.HoldBlockedOriginal(q, depID)); delivery != nil {
+				text := fmt.Sprintf("T%d will be placed again after its blocker; stop work on it", depID)
+				rid := e.queueSay(q, delivery.Target, text)
+				notices = append(notices, db.Notice{RID: rid, To: delivery.Target, Text: text, Unblocked: depID})
+			}
+			dep = must(db.GetTask(q, depID))
+		}
 		draft := isDraft(q, dep) // released for this finish with nothing sent: a queue delivers it
 		if !draft {
 			if n := e.childResultNotice(q, dep, by, tid); n != nil {
@@ -365,8 +373,8 @@ func (e *Env) freeBlockedBy(q db.Q, tid int64, by string) ([]db.Notice, []string
 			}
 		}
 		free := !draft && len(must(db.TaskBlockers(q, depID))) == 0
-		told := free && dep.Acting != by && !actor.IsPerson(dep.Acting) // the one who finished it does not need telling, and the board tells the founder nothing
-		must(db.AddEvent(q, by, "released_at_done", db.KV{K: "task_id", V: depID}, db.KV{K: "blocks_on", V: tid}, db.KV{K: "freed", V: free}, db.KV{K: "told", V: told}))
+		told := free && dep.Acting != by && !actor.IsPerson(dep.Acting) && ownTask(q, dep, dep.Acting)
+		must(db.AddEvent(q, by, "released_at_done", db.KV{K: "task_id", V: depID}, db.KV{K: "blocks_on", V: tid}, db.KV{K: "freed", V: free}, db.KV{K: "told", V: told}, db.KV{K: "after_request", V: must(db.NewestRequest(q))}))
 		if free && !seen[dep.Acting] {
 			seen[dep.Acting] = true
 			freed = append(freed, dep.Acting)

@@ -11,6 +11,13 @@ func (e *editRun) removeBlocker(tx *sql.Tx) error {
 	if !e.hasUnblock {
 		return nil
 	}
+	delivery, err := db.HoldBlockedOriginal(tx, e.tid)
+	if err != nil {
+		return err
+	}
+	if delivery != nil {
+		e.done.Stopped = append(e.done.Stopped, Retired{RID: delivery.ID, Target: delivery.Target, Held: true})
+	}
 	why, err := unblock(tx, e.tid, e.unblockOn, e.me)
 	if err != nil {
 		return err

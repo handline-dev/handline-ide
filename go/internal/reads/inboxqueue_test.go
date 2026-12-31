@@ -168,6 +168,19 @@ func TestInboxQueueOfAnAgentShowsFirstWhatItCanActOn(t *testing.T) {
 	}
 }
 
+func TestInboxShowsBlockedUnsentTask(t *testing.T) {
+	e := testEnv(t)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'waiting', 'bob', 'cy', 1, 'cy'), (2, 'blocker', 'amy', 'cy', 1, 'cy')")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 1, 'cy', 'bob', 'brief', 'withdrawn', 'task', 1)")
+	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1)")
+	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 2, 1)")
+	got := queueOf(t, e, asBob, nil)
+	held := got["on_hold"].([]any)
+	if len(held) != 1 || held[0].(map[string]any)["task"] != int64(1) || !reflect.DeepEqual(held[0].(map[string]any)["on"], []any{int64(2)}) {
+		t.Fatalf("blocked task missing: %v", got)
+	}
+}
+
 func TestInboxQueueOfTheFounderPrintsAsHlInboxDid(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)

@@ -153,6 +153,67 @@ func LiveDelivery(q Q, tid int64, owner string) (*Request, error) {
 	return last, nil
 }
 
+// HoldBlockedOriginal leaves an unbegun original delivery for placement after its blocker ends.
+func HoldBlockedOriginal(q Q, tid int64) (*Request, error) {
+	task, err := GetTask(q, tid)
+	if err != nil || task == nil {
+		return nil, err
+	}
+	if actor.IsPerson(task.Owner) || task.Owner == Gate || task.Acting != task.Owner || !task.QueuedBy.Valid || task.QueuedBy.String == task.Owner {
+		return nil, nil
+	}
+	if begun, err := Begun(q, tid); err != nil || begun {
+		return nil, err
+	}
+	turns, err := Turns(q, tid)
+	if err != nil || len(turns) > 0 {
+		return nil, err
+	}
+	delivery, err := blockedOriginalDelivery(q, task)
+	if err != nil || delivery == nil {
+		return nil, err
+	}
+	if delivery.State == "queued" {
+		if _, err := CloseIfQueued(q, delivery.ID, "withdrawn", "waiting on a blocker"); err != nil {
+			return nil, err
+		}
+	} else if err := EndHeld(q, tid, task.Owner); err != nil {
+		return nil, err
+	}
+	if err := RefreshSent(q, tid); err != nil {
+		return nil, err
+	}
+	if delivery.DeliveredAt.Valid || delivery.TypedAt.Valid || delivery.LandedAt.Valid || delivery.ReadAt.Valid {
+		return delivery, nil
+	}
+	return nil, nil
+}
+
+func blockedOriginalDelivery(q Q, task *Task) (*Request, error) {
+	var original sql.NullInt64
+	err := q.QueryRow("SELECT json_extract(payload, '$.request_id') FROM events WHERE kind = 'task_new' AND json_valid(payload) AND json_extract(payload, '$.task_id') = ? ORDER BY id LIMIT 1", task.ID).Scan(&original)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil || !original.Valid {
+		return nil, err
+	}
+	requests, err := TaskRequests(q, task.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, request := range requests {
+		if request.ID != original.Int64 && request.Kind.String != "say" && Asks(request) {
+			return nil, nil
+		}
+	}
+	delivery, err := LiveDelivery(q, task.ID, task.Owner)
+	if err != nil || delivery == nil || delivery.ID != original.Int64 {
+		return nil, err
+	}
+	return delivery, nil
+}
+
 // BlockingSQL includes discarded blockers until the dependent removes them.
 func BlockingSQL(alias sqltext.SQL) sqltext.SQL {
 	return "(" + alias + ".done_evidence IS NULL OR " + alias + ".discarded_by IS NOT NULL)"

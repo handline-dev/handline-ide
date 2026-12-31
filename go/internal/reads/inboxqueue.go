@@ -127,6 +127,11 @@ func (e *Env) agentQueue(whose string, newest int64, all bool) (any, error) {
 		out["head"] = map[string]any{"id": first.ID, "name": first.Name(e.DB), "requester": first.Requester, "chain_depth": first.ChainDepth, "body": first.Body,
 			"more_waiting": depth - 1, "more_waiting_line": states.MoreWaiting(first.Kind.String, depth-1), "how_to_close": closes}
 	}
+	held, err = e.heldUnsentTasks(whose, held)
+	if err != nil {
+		return nil, err
+	}
+	out["on_hold"] = held
 	if all {
 		rows, err := query(e.DB, "SELECT id, ref, requester, state, chain_depth, body FROM requests WHERE target = ? AND edge_ok ORDER BY id", whose)
 		if err != nil {
@@ -140,6 +145,56 @@ func (e *Env) agentQueue(whose string, newest int64, all bool) (any, error) {
 		out["history"] = history
 	}
 	return out, nil
+}
+
+// heldUnsentTasks adds blocked tasks whose brief is kept until a delivery is placed.
+func (e *Env) heldUnsentTasks(whose string, held []any) ([]any, error) {
+	tasks, err := db.OpenTasksOf(e.DB, whose)
+	if err != nil {
+		return nil, err
+	}
+	listed := make(map[int64]bool, len(held))
+	for _, row := range held {
+		listed[row.(map[string]any)["task"].(int64)] = true
+	}
+	var board *board
+	for _, task := range tasks {
+		if !task.QueuedBy.Valid || listed[task.ID] {
+			continue
+		}
+		delivery, err := db.LiveDelivery(e.DB, task.ID, whose)
+		if err != nil {
+			return nil, err
+		}
+		if delivery != nil {
+			continue
+		}
+		waits, err := db.TaskWaits(e.DB, task.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !waits {
+			continue
+		}
+		rid, _, _, err := db.TaskBrief(e.DB, task.ID)
+		if err != nil {
+			return nil, err
+		}
+		if rid == 0 {
+			continue
+		}
+		if board == nil {
+			if board, err = e.loadBoard(); err != nil {
+				return nil, err
+			}
+		}
+		on := []any{}
+		for _, id := range board.waits.waitsOn(task.ID) {
+			on = append(on, id)
+		}
+		held = append(held, map[string]any{"id": rid, "name": db.MsgName(e.DB, rid), "task": task.ID, "on": on})
+	}
+	return held, nil
 }
 
 // heldRequests are the agent's routed requests whose task waits (db.HeadTaskBlocked), oldest first, each with the task that waits and the

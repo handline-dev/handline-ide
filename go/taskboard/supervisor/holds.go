@@ -230,7 +230,7 @@ func (e *Env) pickerSkips(q db.Q, agent string, t *db.Task) string {
 	if _, waiting := ok2(db.Waiting(q, agent, t)); !waiting {
 		return answeredSkip(agent)
 	}
-	if !ownTask(t, agent) && e.seatsBusyFor(q, agent, t.ID) {
+	if !ownTask(q, t, agent) && e.seatsBusyFor(q, agent, t.ID) {
 		return addr.Ref(agent) + " has a helper at work; a helper takes it next"
 	}
 	return ""
@@ -244,7 +244,7 @@ func answeredSkip(agent string) string {
 // noRoomForTemps is why task t waits for agent, at work on another, only because no temp of it can start (hireTemps), "" when that is not
 // why, and the typed cause when one is known.
 func (e *Env) noRoomForTemps(q db.Q, t *db.Task, agent string) (string, *hold.Cause) {
-	if e.Temps == nil || ownTask(t, agent) || (!e.AtWork(agent) && !personChoseCurrent(q, agent)) || !must(db.CurrentTaskStillAsking(q, agent)) || landsFor(q, agent) {
+	if e.Temps == nil || ownTask(q, t, agent) || (!e.AtWork(agent) && !personChoseCurrent(q, agent)) || !must(db.CurrentTaskStillAsking(q, agent)) || landsFor(q, agent) {
 		return "", nil
 	}
 	p := e.Temps.PlacementFor(agent, t.ID)

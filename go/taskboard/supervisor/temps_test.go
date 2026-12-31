@@ -122,6 +122,193 @@ func tempRig(t *testing.T, noRoom bool) (r *rig, temps *fakeTemps, first, second
 	return r, temps, first, second
 }
 
+func TestBlockedNewWorkIsPlacedWhenFreed(t *testing.T) {
+	for _, scenario := range []struct {
+		name   string
+		busy   bool
+		noRoom bool
+	}{
+		{name: "free"},
+		{name: "busy", busy: true},
+		{name: "no room", busy: true, noRoom: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			r := newRig(t)
+			r.bigTeam()
+			r.agentUp(r.k("alice"))
+			temps := &fakeTemps{r: r, noRoom: scenario.noRoom}
+			r.Temps = temps
+			blocker := r.newTask("carol", "carol", "first")
+			out := r.turnCall("carol", "task.new", fmt.Sprintf(`{"owner":%q,"title":"waiting","body":"the work","blocked_by":%d,"no_parent":true,"request_id":"blocked"}`, r.k("alice"), blocker))
+			waiting := int64(out["result"].(map[string]any)["task"].(float64))
+			task, err := db.GetTask(r.DB, waiting)
+			r.must(err)
+			if task.SentAt.Valid {
+				t.Fatal("blocked work was sent")
+			}
+			if scenario.busy {
+				current := r.newTask("alice", "carol", "current")
+				r.beginOnTop(current)
+				r.must(db.SetAgentState(r.DB, r.k("alice"), states.Running, 0, ""))
+			}
+			r.done(blocker, "done")
+			_, err = r.ReleaseEndedBlockers()
+			r.must(err)
+			r.must(r.SweepTaskQueue(r.clock))
+			if scenario.busy && !scenario.noRoom {
+				if len(temps.hired) != 1 || r.acting(waiting) != temps.hired[0] {
+					t.Fatalf("work stayed with %s; helpers %v", r.acting(waiting), temps.hired)
+				}
+			} else if scenario.busy {
+				r.must(r.SweepHolds(r.clock))
+				hold := readHold(r.DB, waiting)
+				if len(temps.hired) != 0 || hold == nil || !strings.Contains(hold.Why, "accounts over pace") {
+					t.Fatalf("waiting reason = %+v; helpers %v", hold, temps.hired)
+				}
+			} else if current, held, _ := db.CurrentTask(r.DB, r.k("alice")); !held || current != waiting {
+				t.Fatalf("free agent did not receive task: %d, %v", current, held)
+			}
+			for _, line := range r.term.typed {
+				if strings.Contains(line, "is unblocked") {
+					t.Fatalf("unexpected unblock notice: %s", line)
+				}
+			}
+		})
+	}
+}
+
+func TestPreviouslyBlockedOriginalDeliveryIsPlacedOnEitherReleasePath(t *testing.T) {
+	for _, manual := range []bool{false, true} {
+		t.Run(fmt.Sprintf("manual=%v", manual), func(t *testing.T) {
+			r := newRig(t)
+			r.bigTeam()
+			r.agentUp(r.k("alice"))
+			temps := &fakeTemps{r: r}
+			r.Temps = temps
+			out := r.turnCall("carol", "task.new", fmt.Sprintf(`{"owner":%q,"title":"old waiting work","no_parent":true,"request_id":"new"}`, r.k("alice")))
+			waiting := int64(out["result"].(map[string]any)["task"].(float64))
+			delivery, err := db.LiveDelivery(r.DB, waiting, r.k("alice"))
+			r.must(err)
+			if delivery == nil {
+				t.Fatal("missing task delivery")
+			}
+			_, err = r.DB.Exec("UPDATE board_requests SET delivered_at = 1 WHERE id = ?", delivery.ID)
+			r.must(err)
+			blocker := r.newTask("carol", "carol", "blocker")
+			r.must(db.AddBlock(r.DB, waiting, blocker))
+			const held = false
+			r.must(db.SetCurrentTask(r.DB, r.k("alice"), 0, held))
+			current := r.newTask("alice", "carol", "current")
+			r.beginOnTop(current)
+			r.must(db.SetAgentState(r.DB, r.k("alice"), states.Running, 0, ""))
+			r.term.typed = nil
+			if manual {
+				r.turnCall("carol", "task.edit", fmt.Sprintf(`{"task":%d,"unblock":%d,"request_id":"unblock"}`, waiting, blocker))
+			} else {
+				r.done(blocker, "done")
+				_, err := r.ReleaseEndedBlockers()
+				r.must(err)
+			}
+			r.must(r.SweepTaskQueue(r.clock))
+			if len(temps.hired) != 1 || r.acting(waiting) != temps.hired[0] {
+				t.Fatalf("original task did not reach helper: %v", temps.hired)
+			}
+			if !strings.Contains(strings.Join(r.term.typed, "\n"), "stop work on it") {
+				t.Fatalf("agent was not told to stop: %v", r.term.typed)
+			}
+		})
+	}
+}
+
+func TestBlockingASeenUnbegunDeliveryTellsItsAgentToStop(t *testing.T) {
+	for _, seen := range []string{"delivered_at", "typed_at", "landed_at", "read_at"} {
+		t.Run(seen, func(t *testing.T) {
+			r := newRig(t)
+			r.bigTeam()
+			r.agentUp(r.k("alice"))
+			out := r.turnCall("carol", "task.new", fmt.Sprintf(`{"owner":%q,"title":"work","no_parent":true,"request_id":"new"}`, r.k("alice")))
+			waiting := int64(out["result"].(map[string]any)["task"].(float64))
+			delivery, err := db.LiveDelivery(r.DB, waiting, r.k("alice"))
+			r.must(err)
+			if delivery == nil {
+				t.Fatal("missing task delivery")
+			}
+			_, err = r.DB.Exec("UPDATE board_requests SET delivered_at = CASE WHEN ? = 'delivered_at' THEN 1 END, typed_at = CASE WHEN ? = 'typed_at' THEN 1 END, "+
+				"landed_at = CASE WHEN ? = 'landed_at' THEN 1 END, read_at = CASE WHEN ? = 'read_at' THEN 1 END WHERE id = ?", seen, seen, seen, seen, delivery.ID)
+			r.must(err)
+			blocker := r.newTask("carol", "carol", "blocker")
+			r.term.typed = nil
+			r.turnCall("carol", "task.edit", fmt.Sprintf(`{"task":%d,"blocked_by":%d,"request_id":"block"}`, waiting, blocker))
+			if !strings.Contains(strings.Join(r.term.typed, "\n"), "stop work on it") {
+				t.Fatalf("agent was not told to stop: %v", r.term.typed)
+			}
+		})
+	}
+}
+
+func TestSeveralBlockedTasksGiveTheFreeAgentOneAndHelpersTheRest(t *testing.T) {
+	r := newRig(t)
+	r.bigTeam()
+	r.agentUp(r.k("alice"))
+	temps := &fakeTemps{r: r}
+	r.Temps = temps
+	blocker := r.newTask("carol", "carol", "first")
+	var waiting []int64
+	for number := 0; number < 3; number++ {
+		out := r.turnCall("carol", "task.new", fmt.Sprintf(`{"owner":%q,"title":"waiting %d","blocked_by":%d,"no_parent":true,"request_id":"blocked%d"}`, r.k("alice"), number, blocker, number))
+		waiting = append(waiting, int64(out["result"].(map[string]any)["task"].(float64)))
+	}
+	r.done(blocker, "done")
+	_, err := r.ReleaseEndedBlockers()
+	r.must(err)
+	current, held, err := db.CurrentTask(r.DB, r.k("alice"))
+	r.must(err)
+	if !held || current != waiting[0] {
+		t.Fatalf("current = %d, held %v", current, held)
+	}
+	r.must(db.SetAgentState(r.DB, r.k("alice"), states.Running, 0, ""))
+	r.must(r.SweepTaskQueue(r.clock))
+	if len(temps.hired) != 1 || r.acting(waiting[1]) != temps.hired[0] || r.acting(waiting[2]) != r.k("alice") {
+		t.Fatalf("first helper: %v", temps.hired)
+	}
+	r.must(r.SweepTaskQueue(r.clock))
+	if len(temps.hired) != 2 || r.acting(waiting[2]) != temps.hired[1] {
+		t.Fatalf("second helper: %v", temps.hired)
+	}
+}
+
+func TestBlockingAnOriginalDeliveryKeepsBegunWork(t *testing.T) {
+	for _, begun := range []bool{false, true} {
+		t.Run(fmt.Sprintf("begun=%v", begun), func(t *testing.T) {
+			r := newRig(t)
+			r.bigTeam()
+			r.agentUp(r.k("alice"))
+			temps := &fakeTemps{r: r}
+			r.Temps = temps
+			out := r.turnCall("carol", "task.new", fmt.Sprintf(`{"owner":%q,"title":"work","no_parent":true,"request_id":"new"}`, r.k("alice")))
+			waiting := int64(out["result"].(map[string]any)["task"].(float64))
+			if begun {
+				r.beginOnTop(waiting)
+			}
+			blocker := r.newTask("carol", "carol", "blocker")
+			r.turnCall("carol", "task.edit", fmt.Sprintf(`{"task":%d,"blocked_by":%d,"request_id":"block"}`, waiting, blocker))
+			current := r.newTask("alice", "carol", "current")
+			r.beginOnTop(current)
+			r.must(db.SetAgentState(r.DB, r.k("alice"), states.Running, 0, ""))
+			r.done(blocker, "done")
+			_, err := r.ReleaseEndedBlockers()
+			r.must(err)
+			r.must(r.SweepTaskQueue(r.clock))
+			if begun && (len(temps.hired) != 0 || r.acting(waiting) != r.k("alice")) {
+				t.Fatalf("begun task moved: %v", temps.hired)
+			}
+			if !begun && (len(temps.hired) != 1 || r.acting(waiting) != temps.hired[0]) {
+				t.Fatalf("unbegun task did not go to a helper: %v", temps.hired)
+			}
+		})
+	}
+}
+
 func TestPersonChosenTaskStaysWhileWaitingWorkGoesToAHelper(t *testing.T) {
 	for _, noRoom := range []bool{false, true} {
 		t.Run(fmt.Sprintf("noRoom=%v", noRoom), func(t *testing.T) {

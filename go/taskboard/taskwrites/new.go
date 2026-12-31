@@ -348,6 +348,11 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 				return refusal(why)
 			}
 		}
+		if unsent && len(in.Blockers) > 0 {
+			if _, err := db.HoldBlockedOriginal(tx, tid); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 	if owner == db.Gate {
@@ -394,6 +399,11 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 	}
 	if tell == nil {
 		return 0, nil, fmt.Errorf("task.new needs the supervisor to route its ask")
+	}
+	if in.ForTemps && me != owner && len(in.Blockers) > 0 && !actor.IsPerson(owner) {
+		unsent = true
+		asked, err = tell.TaskAsk(tx, AskReq{From: me, To: owner, Body: body, Kind: "task", NoCard: true, Within: open})
+		return tid, asked, err
 	}
 	if in.ForTemps && me != owner && len(in.Blockers) == 0 && !actor.IsPerson(owner) {
 		if hold, where := tell.ForTemps(tx, me, owner, in.Device); hold {

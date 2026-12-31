@@ -329,6 +329,13 @@ func (e *editRun) addBlockers(tx *sql.Tx) error {
 		if why != "" {
 			return refusal(why)
 		}
+		delivery, err := db.HoldBlockedOriginal(tx, e.tid)
+		if err != nil {
+			return err
+		}
+		if delivery != nil {
+			e.done.Stopped = append(e.done.Stopped, Retired{RID: delivery.ID, Target: delivery.Target, Held: true})
+		}
 		said := fmt.Sprintf("task T%d now waits on T%d", e.tid, blocker)
 		took, err := e.takeBackReady(tx, blocker)
 		if err != nil {

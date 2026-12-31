@@ -26,6 +26,7 @@ type Edited struct {
 	Body     bool     // a body was given: the holder of a doing task is told it changed
 	WasOwner string   // the owner before the edit, when an owner was given: a task that changed hands is sent on
 	Freed    []string // the owners whose last blocker the edit cleared, or whose current task it blocked: their turn is reconsidered
+	Stopped  []Retired
 }
 
 // quote quotes a string for a message: single quotes unless it holds one and no double quote, the quote and \ escaped.

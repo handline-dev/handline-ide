@@ -272,6 +272,9 @@ func (e *Env) HandedOver(h taskwrites.Handover) (out string) {
 func (e *Env) Edited(ed taskwrites.Edited) {
 	var out string
 	defer e.guard("telling after an edit", &out)
+	if len(ed.Stopped) > 0 {
+		e.Released(ed.Task, fmt.Sprintf("T%d waits on a blocker and will be placed again", ed.Task), ed.Stopped)
+	}
 	if ed.Body {
 		e.tellBodyEdited(e.DB, ed.Task, ed.By)
 	}
