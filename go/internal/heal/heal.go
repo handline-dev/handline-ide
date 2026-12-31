@@ -161,6 +161,11 @@ func (h *Healer) heal(q db.Q, agent string, now int64) error {
 	if err != nil {
 		return err
 	}
+	if step >= cardStep {
+		if reopened, err := h.reopen(q, agent, now); err != nil || reopened {
+			return err
+		}
+	}
 	t, err := h.stuck(q, agent, now)
 	if err != nil || step == 0 && t == nil {
 		return err
@@ -170,6 +175,9 @@ func (h *Healer) heal(q db.Q, agent string, now int64) error {
 		return err
 	}
 	if t == nil {
+		if kept, err := h.cardKept(q, agent, step); err != nil || kept {
+			return err
+		}
 		return h.calm(q, agent, step, quiet, now)
 	}
 	if quiet != 0 { // the trouble is back before the ladder was forgotten: it goes on from where it was
@@ -181,7 +189,7 @@ func (h *Healer) heal(q db.Q, agent string, now int64) error {
 		if row, err := db.GetAgentState(q, agent); err != nil || row != nil && row.StopKind.Valid {
 			return err
 		}
-		return h.raise(q, agent, t)
+		return h.raise(q, agent, t, now)
 	}
 	if at, err := db.Cursor(q, atKey(agent)); err != nil || (at != 0 && now-at < StepWaitS) {
 		return err
@@ -194,7 +202,7 @@ func (h *Healer) heal(q db.Q, agent string, now int64) error {
 		return err
 	}
 	if step == cardStep {
-		return h.raise(q, agent, t)
+		return h.raise(q, agent, t, now)
 	}
 	h.start(agent, func() { h.try(q, agent, step, t) })
 	return nil
@@ -211,7 +219,7 @@ func (h *Healer) calm(q db.Q, agent string, step, quiet, now int64) error {
 	if now-quiet < QuietS {
 		return nil
 	}
-	for _, k := range []string{stepKey(agent), atKey(agent), quietKey(agent)} {
+	for _, k := range []string{stepKey(agent), atKey(agent), quietKey(agent), roundKey(agent), cardAtKey(agent), blockedKey(agent)} {
 		if err := db.ClearCursor(q, k); err != nil {
 			return err
 		}
@@ -289,14 +297,14 @@ func (h *Healer) try(q db.Q, agent string, step int64, t *trouble) {
 	}
 }
 
-// held is whether the agent's wake is held now.
+// held is whether the wake wall or the start gate holds the agent.
 func (h *Healer) held(q db.Q, agent string) bool {
 	row, err := db.GetAgentState(q, agent)
-	return err == nil && row != nil && h.Ports.WakeWalled(q, agent, row)
+	return err == nil && row != nil && (h.Ports.WakeWalled(q, agent, row) || len(h.Ports.LoadHeld(agent)) > 0)
 }
 
 // raise is the last rung: nothing is raised as a task. The healer gives up through the stop record, which a start or a turn ends.
-func (h *Healer) raise(q db.Q, agent string, t *trouble) error {
+func (h *Healer) raise(q db.Q, agent string, t *trouble, now int64) error {
 	h.logf("%s: still stuck after every step (%s); its card is up", agent, t.what)
 	why := t.what
 	_, last, found, err := db.LastEvent(q, agent, "heal_step")
@@ -308,8 +316,16 @@ func (h *Healer) raise(q db.Q, agent string, t *trouble) error {
 			why += "; " + said
 		}
 	}
-	_, _, err = db.Stop(q, agent, db.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: why})
-	return err
+	if _, _, err = db.Stop(q, agent, db.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: why}); err != nil {
+		return err
+	}
+	if err := db.SetCursor(q, cardAtKey(agent), now); err != nil {
+		return err
+	}
+	if h.held(q, agent) {
+		return db.SetCursor(q, blockedKey(agent), 1)
+	}
+	return db.ClearCursor(q, blockedKey(agent))
 }
 
 // CardText is what the card says: the fix the daemon has run out of.

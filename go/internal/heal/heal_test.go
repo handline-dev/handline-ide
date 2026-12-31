@@ -437,3 +437,117 @@ func TestARefusedRestartAdvancesTheLadder(t *testing.T) {
 		t.Fatalf("the card details must say why the restart failed: %q", why)
 	}
 }
+
+// stuckAtCard hangs agent a and sweeps it to the card.
+func stuckAtCard(t *testing.T, q db.Q, h *Healer, now int64) {
+	t.Helper()
+	hung(t, q, now)
+	sweepFor(t, h, q, now, 20*StepWaitS)
+	if !cardUp(q) {
+		t.Fatal("setup: the card is not up")
+	}
+}
+
+func queueWork(t *testing.T, q db.Q) { t.Helper(); queueRequest(t, q, db.NewRequest{}) }
+
+func queueNotice(t *testing.T, q db.Q) { t.Helper(); queueRequest(t, q, db.NewRequest{Notice: true}) }
+
+func queueRequest(t *testing.T, q db.Q, r db.NewRequest) {
+	t.Helper()
+	r.Requester, r.Target, r.Body, r.Kind = "b", "a", "work", "say"
+	_, err := db.AddRequest(q, r)
+	must(t, err)
+}
+
+func TestAStoppedAgentIsTriedAgainWhenWhatHeldItEnds(t *testing.T) {
+	q := openDB(t)
+	now := time.Now().Unix()
+	f := &fakePorts{walled: true}
+	h := inline(f)
+	stuckAtCard(t, q, h, now)
+	cardAt, _ := db.Cursor(q, cardAtKey("a"))
+	at := cardAt
+	must(t, h.Sweep(q, at+ReopenS))
+	if row, _ := db.GetAgentState(q, "a"); row.State != states.Stalled {
+		t.Fatalf("still held, so still stopped: %s", row.State)
+	}
+	f.walled = false
+	must(t, h.Sweep(q, at+ReopenS+1))
+	row, err := db.GetAgentState(q, "a")
+	must(t, err)
+	if row.State != states.Queued {
+		t.Fatalf("the cause ended, so the agent is queued to try again: %s", row.State)
+	}
+	if step, _ := db.Cursor(q, stepKey("a")); step != 0 {
+		t.Fatalf("a new ladder, at step %d", step)
+	}
+}
+
+func TestAStoppedAgentIsTriedAgainOnNewWorkAfterAGrowingGap(t *testing.T) {
+	q := openDB(t)
+	now := time.Now().Unix()
+	f := &fakePorts{}
+	h := inline(f)
+	stuckAtCard(t, q, h, now)
+	cardAt, _ := db.Cursor(q, cardAtKey("a"))
+	queueNotice(t, q)
+	must(t, h.Sweep(q, cardAt+ReopenS+1))
+	if row, _ := db.GetAgentState(q, "a"); row.State != states.Stalled {
+		t.Fatal("a notice is not new work")
+	}
+	queueWork(t, q)
+	must(t, h.Sweep(q, cardAt+ReopenS-1))
+	if row, _ := db.GetAgentState(q, "a"); row.State != states.Stalled {
+		t.Fatal("new work waits out the gap")
+	}
+	must(t, h.Sweep(q, cardAt+ReopenS))
+	if row, _ := db.GetAgentState(q, "a"); row.State != states.Queued {
+		t.Fatalf("new work from an agent tries it again: %s", row.State)
+	}
+	if reopenGap(2) != 2*ReopenS {
+		t.Fatalf("the gap doubles: %d", reopenGap(2))
+	}
+}
+
+// A fault that stays ends at the card: each round reaches it again, and after MaxRounds new work no longer reopens it.
+func TestAFaultThatStaysEndsAtTheCard(t *testing.T) {
+	q := openDB(t)
+	now := time.Now().Unix()
+	f := &fakePorts{}
+	h := inline(f)
+	at := now
+	for round := 0; round < MaxRounds; round++ {
+		hung(t, q, at)
+		sweepFor(t, h, q, at, 20*StepWaitS)
+		if !cardUp(q) {
+			t.Fatalf("round %d does not end at the card", round)
+		}
+		queueWork(t, q)
+		at += 20*StepWaitS + reopenGap(MaxRounds)
+		must(t, h.Sweep(q, at))
+	}
+	if rounds, _ := db.Cursor(q, roundKey("a")); rounds != MaxRounds {
+		t.Fatalf("every round was tried: %d", rounds)
+	}
+	hung(t, q, at)
+	sweepFor(t, h, q, at, 20*StepWaitS)
+	queueWork(t, q)
+	must(t, h.Sweep(q, at+20*StepWaitS+reopenGap(MaxRounds)))
+	if row, _ := db.GetAgentState(q, "a"); row.State != states.Stalled || !cardUp(q) {
+		t.Fatalf("after the last round new work leaves the agent at the card: %s", row.State)
+	}
+}
+
+func TestAStepTheStartGateHeldIsNotCounted(t *testing.T) {
+	q := openDB(t)
+	now := time.Now().Unix()
+	hung(t, q, now)
+	f := &fakePorts{refuse: true, held: "its machine did not answer"}
+	h := inline(f)
+	must(t, db.SetCursor(q, stepKey("a"), retryStep))
+	must(t, db.SetCursor(q, atKey("a"), now-StepWaitS))
+	must(t, h.Sweep(q, now))
+	if step, _ := db.Cursor(q, stepKey("a")); step != retryStep {
+		t.Fatalf("a restart refused by the gate is no try, at step %d", step)
+	}
+}
