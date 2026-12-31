@@ -233,12 +233,12 @@ export function startChoicesOf(o: { places: Places; nodes: readonly Node[]; me: 
 }
 
 /** The note under the Start on menu. `ran` is the device the task ran on before, whose uncommitted edits stay there. */
-export function startFoot(o: { agent: string; helperOwn: boolean; ran: string | null }): string {
+export function startFoot(o: { agent: string; own: boolean; ran: string | null }): string {
   // eslint-disable-next-line handline/copy -- the agreed words
   const own = 'Starts there now, even at its CPU limit.';
   // eslint-disable-next-line handline/copy -- the agreed words
   const helper = `A helper starts it there now. ${o.agent} keeps its own task.`;
-  const what = o.helperOwn ? own : helper;
+  const what = o.own ? own : helper;
   // eslint-disable-next-line handline/copy -- the agreed words
   return o.ran ? `${what} Edits not committed stay on ${o.ran}.` : what;
 }

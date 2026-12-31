@@ -64,15 +64,14 @@ export function useAgentBar(agent: string) {
   // useAgents leaves helpers out; the one bar a helper's chat has is its own start.
   const helper = useRead('agents.list', {}).data?.agents.find((x) => x.key === agent && x.hired_from);
   const starting = useHelperStart(helper);
-  const current = useAgents().data?.agents.find((x) => x.key === agent)?.task?.id;
-  const currentTask = useTask(current ?? 0, { enabled: current !== undefined }).data;
   const listed = useAgents().data?.agents.find((x) => x.key === agent);
   const a = listed ?? helper;
   const limit = useLimitContext();
   const now = useNow();
   const ws = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === a?.workspace);
   const device = useAgentDevice(agent);
-  const { at, loginOn } = useAgentPlace(agent);
+  const { at, loginOn, task: ownTask } = useAgentPlace(agent);
+  const own = useTask(ownTask ?? 0, { enabled: ownTask !== undefined }).data;
   const [dismissedTaskMove, dismissTaskMove] = usePersisted(`bar/dismissed-task-move/${agent}`, '');
   const [dismissedMove, dismissMove] = usePersisted(`bar/dismissed-move/${agent}`, '');
   const loginExpired = useNeedsLogin(a);
@@ -99,7 +98,7 @@ export function useAgentBar(agent: string) {
     a,
     bar: a === helper && !starting.start ? null : agentBarOf(a, { ...context, pausedTitle }),
     at,
-    startTask: starting.task ?? currentTask,
+    startTask: starting.task ?? own,
     dismissMove: () => dismissMove(a.move_failed?.at ?? ''),
     dismissTaskMove: () => dismissTaskMove(String(failed ?? '')),
   };

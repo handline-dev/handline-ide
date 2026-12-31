@@ -155,14 +155,14 @@ test('a start held for the CPU limit is a wait bar with Start now', () => {
   assert.deepEqual([several?.reason, several?.task, several?.tasks], ['T8 Sweep and 1 more', 8, [8, 7]]);
 });
 
-test('a task no device starts says why, with Start now to pick one', () => {
+test('a task no device starts says why, with Start now for the task the daemon names', () => {
   const said = (reason: string) => {
-    const bar = agentBarOf(view({ status: { reason, text: '' } as AgentView['status'] }), ctx);
-    return [bar?.tone, bar?.subject, bar?.reason, bar?.actions];
+    const bar = agentBarOf(view({ status: { reason, text: '', tasks: [9, 12] } as unknown as AgentView['status'] }), ctx);
+    return [bar?.tone, bar?.subject, bar?.reason, bar?.actions, bar?.task, bar?.tasks];
   };
-  assert.deepEqual(said('devices_busy'), ['wait', 'Waiting to start', 'every device is busy', ['start_now']]);
-  assert.deepEqual(said('devices_picked'), ['wait', 'Waiting to start', 'no device starts your tasks by itself', ['start_on']]);
-  assert.deepEqual(said('devices_closed'), ['wait', 'Waiting to start', 'no device is open to you', ['start_on']]);
+  assert.deepEqual(said('devices_busy'), ['wait', 'Waiting to start', 'every device is busy', ['start_on'], 9, []]);
+  assert.deepEqual(said('devices_picked'), ['wait', 'Waiting to start', 'no device starts your tasks by itself', ['start_on'], 9, []]);
+  assert.deepEqual(said('devices_closed'), ['wait', 'Waiting to start', 'no device is open to you', [], 9, []]);
 });
 
 test('a start held for memory pressure says so', () => {

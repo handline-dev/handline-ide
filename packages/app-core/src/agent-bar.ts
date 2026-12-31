@@ -217,10 +217,10 @@ const NO_DEVICE: Partial<Record<NonNullable<AgentView['status']>['reason'], stri
 
 function waitOf(a: AgentView, c: BarContext): AgentBar | null {
   const noDevice = a.status && NO_DEVICE[a.status.reason];
-  // Busy devices pass by force start, as load does; the other two need a device picked.
+  // A device is picked for the first task named. With none open to the reader there is nothing to pick.
   if (noDevice) {
-    const action = a.status?.reason === 'devices_busy' ? 'start_now' : 'start_on';
-    return bar('wait', 'no_device', 'Waiting to start', { reason: noDevice, actions: [action] });
+    const actions: BarAction[] = a.status?.reason === 'devices_closed' ? [] : ['start_on'];
+    return bar('wait', 'no_device', 'Waiting to start', { reason: noDevice, actions, task: a.status?.tasks?.[0] ?? null });
   }
   const ids = heldTasksOf(a);
   if (a.status?.reason === 'paused' && ids.length > 0)

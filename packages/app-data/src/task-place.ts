@@ -85,13 +85,14 @@ export function useTaskPlace(read: TaskDetail | undefined): { place: TaskPlace; 
   return { place, runOn: { ...place.choices, move, moving, edits: editsNote(task, place), refresh: () => void placesRead.refetch() } };
 }
 
-/** The same for the task `agent` works on now, and the machine its login is missing on with how many other agents wait for that login. */
+/** The same for the task `agent` works on now, or the first no device starts, and the machine its login is missing on with how many other agents wait for that login. */
 export function useAgentPlace(agent: string) {
   const many = useManyPlaces();
   const agents = useAgents().data?.agents;
   const nodes = useRead('node.status', {}).data?.nodes;
   const a = agents?.find((x) => x.key === agent);
-  const id = a?.task?.id;
+  // One no device starts is not worked on, so the agent's row has none: the status names it.
+  const id = a?.task?.id ?? (a?.status?.reason.startsWith('devices_') ? a.status.tasks?.[0] : undefined);
   const task = useTask(id ?? 0, { enabled: many && id !== undefined }).data;
   const at = useTaskPlace(task);
   const need = a?.needs_login;
@@ -141,12 +142,14 @@ export function useStartNow(task: TaskDetail | undefined) {
   const ready = !!task && !!nodes && waits;
   if (!ready || underWay || !startOffered(places)) return null;
   const helperOwn = !!agent?.hired_from && agent.task?.id === task.id;
+  // A task no device starts is the agent's own to start: it goes to the picked device itself, with no helper.
+  const agentOwn = !!agent?.status?.reason.startsWith('devices_') && agent.status.tasks?.[0] === task.id;
   const ran = nodes.find((n) => n.id === task.device)?.name ?? null;
   return {
     reason: places.wait_reason,
     helperOwn,
     ...startChoicesOf({ places, nodes, me }),
-    foot: startFoot({ agent: agent?.name ?? '', helperOwn, ran }),
+    foot: startFoot({ agent: agent?.name ?? '', own: helperOwn || agentOwn, ran }),
     start: (to: string) => write.mutate({ task: task.id, from: task.device ?? '', to }),
     refresh: () => void read.refetch(),
   };

@@ -89,3 +89,32 @@ it('sends a waiting task that has no device from an empty one', async () => {
   await until(() => c.count('task.move'), 'the send');
   expect(c.calls.find((x) => x.method === 'task.move')?.params).toMatchObject({ task: 9, from: '', to: 'mini' });
 });
+
+it("tells a task no device starts as its agent's own to start", async () => {
+  const c = stubClient((m) => {
+    if (m === 'node.status') return { nodes: [node('mini', 'Mac mini')] };
+    if (m === 'people.list') return { people: [] };
+    if (m === 'agents.list') return { agents: [{ key: 'a1', name: 'lead', status: { reason: 'devices_picked', tasks: [9] } }], cursor: 1 };
+    if (m === 'task.places')
+      return {
+        can_move: true,
+        wait_reason: 'no device starts your tasks by itself',
+        shared: null,
+        places: [{ node: 'mini', shared: true, logged_in: true, unavailable_reason: null }],
+      };
+    return {};
+  });
+  const waiting = (id: number) => ({ id, state: 'queued', device: null, to: 'a1', blockers: [] }) as unknown as TaskDetail;
+  const current = probe(() => useStartNow(waiting(9))?.foot);
+  const next = probe(() => useStartNow(waiting(10))?.foot);
+  await mount(
+    openStore(c),
+    <>
+      {current.node}
+      {next.node}
+    </>,
+  );
+  await until(() => current.get() && next.get(), 'Start now');
+  expect(current.get()).toBe('Starts there now, even at its CPU limit.');
+  expect(next.get()).toBe('A helper starts it there now. lead keeps its own task.');
+});
