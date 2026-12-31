@@ -151,6 +151,7 @@ type hold struct {
 	last       time.Time
 	stopIdle   func()
 	tabUse     uint64 // TabUse of a web tab's hold when it was taken
+	first      *hold  // the hold its idle wait was made for, which the holder's further takes of it keep
 }
 
 func (h *Hub) now() time.Time {
@@ -232,7 +233,7 @@ func (h *Hub) HoldTab(agent, name string, use uint64) {
 	}
 	hd := h.holds[k]
 	if hd != nil && hd.name == name && hd.tabUse == use {
-		hd.last = h.now() // their click in the tab is input to a hold taken in a watch too
+		h.againLocked(k, hd) // their click in the tab is input to a hold taken in a watch too
 		h.mu.Unlock()
 		return
 	}
@@ -242,6 +243,15 @@ func (h *Hub) HoldTab(agent, name string, use uint64) {
 	h.holds[k] = &hold{kind: "person", name: name, since: h.now(), refused: hd != nil && hd.refused, tabUse: use}
 	h.mu.Unlock()
 	h.holderChanged(k)
+}
+
+// againLocked keeps a holder's further take of their hold at hk as a hold of its own, so a give-back already under way of the hold as
+// it was leaves it; under h.mu.
+func (h *Hub) againLocked(hk key, hd *hold) *hold {
+	next := *hd
+	next.last = h.now()
+	h.holds[hk] = &next
+	return &next
 }
 
 // PageOpen is whether agent has a page: its own browser runs, or it drives the app's web tab.

@@ -16,15 +16,21 @@ func (h *Hub) idleFor(agent string) time.Duration {
 func (h *Hub) idleLocked(hk, k key, hd *hold, idle time.Duration) {
 	hd.stopIdle = nil
 	if idle > 0 {
-		hd.stopIdle = h.after(idle, func() { h.idleCheck(hk, k, hd) })
+		if hd.first == nil {
+			hd.first = hd
+		}
+		first := hd.first
+		hd.stopIdle = h.after(idle, func() { h.idleCheck(hk, k, first) })
 	}
 }
 
-// idleCheck gives hd back when its holder has sent no input for as long as the agent's setting says now, and else waits out the rest.
-func (h *Hub) idleCheck(hk, k key, hd *hold) {
+// idleCheck gives back the hold first taken as first when its holder has sent no input for as long as the agent's setting says now, and
+// else waits out the rest.
+func (h *Hub) idleCheck(hk, k key, first *hold) {
 	idle := h.idleFor(k.agent)
 	h.mu.Lock()
-	if h.holds[hk] != hd {
+	hd := h.holds[hk]
+	if hd == nil || hd.first != first {
 		h.mu.Unlock()
 		return
 	}
@@ -37,13 +43,18 @@ func (h *Hub) idleCheck(hk, k key, hd *hold) {
 	h.mu.Unlock()
 	if typed(ch) {
 		h.mu.Lock()
-		if h.holds[hk] == hd {
-			h.idleLocked(hk, k, hd, idle)
+		if now := h.holds[hk]; now != nil && now.first == first {
+			h.idleLocked(hk, k, now, idle)
 		}
 		h.mu.Unlock()
 		return
 	}
 	h.giveBackHold(hk, k, hd, ch)
+	h.mu.Lock()
+	if now := h.holds[hk]; now != nil && now != hd && now.first == first { // taken again meanwhile: it waits its idle time anew
+		h.idleLocked(hk, k, now, idle)
+	}
+	h.mu.Unlock()
 }
 
 // typed is whether ch's source has a password field its holder typed into and did not submit; one that cannot tell has none.

@@ -213,9 +213,9 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 	forced := false // another's hold is taken over
 	switch {
 	case mineAlready && hd.tabUse == use: // one of a tab the agent left is taken anew, which its late end leaves alone
-		hd.last = h.now()
-		if hk.source == "webtab" && view != nil && (hd.view == nil || *hd.view != *view) { // the holder's screen turned
-			hd.view = view
+		mine := h.againLocked(hk, hd)
+		if hk.source == "webtab" && view != nil && (mine.view == nil || *mine.view != *view) { // the holder's screen turned
+			mine.view = view
 		}
 	case hd != nil && !mineAlready && !force:
 		h.mu.Unlock()

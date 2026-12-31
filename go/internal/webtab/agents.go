@@ -892,16 +892,11 @@ func (t *Tabs) cont(c *rpc.Conn, p map[string]any) (any, error) {
 	t.mu.Lock()
 	user, cur, use := t.users[tab], t.tabs[tab], t.uses[tab]
 	t.mu.Unlock()
+	// The tab's marks are Holder's to clear, as the hub ends the hold: a newer pause made meanwhile keeps them.
 	if user != "" && t.Hooks.Continue != nil {
 		if err := t.Hooks.Continue(user, cur.endpoint, use); err != nil {
 			return nil, refusedState("the password fields typed into could not be emptied; the page is still yours: try again")
 		}
-		t.mu.Lock()
-		if t.taken[tab] && t.users[tab] == user && t.uses[tab] == use { // a hold of it ended, its page emptied just now
-			delete(t.taken, tab)
-			delete(t.pending, tab)
-		}
-		t.mu.Unlock()
 	}
 	return map[string]any{"accepted": true, "said": "given back"}, nil
 }

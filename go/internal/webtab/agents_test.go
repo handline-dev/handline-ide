@@ -332,10 +332,16 @@ func TestAnAgentIsGivenATabEmptiedAndNoneTakenMeanwhile(t *testing.T) {
 	held, fails := "", true
 	var emptied []string
 	tabs.Hooks = Hooks{
-		Held:     func(string) string { mu.Lock(); defer mu.Unlock(); return held },
-		Hold:     func(string, string, uint64) { mu.Lock(); held = "Ron"; mu.Unlock() }, // local-ref-ok: a made-up holder
-		Continue: func(string, string, uint64) error { mu.Lock(); defer mu.Unlock(); held = ""; return nil },
-		Unhold:   func(string) { mu.Lock(); held = ""; mu.Unlock() },
+		Held: func(string) string { mu.Lock(); defer mu.Unlock(); return held },
+		Hold: func(string, string, uint64) { mu.Lock(); held = "Ron"; mu.Unlock() }, // local-ref-ok: a made-up holder
+		Continue: func(string, string, uint64) error {
+			mu.Lock()
+			held = ""
+			mu.Unlock()
+			tabs.Holder(ann, "", nil) // as the hub tells of a hold it ended
+			return nil
+		},
+		Unhold: func(string) { mu.Lock(); held = ""; mu.Unlock() },
 		Empty: func(endpoint string) error {
 			mu.Lock()
 			defer mu.Unlock()
@@ -403,6 +409,7 @@ func TestAnAgentIsGivenATabEmptiedAndNoneTakenMeanwhile(t *testing.T) {
 
 	// Continue gives it; a hold of the own browser that comes meanwhile lets go of the tab, which can be used again after it
 	result(t, w.call("webtab.continue", `"tab":"t1","request_id":"c"`))
+	w.notice("webtab_holder")
 	if result(t, a.call("webtab.mine", ``))["tab"] != "t1" {
 		t.Fatal("not given after Continue")
 	}
