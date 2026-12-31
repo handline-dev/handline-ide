@@ -1410,6 +1410,7 @@ export interface TasksMethods {
   tasks?: number[];
   reason?: string;
   reasons?: { [key: string]: string };
+  confirm_request_work?: boolean;
   request_id: RequestId;
 }; result: Accepted };
   "task.board": { params: {

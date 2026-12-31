@@ -66,25 +66,40 @@ func discard(c *rpc.Conn, p map[string]any, home string, tell Teller, reason str
 		return nil, err
 	}
 	by := c.Caller.Actor()
+	confirmed, err := confirmRequestWork(p)
+	if err != nil {
+		return nil, err
+	}
 	var (
-		d        *discarded
+		done     []*discarded
 		answered []Popped
 	)
 	out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-		drafts, err := draftsOf(tx, []int64{tid})
+		tids, err := expandDiscardRequests(tx, []int64{tid}, by, confirmed, nil)
 		if err != nil {
 			return nil, err
 		}
-		if d, err = discardOne(tx, home, tell, by, tid, reason, "", nil); err != nil {
+		drafts, err := draftsOf(tx, tids)
+		if err != nil {
+			return nil, err
+		}
+		batch := ""
+		if len(tids) > 1 {
+			batch = newBatchID()
+		}
+		var lines []string
+		if done, lines, err = discardMany(tx, home, tell, by, tids, reason, nil, batch); err != nil {
 			return nil, err
 		}
 		if answered, err = answerDrafts(tx, home, tell, by, "Discarded", drafts); err != nil {
 			return nil, err
 		}
-		return accepted(saidWith(d.said, answered), nil), nil
+		return accepted(saidWith(strings.Join(lines, "\n"), answered), nil), nil
 	})
 	if err == nil {
-		d.tell(tell, by)
+		for _, d := range done {
+			d.tell(home, tell, by)
+		}
 		for _, p := range answered {
 			p.tell(tell)
 		}
@@ -119,48 +134,26 @@ func discardBatch(c *rpc.Conn, p map[string]any, home string, tell Teller) (any,
 		}
 	}
 	by := c.Caller.Actor()
+	confirmed, err := confirmRequestWork(p)
+	if err != nil {
+		return nil, err
+	}
 	batch := newBatchID()
 	var (
 		done     []*discarded
 		answered []Popped
 	)
 	out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-		done = nil
+		tids, err = expandDiscardRequests(tx, tids, by, confirmed, each)
+		if err != nil {
+			return nil, err
+		}
 		drafts, err := draftsOf(tx, tids)
 		if err != nil {
 			return nil, err
 		}
-		var cards []any
 		var lines []string
-		holds := &holdBatch{}
-		seen := map[int64]bool{}
-		for _, tid := range tids {
-			if seen[tid] {
-				continue
-			}
-			seen[tid] = true
-			why := reason
-			if r, ok := each[tid]; ok {
-				why = r
-			}
-			d, err := discardOne(tx, home, tell, by, tid, why, batch, holds)
-			if err != nil {
-				return nil, err
-			}
-			done = append(done, d)
-			cards = append(cards, jsontext.Pairs{{K: "task_id", V: tid}, {K: "title", V: d.title}, {K: "reason", V: d.reason}, {K: "withdrew", V: d.withdrew}})
-			lines = append(lines, d.said)
-		}
-		held, err := holds.finish(tx, tell, by)
-		if err != nil {
-			return nil, err
-		}
-		if len(done) > 0 {
-			done[0].notes = append(done[0].notes, held.Notices...)
-			done[0].freed = append(done[0].freed, held.Moved...)
-			done[0].after = append(done[0].after, held.After...)
-		}
-		if err := addEvent(tx, by, "discard_batch", kv{"batch", batch}, kv{"tasks", cards}); err != nil {
+		if done, lines, err = discardMany(tx, home, tell, by, tids, reason, each, batch); err != nil {
 			return nil, err
 		}
 		if answered, err = answerDrafts(tx, home, tell, by, "Discarded", drafts); err != nil {
@@ -170,13 +163,51 @@ func discardBatch(c *rpc.Conn, p map[string]any, home string, tell Teller) (any,
 	})
 	if err == nil {
 		for _, d := range done {
-			d.tell(tell, by)
+			d.tell(home, tell, by)
 		}
 		for _, p := range answered {
 			p.tell(tell)
 		}
 	}
 	return out, err
+}
+
+func discardMany(tx *sql.Tx, home string, tell Teller, by string, tids []int64, reason string, each map[int64]string, batch string) ([]*discarded, []string, error) {
+	var done []*discarded
+	var lines []string
+	var cards []any
+	var holds *holdBatch
+	if batch != "" {
+		holds = &holdBatch{}
+	}
+	for _, tid := range tids {
+		why := reason
+		if r, ok := each[tid]; ok {
+			why = r
+		}
+		d, err := discardOne(tx, home, tell, by, tid, why, batch, holds)
+		if err != nil {
+			return nil, nil, err
+		}
+		done = append(done, d)
+		cards = append(cards, jsontext.Pairs{{K: "task_id", V: tid}, {K: "title", V: d.title}, {K: "reason", V: d.reason}, {K: "withdrew", V: d.withdrew}})
+		lines = append(lines, d.said)
+	}
+	if holds != nil {
+		held, err := holds.finish(tx, tell, by)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(done) > 0 {
+			done[0].notes = append(done[0].notes, held.Notices...)
+			done[0].freed = append(done[0].freed, held.Moved...)
+			done[0].after = append(done[0].after, held.After...)
+		}
+		if err := addEvent(tx, by, "discard_batch", kv{"batch", batch}, kv{"tasks", cards}); err != nil {
+			return nil, nil, err
+		}
+	}
+	return done, lines, nil
 }
 
 func newBatchID() string {
@@ -198,7 +229,8 @@ type discarded struct {
 	sayStop       bool
 }
 
-func (d *discarded) tell(tell Teller, by string) {
+func (d *discarded) tell(home string, tell Teller, by string) {
+	_ = ownercomments.Forget(home, d.tid)
 	for _, after := range d.after {
 		after()
 	}
@@ -288,7 +320,6 @@ func discardOne(tx *sql.Tx, home string, tell Teller, by string, tid int64, reas
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil, refusal(fmt.Sprintf("task T%d was done or discarded by someone else just now", tid))
 	}
-	_ = ownercomments.Forget(home, tid) // one left behind approves nothing while the task is closed; a close is never held up by it
 	if err := endHeld(tx, tid); err != nil {
 		return nil, err
 	}
