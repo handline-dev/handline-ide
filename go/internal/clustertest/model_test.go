@@ -30,8 +30,8 @@ mkdir -p "$d"
 t="$d/rollout-2026-01-01T00-00-00-$s.jsonl"
 : > "$t"
 in='{"session_id":"'"$s"'","source":"startup","transcript_path":"'"$t"'"}'
-echo "$in" | hl hook SessionStart
-echo "$in" | hl hook UserPromptSubmit
+echo "$in" | "$HANDLINE_BIN" hook SessionStart
+echo "$in" | "$HANDLINE_BIN" hook UserPromptSubmit
 sleep 1
 now=$(date +%s)
 echo '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"t1","completed_at":'"$now"',"error":{"message":"not supported","codex_error_info":"model_not_found"}}}' >> "$t"
