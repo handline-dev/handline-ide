@@ -1,7 +1,17 @@
 // Over the message box: the one bar for whatever stops or holds the agent (what it says is app-core's agentBarOf, shared with the phone).
 import { agentBarOf, type AgentBar as Bar, type BarAction, type BarContext } from '@handline/app-core/agents';
 import { agoOrDate } from '@handline/app-core/shared';
-import { useAgentDevice, useAgentPlace, useAgents, usePending, useHelperStart, useRead, useTask, useWrite } from '@handline/app-data';
+import {
+  useAgentDevice,
+  useAgentDevicePick,
+  useAgentPlace,
+  useAgents,
+  usePending,
+  useHelperStart,
+  useRead,
+  useTask,
+  useWrite,
+} from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import { usePersisted } from '#src/persist/kv.ts';
 import type { AgentView } from '@handline/client';
@@ -17,6 +27,7 @@ import {
   Pause,
   Play,
   PowerOff,
+  RotateCw,
   X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -72,6 +83,8 @@ export function useAgentBar(agent: string) {
   const device = useAgentDevice(agent);
   const { at, loginOn, task: ownTask } = useAgentPlace(agent);
   const own = useTask(ownTask ?? 0, { enabled: ownTask !== undefined }).data;
+  const pick = useAgentDevicePick(agent);
+  const sending = at?.place.state?.kind === 'starting' || at?.place.state?.kind === 'unstarted';
   const [dismissedTaskMove, dismissTaskMove] = usePersisted(`bar/dismissed-task-move/${agent}`, '');
   const [dismissedMove, dismissMove] = usePersisted(`bar/dismissed-move/${agent}`, '');
   const loginExpired = useNeedsLogin(a);
@@ -83,6 +96,8 @@ export function useAgentBar(agent: string) {
     device: device?.name ?? null,
     workspace: ws?.name ?? null,
     place: at?.place ?? null,
+    // A waiting task's send says itself where it starts.
+    deviceMove: sending ? null : (pick?.deviceMove ?? null),
     loginOn,
     helperStart: starting.start,
     dismissedTaskMove: dismissedTaskMove ? Number(dismissedTaskMove) : null,
@@ -92,12 +107,23 @@ export function useAgentBar(agent: string) {
   // The bar says which task it names; its title is read, then the bar is said with it.
   const namedTask = a ? (agentBarOf(a, context)?.task ?? null) : null;
   const pausedTitle = useTask(namedTask ?? 0, { enabled: namedTask !== null }).data?.title ?? null;
-  if (!a) return { a, bar: null, at: null, startTask: undefined, dismissMove: () => undefined, dismissTaskMove: () => undefined };
-  const failed = at?.place.state?.kind === 'failed' ? at.place.state.action : null;
+  if (!a)
+    return {
+      a,
+      bar: null,
+      at: null,
+      retryMove: null,
+      startTask: undefined,
+      dismissMove: () => undefined,
+      dismissTaskMove: () => undefined,
+    };
+  const move = context.deviceMove ?? at?.place.state;
+  const failed = move?.kind === 'failed' ? move.action : null;
   return {
     a,
     bar: a === helper && !starting.start ? null : agentBarOf(a, { ...context, pausedTitle }),
     at,
+    retryMove: pick && { run: pick.retry, busy: pick.retrying },
     startTask: starting.task ?? own,
     dismissMove: () => dismissMove(a.move_failed?.at ?? ''),
     dismissTaskMove: () => dismissTaskMove(String(failed ?? '')),
@@ -111,7 +137,7 @@ export function AgentBar({ agent }: { agent: string }) {
 
 /** The bar for a state read once by the caller, so what sits beside it follows the same read. */
 export function BarView({ agent, state }: { agent: string; state: ReturnType<typeof useAgentBar> }) {
-  const { a, bar, at, startTask, dismissMove, dismissTaskMove } = state;
+  const { a, bar, at, retryMove, startTask, dismissMove, dismissTaskMove } = state;
   if (!a || !bar) return null;
   return (
     <div role="status" className={`mb-2 flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2 text-sm ${TONE[bar.tone]}`}>
@@ -138,6 +164,7 @@ export function BarView({ agent, state }: { agent: string; state: ReturnType<typ
               view={a}
               task={bar.task}
               at={at}
+              retryMove={retryMove}
               startTask={startTask}
               dismiss={{ move: dismissMove, taskMove: dismissTaskMove }}
             />
@@ -154,6 +181,7 @@ function Action({
   view,
   task,
   at,
+  retryMove,
   startTask,
   dismiss,
 }: {
@@ -162,6 +190,7 @@ function Action({
   view: AgentView;
   task: number | null;
   at: ReturnType<typeof useAgentBar>['at'];
+  retryMove: ReturnType<typeof useAgentBar>['retryMove'];
   startTask: ReturnType<typeof useAgentBar>['startTask'];
   dismiss: { move: () => void; taskMove: () => void };
 }) {
@@ -224,6 +253,10 @@ function Action({
           </Button>
         }
       />
+    ) : action === 'try_move' && retryMove ? (
+      <Button variant="primary" icon={<RotateCw />} busy={retryMove.busy} disabled={lost} onClick={retryMove.run}>
+        Try again
+      </Button>
     ) : action === 'run_one' && task !== null ? (
       <Button
         variant="primary"

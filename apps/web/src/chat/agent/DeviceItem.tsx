@@ -1,33 +1,43 @@
-import { pickable, useAgentPlace } from '@handline/app-data';
+import { useAgentDevicePick, useAgentPlace } from '@handline/app-data';
 import { Server } from 'lucide-react';
+import { cloneElement } from 'react';
 import { chip } from '#src/chat/agent/menuParts.tsx';
-import { MoveMenu } from '#src/tools/RunsOn.tsx';
+import { DeviceMenu } from '#src/tools/RunsOn.tsx';
+import { openTakeOver } from '#src/tools/TakeOverDialog.tsx';
 
-/** The device the agent's task runs on; a press moves it, or while that device is offline takes its work over. Nothing while there is no other device to move to. */
+/* eslint-disable handline/copy -- the agreed words */
+const STAYS = 'A device you pick stays until you change it.';
+const edits = (device: string) => `Edits not committed come along when possible. The rest stay on ${device}.`;
+/* eslint-enable handline/copy */
+
+/** The device the agent runs on, with a task or without; a press picks another or Automatic, and while its task's device is offline takes
+ *  the work over. Nothing with one device. */
 export function DeviceItem({ agent }: { agent: string }) {
+  const pick = useAgentDevicePick(agent);
   const { at, task } = useAgentPlace(agent);
-  if (!at || task === undefined) return null;
-  const { place, runOn } = at;
-  const elsewhere = pickable([...runOn.shared, ...runOn.own]).some((c) => c.to !== 'shared' && c.to !== place.node);
-  if (!elsewhere) return null;
+  if (!pick) return null;
+  const { name, chosen, canMove } = pick;
+  const trigger = (
+    <button type="button" disabled={!canMove} className={`${chip} disabled:hover:bg-transparent disabled:hover:text-muted`}>
+      <Server size={13} className="shrink-0" />
+      <span className="truncate">{name ?? 'Automatic'}</span>
+      {name && !chosen && <span className="shrink-0">· Automatic</span>}
+    </button>
+  );
+  if (task !== undefined && at?.place.held?.kind === 'offline') {
+    const from = at.place.node;
+    return cloneElement(trigger, { onClick: () => void openTakeOver([{ task, from }]) });
+  }
   return (
-    <MoveMenu
-      task={task}
-      place={place}
-      runOn={runOn}
+    <DeviceMenu
+      label="Run on"
+      shared={pick.choices.shared}
+      own={pick.choices.own}
+      pick={pick.move}
+      onOpen={pick.refresh}
       side="top"
-      // eslint-disable-next-line handline/copy -- the agreed words
-      foot={`Moves when its turn ends. Edits not committed stay on ${place.device}.`}
-      trigger={
-        <button
-          type="button"
-          disabled={!place.canMove || runOn.moving}
-          className={`${chip} disabled:hover:bg-transparent disabled:hover:text-muted`}
-        >
-          <Server size={13} className="shrink-0" />
-          <span className="truncate">{place.device}</span>
-        </button>
-      }
+      foot={pick.editsMayStay && name ? `${STAYS} ${edits(name)}` : STAYS}
+      trigger={trigger}
     />
   );
 }
