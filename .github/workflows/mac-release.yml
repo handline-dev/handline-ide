@@ -264,10 +264,13 @@ jobs:
           for _ in $(seq 50); do
             at="$(gh api "repos/$R/git/ref/tags/v$prefix.$number" -q .object.sha 2>/dev/null || true)"
             [ "$at" = "$GITHUB_SHA" ] && break
-            if [ -z "$at" ] && gh api "repos/$R/git/refs" -f ref="refs/tags/v$prefix.$number" -f sha="$GITHUB_SHA" >/dev/null 2>&1; then break; fi
+            if [ -z "$at" ]; then
+              if made="$(gh api "repos/$R/git/refs" -f ref="refs/tags/v$prefix.$number" -f sha="$GITHUB_SHA" 2>&1)"; then break; fi
+              why="$made" # what the last try was told: a taken number is expected, anything else is what to fix
+            fi
             number=$(( number + 1 ))
           done
-          [ "$(gh api "repos/$R/git/ref/tags/v$prefix.$number" -q .object.sha)" = "$GITHUB_SHA" ] || { echo "could not keep a tag for $VERSION"; exit 1; }
+          [ "$(gh api "repos/$R/git/ref/tags/v$prefix.$number" -q .object.sha 2>/dev/null)" = "$GITHUB_SHA" ] || { echo "could not keep a tag for $VERSION; the last try was told: ${why:-nothing, every number up to $prefix.$number holds another commit}"; exit 1; }
           if [ "$prefix.$number" != "$VERSION" ]; then
             echo "v$VERSION is taken: this build is $prefix.$number"
             sed -i '' "s|/v$VERSION/Handline-$VERSION|/v$prefix.$number/Handline-$prefix.$number|g" "$RUNNER_TEMP/release-text/release.md"

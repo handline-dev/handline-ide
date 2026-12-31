@@ -20,7 +20,12 @@ test('scratch history can be bundled into an empty mirror', () => {
     git('-C', seed, 'fetch', '--quiet', '--depth', '1', pathToFileURL(source).href, 'HEAD:refs/heads/scratch');
     git('clone', '--quiet', '--depth', '1', '--single-branch', pathToFileURL(seed).href, repo);
     const tree = git('-C', repo, 'rev-parse', 'HEAD^{tree}');
-    completeScratchRepo(repo, source, env);
+    // The identity comes from a repository of its own with a made-up one, not from this machine or from GitHub: a CI checkout has neither.
+    const identity = path.join(root, 'identity');
+    git('init', '--quiet', identity);
+    git('-C', identity, 'config', 'user.name', 'Scratch Test');
+    git('-C', identity, 'config', 'user.email', 'scratch@example.com');
+    completeScratchRepo(repo, identity, env);
     assert.equal(git('-C', repo, 'rev-parse', 'HEAD^{tree}'), tree);
     assert.equal(git('-C', repo, 'rev-list', '--count', 'HEAD'), '1');
     assert.equal(git('-C', repo, 'rev-parse', '--is-shallow-repository'), 'false');
