@@ -268,31 +268,40 @@ func (r *relay) client(c net.Conn) {
 	case req.Attach != nil:
 		r.read(c, br, *req.Attach, attachedRead)
 	case req.Write != nil:
-		gone := make(chan struct{})
-		go func() {
-			defer close(gone)
-			_, _ = br.ReadByte()
-		}()
-		line, err := r.m.Runners.ChatLineForRunner(r.node, *req.Write)
-		if err == nil {
-			select {
-			case <-gone:
-				c.Close()
-				return
-			default:
-				answer(c, r.tell("runner.chat.write", map[string]any{"holder": r.name, "line": line}))
-				return
-			}
-		}
-		answer(c, holder.Reply{Err: err.Error()})
+		r.prepareWrite(c, br, *req.Write, func(line string) holder.Reply {
+			return r.tell("runner.chat.write", map[string]any{"holder": r.name, "line": line})
+		})
 	case req.Close:
 		answer(c, r.tell("runner.chat.close", map[string]any{"holder": r.name}))
 	case req.Identify:
 		answer(c, r.identify())
 	case req.Bound != nil:
-		answer(c, r.writeBound(*req.Bound))
+		r.prepareWrite(c, br, req.Bound.Line, func(line string) holder.Reply {
+			write := *req.Bound
+			write.Line = line
+			return r.writeBound(write)
+		})
 	default:
 		c.Close()
+	}
+}
+
+func (r *relay) prepareWrite(c net.Conn, br *bufio.Reader, line string, send func(string) holder.Reply) {
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		_, _ = br.ReadByte()
+	}()
+	line, err := r.m.Runners.ChatLineForRunner(r.node, line)
+	if err != nil {
+		answer(c, holder.Reply{Err: err.Error()})
+		return
+	}
+	select {
+	case <-gone:
+		c.Close()
+	default:
+		answer(c, send(line))
 	}
 }
 

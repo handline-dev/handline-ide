@@ -108,35 +108,6 @@ func (r *Registry) attachmentRefs(text string) []string {
 	return out
 }
 
-// sendNamed sends node the attachments the texts in v name, before the agent is told them.
-func (r *Registry) sendNamed(node string, v any) error {
-	var refs []string
-	var walk func(any)
-	walk = func(v any) {
-		switch x := v.(type) {
-		case string:
-			refs = append(refs, r.attachmentRefs(x)...)
-		case []any:
-			for _, e := range x {
-				walk(e)
-			}
-		case map[string]any:
-			for _, e := range x {
-				walk(e)
-			}
-		}
-	}
-	walk(v)
-	if len(refs) == 0 {
-		return nil
-	}
-	files, err := homefiles.Collect(r.Home, refs...)
-	if err != nil || len(files) == 0 {
-		return err
-	}
-	return r.sendFiles(node, files, nil)
-}
-
 func (r *Registry) sendFiles(node string, files []homefiles.File, deleted []string) error {
 	run, err := r.Runner(node)
 	if err != nil {
@@ -177,7 +148,8 @@ func (r *Registry) valueForRunner(node string, value any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := r.sendNamed(node, value); err != nil {
+	value, err = r.sendNamed(node, value)
+	if err != nil {
 		return nil, err
 	}
 	return homefiles.Swap(value, r.Home, home), nil
@@ -212,8 +184,12 @@ func (r *Registry) answerFor(node, home string, res any) any {
 	if err := dec.Decode(&v); err != nil {
 		return res
 	}
-	if err := r.sendNamed(node, v); err != nil {
+	sent, err := r.sendNamed(node, v)
+	if err != nil {
 		r.log("  attachments not sent to node %s: %v", node, err)
+	}
+	if sent != nil {
+		v = sent
 	}
 	return homefiles.Swap(v, r.Home, home)
 }
@@ -415,11 +391,18 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 	for _, s := range append(append(append([]string{}, got.Argv...), got.Env...), got.Warnings...) {
 		refs = append(refs, r.attachmentRefs(s)...)
 	}
-	if named, err := homefiles.Collect(r.Home, refs...); err != nil {
+	named, missing, err := r.collectNamed(refs)
+	if err != nil {
 		r.log("  attachments of %s's launch not sent to node %s: %v", agent, node, err)
-	} else {
-		files = append(files, named...)
+		got.Warnings = append(got.Warnings, err.Error())
+		missing = refs // none of these files can be verified as sent when collection fails
 	}
+	for _, ref := range missing {
+		got.Warnings = append(got.Warnings, "attachment unavailable: "+ref)
+	}
+	got.Argv = r.markUnavailable(got.Argv, missing).([]string)
+	got.Env = r.markUnavailable(got.Env, missing).([]string)
+	files = append(files, named...)
 	shipped := make([]any, 0, len(own))
 	for _, f := range own {
 		shipped = append(shipped, f.Path)
@@ -440,7 +423,14 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 		out["binary_local"] = true
 	}
 	if h := got.Hold; h != nil {
-		out["hold"] = map[string]any{"socket": swap(h.Socket, r.Home, home), "init": homefiles.Swap(h.Init, r.Home, home), "secret": h.Secret}
+		init := make([]string, len(h.Init))
+		for i, line := range h.Init {
+			init[i], err = r.ChatLineForRunner(node, line)
+			if err != nil {
+				return nil, err
+			}
+		}
+		out["hold"] = map[string]any{"socket": swap(h.Socket, r.Home, home), "init": init, "secret": h.Secret}
 	}
 	if got.CodexSetup {
 		out["codex_mcp"] = swap(got.CodexMCP, r.Home, home)
