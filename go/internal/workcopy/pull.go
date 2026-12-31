@@ -227,6 +227,33 @@ func (p *Puller) PullExactLocked(w workrefs.Row) error {
 	return p.pull(w, "", w.ReportedSHA, workrefs.NoteCopied)
 }
 
+// PullEditsLocked receives the optional snapshot under its private ref, without changing the claim's commit.
+func (p *Puller) PullEditsLocked(w workrefs.Row, sha string, deadline time.Time, call func(string, string, map[string]any, time.Duration) (map[string]any, error)) error {
+	if !workbundle.ObjectName(sha) || !workbundle.ObjectName(w.SHA) || w.Folder == "" {
+		return errors.New("the snapshot or copied commit is missing")
+	}
+	ref := workrefs.EditsRef(w.Task, w.Claim)
+	if time.Until(deadline) <= 0 {
+		return errors.New("the snapshot timed out")
+	}
+	old := gitrun.RunTimeout(w.Folder, time.Until(deadline), "rev-parse", "--verify", "--quiet", ref)
+	rcv, got, err := workbundle.Receive(p.Dir, ref, func(offset int64) (workbundle.Answer, error) {
+		answer, err := call(w.ReportedNode, "runner.work.pull", map[string]any{"agent": w.ReportedAgent, "have": []string{w.SHA}, "offset": offset, "exact": sha, "task": w.Task, "claim": w.Claim}, time.Until(deadline))
+		if err != nil {
+			return workbundle.Answer{}, err
+		}
+		return workbundle.AnswerOf(answer)
+	})
+	if err != nil {
+		return err
+	}
+	defer rcv.Close()
+	if got != sha || time.Until(deadline) <= 0 {
+		return errors.New("the snapshot did not arrive in time")
+	}
+	return rcv.TakeCASUntil(w.Folder, ref, workbundle.ExportRef(w.Task, w.Claim), sha, strings.TrimSpace(old.Stdout), deadline)
+}
+
 func (p *Puller) pull(w workrefs.Row, rescued, exact string, note func(db.Q, int64, int64, string, string, int64) error) error {
 	ws, err := team.WorkspaceOfAgent(p.DB, w.ReportedAgent)
 	if err != nil {

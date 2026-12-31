@@ -199,12 +199,17 @@ func TestWorkMirrorAnswersAMachineThatKeepsNoCopyOnlyForTheRefOfATaskPlacedOnIt(
 	if out := gitrun.RunTimeout(repo, time.Minute, "update-ref", ref, sha); out.RC != 0 {
 		t.Fatal(out.Stderr)
 	}
+	editsRef := workrefs.EditsRef(1, 1)
+	if out := gitrun.RunTimeout(repo, time.Minute, "update-ref", editsRef, sha); out.RC != 0 {
+		t.Fatal(out.Stderr)
+	}
 	if _, err := r.DB.Exec("INSERT INTO task_refs(task, claim, ref, sha, folder, closed_at) VALUES(1, 1, ?, ?, ?, 1)", ref, sha, repo); err != nil {
 		t.Fatal(err)
 	}
 	storetest.Exec(t, r.DB, "INSERT INTO task_refs(task, claim, ref, sha, folder, closed_at) VALUES(1, 0, 'refs/handline/work/1-0', 'old', 'repo', 1)")
 	storetest.Exec(t, r.DB, "INSERT INTO task_refs(task, claim, ref, sha, folder) VALUES(1, 2, 'refs/handline/work/1-2', '', '')")
 	storetest.Exec(t, r.DB, "UPDATE tasks SET claim = 2 WHERE id = 1")
+	storetest.Exec(t, r.DB, "UPDATE task_refs SET edits = ? WHERE task = 1 AND claim = 1", sha)
 	link := &rpc.Conn{Door: "10.0.0.2"}
 	r.links["n1"] = link
 	r.beats["n1"] = heard{at: time.Now()}
@@ -214,6 +219,9 @@ func TestWorkMirrorAnswersAMachineThatKeepsNoCopyOnlyForTheRefOfATaskPlacedOnIt(
 	}
 	if _, err := r.workMirror(link, map[string]any{"ref": ref}); !errors.As(err, &refused) || refused.Data["gate"] != "owner" {
 		t.Fatalf("a task not placed on it: %v", err)
+	}
+	if _, err := r.workMirror(link, map[string]any{"ref": editsRef}); !errors.As(err, &refused) || refused.Data["gate"] != "ref" {
+		t.Fatalf("edits for a task not placed on it: %v", err)
 	}
 	storetest.Exec(t, r.DB, "UPDATE tasks SET device = 'n1' WHERE id = 1")
 	if _, err := r.workMirror(link, map[string]any{"ref": workrefs.Prefix + "1-0"}); !errors.As(err, &refused) || refused.Data["gate"] != "owner" {
@@ -226,6 +234,22 @@ func TestWorkMirrorAnswersAMachineThatKeepsNoCopyOnlyForTheRefOfATaskPlacedOnIt(
 	if answer, ok := got.(workbundle.Answer); !ok || answer.SHA != sha {
 		t.Fatalf("the answer: %#v", got)
 	}
+	if got, err := r.workMirror(link, map[string]any{"ref": editsRef}); err != nil || got.(workbundle.Answer).SHA != sha {
+		t.Fatalf("edits for the placed task: %#v %v", got, err)
+	}
+	r.ShareOf = func(string) (Share, error) { return Share{Mode: "team"}, nil }
+	listed, err := r.workMirror(link, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found := listed.(map[string]any)["refs"].(map[string]string)[editsRef]; found {
+		t.Fatal("private edits appeared in the mirror list")
+	}
+	storetest.Exec(t, r.DB, "UPDATE tasks SET device = 'n2' WHERE id = 1")
+	if _, err := r.workMirror(link, map[string]any{"ref": editsRef}); !errors.As(err, &refused) || refused.Data["gate"] != "ref" {
+		t.Fatalf("a shared machine took another device's edits: %v", err)
+	}
+	r.ShareOf = nil
 	storetest.Exec(t, r.DB, "UPDATE tasks SET device = 'dev_n1' WHERE id = 1")
 	if _, err := r.workMirror(link, map[string]any{"ref": ref}); err != nil {
 		t.Fatalf("a task placed by its device id: %v", err)

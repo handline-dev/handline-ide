@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
@@ -252,6 +253,11 @@ func Of(q db.Q, kind string, states ...string) ([]Row, error) {
 // Last is the newest action of kind for subject that is not dismissed: what its screen shows until the next Begin or a Dismiss.
 func Last(q db.Q, kind, subject string) (Row, bool, error) {
 	return maybe(scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND subject = ? AND dismissed_at IS NULL ORDER BY id DESC LIMIT 1", kind, subject)))
+}
+
+// TaskMoveForClaim is the completed move that closed a task's claim.
+func TaskMoveForClaim(q db.Q, task, claim int64) (Row, bool, error) {
+	return maybe(scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND subject = ? AND state = 'done' AND json_extract(facts, '$.claim') = ? ORDER BY id DESC LIMIT 1", KindTaskMove, "t"+strconv.FormatInt(task, 10), claim)))
 }
 
 // maybe is a scanned row as an answer that may be none: no row is not an error.

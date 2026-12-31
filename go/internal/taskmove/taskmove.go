@@ -33,7 +33,7 @@ type Plan struct {
 type Ports interface {
 	Prepare(Request) (Plan, error)
 	Drain(Plan, func() error) (release func(), err error)
-	Pin(Plan) (note string, err error)
+	Pin(Plan) (note, edits string, err error)
 	CheckTarget(Plan) error
 	Teller() taskwrites.Teller
 	Committed(Plan)
@@ -108,7 +108,7 @@ func (m *Mover) run(id int64, plan Plan) {
 			return err
 		}
 		var err error
-		note, err = m.Ports.Pin(plan)
+		note, plan.Move.Edits, err = m.Ports.Pin(plan)
 		return err
 	})
 	if release != nil {

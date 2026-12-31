@@ -176,7 +176,7 @@ Where the caller may have a task's work run, answered by the rules task.move goe
 
 ### `task.move`
 
-A person moves an assigned task to another permitted machine, takes it over when its machine is offline, or sends a task waiting for its agent or a helper to a helper on a chosen machine. Started work resumes from the last published commit and the handoff; uncommitted edits stay on the old machine. Waiting work starts from its last copied commit, or fresh when it has none. A move is an action: a retry with the same request_id returns the same action, and a second move waits for the first to end.
+A person moves an assigned task to another permitted machine, takes it over when its machine is offline, or sends a task waiting for its agent or a helper to a helper on a chosen machine. Started work resumes from the copied commit and handoff. When its old machine is online, Handline tries to carry its uncommitted edits too; the task note says what came along or stayed behind. Ignored files, secret paths, and new files over 10 MiB stay behind. Waiting work starts from its last copied commit, or fresh when it has none. A move is an action: a retry with the same request_id returns the same action, and a second move waits for the first to end.
 
 ### `task.edit`
 

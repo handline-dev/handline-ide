@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"regexp"
 	"time"
 
@@ -54,6 +55,19 @@ func GetComment(q Q, mid int64) (*Comment, error) {
 		return nil, nil
 	}
 	return m, err
+}
+
+// LastCommentBy is the newest comment by author on a task, or nil when there is none.
+func LastCommentBy(q Q, task int64, author string) (*Comment, error) {
+	var id int64
+	err := q.QueryRow("SELECT id FROM task_comments WHERE task_id = ? AND author = ? ORDER BY id DESC LIMIT 1", task, author).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return GetComment(q, id)
 }
 
 // EditComment replaces comment mid's text, by by.

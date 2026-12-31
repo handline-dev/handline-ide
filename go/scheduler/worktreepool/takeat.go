@@ -18,7 +18,7 @@ func (w at) clean(desk string) bool {
 
 // PinAt is the commit a moved task starts at: sha, held by the claim ref Ref (which Bring reads it from), and the ref of the claim that
 // starts, Keep, which this machine points at sha when it is the main computer, so the copy it keeps is the commit the work starts from.
-type PinAt struct{ Ref, SHA, Keep string }
+type PinAt struct{ Ref, SHA, Keep, Edits, EditsRef string }
 
 // TakeAt is TakeFrom for a task that moved here: the desk it gives is at sha, the commit its work was copied at, and never at the
 // repo's default branch. The agent's own desk is taken when it holds nothing unsaved and is put on its branch at sha; a desk with edits,
@@ -41,7 +41,14 @@ func (p *Pool) TakeAt(agent, repo string, pin PinAt) (Taken, string, error) {
 		if branch == "" {
 			branch = agentBranch(p, agent)
 		}
+		if folder := w.mine(folders, agent, last); folder != nil && w.exists(folder.Path) {
+			pruneEditsMarkers(w, folder.Path, pin.Edits)
+		}
+		if t, ok := p.reuseEdits(w, agent, pin, last, branch, folders); ok {
+			return p.recordAt(w, agent, repo, pin, t)
+		}
 		if t, ok := p.resetHeld(w, agent, repo, sha, last, branch, folders); ok {
+			p.restoreEdits(w, repo, pin, &t)
 			return p.recordAt(w, agent, repo, pin, t)
 		}
 		if err := w.err(); err != nil {
@@ -68,8 +75,92 @@ func (p *Pool) TakeAt(agent, repo string, pin PinAt) (Taken, string, error) {
 		if err := p.holdFolder(agent, path); err != nil {
 			return t, "", err
 		}
-		return p.recordAt(w, agent, repo, pin, Taken{Path: path, Branch: name, How: "new", Said: said})
+		t = Taken{Path: path, Branch: name, How: "new", Said: said}
+		p.restoreEdits(w, repo, pin, &t)
+		return p.recordAt(w, agent, repo, pin, t)
 	})
+}
+
+const editsMarker = "refs/worktree/handline-edits/"
+
+func pruneEditsMarkers(w at, folder, keep string) {
+	refs := w.d.Git(folder, gitRead, "for-each-ref", "--format=%(refname)", editsMarker)
+	if refs.RC != 0 {
+		return
+	}
+	for _, ref := range strings.Fields(refs.Stdout) {
+		if strings.HasPrefix(ref, editsMarker) && ref != editsMarker+keep {
+			w.d.Git(folder, gitRead, "update-ref", "-d", ref)
+		}
+	}
+}
+
+// reuseEdits keeps the same dirty desk if a launch was withdrawn after restoring this snapshot.
+func (p *Pool) reuseEdits(w at, agent string, pin PinAt, last, branch string, folders []Folder) (Taken, bool) {
+	if pin.Edits == "" {
+		return Taken{}, false
+	}
+	folder := w.mine(folders, agent, last)
+	if folder == nil || !w.exists(folder.Path) {
+		return Taken{}, false
+	}
+	head := w.d.Git(folder.Path, gitRead, "rev-parse", "--verify", "HEAD^{commit}")
+	marker := w.d.Git(folder.Path, gitRead, "rev-parse", "--verify", "--quiet", editsMarker+pin.Edits)
+	if head.RC != 0 || strings.TrimSpace(head.Stdout) != pin.SHA || marker.RC != 0 || strings.TrimSpace(marker.Stdout) != pin.SHA {
+		return Taken{}, false
+	}
+	if err := p.holdFolder(agent, folder.Path); err != nil {
+		return Taken{}, false
+	}
+	return Taken{Path: folder.Path, Branch: branch, How: "held"}, true
+}
+
+// restoreEdits never holds the task's start: a failed snapshot stays on its source.
+func (p *Pool) restoreEdits(w at, repo string, pin PinAt, taken *Taken) {
+	if pin.Edits == "" {
+		return
+	}
+	taken.EditsFailed = true
+	if !w.clean(taken.Path) {
+		return
+	}
+	if !w.hasCommit(repo, pin.Edits) {
+		if p.BringEdits == nil || p.BringEdits(w.d, repo, pin.EditsRef, pin.Edits, pin.SHA) != nil || !w.hasCommit(repo, pin.Edits) {
+			return
+		}
+	}
+	if ignoredEditsConflict(w, taken.Path, pin.SHA, pin.Edits) {
+		return
+	}
+	if w.d.Git(taken.Path, gitLimit, "read-tree", "-m", "-u", pin.SHA, pin.Edits).RC != 0 ||
+		w.d.Git(taken.Path, gitLimit, "reset", "-q", "--mixed").RC != 0 ||
+		w.d.Git(taken.Path, gitRead, "update-ref", editsMarker+pin.Edits, pin.SHA).RC != 0 {
+		w.d.Git(taken.Path, gitLimit, "reset", "-q", "--hard", pin.SHA)
+		w.d.Git(taken.Path, gitLimit, "clean", "-fdq")
+		return
+	}
+	taken.EditsFailed = false
+}
+
+// read-tree may overwrite ignored files, so do not restore across one.
+func ignoredEditsConflict(w at, folder, base, edits string) bool {
+	changed := w.d.Git(folder, gitLimit, "diff-tree", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z", base, edits)
+	ignored := w.d.Git(folder, gitLimit, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
+	if changed.RC != 0 || ignored.RC != 0 {
+		return true
+	}
+	for _, change := range strings.Split(changed.Stdout, "\x00") {
+		if change == "" {
+			continue
+		}
+		for _, name := range strings.Split(ignored.Stdout, "\x00") {
+			name = strings.TrimSuffix(name, "/")
+			if name != "" && (name == change || strings.HasPrefix(name, change+"/") || strings.HasPrefix(change, name+"/")) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (p *Pool) bringPin(w at, repo string, pin PinAt) (string, error) {

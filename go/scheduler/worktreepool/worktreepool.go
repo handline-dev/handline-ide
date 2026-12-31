@@ -53,6 +53,8 @@ type Pool struct {
 	// Bring puts the commit sha, held by the claim ref ref, into repo on d's machine: from the main computer's copies when d is this machine,
 	// over the link for a runner. why is what keeps it from there (a hold's text for a machine to reach); nil brings nothing.
 	Bring func(d Disk, repo, ref, sha string) (why string, err error)
+	// BringEdits brings an optional snapshot without holding the start when it cannot be copied.
+	BringEdits func(d Disk, repo, ref, sha, base string) error
 	// Making is told before a folder of agent's is made, new or again; nil tells nobody.
 	Making func(agent string)
 	// Setup runs the project's setup in a desk just made on d, and is what to tell of it ("" for nothing). nil runs none.
@@ -122,7 +124,8 @@ type Taken struct {
 	Said              []string
 	// Repo and Node are the repository the folder is a worktree of as its machine has it, and that machine's node id ("" the main
 	// computer): set by TakeAt, which a pinned start records.
-	Repo, Node string
+	Repo, Node  string
+	EditsFailed bool // an optional edit snapshot could not be restored
 }
 
 // plain is whether folder is there and no git checkout's top.

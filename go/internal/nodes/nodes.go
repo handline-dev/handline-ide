@@ -406,6 +406,14 @@ func (r *Registry) Call(node, method string, params map[string]any) (map[string]
 	return r.callWithin(node, method, params, CallWait)
 }
 
+// CallWithin bounds an optional operation to the caller's remaining time.
+func (r *Registry) CallWithin(node, method string, params map[string]any, wait time.Duration) (map[string]any, error) {
+	if wait <= 0 {
+		return nil, errors.New("the operation timed out")
+	}
+	return r.callWithin(node, method, params, wait)
+}
+
 // Quick is Call with ReadWait, for a read made every tick.
 func (r *Registry) Quick(node, method string, params map[string]any) (map[string]any, error) {
 	return r.callWithin(node, method, params, ReadWait)

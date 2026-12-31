@@ -15,7 +15,7 @@ Share says: Share decides whose work a device takes, and on the main device too 
 | Agents' memory, attachments, team settings | original | copy | only what a session there needs |
 | Everybody's chats and usage | original, a folder per person | copy, a folder per person | none |
 | Commits of open tasks | original | copy | those of the work done there |
-| Work folders, uncommitted edits | of the work done there | of the work done there | of the work done there |
+| Work folders, uncommitted edits | of the work done there; a task move may carry its edits through this device | of the work done there and edits moved there | of the work done there and edits moved there |
 | AI logins, secret values | its own | its own | its own |
 
 - "None" means that Handline keeps no copy. The records a coding tool writes itself, for sessions run on that device, stay there.

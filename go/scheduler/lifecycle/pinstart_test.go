@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/nodesessions"
 	"github.com/handline/handline/go/data/team"
@@ -14,6 +15,91 @@ import (
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/scheduler/tick"
 )
+
+func noteMove(t *testing.T, m *Manager, task int64) {
+	t.Helper()
+	if err := workrefs.NoteEdits(m.Q, task, 0, "snapshot"); err != nil {
+		t.Fatal(err)
+	}
+	row, _, err := actions.Begin(m.Q, actions.KindTaskMove, fmt.Sprintf("t%d", task), "move-note", "wait", map[string]any{"from": "source", "to": "target", "claim": 0}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := actions.End(m.Q, row.ID, actions.Done, "Moved. Uncommitted edits came along from source.", 2); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWithdrawnStartsReplaceTheQueuedMoveOutcome(t *testing.T) {
+	m, _, desks := closedWithDesk(t, "/wt")
+	task := movedTask(t, m)
+	noteMove(t, m, task)
+	desks.editsFailed = true
+	_, why, first := m.takeDesk("a")
+	if why != "" || first == nil || first.moveSay == 0 {
+		t.Fatalf("first start %+v %q", first, why)
+	}
+	pending, err := db.SendNowPending(m.Q, "a")
+	if err != nil || len(pending) != 1 || !strings.Contains(pending[0].Body, "stayed on source") {
+		t.Fatalf("failure notice %+v: %v", pending, err)
+	}
+	m.undoStart(first)
+	desks.editsFailed = false
+	_, why, second := m.takeDesk("a")
+	if why != "" || second == nil || second.moveSay == 0 {
+		t.Fatalf("second start %+v %q", second, why)
+	}
+	m.undoStart(second)
+	_, why, third := m.takeDesk("a")
+	if why != "" || third == nil || third.moveSay == 0 {
+		t.Fatalf("third start %+v %q", third, why)
+	}
+	pending, err = db.SendNowPending(m.Q, "a")
+	if err != nil || len(pending) != 1 || !strings.Contains(pending[0].Body, "came along from source") {
+		t.Fatalf("restored notice %+v: %v", pending, err)
+	}
+	if _, err := db.MarkDelivered(m.Q, third.moveSay); err != nil {
+		t.Fatal(err)
+	}
+	m.undoStart(third)
+	got, err := db.GetRequest(m.Q, third.moveSay)
+	if err != nil || got == nil || got.State != "queued" || !got.DeliveredAt.Valid {
+		t.Fatalf("delivered notice %+v: %v", got, err)
+	}
+	needed, err := workrefs.NeedsStart(m.Q, task)
+	if err != nil || needed {
+		t.Fatalf("delivered claim was withdrawn: %v %v", needed, err)
+	}
+	if _, _, again := m.takeDesk("a"); again != nil && again.moveSay != 0 {
+		t.Fatalf("delivered outcome was queued again: %+v", again)
+	}
+}
+
+func TestAStartFailureKeepsTheMoveOutcomeQueued(t *testing.T) {
+	m, _, _ := newManager(t)
+	desks := &fakeDesks{give: "/wt", q: m.Q}
+	m.Desks, m.Agents = desks, fakeAgents{repo: "/repo"}
+	task := movedTask(t, m)
+	noteMove(t, m, task)
+	spawn := m.Spawn.(*fakeSpawn)
+	spawn.ok, spawn.said = false, "the launch failed"
+	if _, err := m.StartForWork("a"); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := db.SendNowPending(m.Q, "a")
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("failed start notice %+v: %v", pending, err)
+	}
+	original := pending[0].ID
+	spawn.ok, spawn.said = true, "started"
+	if _, err := m.StartForWork("a"); err != nil {
+		t.Fatal(err)
+	}
+	pending, err = db.SendNowPending(m.Q, "a")
+	if err != nil || len(pending) != 1 || pending[0].ID != original {
+		t.Fatalf("retry notice %+v: %v", pending, err)
+	}
+}
 
 type failHeadWrite struct{ db.Q }
 

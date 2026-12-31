@@ -209,23 +209,25 @@ func (p *taskMovePorts) drainWaiting(plan taskmove.Plan, pin func() error) (func
 	return release, pin()
 }
 
-func (p *taskMovePorts) Pin(plan taskmove.Plan) (string, error) {
+func (p *taskMovePorts) Pin(plan taskmove.Plan) (string, string, error) {
 	if _, _, _, _, err := workrefs.Current(p.p.db, plan.Move.Task); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if plan.Waiting {
-		return p.pinWaiting(plan)
+		note, err := p.pinWaiting(plan)
+		return note, "", err
 	}
 	started, err := p.startedSource(plan)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if started {
 		if err := p.copySession(plan); err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
-	return fmt.Sprintf("Moved from %s to %s to run on %s. Uncommitted edits stay on %s.", p.reg.NodeName(plan.Move.From), p.reg.NodeName(plan.Move.To), plan.Move.Person, p.reg.NodeName(plan.Move.From)), nil
+	status, sha := p.snapshotEdits(plan, started)
+	return fmt.Sprintf("Moved from %s to %s to run on %s. %s", p.reg.NodeName(plan.Move.From), p.reg.NodeName(plan.Move.To), plan.Move.Person, status), sha, nil
 }
 
 func (p *taskMovePorts) pinWaiting(plan taskmove.Plan) (string, error) {
@@ -250,9 +252,32 @@ func (p *taskMovePorts) pinWaiting(plan taskmove.Plan) (string, error) {
 	}
 	unstarted, err := workrefs.Unstarted(p.p.db, plan.Move.Task, plan.Move.Claim)
 	if err != nil || unstarted && row.SHA == "" && row.ReportedSHA == "" {
-		return "", err
+		if err != nil {
+			return "", err
+		}
+		return p.waitingEditNote(plan), nil
 	}
 	return fmt.Sprintf("Moved from %s to %s. Uncommitted edits stay on %s.", p.reg.NodeName(plan.Move.From), p.reg.NodeName(plan.Move.To), p.reg.NodeName(plan.Move.From)), nil
+}
+
+func (p *taskMovePorts) waitingEditNote(plan taskmove.Plan) string {
+	pin, owed, err := workrefs.PinOwed(p.p.db, plan.Move.Task)
+	if err != nil || !owed || pin.Edits == "" {
+		return ""
+	}
+	_, original, ok := workrefs.ParseEditsRef(pin.EditsRef)
+	if !ok {
+		return ""
+	}
+	move, found, err := actions.TaskMoveForClaim(p.p.db, plan.Move.Task, original)
+	if err != nil || !found {
+		return ""
+	}
+	index := strings.Index(move.Said, "Uncommitted edits")
+	if index < 0 {
+		return ""
+	}
+	return fmt.Sprintf("Moved from %s to %s. %s", p.reg.NodeName(plan.Move.From), p.reg.NodeName(plan.Move.To), move.Said[index:])
 }
 
 func (p *taskMovePorts) startedSource(plan taskmove.Plan) (bool, error) {
@@ -338,6 +363,11 @@ func (p *taskMovePorts) Committed(plan taskmove.Plan) {
 	p.reg.CompleteTaskMove(plan.Move.From, plan.Agent)
 }
 func (p *taskMovePorts) Aborted(plan taskmove.Plan, err error) {
+	if plan.Move.Edits != "" {
+		if row, readErr := workrefs.CurrentRow(p.p.db, plan.Move.Task); readErr == nil && row.Folder != "" {
+			gitrun.RunTimeout(row.Folder, workbundle.Limit, "update-ref", "-d", workrefs.EditsRef(plan.Move.Task, plan.Move.Claim), plan.Move.Edits)
+		}
+	}
 	if plan.Waiting && !plan.Move.WaitingCurrent {
 		return
 	}

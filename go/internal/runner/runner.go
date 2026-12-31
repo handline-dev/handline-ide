@@ -1102,6 +1102,8 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return r.project(p)
 	case "runner.work.pull":
 		return r.workPull(p)
+	case "runner.work.edits":
+		return r.workEdits(p)
 	case "runner.work.release":
 		return r.releaseWork(str("agent"))
 	case "runner.work.fetch":

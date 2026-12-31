@@ -20,6 +20,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/projectdir"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
@@ -479,26 +480,16 @@ func (r *Runner) rescueBranch(agent, sessionID, folder string) (string, error) {
 
 // snapshot is a commit on HEAD of everything in folder's tree, untracked files too, made through a scratch index.
 func (r *Runner) snapshot(folder string) (string, error) {
-	index, err := os.CreateTemp("", "rescue-index-")
-	if err != nil {
-		return "", err
-	}
-	index.Close()
-	defer os.Remove(index.Name())
-	env := []string{"GIT_INDEX_FILE=" + index.Name()}
-	if _, err := r.gitEnv(env, "-C", folder, "read-tree", "HEAD"); err != nil {
-		return "", err
-	}
-	if _, err := r.gitEnv(env, "-C", folder, "add", "-A"); err != nil {
-		return "", err
-	}
-	tree, err := r.gitEnv(env, "-C", folder, "write-tree")
-	if err != nil {
-		return "", err
-	}
-	// Handline's commit, as worktreeprune's rescue is: a machine lent with no git identity still saves the work
-	env = append(env, "GIT_AUTHOR_NAME=handline", "GIT_COMMITTER_NAME=handline", "GIT_AUTHOR_EMAIL=handline@localhost", "GIT_COMMITTER_EMAIL=handline@localhost")
-	return r.gitEnv(env, "-C", folder, "commit-tree", tree, "-p", "HEAD", "-m", "Left in its worktree when its session was taken back")
+	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
+	defer cancel()
+	go func() {
+		select {
+		case <-r.stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return gitrun.ScratchCommit(ctx, folder, "HEAD", "Left in its worktree when its session was taken back", nil, gitBase())
 }
 
 // accounts is this machine's account folders (AccountsHome's) with the email each Claude one is logged in as, its config dir and its

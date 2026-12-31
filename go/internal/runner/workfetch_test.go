@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -8,11 +9,51 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/testgit"
 	"github.com/handline/handline/go/internal/workbundle"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
 )
+
+func TestWorkFetchBringsOnlyTheOwedEditsAndLeavesNoRef(t *testing.T) {
+	source, head := repoWithCommit(t, "source")
+	root := t.TempDir()
+	target := filepath.Join(root, "target")
+	fetchGit(t, root, "clone", "-q", source, target)
+	if err := os.WriteFile(filepath.Join(source, "new"), []byte("edits"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sha, err := gitrun.ScratchCommit(context.Background(), source, head, "Save edits", []string{"new"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := workrefs.EditsRef(1, 0)
+	fetchGit(t, source, "update-ref", ref, sha)
+	link := forwardTestLink(t, func(_ *rpc.Conn, params map[string]any) (any, error) {
+		if params["ref"] != ref {
+			t.Fatalf("unexpected ref %v", params["ref"])
+		}
+		var have []string
+		for _, item := range params["have"].([]any) {
+			if value, ok := item.(string); ok {
+				have = append(have, value)
+			}
+		}
+		offset, _ := rpc.AsInt(params["offset"])
+		return workbundle.Serve(t.TempDir(), "runner", source, ref, have, offset)
+	})
+	r := &Runner{cfg: Config{Home: t.TempDir()}, link: link}
+	if _, err := r.workFetch(map[string]any{"repo": target, "ref": ref, "sha": sha, "base": head}); err != nil {
+		t.Fatal(err)
+	}
+	if !holds(target, sha) {
+		t.Fatal("snapshot objects did not arrive")
+	}
+	if gitrun.Run(target, "show-ref", "--verify", "--quiet", ref).RC == 0 {
+		t.Fatal("the runner kept the snapshot ref")
+	}
+}
 
 var fetchGit = testgit.Run
 

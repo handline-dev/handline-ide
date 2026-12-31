@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"errors"
 	"os"
 	"time"
 
@@ -27,5 +28,25 @@ func bringCommit(home string, reg *nodes.Registry) func(d worktreepool.Disk, rep
 		}
 		d.Git(repo, 2*time.Minute, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", mirror, sha) // not there either: the pool says so
 		return "", nil
+	}
+}
+
+func bringEdits(home string, reg *nodes.Registry) func(d worktreepool.Disk, repo, ref, sha, base string) error {
+	return func(d worktreepool.Disk, repo, ref, sha, base string) error {
+		if node := d.Node(); node != "" {
+			if reg == nil {
+				return errors.New("the device is unavailable")
+			}
+			return reg.WorkFetchEdits(node, repo, ref, sha, base)
+		}
+		mirror := workbundle.MirrorRepo(home)
+		if _, err := os.Stat(mirror); err != nil {
+			return err
+		}
+		out := d.Git(repo, time.Minute, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", mirror, sha)
+		if out.RC != 0 {
+			return errors.New("the edits could not be brought")
+		}
+		return nil
 	}
 }

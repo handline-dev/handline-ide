@@ -33,6 +33,12 @@ func (r *Registry) WorkFetch(node, repo, ref, sha string) (why string) {
 	return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: waitingForCommits(ref)}.Text()
 }
 
+// WorkFetchEdits tries once to bring an optional snapshot; failure never holds the start.
+func (r *Registry) WorkFetchEdits(node, repo, ref, sha, base string) error {
+	_, err := r.callWithin(node, "runner.work.fetch", map[string]any{"repo": repo, "ref": ref, "sha": sha, "base": base}, time.Minute)
+	return err
+}
+
 // waitingForCommits is the clause a start waits on for the commits of the task ref belongs to.
 func waitingForCommits(ref string) string {
 	task, _, _ := strings.Cut(strings.TrimPrefix(ref, workrefs.Prefix), "-")

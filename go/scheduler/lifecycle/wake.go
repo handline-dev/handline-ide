@@ -415,10 +415,23 @@ func (m *Manager) continuesWork(agent string, row *db.AgentState) bool {
 
 // takeDesk is agent's own worktree to start in (Desks.Take over its workspace's folder), and why there is none. "" with no why: it has
 // no workspace folder, and starts where its row says.
-type claimStart struct{ task, claim, at int64 }
+type claimStart struct {
+	task, claim, at int64
+	moveSay         int64
+}
 
 func (m *Manager) undoStart(start *claimStart) {
 	if start != nil {
+		if start.moveSay != 0 {
+			withdrawn, err := db.TakeBackSay(m.Q, start.moveSay)
+			check(err)
+			if !withdrawn {
+				say := must(db.GetRequest(m.Q, start.moveSay))
+				if say != nil && say.DeliveredAt.Valid {
+					return
+				}
+			}
+		}
 		check(workrefs.Unstart(m.Q, start.task, start.claim, start.at))
 	}
 }
@@ -450,7 +463,7 @@ func (m *Manager) takeDesk(agent string) (desk, why string, start *claimStart) {
 	pin, owed := m.pinOwed(agent)
 	var t worktreepool.Taken
 	if owed { // a task that moved here starts at the commit its work was copied at, never at the default branch
-		t, why, err = m.Desks.TakeAt(agent, expandUser(repo), worktreepool.PinAt{Ref: pin.Ref, SHA: pin.SHA, Keep: pin.Keep})
+		t, why, err = m.Desks.TakeAt(agent, expandUser(repo), worktreepool.PinAt{Ref: pin.Ref, SHA: pin.SHA, Keep: pin.Keep, Edits: pin.Edits, EditsRef: pin.EditsRef})
 	} else {
 		t, why, err = m.Desks.TakeFrom(agent, expandUser(repo), "") // its links are resolved on its machine
 	}
@@ -468,6 +481,11 @@ func (m *Manager) takeDesk(agent string) (desk, why string, start *claimStart) {
 		start = nil
 		if must(workrefs.Unstarted(m.Q, pin.Task, pin.Claim)) {
 			start = &claimStart{task: pin.Task, claim: pin.Claim, at: at}
+			if note := m.taskMoveNote(pin, t.EditsFailed); note != "" {
+				start.moveSay = must(db.AddRequest(m.Q, db.NewRequest{Requester: db.NoticeRequester, Target: agent, Kind: "say", Body: fmt.Sprintf("T%d: %s", pin.Task, note)}))
+				_, err := db.MarkSendNow(m.Q, start.moveSay)
+				check(err)
+			}
 		}
 		m.notePinStart(agent, pin, t, at)
 	} else if held && task != 0 {

@@ -1,8 +1,10 @@
 package workcopy
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -17,6 +19,55 @@ import (
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 )
+
+func TestRunnerEditsArePulledUnderTheirPrivateRef(t *testing.T) {
+	r := newRig(t)
+	head := git(t, r.wt, "rev-parse", "HEAD")
+	if err := os.WriteFile(filepath.Join(r.wt, "edit"), []byte("work"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := workbundle.CaptureEdits(context.Background(), r.wt, head, r.task, r.claim)
+	if err != nil || snapshot.SHA == "" {
+		t.Fatalf("snapshot %+v: %v", snapshot, err)
+	}
+	if err := workrefs.NoteCopied(r.db, r.task, r.claim, head, r.main, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.NoteReported(r.db, r.task, r.claim, "r1", "a1", r.theirs, head); err != nil {
+		t.Fatal(err)
+	}
+	row, err := workrefs.CurrentRow(r.db, r.task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	git(t, r.main, "update-ref", row.Ref, head)
+	export := workbundle.ExportRef(row.Task, row.Claim)
+	git(t, r.wt, "update-ref", export, snapshot.SHA)
+	defer git(t, r.wt, "update-ref", "-d", export)
+	p := &Puller{DB: r.db, Dir: t.TempDir()}
+	call := func(_ string, _ string, params map[string]any, _ time.Duration) (map[string]any, error) {
+		answer, err := workbundle.Serve(t.TempDir(), "a1", r.wt, export, params["have"].([]string), params["offset"].(int64))
+		if err != nil {
+			return nil, err
+		}
+		data, _ := json.Marshal(answer)
+		var out map[string]any
+		err = json.Unmarshal(data, &out)
+		return out, err
+	}
+	if err := p.PullEditsLocked(row, snapshot.SHA, time.Now().Add(time.Minute), call); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, r.main, "rev-parse", workrefs.EditsRef(row.Task, row.Claim)); got != snapshot.SHA {
+		t.Fatalf("edits ref %s", got)
+	}
+	if got := git(t, r.main, "rev-parse", row.Ref); got != head {
+		t.Fatalf("claim changed to %s", got)
+	}
+	if err := p.PullEditsLocked(row, snapshot.SHA, time.Now().Add(-time.Second), call); err == nil {
+		t.Fatal("expired transfer succeeded")
+	}
+}
 
 func TestALocalCommitHookCannotCopyAnUnstartedMovedClaim(t *testing.T) {
 	r := newRig(t)
@@ -583,6 +634,8 @@ func TestAClosedTasksRefIsRemoved(t *testing.T) {
 	if err := KeepLocal(r.db, "a1", "", r.main, wt, time.Unix(3000, 0)); err != nil {
 		t.Fatal(err)
 	}
+	editsRef := workrefs.EditsRef(r.task, 0)
+	git(t, r.main, "update-ref", editsRef, "HEAD")
 	if err := RemoveClosed(r.db, t.TempDir(), time.Unix(3100, 0), nil); err != nil || gitrun.Run(r.main, "rev-parse", "--verify", "--quiet", r.ref).RC != 0 {
 		t.Fatal("an open task's ref was removed", err)
 	}
@@ -590,8 +643,73 @@ func TestAClosedTasksRefIsRemoved(t *testing.T) {
 	if err := RemoveClosed(r.db, t.TempDir(), time.Unix(3100, 0), nil); err != nil {
 		t.Fatal(err)
 	}
-	if gitrun.Run(r.main, "rev-parse", "--verify", "--quiet", r.ref).RC == 0 || r.heldSHA(t) != "" {
+	if gitrun.Run(r.main, "rev-parse", "--verify", "--quiet", r.ref).RC == 0 || gitrun.Run(r.main, "show-ref", "--verify", "--quiet", editsRef).RC == 0 || r.heldSHA(t) != "" {
 		t.Fatalf("the closed task kept its ref: record %q", r.heldSHA(t))
+	}
+}
+
+func TestEditsRefSurvivesWithdrawnStartsThenIsRemoved(t *testing.T) {
+	r := newRig(t)
+	sha := git(t, r.main, "rev-parse", "HEAD")
+	if err := workrefs.NoteCopied(r.db, r.task, 0, sha, r.main, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.Close(r.db, r.task, 0, sha, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.NoteEdits(r.db, r.task, 0, sha); err != nil {
+		t.Fatal(err)
+	}
+	ref := workrefs.EditsRef(r.task, 0)
+	git(t, r.main, "update-ref", ref, sha)
+	storetest.Exec(t, r.db, "UPDATE tasks SET claim = 1 WHERE id = ?", r.task)
+	if _, _, _, _, err := workrefs.Current(r.db, r.task); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.db, "UPDATE task_refs SET started_at = 100 WHERE task = ? AND claim = 1", r.task)
+	home := t.TempDir()
+	if err := RemoveClosed(r.db, home, time.Unix(699, 0), nil); err != nil || gitrun.Run(r.main, "show-ref", "--verify", "--quiet", ref).RC != 0 {
+		t.Fatalf("edits removed too soon: %v", err)
+	}
+	if err := RemoveClosed(r.db, home, time.Unix(10000, 0), nil); err != nil || gitrun.Run(r.main, "show-ref", "--verify", "--quiet", ref).RC != 0 {
+		t.Fatalf("edits removed while open: %v", err)
+	}
+	storetest.Exec(t, r.db, "UPDATE task_refs SET started_at = NULL WHERE task = ? AND claim = 1", r.task)
+	if pin, ok, err := workrefs.PinOwed(r.db, r.task); err != nil || !ok || pin.Edits != sha {
+		t.Fatalf("withdrawn start: %+v %v %v", pin, ok, err)
+	}
+	storetest.Exec(t, r.db, "UPDATE tasks SET done_evidence = 'done' WHERE id = ?", r.task)
+	if err := RemoveClosed(r.db, home, time.Unix(10001, 0), nil); err != nil || gitrun.Run(r.main, "show-ref", "--verify", "--quiet", ref).RC == 0 {
+		t.Fatalf("closed edits not removed: %v", err)
+	}
+	var edits string
+	if err := r.db.QueryRow("SELECT edits FROM task_refs WHERE task = ? AND claim = 0", r.task).Scan(&edits); err != nil || edits != "" {
+		t.Fatalf("edits record %q: %v", edits, err)
+	}
+}
+
+func TestFailedEditsRefCleanupCannotLeaveAReopenedTaskOwingIt(t *testing.T) {
+	r := newRig(t)
+	head := git(t, r.main, "rev-parse", "HEAD")
+	other := commit(t, r.main, "other")
+	if err := workrefs.NoteCopied(r.db, r.task, 0, head, r.main, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.Close(r.db, r.task, 0, head, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.NoteEdits(r.db, r.task, 0, head); err != nil {
+		t.Fatal(err)
+	}
+	git(t, r.main, "update-ref", workrefs.EditsRef(r.task, 0), other)
+	storetest.Exec(t, r.db, "UPDATE tasks SET claim = 1, done_evidence = 'done' WHERE id = ?", r.task)
+	if err := RemoveClosed(r.db, t.TempDir(), time.Now(), nil); err == nil {
+		t.Fatal("expected a changed ref to refuse deletion")
+	}
+	storetest.Exec(t, r.db, "UPDATE tasks SET done_evidence = NULL WHERE id = ?", r.task)
+	pin, owed, err := workrefs.PinOwed(r.db, r.task)
+	if err != nil || !owed || pin.Edits != "" {
+		t.Fatalf("reopened pin %+v, owed %v: %v", pin, owed, err)
 	}
 }
 

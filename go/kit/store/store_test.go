@@ -604,7 +604,7 @@ func stepBack(t *testing.T, p string) {
 		"ALTER TABLE board_requests RENAME TO requests", "DROP TABLE request_counter",
 		"ALTER TABLE task_refs RENAME COLUMN copied_at TO pushed_at", "ALTER TABLE task_refs DROP COLUMN folder", "ALTER TABLE task_refs DROP COLUMN reported_sha",
 		"ALTER TABLE task_refs DROP COLUMN reported_node", "ALTER TABLE task_refs DROP COLUMN reported_agent", "ALTER TABLE task_refs DROP COLUMN reported_folder",
-		"ALTER TABLE task_refs DROP COLUMN removed_at",
+		"ALTER TABLE task_refs DROP COLUMN removed_at", "ALTER TABLE task_refs DROP COLUMN edits",
 		"ALTER TABLE nodes ADD COLUMN keep_copy INTEGER NOT NULL DEFAULT 1 CHECK (keep_copy IN (0, 1))",
 		"ALTER TABLE nodes DROP COLUMN cellular_limit", "DROP TABLE session_claims", "ALTER TABLE node_sessions DROP COLUMN session",
 		"ALTER TABLE task_refs DROP COLUMN started_at", "DROP TABLE slow_spells", "DELETE FROM table_changes WHERE name = 'slow_spells'", "ALTER TABLE tasks DROP COLUMN own_part", "ALTER TABLE tasks DROP COLUMN device_by",

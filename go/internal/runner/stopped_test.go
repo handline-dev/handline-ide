@@ -4,11 +4,51 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/internal/workbundle"
 )
+
+func TestOnlyAStoppedSessionCanSnapshotItsEdits(t *testing.T) {
+	isolate(t)
+	_, src := origin(t)
+	head := gitT(t, "-C", src, "rev-parse", "HEAD")
+	r, err := Start(Config{Home: t.TempDir(), Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(r.Close)
+	if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": src, "command": "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	params := map[string]any{"agent": "bob", "head": head, "task": json.Number("1"), "claim": json.Number("0")}
+	if _, err := r.serve("runner.work.edits", params); err == nil {
+		t.Fatal("snapshotted a running session")
+	}
+	if err := os.WriteFile(filepath.Join(src, "new-file"), []byte("changed"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.serve("runner.stop", map[string]any{"agent": "bob", "handle": "%1"}); err != nil {
+		t.Fatal(err)
+	}
+	answer, err := r.serve("runner.work.edits", params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha, _ := answer.(map[string]any)["sha"].(string)
+	if !workbundle.ObjectName(sha) {
+		t.Fatalf("snapshot %q", sha)
+	}
+	got, err := r.serve("runner.work.pull", map[string]any{"agent": "bob", "exact": sha, "task": json.Number("1"), "claim": json.Number("0")})
+	if err != nil || got.(workbundle.Answer).SHA != sha {
+		t.Fatalf("snapshot pull %+v: %v", got, err)
+	}
+	if out, err := exec.Command("git", "-C", src, "show-ref", "--verify", "--quiet", workbundle.ExportRef(1, 0)).CombinedOutput(); err == nil {
+		t.Fatalf("export ref remains: %s", out)
+	}
+}
 
 // After runner.stop the stopped session's folder is still copied from, across a restart of the runner, until a session is opened for
 // the agent again or the folder is released.

@@ -18,17 +18,19 @@ import (
 
 // fakeDesks gives the desk give and, as the pool does, records it on the agent's row.
 type fakeDesks struct {
-	give, why string
-	asked     []string
-	pinned    []worktreepool.PinAt
-	node      string // the machine a pinned start lands on, "" the main computer
-	q         db.Q
+	give, why   string
+	asked       []string
+	pinned      []worktreepool.PinAt
+	node        string // the machine a pinned start lands on, "" the main computer
+	editsFailed bool
+	q           db.Q
 }
 
 func (f *fakeDesks) TakeAt(agent, repo string, pin worktreepool.PinAt) (worktreepool.Taken, string, error) {
 	f.pinned = append(f.pinned, pin)
 	t, why, err := f.TakeFrom(agent, repo, "")
 	t.Repo, t.Node = repo, f.node
+	t.EditsFailed = f.editsFailed
 	return t, why, err
 }
 

@@ -4,7 +4,7 @@ import "maps"
 
 // A stopped session's folder is kept until a session is opened for the agent again, or the main computer releases it: a task moved
 // elsewhere is copied from it once nothing writes there any more. It is still a folder this runner opened for that agent, never one the
-// master names. It is no session: nothing but runner.work.pull reads it.
+// master names. It is no session: only work-copy calls read it.
 
 // keepStopped keeps the folder of agent's session s, which ended. Called with r.mu held. The record says Rescued and names no terminal,
 // so a build from before it, reading it as a session, only forgets it and never takes its folder's work.

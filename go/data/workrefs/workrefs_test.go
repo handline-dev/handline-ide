@@ -203,17 +203,18 @@ func TestAPinIsOwedUntilTheStartThatKeepsItAndASecondMoveKeepsTheFirstClaimsPin(
 	}
 	ok(t, NoteCopied(q, task, 0, "pinned", "/repo", 10))
 	ok(t, Close(q, task, 0, "pinned", 11))
+	ok(t, NoteEdits(q, task, 0, "snapshot"))
 	_, err = q.Exec("UPDATE tasks SET claim = 1 WHERE id = ?", task)
 	ok(t, err)
 	pin, owed, err := PinOwed(q, task)
-	if err != nil || !owed || pin.SHA != "pinned" || pin.Ref != firstRef || pin.Folder != "/repo" || pin.Claim != 1 {
+	if err != nil || !owed || pin.SHA != "pinned" || pin.Edits != "snapshot" || pin.EditsRef != EditsRef(task, 0) || pin.Ref != firstRef || pin.Folder != "/repo" || pin.Claim != 1 {
 		t.Fatalf("pin = %+v owed %v: %v", pin, owed, err)
 	}
 	// moved again before the first start: claim 1 holds nothing, so claim 0's pin still stands
 	ok(t, Close(q, task, 1, "", 12))
 	_, err = q.Exec("UPDATE tasks SET claim = 2 WHERE id = ?", task)
 	ok(t, err)
-	if pin, owed, err = PinOwed(q, task); err != nil || !owed || pin.SHA != "pinned" || pin.Ref != firstRef || pin.Claim != 2 {
+	if pin, owed, err = PinOwed(q, task); err != nil || !owed || pin.SHA != "pinned" || pin.Edits != "snapshot" || pin.Ref != firstRef || pin.Claim != 2 {
 		t.Fatalf("second move: %+v owed %v: %v", pin, owed, err)
 	}
 	// A report before the new claim starts must not make its pin disappear.

@@ -31,6 +31,12 @@ main computer.
 | Keep a copy of each open task's commits under a local ref of its claim in the project's repository, never pushed; when the workspace lives on another machine, keep it in the main computer's work mirror instead. An agent on this machine commits to it at once; one on a runner reports its commit in each heartbeat and the main computer pulls only what it lacks as a git bundle, over a direct link only (not the relay, nor held on cellular data, below), again when the link is replaced. The ref goes when the task closes | main computer |
 | Mirror those refs from the main computer into a bare repository, so a machine that becomes the main computer still holds them | each shared runner |
 
+When a running task moves from an online device, Handline tries to carry its uncommitted edits along with the copied commit. It keeps an
+optional snapshot under a private ref on the main computer until the task closes; this ref is neither pushed nor included in the shared
+mirror. The destination restores those files as uncommitted edits only on a clean worktree. Ignored files, secret paths, new files over
+10 MiB and nested repositories stay on the source. A merge or rebase in progress, an unavailable device or a failed capture or transfer
+leaves the edits there and does not stop the task moving. The task note and the agent's first prompt say what happened.
+
 ## 1. Machines of the team
 
 1. A machine joins with the link from Connect a device: the Mac app's Join with a link, or `hl device join <link>` on a

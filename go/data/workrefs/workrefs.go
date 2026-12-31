@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/sqltext"
@@ -16,6 +18,27 @@ import (
 
 // Prefix is where the local refs of claims live in a repository.
 const Prefix = "refs/handline/work/"
+
+// EditsPrefix is private to a moved task's destination and is not mirrored with claim refs.
+const EditsPrefix = "refs/handline/edits/"
+
+// EditsRef names the snapshot made for one claim.
+func EditsRef(task, claim int64) string { return fmt.Sprintf("%s%d-%d", EditsPrefix, task, claim) }
+
+// ParseEditsRef accepts only the canonical ref for a task and claim.
+func ParseEditsRef(ref string) (task, claim int64, ok bool) {
+	name, found := strings.CutPrefix(ref, EditsPrefix)
+	if !found {
+		return 0, 0, false
+	}
+	taskText, claimText, found := strings.Cut(name, "-")
+	if !found {
+		return 0, 0, false
+	}
+	task, taskErr := strconv.ParseInt(taskText, 10, 64)
+	claim, claimErr := strconv.ParseInt(claimText, 10, 64)
+	return task, claim, taskErr == nil && claimErr == nil && task > 0 && claim >= 0 && EditsRef(task, claim) == ref
+}
 
 // Current returns the current claim's local ref and the latest sha and original workspace folder a claim before it left off at.
 // Call in a transaction when the task's claim can change concurrently. sql.ErrNoRows: the task is closed.
@@ -33,10 +56,11 @@ func Current(q db.Q, task int64) (claim int64, ref, fromSHA, fromFolder string, 
 // Pin is the commit a task that moved starts at: where the claim before the current one left off, the claim ref that holds it, and the
 // workspace folder whose repository it is in on the main computer.
 type Pin struct {
-	Task, Claim int64  // the task and its current claim, which owes the start
-	Ref, SHA    string // the claim ref that holds SHA, which the claim it was copied under named
-	Keep        string // the current claim's own ref, which the start points at SHA
-	Folder      string
+	Task, Claim     int64  // the task and its current claim, which owes the start
+	Ref, SHA        string // the claim ref that holds SHA, which the claim it was copied under named
+	Keep            string // the current claim's own ref, which the start points at SHA
+	Folder          string
+	Edits, EditsRef string // snapshot and its private ref on the same closed claim, when present
 }
 
 // PinOwed is the pin the task's current claim has not started at yet, when a claim before it left a sha.
@@ -48,16 +72,34 @@ func PinOwed(q db.Q, task int64) (pin Pin, ok bool, err error) {
 		return Pin{}, false, err
 	}
 	var started sql.NullInt64
-	var ref string
-	if err = q.QueryRow("SELECT c.started_at, COALESCE((SELECT p.ref FROM task_refs p WHERE p.task = c.task AND p.claim = "+
-		"(SELECT MAX(claim) FROM task_refs WHERE task = c.task AND claim < c.claim AND closed_at IS NOT NULL AND sha != '')), '') "+
-		"FROM task_refs c WHERE c.task = ? AND c.claim = ?", task, claim).Scan(&started, &ref); err != nil {
+	var ref, edits string
+	var previousClaim int64
+	if err = q.QueryRow("SELECT c.started_at, COALESCE(p.ref, ''), COALESCE(p.edits, ''), COALESCE(p.claim, 0) FROM task_refs c LEFT JOIN task_refs p ON p.task = c.task AND p.claim = "+
+		"(SELECT MAX(claim) FROM task_refs WHERE task = c.task AND claim < c.claim AND closed_at IS NOT NULL AND sha != '') "+
+		"WHERE c.task = ? AND c.claim = ?", task, claim).Scan(&started, &ref, &edits, &previousClaim); err != nil {
 		return Pin{}, false, err
 	}
 	if started.Valid {
 		return Pin{}, false, nil
 	}
-	return Pin{Task: task, Claim: claim, Ref: ref, SHA: sha, Keep: keep, Folder: folder}, true, nil
+	pin = Pin{Task: task, Claim: claim, Ref: ref, SHA: sha, Keep: keep, Folder: folder, Edits: edits}
+	if edits != "" {
+		pin.EditsRef = EditsRef(task, previousClaim)
+	}
+	return pin, true, nil
+}
+
+// NoteEdits records a snapshot on the closed claim as part of the move's transaction.
+func NoteEdits(q db.Q, task, claim int64, sha string) error {
+	result, err := q.Exec("UPDATE task_refs SET edits = ? WHERE task = ? AND claim = ? AND closed_at IS NOT NULL AND sha != ''", sha, task, claim)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err == nil && count != 1 {
+		return fmt.Errorf("cannot keep edits without their closed claim")
+	}
+	return err
 }
 
 // NeedsStart reports whether a moved claim has yet to take its own worktree.
@@ -151,7 +193,7 @@ func Close(q db.Q, task, claim int64, sha string, at int64) error {
 type Row struct {
 	Task, Claim                                           int64
 	CopiedAt                                              int64
-	Ref, SHA, Folder                                      string // what the main computer holds, and its repository's workspace folder
+	Ref, SHA, Folder, Edits                               string // what the main computer holds, and its repository's workspace folder
 	ReportedSHA, ReportedNode, ReportedAgent, ReportedDir string // what the claim's machine said it has, for which agent, and its folder as that machine names it
 }
 
@@ -161,7 +203,7 @@ func ForFinish(q db.Q, task int64) (node string, work Row, err error) {
 	return
 }
 
-const workRefColumns = "SELECT r.task, r.claim, r.ref, r.sha, r.folder, r.reported_sha, r.reported_node, r.reported_agent, r.reported_folder, COALESCE(r.copied_at, 0) FROM task_refs r JOIN tasks t ON t.id = r.task "
+const workRefColumns = "SELECT r.task, r.claim, r.ref, r.sha, r.folder, r.reported_sha, r.reported_node, r.reported_agent, r.reported_folder, COALESCE(r.copied_at, 0), r.edits FROM task_refs r JOIN tasks t ON t.id = r.task "
 
 // CurrentRow reads the current claim's copy and report after Current has created its row.
 func CurrentRow(q db.Q, task int64) (Row, error) {
@@ -190,7 +232,7 @@ func Previous(q db.Q, task, claim int64) (Row, error) {
 func workRefRows(q db.Q, query sqltext.SQL, args ...any) ([]Row, error) {
 	return db.Collect[Row](q.Query(string(query), args...))(func(rows *sql.Rows) (Row, error) {
 		var w Row
-		err := rows.Scan(&w.Task, &w.Claim, &w.Ref, &w.SHA, &w.Folder, &w.ReportedSHA, &w.ReportedNode, &w.ReportedAgent, &w.ReportedDir, &w.CopiedAt)
+		err := rows.Scan(&w.Task, &w.Claim, &w.Ref, &w.SHA, &w.Folder, &w.ReportedSHA, &w.ReportedNode, &w.ReportedAgent, &w.ReportedDir, &w.CopiedAt, &w.Edits)
 		return w, err
 	})
 }
@@ -209,7 +251,22 @@ func Held(q db.Q) ([]Row, error) {
 
 // Closed are the claims of closed tasks whose ref has not been removed yet: it goes with the task.
 func Closed(q db.Q) ([]Row, error) {
-	return workRefRows(q, workRefColumns+"WHERE r.removed_at IS NULL AND (r.sha != '' OR r.reported_sha != '') AND (t.done_evidence IS NOT NULL OR t.discarded_by IS NOT NULL) ORDER BY r.task, r.claim")
+	return workRefRows(q, workRefColumns+"WHERE r.removed_at IS NULL AND (r.sha != '' OR r.reported_sha != '' OR r.folder != '') AND (t.done_evidence IS NOT NULL OR t.discarded_by IS NOT NULL) ORDER BY r.task, r.claim")
+}
+
+// ClosedEdits includes claims with an unrecorded ref left by an aborted move.
+func ClosedEdits(q db.Q) ([]Row, error) {
+	return workRefRows(q, workRefColumns+"WHERE r.folder != '' AND r.removed_at IS NULL AND (t.done_evidence IS NOT NULL OR t.discarded_by IS NOT NULL)")
+}
+
+// ClearClosedEdits forgets a snapshot only while its task remains closed.
+func ClearClosedEdits(q db.Q, task, claim int64, sha string) (bool, error) {
+	result, err := q.Exec("UPDATE task_refs SET edits = '' WHERE task = ? AND claim = ? AND edits = ? AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND (done_evidence IS NOT NULL OR discarded_by IS NOT NULL))", task, claim, sha, task)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count == 1, err
 }
 
 // MarkRemoved records that the claim's ref is gone: what it held is forgotten, so a reopened task starts its copy again.

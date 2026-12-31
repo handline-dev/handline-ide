@@ -187,15 +187,24 @@ func (r *Receiver) Take(repo, ref, rev, sha string) error {
 
 // TakeCAS imports the bundle without changing ref, then updates it only from old.
 func (r *Receiver) TakeCAS(repo, ref, rev, sha, old string) error {
+	return r.TakeCASUntil(repo, ref, rev, sha, old, time.Now().Add(Limit))
+}
+
+// TakeCASUntil imports and updates the ref within the caller's deadline.
+func (r *Receiver) TakeCASUntil(repo, ref, rev, sha, old string, deadline time.Time) error {
+	remaining := func() time.Duration { return max(0, time.Until(deadline)) }
+	if remaining() <= 0 {
+		return fmt.Errorf("the bundle timed out")
+	}
 	if r.got > 0 {
-		out := gitrun.RunTimeout(repo, Limit, gitrun.WithoutAutoMaintenance("fetch", "--quiet", "--no-tags", "--no-write-fetch-head", r.file, rev)...)
+		out := gitrun.RunTimeout(repo, remaining(), gitrun.WithoutAutoMaintenance("fetch", "--quiet", "--no-tags", "--no-write-fetch-head", r.file, rev)...)
 		if out.RC != 0 {
 			return fmt.Errorf("git fetch of the bundle: %s", strings.TrimSpace(out.Stderr))
 		}
-	} else if out := gitrun.RunTimeout(repo, Limit, "cat-file", "-e", sha+"^{commit}"); out.RC != 0 {
+	} else if out := gitrun.RunTimeout(repo, remaining(), "cat-file", "-e", sha+"^{commit}"); out.RC != 0 {
 		return fmt.Errorf("%s does not hold %s and was sent nothing", repo, sha)
 	}
-	if out := gitrun.RunTimeout(repo, Limit, "update-ref", ref, sha, old); out.RC != 0 {
+	if out := gitrun.RunTimeout(repo, remaining(), "update-ref", ref, sha, old); out.RC != 0 {
 		return fmt.Errorf("git update-ref %s: %s", ref, strings.TrimSpace(out.Stderr))
 	}
 	return nil

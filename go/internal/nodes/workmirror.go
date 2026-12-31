@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"path/filepath"
+	"strings"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -33,6 +34,9 @@ func (r *Registry) workMirror(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	if b, held := r.Held(node); held {
 		return nil, rpc.Refused("the commits of tasks are not sent "+b.Where(), "cellular", "")
+	}
+	if strings.HasPrefix(ref, workrefs.EditsPrefix) {
+		return r.workEdits(node, ref, p)
 	}
 	held, err := workrefs.Held(r.DB)
 	if err != nil {
@@ -75,6 +79,45 @@ func (r *Registry) workMirror(c *rpc.Conn, p map[string]any) (any, error) {
 		return workbundle.Serve(filepath.Join(r.Home, "work-copy"), node, w.Folder, w.Ref, have, offset)
 	}
 	return nil, rpc.Refused("the main computer keeps no such ref", "ref", "")
+}
+
+// workEdits serves only the snapshot owed to this task's selected destination; it is never listed for mirrors.
+func (r *Registry) workEdits(node, ref string, p map[string]any) (any, error) {
+	task, _, ok := workrefs.ParseEditsRef(ref)
+	if !ok {
+		return nil, rpc.Refused("the main computer keeps no such ref", "ref", "")
+	}
+	placed, err := r.placedOn(task, node)
+	if err != nil {
+		return nil, err
+	}
+	if !placed {
+		return nil, rpc.Refused("the task is not placed on "+r.NodeName(node), "ref", "")
+	}
+	pin, owed, err := workrefs.PinOwed(r.DB, task)
+	if err != nil {
+		return nil, err
+	}
+	if !owed || pin.Edits == "" || pin.EditsRef != ref {
+		return nil, rpc.Refused("the task does not owe these edits", "ref", "")
+	}
+	var have []string
+	if list, ok := p["have"].([]any); ok {
+		for _, value := range list {
+			if sha, ok := value.(string); ok && sha != "" {
+				have = append(have, sha)
+			}
+		}
+	}
+	offset, _ := rpc.AsInt(p["offset"])
+	answer, err := workbundle.Serve(filepath.Join(r.Home, "work-copy"), node, pin.Folder, ref, have, offset)
+	if err != nil {
+		return nil, err
+	}
+	if answer.SHA != pin.Edits {
+		return nil, rpc.Refused("the task's edits changed", "ref", "")
+	}
+	return answer, nil
 }
 
 // mirrorRefused is the refusal a machine meets as a mirror of the main computer's commits, nil for one that may mirror them.

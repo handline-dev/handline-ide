@@ -23,7 +23,8 @@ func (r *Runner) workFetch(p map[string]any) (any, error) {
 	}
 	ref, _ := p["ref"].(string)
 	sha, _ := p["sha"].(string)
-	if !workbundle.ObjectName(sha) || !strings.HasPrefix(ref, workrefs.Prefix) || strings.ContainsAny(ref, " \t\n:~^?*[\\") || strings.Contains(ref, "..") {
+	_, _, edits := workrefs.ParseEditsRef(ref)
+	if !workbundle.ObjectName(sha) || !edits && !strings.HasPrefix(ref, workrefs.Prefix) || strings.ContainsAny(ref, " \t\n:~^?*[\\") || strings.Contains(ref, "..") {
 		return nil, rpc.BadRequestError("ref and sha name the commit to bring", "sha", rpc.InvalidParams)
 	}
 	r.workFetching.Lock() // one at a time: a fetch the master gave up on must end before its retry writes the same bundle file
@@ -42,6 +43,9 @@ func (r *Runner) workFetch(p map[string]any) (any, error) {
 		return nil, rpc.Refused("there is no direct link to the main computer", "link", "")
 	}
 	have := []string{} // what the repository holds already, which the bundle leaves out
+	if base, _ := p["base"].(string); edits && workbundle.ObjectName(base) && holds(repo, base) {
+		have = append(have, base)
+	}
 	tips := gitrun.RunTimeout(repo, workbundle.Limit, "for-each-ref", "--format=%(objectname)", "--count=64", "--sort=-committerdate", "refs/heads", "refs/remotes")
 	for _, line := range strings.Fields(tips.Stdout) {
 		if workbundle.ObjectName(line) {
@@ -59,6 +63,9 @@ func (r *Runner) workFetch(p map[string]any) (any, error) {
 		return nil, rpc.Refused(err.Error(), "fetch", "")
 	}
 	defer rcv.Close()
+	if edits {
+		defer gitrun.RunTimeout(repo, workbundle.Limit, "update-ref", "-d", ref, got)
+	}
 	if err := rcv.Take(repo, ref, ref, got); err != nil {
 		return nil, rpc.Refused(err.Error(), "fetch", "")
 	}

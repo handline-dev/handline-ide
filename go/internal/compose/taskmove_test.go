@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/internal/proposalwrites"
 	"github.com/handline/handline/go/internal/taskmove"
 	"github.com/handline/handline/go/internal/testgit"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/taskwrites"
@@ -316,7 +317,7 @@ func TestMoveCopiesStoppedLocalSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ports.Pin(plan); err != nil {
+	if _, _, err := ports.Pin(plan); err != nil {
 		t.Fatal(err)
 	}
 	row, err := workrefs.CurrentRow(p.db, task)
@@ -326,12 +327,38 @@ func TestMoveCopiesStoppedLocalSession(t *testing.T) {
 	if _, err := db.AddEventAt(p.db, 1, agent, "task_begin", db.KV{K: "task_id", V: task}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ports.Pin(plan); err != nil {
+	if _, _, err := ports.Pin(plan); err != nil {
 		t.Fatal(err)
 	}
 	row, err = workrefs.CurrentRow(p.db, task)
 	if err != nil || row.SHA == "" {
 		t.Fatalf("stopped session was not copied: %+v %v", row, err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "pending"), []byte("one"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const started = true
+	status, sha := ports.snapshotEdits(plan, started)
+	if sha != "" || !strings.Contains(status, "stay") {
+		t.Fatalf("old target should not receive edits: %q %q", status, sha)
+	}
+	plan.Move.To = "main" // Exercise the local source without a remote peer.
+	status, sha = ports.snapshotEdits(plan, started)
+	ref := workrefs.EditsRef(task, plan.Move.Claim)
+	if sha == "" || !strings.Contains(status, "came along") || gitrun.Run(repo, "rev-parse", "--verify", ref).Stdout == "" {
+		t.Fatalf("snapshot %q %q", status, sha)
+	}
+	plan.Move.Edits = sha
+	ports.Aborted(plan, nil)
+	if gitrun.Run(repo, "show-ref", "--verify", "--quiet", ref).RC == 0 {
+		t.Fatal("aborted move kept the edits ref")
+	}
+	if err := os.WriteFile(filepath.Join(repo, "pending"), []byte("two"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, newer := ports.snapshotEdits(plan, started)
+	if newer == "" || newer == sha {
+		t.Fatalf("retry kept the old snapshot: %q", newer)
 	}
 }
 
@@ -357,7 +384,7 @@ func TestMoveRefusesEachRetryWhenLocalWorktreeCannotBeCopied(t *testing.T) {
 	ports := taskMovePorts{p: p, reg: &nodes.Registry{Self: "main", DB: p.db}}
 	plan := taskmove.Plan{Agent: agent, Move: taskwrites.DeviceMove{Task: task, From: "main", To: "other"}}
 	for attempt := 0; attempt < 2; attempt++ {
-		if _, err := ports.Pin(plan); err == nil {
+		if _, _, err := ports.Pin(plan); err == nil {
 			t.Fatal("move accepted a worktree it could not copy")
 		}
 	}

@@ -1,0 +1,1 @@
+ALTER TABLE task_refs ADD COLUMN edits TEXT NOT NULL DEFAULT '';

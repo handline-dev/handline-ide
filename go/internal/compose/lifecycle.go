@@ -251,6 +251,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 			}
 		}}
 	desks.Bring = bringCommit(home, cfg.Nodes)
+	desks.BringEdits = bringEdits(home, cfg.Nodes)
 	if cfg.Nodes != nil {
 		desks.Disk = cfg.Nodes.DiskOf
 		spawns.Disk = cfg.Nodes.DiskOf

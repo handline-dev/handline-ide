@@ -34,7 +34,7 @@ func TestDeviceMoveFromUnpinnedSessionCarriesTheClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = CommitDeviceMove(tx, &fakeTeller{db: q}, dropForMove, DeviceMove{Task: 1, From: "main", To: "other", Self: "main", FromSession: true, Person: "p1", Holder: worker, At: 2})
+	_, err = CommitDeviceMove(tx, &fakeTeller{db: q}, dropForMove, DeviceMove{Task: 1, From: "main", To: "other", Self: "main", FromSession: true, Person: "p1", Holder: worker, Edits: "edits-sha", At: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +51,10 @@ func TestDeviceMoveFromUnpinnedSessionCarriesTheClaim(t *testing.T) {
 	_, _, sha, _, err := workrefs.Current(q, 1)
 	if err != nil || sha != "copied" {
 		t.Fatalf("copied claim %q: %v", sha, err)
+	}
+	pin, owed, err := workrefs.PinOwed(q, 1)
+	if err != nil || !owed || pin.Edits != "edits-sha" || pin.EditsRef != workrefs.EditsRef(1, 0) {
+		t.Fatalf("edits pin %+v, owed %v: %v", pin, owed, err)
 	}
 }
 

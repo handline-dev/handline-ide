@@ -18,6 +18,7 @@ type DeviceMove struct {
 	From, To, Person, Note string
 	Holder                 string
 	FromName               string
+	Edits                  string
 	SourceOffline          bool
 	WaitingCurrent         bool
 	FromSession            bool
@@ -98,6 +99,11 @@ func CommitDeviceMove(tx *sql.Tx, tell Teller, dropSession func(*sql.Tx, string,
 	}
 	if err := workrefs.Close(tx, in.Task, in.Claim, copy.SHA, in.At); err != nil {
 		return DeviceMoved{}, err
+	}
+	if in.Edits != "" {
+		if err := workrefs.NoteEdits(tx, in.Task, in.Claim, in.Edits); err != nil {
+			return DeviceMoved{}, err
+		}
 	}
 	if _, _, _, _, err := workrefs.Current(tx, in.Task); err != nil {
 		return DeviceMoved{}, err

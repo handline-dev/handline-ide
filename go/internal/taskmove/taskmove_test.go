@@ -42,7 +42,7 @@ func (p *testPorts) Drain(_ Plan, pin func() error) (func(), error) {
 	<-p.finish
 	return func() {}, pin()
 }
-func (*testPorts) Pin(Plan) (string, error) { return "Moved.", nil }
+func (*testPorts) Pin(Plan) (string, string, error) { return "Moved.", "", nil }
 func (p *testPorts) CheckTarget(Plan) error {
 	if p.denied.Load() {
 		return errors.New("the machine is no longer shared with you")

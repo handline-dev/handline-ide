@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -13,6 +14,30 @@ import (
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
 )
+
+// workEdits snapshots only the stopped session's own folder.
+func (r *Runner) workEdits(p map[string]any) (any, error) {
+	agent, _ := p["agent"].(string)
+	head, _ := p["head"].(string)
+	task, taskOK := rpc.AsInt(p["task"])
+	claim, claimOK := rpc.AsInt(p["claim"])
+	if !taskOK || task <= 0 || !claimOK || claim < 0 || !workbundle.ObjectName(head) {
+		return nil, rpc.BadParam("a snapshot needs its task, claim and copied commit", "head")
+	}
+	r.mu.Lock()
+	s, ok := r.ended[agent]
+	r.mu.Unlock()
+	if !ok || s.Folder == "" {
+		return nil, rpc.Refused(agent+" has no stopped session here", "agent", "")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	snapshot, err := workbundle.CaptureEdits(ctx, s.Folder, head, task, claim)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"sha": snapshot.SHA, "skipped": snapshot.Skipped}, nil
+}
 
 // WorkDir is where the bundles of a pull wait while the main computer reads them.
 func WorkDir(home string) string { return filepath.Join(home, "work-copy") }
