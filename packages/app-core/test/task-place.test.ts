@@ -17,6 +17,9 @@ const places: Methods['task.places']['result'] = {
   can_move: true,
   wait_reason: null,
   shared: 'mini',
+  chosen: false,
+  automatic: 'mini',
+  edits_may_stay: false,
   places: [
     { node: 'mini', shared: true, logged_in: true, unavailable_reason: null },
     { node: 'studio', shared: true, logged_in: false, unavailable_reason: null },
@@ -112,6 +115,9 @@ const startPlaces = {
   can_move: true,
   wait_reason: 'Mac mini is at its CPU limit',
   shared: null,
+  chosen: false,
+  automatic: 'studio',
+  edits_may_stay: false,
   places: [
     { node: 'mine', shared: false, logged_in: true, unavailable_reason: null },
     { node: 'studio', shared: true, logged_in: false, unavailable_reason: 'Not logged in' },

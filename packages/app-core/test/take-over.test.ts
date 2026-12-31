@@ -13,6 +13,9 @@ const places = (over: Partial<Places> = {}): Places => ({
   can_move: true,
   wait_reason: null,
   shared: 'mini',
+  chosen: false,
+  automatic: 'mini',
+  edits_may_stay: false,
   places: [
     { node: 'mini', shared: true, logged_in: true, unavailable_reason: null },
     { node: 'book', shared: false, logged_in: true, unavailable_reason: null },
