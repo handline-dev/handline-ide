@@ -166,7 +166,7 @@ export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; 
       {row.master && (
         <>
           {row.node && (
-            <div className="rounded-xl border border-border bg-bg">
+            <div className="divide-y divide-border rounded-xl border border-border bg-bg">
               <ShareRow row={row} />
             </div>
           )}

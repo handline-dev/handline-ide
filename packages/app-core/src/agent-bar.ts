@@ -207,7 +207,21 @@ function held(ids: number[], title: string | null): Pick<AgentBar, 'reason' | 't
   return { reason: `T${first} ${title ?? ''}${more}`.trim(), task: first ?? null, title, tasks: ids };
 }
 
+/** Why no device starts a task by itself, by the daemon's reason. */
+const NO_DEVICE: Partial<Record<NonNullable<AgentView['status']>['reason'], string>> = {
+  devices_busy: 'every device is busy',
+  // eslint-disable-next-line handline/copy -- the agreed words
+  devices_picked: 'no device starts your tasks by itself',
+  devices_closed: 'no device is open to you',
+};
+
 function waitOf(a: AgentView, c: BarContext): AgentBar | null {
+  const noDevice = a.status && NO_DEVICE[a.status.reason];
+  // Busy devices pass by force start, as load does; the other two need a device picked.
+  if (noDevice) {
+    const action = a.status?.reason === 'devices_busy' ? 'start_now' : 'start_on';
+    return bar('wait', 'no_device', 'Waiting to start', { reason: noDevice, actions: [action] });
+  }
   const ids = heldTasksOf(a);
   if (a.status?.reason === 'paused' && ids.length > 0)
     return bar('wait', 'paused', 'Paused', { ...held(ids, c.pausedTitle), actions: ['run_one', 'resume_all'] });

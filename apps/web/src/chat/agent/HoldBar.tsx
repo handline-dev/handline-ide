@@ -38,7 +38,7 @@ export function useHoldLine(agent: string, { named = false }: { named?: boolean 
       ? null
       : act === 'waking'
         ? wakingLine(a, named ? nameOf(agent) : null)
-        : a.status?.reason === 'load'
+        : a.status?.reason === 'load' || a.status?.reason.startsWith('devices_')
           ? null // the bar over the message box says it
           : (holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
   const waits = a ? waitsOf(a) : null;

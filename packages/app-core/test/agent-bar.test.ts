@@ -155,6 +155,16 @@ test('a start held for the CPU limit is a wait bar with Start now', () => {
   assert.deepEqual([several?.reason, several?.task, several?.tasks], ['T8 Sweep and 1 more', 8, [8, 7]]);
 });
 
+test('a task no device starts says why, with Start now to pick one', () => {
+  const said = (reason: string) => {
+    const bar = agentBarOf(view({ status: { reason, text: '' } as AgentView['status'] }), ctx);
+    return [bar?.tone, bar?.subject, bar?.reason, bar?.actions];
+  };
+  assert.deepEqual(said('devices_busy'), ['wait', 'Waiting to start', 'every device is busy', ['start_now']]);
+  assert.deepEqual(said('devices_picked'), ['wait', 'Waiting to start', 'no device starts your tasks by itself', ['start_on']]);
+  assert.deepEqual(said('devices_closed'), ['wait', 'Waiting to start', 'no device is open to you', ['start_on']]);
+});
+
 test('a start held for memory pressure says so', () => {
   const a = view({ status: { reason: 'load', text: 'Waiting: mini is under memory pressure.' } as AgentView['status'] });
   assert.equal(agentBarOf(a, { ...ctx, device: 'mini' })?.subject, 'mini is under memory pressure');

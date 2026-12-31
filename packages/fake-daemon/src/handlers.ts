@@ -151,8 +151,8 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const { actor, script, agent } = h;
     const s = agent();
     const followed = script.proposals.started(s.fx.name);
-    if (!followed && s.fx.view?.status?.reason !== 'load')
-      throw refused({ gate: 'state', reason: `<@${s.fx.name}> is not held for machine load` });
+    const held = ['load', 'devices_busy'].includes(s.fx.view?.status?.reason ?? '');
+    if (!followed && !held) throw refused({ gate: 'state', reason: `<@${s.fx.name}> is not held for machine load` });
     s.fx.view = { ...s.fx.view, status: undefined };
     script.setState(s, 'running', actor);
     return script.accepted(`<@${s.fx.name}>: started`);

@@ -5,6 +5,7 @@ import { clockOrDay, clockTime, day } from '@handline/app-core/shared';
 import { Clock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { DeviceRow } from '#src/settings/data/devices.ts';
+import { OwnTasksRow } from '#src/settings/OwnTasksRow.tsx';
 import { Row } from '#src/settings/RegistryRow.tsx';
 import { askShare } from '#src/settings/ShareWindow.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
@@ -43,8 +44,11 @@ export function ShareRow({ row }: { row: DeviceRow }) {
   else if (waiting && hello?.role === 'owner') control = <Button onClick={() => openShareAsk(row.id)}>Review</Button>;
   else if (!approval) control = <span className="text-muted">{on ? 'On' : 'Off'}</span>;
   return (
-    <Row label="Share this Mac" note={note}>
-      {control}
-    </Row>
+    <>
+      <Row label="Share this Mac" note={note}>
+        {control}
+      </Row>
+      <OwnTasksRow row={row} />
+    </>
   );
 }
