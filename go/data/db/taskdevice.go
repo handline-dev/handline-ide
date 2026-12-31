@@ -1,6 +1,11 @@
 package db
 
-import "github.com/handline/handline/go/kit/sqltext"
+import (
+	"database/sql"
+	"fmt"
+
+	"github.com/handline/handline/go/kit/sqltext"
+)
 
 // EffectiveTaskDevice is the kept device, or the current holder's open session device.
 func EffectiveTaskDevice(q Q, task int64, self string) (string, error) {
@@ -67,8 +72,7 @@ func MoveTask(q Q, task int64, from, to string, claim int64, runAs, person strin
 	if err != nil {
 		return false, err
 	}
-	count, err := result.RowsAffected()
-	return count == 1, err
+	return deviceChanged(q, task, result)
 }
 
 // MoveTaskFromSession checks the former session's machine when the task kept no device.
@@ -77,8 +81,7 @@ func MoveTaskFromSession(q Q, task int64, agent, from, to, self string, claim in
 	if err != nil {
 		return false, err
 	}
-	count, err := result.RowsAffected()
-	return count == 1, err
+	return deviceChanged(q, task, result)
 }
 
 // ForgetNode removes a gone machine from the agents that last ran on it. Tasks stay assigned until a person moves them.
@@ -90,6 +93,20 @@ func ForgetNode(q Q, node string) error {
 // ClearTaskDevice lets go of the machine task kept, from, so its next session is placed again; the claim moves on, so the old machine's
 // session can write nothing for it.
 func ClearTaskDevice(q Q, task int64, from string) error {
-	_, err := q.Exec("UPDATE tasks SET device = NULL, device_by = NULL, claim = claim + 1 WHERE id = ? AND device = ?", task, from)
+	result, err := q.Exec("UPDATE tasks SET device = NULL, device_by = NULL, claim = claim + 1 WHERE id = ? AND device = ?", task, from)
+	if err != nil {
+		return err
+	}
+	_, err = deviceChanged(q, task, result)
 	return err
+}
+
+// deviceChanged reports whether result moved task off its device, and then drops the kept reason it waits: that was about the old one,
+// and the next sweep writes the new one.
+func deviceChanged(q Q, task int64, result sql.Result) (bool, error) {
+	count, err := result.RowsAffected()
+	if err != nil || count != 1 {
+		return false, err
+	}
+	return true, ClearMeta(q, fmt.Sprintf("taskhold:%d", task))
 }

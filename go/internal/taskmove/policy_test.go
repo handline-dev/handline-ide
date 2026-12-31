@@ -159,8 +159,7 @@ func TestWaitingTaskOfAPersonsSeatIsSerialInMoveAndPlaces(t *testing.T) {
 	if err := db.SetCurrentTask(q, seat, 1, taskCurrent); err != nil {
 		t.Fatal(err)
 	}
-	p := Policy{DB: q, Self: "self", Offline: func(string) (string, bool) { return "", false }, Known: func(string) (bool, error) { return true, nil },
-		PickFor: func(string, string) (string, error) { return "", nil }, ShareOf: func(string) (nodes.Share, error) { return nodes.Share{Mode: config.ShareTeam, Person: "p2"}, nil }, Takes: func(string) hold.Reason { return hold.Reason{} }}
+	p := teamMachines(q, "p2")
 	if _, err := p.Prepare(Request{Task: 2, Person: "p2", To: "target"}); err == nil || !strings.Contains(err.Error(), personSeatSerial) {
 		t.Fatalf("move: %v", err)
 	}

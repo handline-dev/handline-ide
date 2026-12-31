@@ -155,7 +155,14 @@ export class FakeTasks extends TaskReviews {
     const t = this.find(id);
     if (note) this.addComment(t, { author: 'daemon', text: note });
     if (seat) (t.handoffLog ??= []).push({ at: this.now(), who: `${seat.from} → ${seat.to}`, text: note });
-    this.change(t, { device, run_as: runAs, ...(state && { state }), ...(seat && { to: seat.to, acting: seat.to, turns: [] }) });
+    // Why it waited was about the old machine.
+    this.change(t, {
+      device,
+      run_as: runAs,
+      hold_reason: null,
+      ...(state && { state }),
+      ...(seat && { to: seat.to, acting: seat.to, turns: [] }),
+    });
   }
 
   edit(p: Record<string, unknown>, agent = false): void {

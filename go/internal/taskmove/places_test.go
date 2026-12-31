@@ -1,6 +1,7 @@
 package taskmove
 
 import (
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -95,4 +96,41 @@ func TestPlacesUsesMovePolicyAndDoesNotShowOtherPeoplesPrivateMachines(t *testin
 	if err != nil || out.CanMove {
 		t.Fatalf("running move: %+v %v", out, err)
 	}
+}
+
+func TestPlacesDropsTheOldDevicesWaitReasonOnceTheTaskMoved(t *testing.T) {
+	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "board.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { q.Close() })
+	seedAgent(t, q)
+	storetest.Exec(t, q, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, device) VALUES(1, 'waiting', 'a1', 'p1', 1, 'p1', 'old')")
+	storetest.Exec(t, q, `INSERT INTO meta(name, value, updated) VALUES('taskhold:1', '{"why": "old is offline"}', 1)`)
+	p := teamMachines(q, "p1")
+	waitReason := func() string {
+		t.Helper()
+		out, err := p.ListPlaces(1, "p1", nil)
+		if err != nil || out.WaitReason == nil {
+			t.Fatalf("a waiting task: %+v %v", out, err)
+		}
+		return *out.WaitReason
+	}
+	if why := waitReason(); why != "old is offline" {
+		t.Fatalf("before the move: %q", why)
+	}
+	if moved, err := db.MoveTask(q, 1, "old", "new", 0, "", "p1"); err != nil || !moved {
+		t.Fatalf("move: %v %v", moved, err)
+	}
+	if why := waitReason(); why != "Waiting for its agent or a helper" {
+		t.Fatalf("after the move: %q", why)
+	}
+}
+
+// teamMachines is a policy under which every machine is person's, shared with the team and able to take work.
+func teamMachines(q *sql.DB, person string) Policy {
+	return Policy{DB: q, Self: "self", Offline: func(string) (string, bool) { return "", false }, Known: func(string) (bool, error) { return true, nil },
+		PickFor: func(string, string) (string, error) { return "", nil },
+		ShareOf: func(string) (nodes.Share, error) { return nodes.Share{Mode: config.ShareTeam, Person: person}, nil },
+		Takes:   func(string) hold.Reason { return hold.Reason{} }}
 }

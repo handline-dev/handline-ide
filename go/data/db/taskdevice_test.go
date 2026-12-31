@@ -1,6 +1,9 @@
 package db
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestTaskDeviceFallsBackToTheOpenCurrentSession(t *testing.T) {
 	q := open(t)
@@ -104,4 +107,34 @@ func TestPersonMovedTaskPassesTheStartLimitOnlyUntilItsClaimStarts(t *testing.T)
 	if yes, err := PersonMovedUnstarted(q, "a"); err != nil || yes {
 		t.Fatalf("started task: %v %v", yes, err)
 	}
+}
+
+// Each way a task leaves a machine drops the reason it waits there; a move that changes nothing keeps it.
+func TestLeavingADeviceDropsTheKeptWaitReason(t *testing.T) {
+	q := open(t)
+	task := seedTask(t, q, "a", "x")
+	const current = true
+	ok(t, SetCurrentTask(q, "a", task, current))
+	_, err := q.Exec("UPDATE agent_state SET terminal = 'pane', node = 'first' WHERE agent = 'a'")
+	ok(t, err)
+	name := fmt.Sprintf("taskhold:%d", task)
+	const drops, keeps = true, false
+	leaves := func(how string, move func() error, want bool) {
+		t.Helper()
+		ok(t, SetMeta(q, name, "held"))
+		ok(t, move())
+		_, kept, err := Meta(q, name)
+		ok(t, err)
+		if kept == want {
+			t.Fatalf("%s: reason kept %v", how, kept)
+		}
+	}
+	leaves("stale move", func() error { _, err := MoveTask(q, task, "other", "second", 0, "", "p1"); return err }, keeps)
+	leaves("session move", func() error {
+		_, err := MoveTaskFromSession(q, task, "a", "first", "second", "main", 0, "", "p1")
+		return err
+	}, drops)
+	leaves("kept move", func() error { _, err := MoveTask(q, task, "second", "third", 1, "", "p1"); return err }, drops)
+	leaves("another's clear", func() error { return ClearTaskDevice(q, task, "other") }, keeps)
+	leaves("clear", func() error { return ClearTaskDevice(q, task, "third") }, drops)
 }

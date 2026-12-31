@@ -172,8 +172,10 @@ test('a waiting task is sent to a new helper on a picked machine, and the agent 
   logIn();
   assert.equal(await reason(), null);
   await assert.rejects(send('n-old', 'w1'), /moved already/);
+  daemon.tasks.find(waiting).hold_reason = 'the old machine is offline';
   await send('', 'w2');
   await until(() => daemon.tasks.deviceMoves.last(waiting)?.state !== 'running');
+  assert.equal(daemon.tasks.find(waiting).hold_reason, null);
   const sent = await client.call('task.get', { task: waiting });
   assert.equal(sent.device, to);
   assert.equal(sent.state, 'doing');
