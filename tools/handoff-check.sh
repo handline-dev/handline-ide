@@ -4,6 +4,8 @@
 # touched. Exit 1 refuses the handoff; 125 says the check could not run. Like the commit hook, it takes no slot of the check gate.
 # A GIT_DIR or GIT_INDEX_FILE of the caller's would aim the reset and clean below at the caller's own files.
 unset $(git rev-parse --local-env-vars)
+# Concurrent automatic cleanups in a shared clone can lose commits.
+export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0
 top="$(git rev-parse --show-toplevel)" || exit 125
 tip="$(git -C "$top" rev-parse --verify --quiet "${HANDLINE_HANDOFF_TIP:-HEAD}^{commit}")" || exit 125
 # Each step says what it took, so a run past its limit shows where the time went.

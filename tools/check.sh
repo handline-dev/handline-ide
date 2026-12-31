@@ -137,7 +137,7 @@ group_files() {
     # The tools' own tests. These read Go, the contract or .gitattributes, so every change runs them.
     timed 'tree tests' quiet python3 -m unittest tools/test_check_hl_commands.py tools/test_go_modules.py tools/test_cluster_reach.py tools/test_merge_drivers.py || r=1
     if reaches '^(tools|\.github)/'; then
-        timed 'tools unit tests' quiet python3 -m unittest tools/test_pr_checks.py tools/test_app.py tools/test_leakcheck.py tools/test_checkgate.py tools/test_gocache_prune.py tools/test_check_guard.py tools/test_release_notes.py tools/test_localrefs.py tools/test_go_schema.py tools/test_check_passed.py || r=1
+        timed 'tools unit tests' quiet python3 -m unittest tools/test_pr_checks.py tools/test_app.py tools/test_leakcheck.py tools/test_checkgate.py tools/test_gocache_prune.py tools/test_check_guard.py tools/test_handoff_check.py tools/test_release_notes.py tools/test_localrefs.py tools/test_go_schema.py tools/test_check_passed.py || r=1
         timed 'bench tests' quiet node --test tools/bench/*.test.mjs || r=1
     fi
     timed 'hl commands' python3 tools/check_hl_commands.py || r=1
