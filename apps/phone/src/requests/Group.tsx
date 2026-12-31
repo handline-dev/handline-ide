@@ -23,6 +23,7 @@ import type { RequestsViewRow } from '@handline/client';
 import { RequestItem } from '#src/requests/Item.tsx';
 import { EndedBar } from '#src/requests/EndedBar.tsx';
 import { ItemShape, requestLayout } from '#src/requests/Shapes.tsx';
+import { StoppedGroup } from '#src/requests/Stopped.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -46,8 +47,10 @@ export function useGroupRows(kind: string): RequestsViewRow[] {
 }
 
 export function Group({ route }: StaticScreenProps<{ kind: string }>) {
-  const { loaded, failed, retry } = useRequests();
-  if (loaded) return <Loaded kind={route.params.kind} />;
+  const { loaded, failed, retry, turn } = useRequests();
+  const { kind } = route.params;
+  // The last one left is still listed there, though the list folds two or more.
+  if (loaded) return kind === 'restart' ? <StoppedGroup kind={kind} live={turn.filter((p) => p.stopped_agent)} /> : <Loaded kind={kind} />;
   return (
     <Screen>
       <Waiting failed={failed} retry={() => void retry()}>
@@ -232,10 +235,10 @@ function Line({ p, on, fresh, end, flip }: { p: RequestsViewRow; on: boolean; fr
       accessibilityState={flip ? { checked: on } : undefined}
       disabled={!flip}
       onPress={flip}
-      style={[s.line, { borderColor: theme.line }]}
+      style={[requestLayout.pick, { borderColor: theme.line }]}
     >
-      <View style={s.lead}>{lead}</View>
-      <View style={s.words}>
+      <View style={requestLayout.lead}>{lead}</View>
+      <View style={requestLayout.words}>
         <View style={s.who}>
           <NameTxt width={104} bold={!grey} tone={grey ? 'muted' : undefined}>
             {nameOf(p.agent ?? '')}
@@ -284,9 +287,6 @@ const s = StyleSheet.create({
   none: { textAlign: 'center', paddingVertical: 64 },
   bar: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
   fill: { flex: 1 },
-  line: { flexDirection: 'row', gap: 12, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  lead: { width: 24, alignItems: 'center', paddingTop: 1 },
-  words: { flex: 1, gap: 2 },
   who: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   old: { textDecorationLine: 'line-through' },
 });

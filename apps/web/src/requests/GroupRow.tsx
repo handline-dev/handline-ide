@@ -1,7 +1,7 @@
 // Proposals of one kind waiting together fold into one row of Your turn, answered at once: Deny all, Allow all (Run all for commands).
 // Stopped agents fold the same way, under Restart all.
 import { Unfold } from '#src/ui/Grow.tsx';
-import { tasksWait, useAnyUnread, usePending, useWrite } from '@handline/app-data';
+import { stoppedWaits, tasksWait, useAnyUnread, usePending, useWrite } from '@handline/app-data';
 import { GROUP_LABEL, turnKey } from '@handline/app-core/requests';
 import type { PendingRequest } from '@handline/client';
 import { Check, ChevronRight, Play, X } from 'lucide-react';
@@ -14,7 +14,7 @@ import { KindIcon } from '#src/requests/KindIcon.tsx';
 import { useKept } from '@handline/app-react';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
-import { RestartAll, stoppedWaits } from '#src/requests/StoppedLine.tsx';
+import { RestartAll } from '#src/requests/StoppedLine.tsx';
 
 const SHUT_AT_FIRST = false;
 

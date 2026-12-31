@@ -1,6 +1,5 @@
 // One cluster: its own store and connection, for as long as it is the one shown.
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert } from 'react-native';
 import { Store } from '@handline/app-core/shared';
 import { DataProvider, settledOf, why } from '@handline/app-data';
 import { DaemonProvider } from '@handline/app-react';
@@ -13,6 +12,7 @@ import { Baker } from '#src/marks/Baker.tsx';
 import { phonePort } from '#src/port.ts';
 import { ClusterId } from '#src/shell/clusterId.ts';
 import { TellsView } from '#src/shell/PhoneView.tsx';
+import { failureAlert } from '#src/ui/failureAlert.ts';
 import { WithNetworkBar } from '#src/ui/NetworkBar.tsx';
 import { WithToast } from '#src/ui/Toast.tsx';
 import { notice } from '#src/ui/toasts.ts';
@@ -24,26 +24,10 @@ const storeOf = (cluster: string): AnswerStore => ({
 
 type StoreNotice = Parameters<Parameters<Store['onNotice']>[0]>[0];
 
-let open = false;
-/** A failed action as an alert: what it was, the whole reason, OK and Try again. One at a time, so the same failure is said once. */
+/** The store's failed action, said by the alert. */
 function tellFailure(n: StoreNotice): void {
-  if (open) return;
-  open = true;
   const [title] = n.text.split(': ');
-  const close = () => void (open = false);
-  const buttons = [{ text: 'OK', style: 'cancel' as const, onPress: close }];
-  if (n.retry) {
-    const retry = n.retry;
-    buttons.push({
-      text: 'Try again',
-      style: 'cancel' as const,
-      onPress: () => {
-        close();
-        retry();
-      },
-    });
-  }
-  Alert.alert(title, n.reason ?? n.text, buttons, { onDismiss: close });
+  failureAlert(title, n.reason ?? n.text, n.retry);
 }
 
 let ids = 0;

@@ -31,6 +31,7 @@ import { PinnedHeads } from '#src/requests/PinnedHeads.tsx';
 import { setRequestsBar } from '#src/requests/requestsBar.ts';
 import { SectionHead, type Section } from '#src/requests/SectionHead.tsx';
 import { requestLayout, RequestsShape } from '#src/requests/Shapes.tsx';
+import { StoppedGroupRow, StoppedRow } from '#src/requests/Stopped.tsx';
 import { isMark, MARK, useSectionScroll, type Mark } from '#src/requests/useSectionScroll.ts';
 import { CancelLogin, LoginButton } from '#src/login/LoginCard.tsx';
 import { picturesOf } from '#src/task/taskPictures.ts';
@@ -160,12 +161,14 @@ export function Requests() {
 function rowOf(item: Listed) {
   if (isMark(item)) return null;
   if (item === 'allAnswered') return <AllAnswered />;
+  if ('group' in item && item.group.kind === 'restart') return <StoppedGroupRow {...item.group} />;
   if ('group' in item) return <Row p={item.group.rows[0]} group={item.group} />;
   if ('mac' in item) return <MacRow a={item.mac} />;
   if ('share' in item) return <ShareRow a={item.share} />;
   if ('open' in item || 'ended' in item) return null;
   if (item.row.login_need) return <LoginRow p={item.row} need={item.row.login_need} />;
   if (item.row.offline_device) return <OfflineRow p={item.row} device={item.row.offline_device} />;
+  if (item.row.stopped_agent) return <StoppedRow p={item.row} stopped={item.row.stopped_agent} />;
   return <Row p={item.row} />;
 }
 

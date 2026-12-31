@@ -8,6 +8,9 @@ import { SIDE, useTheme } from '#src/ui/theme.ts';
 export const requestLayout = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12, paddingHorizontal: SIDE, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   words: { flex: 1, gap: 2 },
+  /** A row to tick on a group's page, its mark first. */
+  pick: { flexDirection: 'row', gap: 12, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  lead: { width: 24, alignItems: 'center', paddingTop: 1 },
   page: { paddingHorizontal: SIDE, paddingTop: 12, gap: 14 },
   proposal: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   tile: { width: 40, height: 40, borderRadius: 10 },

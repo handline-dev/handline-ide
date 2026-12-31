@@ -67,4 +67,5 @@ export { useTaskBar } from '#src/task-bar.ts';
 export * from '#src/facts/account.ts';
 export * from '#src/facts/comment-reach.ts';
 export * from '#src/facts/people.ts';
+export * from '#src/restart-stopped.ts';
 export * from '#src/take-over.ts';

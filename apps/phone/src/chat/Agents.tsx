@@ -183,8 +183,7 @@ export function useActivity(a: AgentView | undefined): Activity {
 
 /** A row's one line: what stops the agent or what it needs of the person, else the last thing it wrote to them. */
 function lineOf(a: AgentView, act: Activity, dir: Directory): { text: string; tone?: 'wait' | 'block' } {
-  // The daemon's own card is a stop, as the chat's bar draws it.
-  if (act === 'you') return { text: a.needs_you?.title || ACTIVITY_WORD.you, tone: a.needs_you?.source === 'daemon' ? 'block' : 'wait' };
+  if (act === 'you') return { text: a.needs_you?.title || ACTIVITY_WORD.you, tone: 'wait' };
   if (act === 'error') return { text: [ACTIVITY_WORD.error, a.status?.text].filter(Boolean).join(' · '), tone: 'block' };
   const said = a.last_to_founder?.text;
   const mention = `<@${dir.me}>`; // the person's own, which a comment to them opens with
