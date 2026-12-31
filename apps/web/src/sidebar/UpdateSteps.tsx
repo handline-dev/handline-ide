@@ -6,7 +6,7 @@ import type { ClusterUpdateStep, UpdateMachine } from '#src/settings/data/cluste
 /** The update's title and how far it is: "Updating to 0.1.887", "0 of 2 done". */
 export function UpdateTitle({ step, version }: { step: ClusterUpdateStep; version?: string }) {
   return (
-    <div className="flex flex-col">
+    <div className="flex items-baseline justify-between gap-3">
       <h2 className="text-base font-semibold">{version ? `Updating to ${version}` : 'Updating'}</h2>
       {step.total > 1 && <span className="text-sm text-muted tabular-nums">{`${step.done} of ${step.total} done`}</span>}
     </div>
@@ -24,7 +24,7 @@ export function UpdateSteps({ step }: { step: ClusterUpdateStep }) {
             <li key={m.id} className="flex h-7 items-center gap-2.5">
               <KindMark kind={m.kind} />
               <span className="min-w-0 flex-1 truncate text-fg">{m.here ? 'This Mac' : m.name}</span>
-              {!m.done && <UpdateBar share={m.share} wait={!!m.wait} restarting={!!m.restarting} />}
+              {!m.done && <UpdateBar phase={m.phase} share={m.share} wait={!!m.wait} />}
             </li>
           );
         })}

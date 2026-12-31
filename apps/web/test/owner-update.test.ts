@@ -58,36 +58,39 @@ describe('heldBack', () => {
 });
 
 describe('ownerRunStep', () => {
-  const run = { first: 'main', from: '1.0.0', ids: ['main', 'pro', 'air', 'off'], counted: ['main', 'pro', 'air'], reached: {} };
+  const down = (share: number) => ({ phase: 'downloading' as const, share });
+  const run = { first: 'main', from: '1.0.0', ids: ['main', 'pro', 'air', 'off'], counted: ['main', 'pro', 'air'] };
   const off = row('off', { online: false });
   const behind = { to: '1.1.0' };
-  const waits = (rows: DeviceRow[], updating: Map<string, number | undefined>) =>
-    ownerRunStep(run, rows, updating).machines.map((m) => m.wait ?? (m.done ? 'done' : 'now'));
+  const waits = (rows: DeviceRow[], updating: Parameters<typeof ownerRunStep>[2]['updating']) =>
+    ownerRunStep(run, rows, { updating }).machines.map((m) => m.wait ?? (m.done ? 'done' : 'now'));
 
   it('has the others wait for the first one, the offline one not counted', () => {
     const rows = [main(), row('pro'), row('air'), off];
-    const updating = new Map([['main', 0.42]]);
+    const updating = new Map([['main', down(0.42)]]);
     expect(waits(rows, updating)).toEqual(['now', 'next', 'next', 'offline']);
-    const step = ownerRunStep(run, rows, updating);
+    const step = ownerRunStep(run, rows, { updating });
     expect(step).toMatchObject({ done: 0, total: 3, run: { moved: false, over: false } });
     expect(step.fraction).toBeCloseTo(0.14);
   });
   it('goes on to the others once the first one moved, an agent at work not holding one back', () => {
     const rows = [main({ version: '1.1.0', to: null }), row('pro', behind), row('air', { ...behind, working: 1 }), off];
-    const updating = new Map([['pro', 0.6]]);
+    const updating = new Map([['pro', down(0.6)]]);
     expect(waits(rows, updating)).toEqual(['done', 'now', 'next', 'offline']);
-    expect(ownerRunStep(run, rows, updating).run).toEqual({ moved: true, moving: true, over: false });
+    expect(ownerRunStep(run, rows, { updating }).run).toEqual({ moved: true, moving: true, over: false });
     // Not started yet: the run stands until its quiet time passes.
-    expect(ownerRunStep(run, rows, new Map()).run.over).toBe(false);
+    expect(ownerRunStep(run, rows, { updating: new Map() }).run.over).toBe(false);
   });
-  it('keeps the furthest share while a machine checks and restarts, which say none', () => {
+  it('keeps the step shown of a machine unheard for a moment', () => {
     const rows = [main(), row('pro'), row('air'), off];
-    const step = ownerRunStep({ ...run, reached: { main: 0.9 } }, rows, new Map([['main', undefined]]));
+    const step = ownerRunStep(run, rows, { updating: new Map(), kept: { main: down(0.9) } });
     expect(step.fraction).toBeCloseTo(0.3);
+    const later = ownerRunStep(run, rows, { updating: new Map(), kept: { pro: down(0.5) } }).machines[1];
+    expect([later?.wait, later?.share]).toEqual([undefined, 0.5]);
   });
   it('is over once every counted machine is there, the offline one left', () => {
     const there = { version: '1.1.0' };
     const rows = [main({ ...there, to: null }), row('pro', there), row('air', there), off];
-    expect(ownerRunStep(run, rows, new Map())).toMatchObject({ done: 3, total: 3, run: { over: true } });
+    expect(ownerRunStep(run, rows, { updating: new Map() })).toMatchObject({ done: 3, total: 3, run: { over: true } });
   });
 });

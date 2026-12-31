@@ -6,6 +6,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useLost } from '#src/connection/lost.ts';
 import type { ClusterUpdateStep, UpdateMachine } from '#src/settings/data/clusterUpdate.ts';
 import { hasUpdate, type DeviceRow, useDevices } from '#src/settings/data/devices.ts';
+import type { Stage } from '#src/settings/data/updateStep.ts';
 import { toast } from '#src/ui/toast.tsx';
 
 /** An update pressed here: the machines it was pressed for, the pressed one first, and the version that one ran then. */
@@ -15,8 +16,8 @@ export interface OwnerRun {
   ids: readonly string[];
   /** Those online at the press: the total, which stays as it was. */
   counted: readonly string[];
-  /** The furthest share each was seen at: checking and restarting say none, and the percent never goes back. */
-  reached: Readonly<Record<string, number>>;
+  /** The version pressed for. */
+  version?: string;
 }
 
 /** How long nothing may move before a run ends: a machine takes the press at its next heartbeat after the first one's restart. */
@@ -74,24 +75,34 @@ export function heldBack(rows: DeviceRow[], me: string | null): { version: strin
 
 const plain = (version: string) => version.split('+')[0] ?? version;
 
-/** The run over `rows`, `updating` each row updating now with its share. */
+/** The run over `rows`, `updating` each row updating now with its step, `kept` the furthest step each was shown at. */
 export function ownerRunStep(
   at: OwnerRun,
   rows: DeviceRow[],
-  updating: Map<string, number | undefined>,
+  { updating, kept = {} }: { updating: Map<string, Stage>; kept?: Readonly<Record<string, Stage>> },
 ): ClusterUpdateStep & Required<Pick<ClusterUpdateStep, 'run'>> {
   const version = rows.find((r) => r.id === at.first)?.node?.version;
   const moved = !!version && version !== at.from;
   const machines = at.ids.flatMap((id): UpdateMachine[] => {
     const r = rows.find((x) => x.id === id);
     if (!r) return [];
-    const share = updating.get(id) === undefined ? at.reached[id] : Math.max(updating.get(id) ?? 0, at.reached[id] ?? 0);
-    const base = { id, name: r.name, here: r.here, first: id === at.first, kind: r.kind, done: false, share };
+    const stage = updating.get(id) ?? kept[id];
+    const base = {
+      id,
+      name: r.name,
+      here: r.here,
+      first: id === at.first,
+      kind: r.kind,
+      done: false,
+      share: stage?.share,
+      phase: stage?.phase,
+    };
     if (id === at.first) return [moved ? { ...base, done: true, share: 1 } : base];
     if (updating.has(id)) return [base];
     if (!at.counted.includes(id) && !r.online) return [{ ...base, wait: 'offline' }];
     if (moved && r.online && !!r.node?.version && plain(r.node.version) === plain(version)) return [{ ...base, done: true, share: 1 }];
-    return [{ ...base, wait: 'next' }];
+    // One seen at a step and unheard for a moment stays at it.
+    return [stage ? base : { ...base, wait: 'next' }];
   });
   const counted = machines.filter((m) => at.counted.includes(m.id));
   const moving = machines.some((m) => updating.has(m.id));
@@ -125,12 +136,6 @@ export function useOwnerUpdate(step: ClusterUpdateStep | undefined): { offer: Ow
     }, QUIET_MS);
     return () => clearTimeout(quiet);
   }, [at, over, moving, moved, name, done]);
-  const machines = step?.machines;
-  useEffect(() => {
-    if (!at) return;
-    const further = (machines ?? []).filter((m) => !m.done && m.share !== undefined && m.share > (at.reached[m.id] ?? 0));
-    if (further.length) setRun({ ...at, reached: { ...at.reached, ...Object.fromEntries(further.map((m) => [m.id, m.share ?? 0])) } });
-  }, [at, machines]);
   const press = () => {
     if (!offer || at) return;
     setRun({
@@ -138,7 +143,7 @@ export function useOwnerUpdate(step: ClusterUpdateStep | undefined): { offer: Ow
       from: offer.first.node?.version ?? '',
       ids: offer.machines.map((r) => r.id),
       counted: offer.machines.filter((r) => r.online).map((r) => r.id),
-      reached: {},
+      version: offer.version,
     });
     q.update(offer.first).catch(() => setRun(null)); // the write's own notice says why, with Try again
   };

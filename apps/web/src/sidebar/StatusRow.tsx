@@ -54,56 +54,53 @@ export function StatusRow() {
   // What the bar read last is stale while the master is gone: the bar says only that.
   const gone = useMasterGone();
   const updating = useMainUpdating();
-  if (gone && updating)
-    return (
-      <div ref={bar} className="@container flex h-7 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-xs text-muted">
-        <span role="status" className="flex min-w-0 items-center gap-2">
-          <Spinner size={12} className="shrink-0" />
-          <span className="min-w-0 truncate font-medium text-fg @[38.5rem]:shrink-0">{`${updating.name} is updating`}</span>
-          {updating.heardAt && (
-            <span className="truncate">{`Read-only · as of ${clockOrDay(new Date(updating.heardAt).toISOString())}`}</span>
-          )}
-        </span>
-        <span className="flex-1" />
+  const lostFill = gone && !updating;
+  const look = lostFill
+    ? 'bg-warning text-warning-fg'
+    : `border-t border-border bg-surface text-muted ${gone ? '' : `whitespace-nowrap ${busy ? 'opacity-60' : ''}`}`;
+  // One tree whatever the link does: the update's popover stays open only while its button stays mounted.
+  return (
+    <div ref={bar} className={`@container flex h-7 shrink-0 items-center gap-3 px-3 text-xs ${look}`}>
+      {gone ? (
+        <>
+          {updating ? <MainUpdating {...updating} /> : <MasterGone />}
+          <span className="flex-1" />
+          {lostFill && <span className="shrink-0">Trying again…</span>}
+        </>
+      ) : (
+        <>
+          <ClusterButton bar={bar} host={s.host} dot={DOT[s.level]} />
+          <ModeSwitch />
+          <span className="flex min-w-3.5 flex-1 items-center gap-3 has-[[data-reason]]:min-w-13">
+            <span className="flex min-w-3.5">
+              <UsageNotice bar={bar} weeks={s.weeks} />
+            </span>
+            <span className="flex-1" />
+            <Reason level={s.level} text={s.text} machine={s.machine} need={s.need} />
+            <LimitMark bar={bar} />
+          </span>
+          <ServersButton bar={bar} />
+          <BackgroundButton bar={bar} />
+          <LoadButton bar={bar} />
+          <KeepAwakeButton s={s} busy={busy} bar={bar} />
+        </>
+      )}
+      {/* On the fill their own colours are lost: they take the bar's. */}
+      <span className={lostFill ? 'flex items-center gap-3 [&_*]:!text-warning-fg' : 'contents'}>
         <UpdateButton bar={bar} />
         <AlertsButton bar={bar} />
-      </div>
-    );
-  if (gone)
-    return (
-      <div ref={bar} className="@container flex h-7 shrink-0 items-center gap-3 bg-warning px-3 text-xs text-warning-fg">
-        <MasterGone />
-        <span className="flex-1" />
-        <span className="shrink-0">Trying again…</span>
-        {/* Their own colours are lost on the fill: they take the bar's. */}
-        <span className="flex items-center gap-3 [&_*]:!text-warning-fg">
-          <UpdateButton bar={bar} />
-          <AlertsButton bar={bar} />
-        </span>
-      </div>
-    );
-  return (
-    <div
-      ref={bar}
-      className={`@container flex h-7 shrink-0 items-center gap-3 whitespace-nowrap border-t border-border bg-surface px-3 text-xs text-muted ${busy ? 'opacity-60' : ''}`}
-    >
-      <ClusterButton bar={bar} host={s.host} dot={DOT[s.level]} />
-      <ModeSwitch />
-      <span className="flex min-w-3.5 flex-1 items-center gap-3 has-[[data-reason]]:min-w-13">
-        <span className="flex min-w-3.5">
-          <UsageNotice bar={bar} weeks={s.weeks} />
-        </span>
-        <span className="flex-1" />
-        <Reason level={s.level} text={s.text} machine={s.machine} need={s.need} />
-        <LimitMark bar={bar} />
       </span>
-      <ServersButton bar={bar} />
-      <BackgroundButton bar={bar} />
-      <LoadButton bar={bar} />
-      <KeepAwakeButton s={s} busy={busy} bar={bar} />
-      <UpdateButton bar={bar} />
-      <AlertsButton bar={bar} />
     </div>
+  );
+}
+
+function MainUpdating({ name, heardAt }: NonNullable<ReturnType<typeof useMainUpdating>>) {
+  return (
+    <span role="status" className="flex min-w-0 items-center gap-2">
+      <Spinner size={12} className="shrink-0" />
+      <span className="min-w-0 truncate font-medium text-fg @[38.5rem]:shrink-0">{`${name} is updating`}</span>
+      {heardAt && <span className="truncate">{`Read-only · as of ${clockOrDay(new Date(heardAt).toISOString())}`}</span>}
+    </span>
   );
 }
 

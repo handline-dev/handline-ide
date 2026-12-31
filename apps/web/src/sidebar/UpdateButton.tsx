@@ -14,6 +14,7 @@ import { toast } from '#src/ui/toast.tsx';
 import { useShellUpdateValue } from '#src/shell-values.ts';
 import { useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
 import { useOwnerUpdate } from '#src/settings/data/ownerUpdate.ts';
+import { shellStage } from '#src/settings/data/updateStep.ts';
 import { OwnerOfferPanel } from '#src/sidebar/OwnerOffer.tsx';
 import { UpdateSteps, UpdateTitle } from '#src/sidebar/UpdateSteps.tsx';
 
@@ -126,20 +127,6 @@ function WhatChanged({ page }: { page: string | undefined }) {
   return <OutLink href={page}>What changed</OutLink>;
 }
 
-/** Whether this Mac's own app has its download and is checking it or restarting on it. */
-export const pastDownload = (u: ShellUpdate | null) =>
-  u?.phase === 'preparing' && (u.step === 'Checking' || u.step === 'Restarting' || (ownShare(u) ?? 0) >= 1);
-
-/** The same of another machine, from node.status. Its app says nothing while it restarts, and the daemon then keeps the furthest share. */
-export const nodePastDownload = (n: { phase: string; fraction?: number } | null | undefined) =>
-  n?.phase === 'installing' || (n?.fraction ?? 0) >= 1;
-
-/** How far this Mac's own app is with its update, 0 to 1; undefined while it does not download or install one. */
-export function ownShare(u: ShellUpdate | null): number | undefined {
-  if (u?.phase !== 'preparing') return undefined;
-  return u.step === 'Downloading' ? u.fraction : u.step === 'Checking' || u.step === 'Restarting' ? 1 : undefined;
-}
-
 function BuildRow({ u, act, acting, ready }: { u: ShellUpdate; act: (what: UpdateAct) => void; acting: UpdateAct | null; ready: boolean }) {
   const line = ready
     ? 'Update ready'
@@ -181,7 +168,7 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
   const step = useClusterUpdate();
   const owner = useOwnerUpdate(step);
   const [open, setOpen] = useState(false);
-  const share = step ? step.fraction : ownShare(u);
+  const share = step ? step.fraction : shellStage(u)?.share;
   useFailedToast(u);
   const busy = u?.phase === 'preparing' || !!step;
   const offer = busy || u?.phase === 'failed' || u?.fix ? null : owner.offer;
@@ -218,7 +205,7 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
         ) : (
           step && (
             <div className="flex w-80 flex-col gap-2.5 p-1">
-              <UpdateTitle step={step} version={u?.version || step.version} />
+              <UpdateTitle step={step} version={step.version || u?.version} />
               <UpdateSteps step={step} />
               <div className="flex items-center justify-between text-sm">
                 <button

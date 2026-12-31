@@ -23,7 +23,7 @@ export function ClusterHead() {
       <span className="w-28 shrink-0">Agents</span>
       <span className="hidden w-20 shrink-0 @lg:block">CPU</span>
       <span className="hidden w-20 shrink-0 @xl:block">Memory</span>
-      <span className="w-40 min-w-6 shrink" />
+      <span className="w-48 min-w-6 shrink" />
     </div>
   );
 }
@@ -110,7 +110,7 @@ export function ClusterRow({
       </span>
       <span className="hidden w-20 shrink-0 @lg:block">{live && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
       <span className="hidden w-20 shrink-0 @xl:block">{live && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
-      <span className="flex w-40 min-w-6 shrink items-center justify-end gap-2">
+      <span className="flex w-48 min-w-6 shrink items-center justify-end gap-2">
         {retry ? (
           <Button icon={<RotateCw />} disabled={busy} onClick={again}>
             Try again
@@ -126,11 +126,12 @@ export function ClusterRow({
 
 /** Where the row stands in an update, on the person's own devices; else that it is too old for new tasks. */
 function UpdateWord({ r, machine }: { r: DeviceRow; machine?: UpdateMachine }) {
-  const { on, share, restarting } = useDeviceUpdating(r);
+  const { on, phase, share } = useDeviceUpdating(r);
   const running = r.mayUpdate && (on || (!!machine && !machine.done));
   if (running) {
     if (!on && machine?.wait === 'offline') return <span className="truncate text-xs text-muted">{WAITS.offline}</span>;
-    return <UpdateBar share={share ?? machine?.share} wait={!on && !!machine?.wait} restarting={on ? restarting : machine?.restarting} />;
+    const at = on ? { phase, share } : machine;
+    return <UpdateBar phase={at?.phase} share={at?.share} wait={!on && !!machine?.wait} />;
   }
   if (!tooOld(r)) return null;
   return (
