@@ -185,6 +185,8 @@ type Desks interface {
 	TakeFrom(agent, repo, base string) (worktreepool.Taken, string, error)
 	TakeAt(agent, repo string, pin worktreepool.PinAt) (worktreepool.Taken, string, error)
 	TakeBeside(agent, repo, branch string) (worktreepool.Taken, string, error)
+	// Missing is whether repo is not on the machine of agent's project now.
+	Missing(agent, repo string) bool
 }
 
 // Manager is the session lifecycle: closing and waking an agent's session, and the folder-trust prompt a wake can meet.
@@ -229,6 +231,8 @@ type Manager struct {
 	// CannotStart is why agent's machine can start no session of its now, whatever its load (it is offline, its workspace is moving):
 	// a restart does not end the one that runs. None when it can; nil holds nothing.
 	CannotStart func(agent string) hold.Reason
+	// Refuses is why agent's machine would open no session for it now (placement.Placer.Refuses); nil refuses none.
+	Refuses func(agent string) hold.Reason
 	// Relocates is whether agent's open session is on a machine its task may not start on (placement.Placer.Relocates); nil is never.
 	Relocates func(agent string) bool
 	// PassLoad lets agent's next session past its machine's CPU limit (loadgate.Gate.Pass), so the launch keeps a start's choice to go

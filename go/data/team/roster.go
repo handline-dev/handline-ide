@@ -494,10 +494,13 @@ func (r *Roster) OtherFolders(name string) []string {
 }
 
 // OtherDesks are its OtherFolders as its session gets them: each as the agent's own desk there when the worktree pool gave it one,
-// else the folder itself (a plain folder, or a desk not made yet).
-func (r *Roster) OtherDesks(name string) []string {
+// else the folder itself (a plain folder, or a desk not made yet). A folder gone says is not there is left out; nil leaves none out.
+func (r *Roster) OtherDesks(name string, gone func(folder string) bool) []string {
 	var out []string
 	for _, f := range r.OtherFolders(name) {
+		if gone != nil && gone(f) {
+			continue
+		}
 		if d := DeskIn(r.DB, name, f); d != "" {
 			f = d
 		}

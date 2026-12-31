@@ -42,7 +42,9 @@ type Placer struct {
 	// Passes is whether a person passes agent's start past its machine's CPU limit now (a force start, a message of theirs waiting); nil
 	// is never.
 	Passes func(agent string) bool
-	Log    func(format string, a ...any)
+	// FolderGone is the folder agent works in when this machine no longer has it, "" when it does; nil asks nothing.
+	FolderGone func(agent string) string
+	Log        func(format string, a ...any)
 
 	mu           sync.Mutex
 	reserved     map[string]int    // by machine, the sessions picked for it whose terminal is not open yet
@@ -66,6 +68,7 @@ type need struct {
 	home      string // the machine of its workspace's checkout, the one machine that holds a copy for now (holdsCopy)
 	wsName    string // its workspace's name, for the words of a hold
 	wsID      int64  // its workspace's id, 0 for none
+	gone      string // the folder it works in when this machine no longer has it (FolderGone)
 }
 
 // Where is the runner agent's session opens on, "" for this machine (term.Machines.Where), or held: why it opens nowhere now, as its
@@ -80,11 +83,7 @@ func (p *Placer) Where(agent string) (node string, held hold.Reason) {
 		p.reserved, p.picked = map[string]int{}, map[string]string{}
 	}
 	p.release(agent) // a pick before it whose terminal never said
-	if err != nil {
-		p.log("placement: %s: %v - it waits", agent, err)
-		return "", hold.Reason{Kind: hold.DeviceUnfit, Cause: "where it starts could not be read"}
-	}
-	if why := p.lacks(n); !why.None() && (!why.IsBusy() || !passes) {
+	if why := p.refusal(agent, n, err, passes); !why.None() {
 		p.log("placement: %s: %s - it waits", agent, why.Clause())
 		return "", why
 	}
@@ -230,6 +229,9 @@ func (p *Placer) lacks(n need) hold.Reason {
 	}
 	if n.wsID != 0 && !p.hasCopy(n, node) {
 		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: p.copyWait(n, node)}
+	}
+	if n.gone != "" && node == n.home { // its folder is a path of its workspace's machine
+		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: n.gone + " is not on " + p.name(node)}
 	}
 	if n.task != 0 {
 		if why := p.taskShare(n, node); !why.None() {
@@ -377,7 +379,14 @@ func (p *Placer) Machine(agent string) string {
 }
 
 // needOf is what agent's session needs: its machine, the master's for one on no roster or whose workspace names none, and its vendor's CLI.
-func (p *Placer) needOf(agent string) (need, error) { return p.needWith(agent, withTerminal) }
+// The folder is looked at here, outside the placer's lock: a disk that hangs holds up its own agent's start, not every placement.
+func (p *Placer) needOf(agent string) (need, error) {
+	n, err := p.needWith(agent, withTerminal)
+	if err == nil && n.agent != "" && n.home == p.Reg.Self && p.FolderGone != nil {
+		n.gone = p.FolderGone(n.agent)
+	}
+	return n, err
+}
 
 // startKind is whether a session's terminal counts in where its start is placed.
 type startKind bool

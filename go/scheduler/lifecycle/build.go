@@ -377,11 +377,20 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 		ReadAllow:   []string{filepath.Join(l.Home, "attachments")},
 		AlwaysAllow: rules,
 		LandPush:    landPush,
-		AllowWrite:  allowWrite, AllowDomains: allowDomains, CacheDir: cacheDir, AddDirs: l.Roster.OtherDesks(agent),
+		AllowWrite:  allowWrite, AllowDomains: allowDomains, CacheDir: cacheDir, AddDirs: l.otherDesks(agent),
 		WeakerNetwork: allowed.Cert, Excluded: allowed.Commands,
 		LeanPrompt: leanPrompt,
 	})
 	return withMode(argv, b.mode, extra), confined, nil
+}
+
+// otherDesks is team.Roster.OtherDesks without the folders that are gone (Ports.FolderMissing).
+func (l *Launcher) otherDesks(agent string) []string {
+	var gone func(string) bool
+	if l.Ports.FolderMissing != nil {
+		gone = func(folder string) bool { return l.Ports.FolderMissing(agent, expandUser(folder)) }
+	}
+	return l.Roster.OtherDesks(agent, gone)
 }
 
 // Codex groups rollouts by date in a shared account. Keep the pool outside tool calls; Codex itself

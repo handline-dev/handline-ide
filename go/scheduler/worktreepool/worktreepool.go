@@ -11,6 +11,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -56,9 +58,12 @@ type Pool struct {
 	// Setup runs the project's setup in a desk just made on d, and is what to tell of it ("" for nothing). nil runs none.
 	Setup func(agent, repo, desk string, d Disk) string
 	Now   func() time.Time
+	// Log is told of a folder of a workspace that is gone, once each time it goes; nil tells nobody.
+	Log func(format string, a ...any)
 
 	mu    sync.Mutex
 	locks map[Disk]*sync.Mutex // by machine: two calls on one machine's projects never run at once, and a slow machine holds no other
+	gone  map[[2]string]bool   // by node and folder, the folders Missing has told of
 }
 
 // lock holds the pool of d's projects until the returned func.
@@ -185,6 +190,42 @@ func (p *Pool) TakeBeside(agent, repo, branch string) (Taken, string, error) {
 func (w at) checkedOut(repo, branch string) bool {
 	r := w.d.Git(repo, gitRead, "worktree", "list", "--porcelain")
 	return slices.Contains(strings.Split(r.Stdout, "\n"), "branch refs/heads/"+branch)
+}
+
+// Missing is whether repo, a folder of agent's workspace, is not there on the machine of agent's project: no desk is asked for in it and
+// no session is given it until it is back. A machine that cannot be asked says nothing is missing.
+func (p *Pool) Missing(agent, repo string) bool {
+	w, why := p.disk(agent)
+	if why != "" {
+		return false
+	}
+	if repo, why = p.repoOf(agent, repo); why != "" {
+		return false
+	}
+	gone := false
+	if _, local := w.d.(Local); local { // a folder that cannot be looked at (a permission) is not called gone
+		_, err := os.Stat(repo)
+		gone = errors.Is(err, fs.ErrNotExist)
+	} else if info, err := w.d.Path(repo); err == nil {
+		gone = !info.Exists
+	}
+	key := [2]string{w.d.Node(), repo}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !gone {
+		delete(p.gone, key)
+		return false
+	}
+	if !p.gone[key] {
+		if p.gone == nil {
+			p.gone = map[[2]string]bool{}
+		}
+		p.gone[key] = true
+		if p.Log != nil {
+			p.Log("  %s is not there, so no session is given it until it is back", repo)
+		}
+	}
+	return true
 }
 
 // in runs take over repo's folders on the machine of agent's project, holding that machine's pool, after the gone ones are forgotten.

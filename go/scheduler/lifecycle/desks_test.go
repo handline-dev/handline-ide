@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 	"github.com/handline/handline/go/scheduler/worktreepool"
@@ -131,6 +133,8 @@ func TestAClosedAgentWhoseWorktreeWasDeletedWhileItSleptIsWokenAndResumes(t *tes
 	}
 }
 
+func (f *fakeDesks) Missing(_, _ string) bool { return false }
+
 func (f *fakeDesks) TakeBeside(agent, repo, _ string) (worktreepool.Taken, string, error) {
 	f.asked = append(f.asked, agent+"@"+repo+" beside")
 	return worktreepool.Taken{}, "", nil
@@ -166,11 +170,72 @@ func TestAnAgentGetsItsOwnDeskInEachOtherGitFolderOfItsWorkspace(t *testing.T) {
 	if strings.Contains(said, "no desk of its own") {
 		t.Fatalf("a plain folder is no failure: %q", said)
 	}
-	if got := r.l.Roster.OtherDesks("ann"); !slices.Equal(got, []string{desk, notes}) {
+	if got := r.l.Roster.OtherDesks("ann", nil); !slices.Equal(got, []string{desk, notes}) {
 		t.Fatalf("the desk in place of the shared checkout, the plain folder as it is: %v", got)
 	}
 	allow := r.l.SandboxAllowWrite("ann")
 	if !slices.Contains(allow, filepath.Join(app, ".git")) || !slices.Contains(allow, filepath.Join(server, ".git")) || len(allow) != 2 {
 		t.Fatalf("each repository's .git: %v", allow)
+	}
+}
+
+// An added folder that is not there is passed over: no git runs for it, the session is neither given it nor told of it, the log says so
+// once, and it is taken again once it is back.
+func TestAnAddedFolderThatIsGoneIsPassedOverUntilItIsBack(t *testing.T) {
+	r := newLaunchRig(t)
+	real := func(p string) string { r, _ := filepath.EvalSymlinks(p); return r }
+	app, _ := repoWithOrigin(t)
+	app = real(app)
+	gone := filepath.Join(real(t.TempDir()), "tours")
+	if _, err := r.l.Q.Exec("UPDATE workspaces SET folder = ?, added_folders = ? WHERE name = 'ann'", app, `["`+gone+`"]`); err != nil {
+		t.Fatal(err)
+	}
+	var logged []string
+	pool := &worktreepool.Pool{DB: r.l.Q,
+		Base:   func(g gitrun.Git, repo, _ string) (string, string, error) { return PickBase(g, repo, "main") },
+		Branch: func(agent string) string { return agent + "-work" },
+		Log:    func(format string, a ...any) { logged = append(logged, fmt.Sprintf(format, a...)) }}
+	r.l.Ports.FolderMissing = pool.Missing
+	s := &Spawns{Q: r.l.Q, Host: &fakeHost{handle: "t7"}, Launch: fakeLaunch{}, Delivery: upDelivery{up: true}, Roster: r.l.Roster, Desks: pool}
+	for range 2 {
+		ok, said, err := s.SpawnWith("ann", app, SpawnOpts{})
+		if !ok || err != nil || strings.Contains(said, gone) {
+			t.Fatalf("%v %q %v", ok, said, err)
+		}
+		if dirs := r.l.otherDesks("ann"); len(dirs) != 0 {
+			t.Fatalf("given a folder that is not there: %v", dirs)
+		}
+	}
+	if len(logged) != 1 || !strings.Contains(logged[0], gone) {
+		t.Fatalf("said once: %q", logged)
+	}
+	back, _ := repoWithOrigin(t)
+	if err := os.Rename(back, gone); err != nil {
+		t.Fatal(err)
+	}
+	if ok, said, err := s.SpawnWith("ann", app, SpawnOpts{}); !ok || err != nil {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if desk := team.DeskIn(r.l.Q, "ann", gone); desk == "" || !slices.Equal(r.l.otherDesks("ann"), []string{desk}) {
+		t.Fatalf("its desk there again: %q %v", desk, r.l.otherDesks("ann"))
+	}
+}
+
+// The agent's own folder gone, it waits; unless where it works is a repository by itself, or the workspace's folder is only unreadable.
+func TestItsOwnFolderGoneHoldsAnAgentOnlyWhenNothingElseIsItsRepository(t *testing.T) {
+	r := newLaunchRig(t)
+	gone := filepath.Join(t.TempDir(), "app")
+	if _, err := r.l.Q.Exec("UPDATE workspaces SET folder = ? WHERE name = 'ann'", gone); err != nil {
+		t.Fatal(err)
+	}
+	ann := teamtest.Key(t, r.l.Home, "ann")
+	held := GoneFolder(r.l.Roster)
+	if got := held(ann); got != gone {
+		t.Fatalf("%q", got)
+	}
+	clone, _ := repoWithOrigin(t)
+	check(db.SetTerminal(r.l.Q, ann, "", clone))
+	if got := held(ann); got != "" {
+		t.Fatalf("its own clone works: %q", got)
 	}
 }

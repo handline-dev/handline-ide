@@ -129,6 +129,7 @@ func (t *Tick) wakeDue(a *agentTurn) bool {
 	} else {
 		woke, why = t.Lifecycle.WakeAgent(q, agent)
 		if restored && woke {
+			delete(t.said, agent)
 			t.Delivery.NoteFailure(agent, "")
 		}
 	}
@@ -139,7 +140,10 @@ func (t *Tick) wakeDue(a *agentTurn) bool {
 		t.Delivery.NoteFailure(agent, "could not be woken - "+why)
 		// For an agent whose session was closed, the deadline is the only thing that makes the wake due again: clearing it on a wake
 		// that did not work is how a park slept through every later tick.
-		t.logf("  %s: stays %s, still due - %s", agent, state, why)
+		if t.said[agent] != why { // once per reason: a wait is asked about again every tick
+			t.said[agent] = why
+			t.logf("  %s: stays %s, still due - %s", agent, state, why)
+		}
 		return false
 	}
 	// The prompt has been sent by now, so the agent may already have answered it: only write QUEUED if nothing has claimed it since.

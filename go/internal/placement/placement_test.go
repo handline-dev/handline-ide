@@ -469,3 +469,25 @@ func TestEachReasonHoldsClearsAndIsReadAgainByADaemonThatJustStarted(t *testing.
 		}
 	})
 }
+
+// What Where would open nowhere, Refuses says before a wake writes anything, and it holds no slot: an offline machine, and a folder
+// that is gone from this one.
+func TestRefusesIsWheresRuleWithoutAPick(t *testing.T) {
+	p, _, _ := rig(t)
+	if why := p.Refuses("bob"); !why.None() || len(p.picked) != 0 {
+		t.Fatalf("%v %v", why, p.picked)
+	}
+	gone := "/shop"
+	p.FolderGone = func(string) string { return gone }
+	if why := p.Refuses("bob").Text(); why != waitText("/shop is not on Mac mini") {
+		t.Fatalf("%q", why)
+	}
+	if _, why := p.Where("bob"); why.Text() != p.Refuses("bob").Text() {
+		t.Fatalf("Where: %q", why.Text())
+	}
+	gone = ""
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r2'")
+	if why := p.Refuses("bob"); why.None() || len(p.picked) != 0 {
+		t.Fatalf("a machine that cannot take it: %v %v", why, p.picked)
+	}
+}

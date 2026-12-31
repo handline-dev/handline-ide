@@ -337,12 +337,15 @@ func (s *Spawns) SpawnWith(agent, repo string, o SpawnOpts) (bool, string, error
 
 // takeBeside takes agent's own desk in each other folder of its workspace, on branch (its main desk's), which its session then gets in
 // place of the shared checkout (team.Roster.OtherDesks); what to tell of each. One that cannot be taken is told, and the session gets
-// that folder as it is.
+// that folder as it is. A folder that is gone is passed over (Desks.Missing).
 func takeBeside(desks Desks, roster *team.Roster, agent, branch string) (said []string) {
 	if roster == nil {
 		return nil
 	}
 	for _, f := range roster.OtherFolders(agent) {
+		if desks.Missing(agent, expandUser(f)) {
+			continue
+		}
 		t, why, err := desks.TakeBeside(agent, expandUser(f), branch)
 		if err != nil {
 			why = err.Error()

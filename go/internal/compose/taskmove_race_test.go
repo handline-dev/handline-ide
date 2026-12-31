@@ -70,6 +70,7 @@ func (d *blockedMoveDesk) TakeAt(_, repo string, pin worktreepool.PinAt) (worktr
 func (*blockedMoveDesk) TakeFrom(_, repo, _ string) (worktreepool.Taken, string, error) {
 	return worktreepool.Taken{Path: repo, Repo: repo}, "", nil
 }
+func (*blockedMoveDesk) Missing(_, _ string) bool { return false }
 func (*blockedMoveDesk) TakeBeside(_, _, _ string) (worktreepool.Taken, string, error) {
 	return worktreepool.Taken{}, "", nil
 }

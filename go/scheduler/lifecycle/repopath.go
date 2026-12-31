@@ -3,10 +3,16 @@
 package lifecycle
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/scheduler/worktreepaths"
 )
 
 func expandUser(p string) string {
@@ -25,6 +31,28 @@ func ExpandRepo(p string) string {
 		return ""
 	}
 	return realpath(expandUser(p))
+}
+
+// GoneFolder is placement.Placer.FolderGone: the folder agent works in when this machine says there is nothing at its path. One that
+// cannot be looked at (a permission, a disk not answering) is not called gone, and an agent whose own folder is a repository by itself
+// (not a worktree of the one that is gone) goes on in it.
+func GoneFolder(roster *team.Roster) func(agent string) string {
+	return func(agent string) string {
+		repo := roster.RepoOf(agent)
+		if repo == "" {
+			return ""
+		}
+		if _, err := os.Stat(expandUser(repo)); !errors.Is(err, fs.ErrNotExist) {
+			return ""
+		}
+		if row, err := db.GetAgentState(roster.DB, agent); err == nil && row != nil {
+			own := worktreepaths.WorktreePath(row.Worktree.String)
+			if fi, err := os.Stat(filepath.Join(own, ".git")); own != "" && err == nil && fi.IsDir() {
+				return ""
+			}
+		}
+		return repo
+	}
 }
 
 // realpath resolves symlinks as far as the path exists, like os.path.realpath.

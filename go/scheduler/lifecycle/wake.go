@@ -582,6 +582,9 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	if w := m.runnerWait(agent); w != "" {
 		return false, w // before any move or desk: the conversation is on that runner
 	}
+	if w := m.deviceWait(agent); w != "" {
+		return false, w // before anything is chosen, held or written: no account or desk changes what its machine can take
+	}
 	s := m.freshOrResume(agent, row, o, restartFresh, warm, note)
 	if cause == "" {
 		cause = s.Cause

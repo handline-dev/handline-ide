@@ -632,6 +632,9 @@ func (e *Env) compute(agent string, facts Facts) (view map[string]any, err error
 			}
 		}
 	}
+	if startingView(handoff) && facts.Holds != nil && facts.Holds(agent, row).HoldsAll() {
+		handoff = nil // nothing is starting while no machine can take it: the status says why
+	}
 	wait := e.limitWait(agent, row, facts)
 	st := e.status(facts.Holds, wait, agent, row, state, detail, handoff, now)
 	away := e.away(agent, &st)
@@ -940,6 +943,12 @@ func (e *Env) handoffView(agent string, row *db.AgentState, now int64) (any, err
 		return nil, err
 	}
 	return view(h.TriggerKind.String, "starting", h.Updated), nil
+}
+
+// startingView is whether handoffView's answer says the next session is starting.
+func startingView(handoff any) bool {
+	h, ok := handoff.(map[string]any)
+	return ok && h["phase"] == "starting"
 }
 
 // handoffBegan is when the handoff's row was opened.

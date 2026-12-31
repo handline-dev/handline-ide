@@ -236,7 +236,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		return p.turns.Subagents(agent)
 	}
 	lc.Env.MidTurn = p.midTurn
-	desks := &worktreepool.Pool{DB: q, Setup: spawns.Prepare, Now: cfg.Now,
+	desks := &worktreepool.Pool{DB: q, Setup: spawns.Prepare, Now: cfg.Now, Log: cfg.Log,
 		Base: func(g gitrun.Git, repo, branch string) (string, string, error) {
 			if branch == "" {
 				branch = gitrun.DefaultBranchOn(g, repo)
@@ -258,6 +258,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		p.workspaceCopies(cfg)
 	}
 	spawns.Desks = desks
+	launcher.Ports.FolderMissing = desks.Missing
 	hp := &handoffPort{env: ho, q: q, now: nowOf(cfg.Now)}
 	m := &lifecycle.Manager{Q: q, Home: home, Log: cfg.Log, Roster: roster,
 		Delivery: lc.Env, Handoff: hp, Term: termPort{tm}, Launch: launchPort, Spawn: spawns,
@@ -276,6 +277,8 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		// the gate; placement only reads that pass.
 		pl.Passes = gate.Passed
 		m.CannotStart = pl.CannotStart
+		m.Refuses = pl.Refuses
+		pl.FolderGone = lifecycle.GoneFolder(roster)
 		m.Relocates = pl.Relocates
 	}
 	hp.mover = func() *lifecycle.Mover { return p.LC.Mover }

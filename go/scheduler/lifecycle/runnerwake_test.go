@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/workrefs"
+	"github.com/handline/handline/go/kit/hold"
 )
 
 // fakeRunners: wait says what WaitFor answers for box.
@@ -246,5 +247,38 @@ func TestWorkForAnAgentOnAGoneRunnerIsNotTypedIntoItsSession(t *testing.T) {
 	}
 	if row, _ := db.GetAgentState(m.Q, "a"); !isClosed(row) {
 		t.Fatalf("closed: %+v", row)
+	}
+}
+
+// A closed agent whose machine cannot take it is waited for without a word written, however often it is asked, and starts once it can.
+func TestAWakeItsMachineCannotTakeWritesNothingUntilItCan(t *testing.T) {
+	m, d, _ := newManager(t)
+	d.waitingMsg, d.tookPrompt = "hello", true
+	check(db.SetTerminal(m.Q, "a", "", "/wt"))
+	check(db.SetClosed(m.Q, "a", "sess-1"))
+	check(db.SetAgentState(m.Q, "a", states.Queued, 0, ""))
+	sayTo(t, m.Q, "a", "hello")
+	sp := m.Spawn.(*fakeSpawn)
+	sp.ok = true
+	held := macDown
+	m.Refuses = func(string) hold.Reason { return held }
+	events := func() (n int) {
+		if err := m.Q.QueryRow("SELECT COUNT(*) FROM events").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := events()
+	for _, o := range []WakeOpts{{}, {}, {Force: true}, {Force: true, Person: true}} {
+		if ok, said, err := m.WakeAgent("a", o); err != nil || ok || said != macDown.Text() {
+			t.Fatalf("%v %q %v", ok, said, err)
+		}
+	}
+	if row, _ := db.GetAgentState(m.Q, "a"); events() != before || row.StopTries != 0 || len(sp.startedIn) != 0 {
+		t.Fatalf("a wait only reads: %d events, then %d; %+v %v", before, events(), row, sp.startedIn)
+	}
+	held = hold.Reason{}
+	if ok, said, err := m.WakeAgent("a", WakeOpts{}); err != nil || !ok || len(sp.startedIn) != 1 {
+		t.Fatalf("%v %q %v; %v", ok, said, err, sp.startedIn)
 	}
 }

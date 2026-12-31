@@ -487,6 +487,14 @@ func TestAHandoffShowsFromTheNoteWaitThroughTheLaunchUntilTheNewSessionBegins(t 
 	if h["cause"] != "context_full" || h["phase"] != "starting" {
 		t.Fatalf("released: %v", h)
 	}
+	held := r.env.Holds
+	r.env.Holds = func(string, *db.AgentState) hold.List {
+		return hold.List{{Kind: hold.DeviceOffline, Name: "Mac mini", Cause: "it is offline"}}
+	}
+	if h := handoff(); h != nil {
+		t.Fatalf("nothing is starting while no machine can take it: %v", h)
+	}
+	r.env.Holds = held
 	// Parked until a time already past, as a restart parks it, with work waiting: it waits for its next session, not a clock, so the
 	// agent list keeps it among the waking, not the sleeping.
 	if _, err := db.AddRequest(r.env.Q, db.NewRequest{Requester: "x", Target: "a", Body: "x", Kind: "say"}); err != nil {

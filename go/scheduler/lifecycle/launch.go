@@ -141,6 +141,9 @@ type LaunchPorts struct {
 	// OwnLogins is whether each account may start on this machine by its login, as last looked at: StartsOn is asked of every agent at
 	// once, and a login is a program run to read. nil, or a nil answer, asks each now, as a launch does.
 	OwnLogins func() map[string]bool
+	// FolderMissing is whether folder, one of agent's workspace, is not on the machine of agent's project (worktreepool.Pool.Missing);
+	// nil leaves every folder in the session.
+	FolderMissing func(agent, folder string) bool
 	// Devices is the runners agents run on; nil is this machine alone.
 	Devices DevicesPort
 }

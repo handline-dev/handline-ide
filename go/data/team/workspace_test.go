@@ -161,7 +161,7 @@ func TestAWorkspaceHoldsSeveralFoldersAndEachAgentWorksInOne(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := r.OtherDesks("shop/server"); strings.Join(got, ",") != desk+","+filepath.Clean(notes) {
+	if got := r.OtherDesks("shop/server", nil); strings.Join(got, ",") != desk+","+filepath.Clean(notes) {
 		t.Fatalf("its own desk in a git folder, a folder with none as it is: %v", got)
 	}
 	var own sql.NullString
