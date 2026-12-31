@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -28,8 +29,18 @@ type App struct {
 // MayInstall is whether an update may start by itself on the machine of a: yes with no app there (a server) or one that does not say.
 func (a *App) MayInstall() bool { return a == nil || a.May == nil || *a.May }
 
-// AppUpdating is a Mac app's update in progress: Phase preparing, downloading or installing, and Fraction how far that phase is (0 to 1)
-// when known.
+// The phases of a Mac app's update. PhaseRestarting is past the download, so its fraction is 1.
+const (
+	PhasePreparing   = "preparing"
+	PhaseDownloading = "downloading"
+	PhaseInstalling  = "installing"
+	PhaseRestarting  = "restarting"
+)
+
+// updatePhases is the phases in the order an update goes through them.
+var updatePhases = []string{PhasePreparing, PhaseDownloading, PhaseInstalling, PhaseRestarting}
+
+// AppUpdating is a Mac app's update in progress: Phase one of the four, and Fraction how far that phase is (0 to 1) when known.
 type AppUpdating struct {
 	Phase    string   `json:"phase"`
 	Fraction *float64 `json:"fraction,omitempty"`
@@ -37,9 +48,11 @@ type AppUpdating struct {
 
 // Valid is whether u is one the contract allows: a known phase, and a fraction, when given, from 0 to 1.
 func (u *AppUpdating) Valid() bool {
-	known := u.Phase == "preparing" || u.Phase == "downloading" || u.Phase == "installing"
-	return known && (u.Fraction == nil || *u.Fraction >= 0 && *u.Fraction <= 1)
+	return PhaseOrder(u.Phase) >= 0 && (u.Fraction == nil || *u.Fraction >= 0 && *u.Fraction <= 1)
 }
+
+// PhaseOrder is where phase comes among an update's, from 0; -1 for one not known.
+func PhaseOrder(phase string) int { return slices.Index(updatePhases, phase) }
 
 // UpdatingOf is v, an rpc param (its numbers json.Number or float64), as an AppUpdating, false when it is not a valid one.
 func UpdatingOf(v any) (*AppUpdating, bool) {

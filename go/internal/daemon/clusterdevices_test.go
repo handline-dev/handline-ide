@@ -292,7 +292,7 @@ func TestAMachinesRowShowsItsUpdateInProgress(t *testing.T) {
 			t.Fatal("the app's connection did not close")
 		}
 	}
-	if u := updating(own); u != "map[phase:preparing]" {
+	if u := updating(own); u != "map[fraction:1 phase:restarting]" {
 		t.Fatalf("the app quit to install: %s", u)
 	}
 }

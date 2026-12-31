@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"sync"
 	"time"
 
@@ -28,7 +29,8 @@ type updateHold struct {
 	accepted    bool
 	reportedBy  string   // app version that reported the update in progress
 	release     string   // the release its app was asked to install, "" for none
-	reached     *float64 // the furthest share it was said at, nil before one
+	phase       string   // the furthest phase it was reported or said in, "" before one
+	reached     *float64 // the furthest share it was reported or said at, nil before one
 }
 
 // begin holds node as updating while an Update of it is asked, it running daemon and app ("" for one not heard), its app asked to
@@ -64,18 +66,38 @@ func updatedTo(fromDaemon, fromApp, release, daemon, app string) (string, bool) 
 	return app, versionMoved(fromApp, app)
 }
 
-// said is report, preparing when the app says nothing now, at the furthest share hold was said at: the percent of one press never goes
-// down, though the app counts each phase of it afresh and says none in some.
+// heard keeps how far report says the update is, its phase and its share; nothing of a report that is none or not valid.
+func (u *updateHold) heard(report *runner.AppUpdating) {
+	if report == nil || !report.Valid() {
+		return
+	}
+	if runner.PhaseOrder(report.Phase) > runner.PhaseOrder(u.phase) {
+		u.phase = report.Phase
+	}
+	if report.Fraction != nil {
+		u.reach(*report.Fraction)
+	}
+}
+
+// reach keeps share when it is the furthest of the hold.
+func (u *updateHold) reach(share float64) {
+	if u.reached == nil || share > *u.reached {
+		u.reached = &share
+	}
+}
+
+// said is what the hold says of the update, report being the app's word now: the furthest phase and share of one press, neither ever
+// going back, though the app counts each phase afresh, says no share in some and nothing while it quits to install. An app silent
+// after installing is restarting.
 func (u *updateHold) said(report *runner.AppUpdating) *runner.AppUpdating {
-	out := runner.AppUpdating{Phase: "preparing"}
-	if report != nil && report.Valid() {
-		out = *report
+	u.heard(report)
+	if u.phase == runner.PhaseInstalling && (report == nil || !report.Valid()) {
+		u.phase = runner.PhaseRestarting
 	}
-	if out.Fraction != nil && (u.reached == nil || *out.Fraction > *u.reached) {
-		u.reached = new(*out.Fraction)
+	if u.phase == runner.PhaseRestarting {
+		u.reach(1)
 	}
-	out.Fraction = u.reached
-	return &out
+	return &runner.AppUpdating{Phase: cmp.Or(u.phase, runner.PhasePreparing), Fraction: u.reached}
 }
 
 // updateAnswer is how an Update was answered.
@@ -122,13 +144,14 @@ func (h *updateHolds) appReported(node, version string, report *runner.AppUpdati
 	}
 	if report != nil && report.Valid() {
 		hold.reportedBy = version
+		hold.heard(report)
 	} else if report == nil && hold.reportedBy == version {
 		delete(h.held, node)
 	}
 }
 
-// updating is node's update in progress as node.status says it: while node is held, its app's own report or else preparing, never
-// behind what was said before; else the app's report, nil for none. A hold also ends once node is heard updated or updateHoldFor passes.
+// updating is node's update in progress as node.status says it: while node is held, what its hold says, never behind what was said
+// or reported before; else the app's report, nil for none. A hold also ends once node is heard updated or updateHoldFor passes.
 func (h *updateHolds) updating(node, daemon, app string, report *runner.AppUpdating, now time.Time) *runner.AppUpdating {
 	h.mu.Lock()
 	defer h.mu.Unlock()

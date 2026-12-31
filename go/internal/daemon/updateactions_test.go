@@ -189,6 +189,55 @@ func TestOnePressIsOneActionUntilTheDaemonAndTheAppBothRunTheRelease(t *testing.
 	}
 }
 
+// The main computer's restart on the new version loses its holds. It then says no update of itself, not an earlier step of one, and
+// the person's next machine, asked once the new daemon hears it, starts at the first step and only goes forward.
+func TestTheStepsOfAnUpdateKeepTheirOrderAcrossTheMainComputersRestart(t *testing.T) {
+	t.Parallel()
+	d, _, _, _ := clusterOf(t)
+	hear := func(app string, report *runner.AppUpdating) {
+		d.nodes.Hear("n-box", runner.Beat{Version: "0.42.1+1a2b3c4", App: &runner.App{Version: app, Channel: "stable", Update: report}}, time.Now())
+	}
+	says := func(node, want string) {
+		t.Helper()
+		got := ""
+		if u := d.nodeFacts(node).Updating; u != nil {
+			got = u.Phase
+		}
+		if got != want {
+			t.Fatalf("%s: %q, want %q", node, got, want)
+		}
+	}
+	self := d.nodes.Self
+	d.carriedUpdateAsked(self)
+	d.updates.appReported(self, "0.42.1", &runner.AppUpdating{Phase: "installing"})
+	says(self, "restarting")
+
+	d.Close()
+	next, err := Start(d.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(next.Close)
+	d = next
+	d.nodes.Version = "0.43.0+2b3c4d5"
+	says(self, "")
+	hear("0.42.1", nil)
+	says("n-box", "")
+	d.carriedUpdateAsked("n-box")
+	says("n-box", "preparing")
+	for _, step := range []struct {
+		report *runner.AppUpdating
+		want   string
+	}{
+		{&runner.AppUpdating{Phase: "downloading"}, "downloading"},
+		{&runner.AppUpdating{Phase: "installing"}, "installing"},
+		{&runner.AppUpdating{Phase: "restarting"}, "restarting"},
+	} {
+		hear("0.42.1", step.report)
+		says("n-box", step.want)
+	}
+}
+
 // A make-main that stays running on a master that is still the master ends failed once the handover had its time.
 func TestAMakeMainTheMasterStillRunsEndsFailedOnceTheHandoverHadItsTime(t *testing.T) {
 	t.Parallel()

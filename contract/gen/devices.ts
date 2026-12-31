@@ -199,9 +199,9 @@ export type Node = {
   }[];
 };
 
-/** A Mac app's update in progress: preparing (asked, not yet downloading), downloading or installing; fraction is how far that phase is, 0 to 1, when known. */
+/** A Mac app's update in progress: preparing (asked, not yet downloading), downloading, installing (the download being checked) or restarting, in that order; fraction is how far that phase is, 0 to 1, when known. A restarting one says 1, the download behind it. */
 export type AppUpdating = {
-  phase: "preparing" | "downloading" | "installing";
+  phase: "preparing" | "downloading" | "installing" | "restarting";
   fraction?: number;
 };
 

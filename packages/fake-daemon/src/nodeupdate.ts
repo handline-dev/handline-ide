@@ -8,6 +8,7 @@ import { FakeActions, lastActionOn } from '#src/actions.ts';
 import { MASTER_NODE, MASTER_VERSION, type Lent } from '#src/lentnode.ts';
 import { OWNER } from '#src/names.ts';
 
+const PHASES: AppUpdating['phase'][] = ['preparing', 'downloading', 'installing', 'restarting'];
 const STEPS = 5;
 const HOLD_MS = 20 * 60_000;
 
@@ -16,12 +17,12 @@ function updateOf(value: unknown): AppUpdating | null {
   if (typeof value === 'object' && 'phase' in value && Object.keys(value).every((key) => key === 'phase' || key === 'fraction')) {
     const { phase } = value;
     const fraction = 'fraction' in value ? value.fraction : undefined;
-    if (phase === 'preparing' || phase === 'downloading' || phase === 'installing') {
+    if (phase === 'preparing' || phase === 'downloading' || phase === 'installing' || phase === 'restarting') {
       if (fraction == null) return { phase };
       if (typeof fraction === 'number' && fraction >= 0 && fraction <= 1) return { phase, fraction };
     }
   }
-  throw invalidParams('update is {phase: preparing, downloading or installing, fraction: 0 to 1}', 'update');
+  throw invalidParams('update is {phase: preparing, downloading, installing or restarting, fraction: 0 to 1}', 'update');
 }
 
 type MasterHold = {
@@ -35,6 +36,8 @@ type MasterHold = {
   /** How far the simulated download is, and the furthest share said in this hold. */
   simulated: number;
   reached?: number;
+  /** The furthest phase said or reported in this hold. */
+  phase?: AppUpdating['phase'];
   /** The daemon starts again on the release: the app that reported its own update is there. */
   arrive: () => void;
   restarting?: boolean;
@@ -101,7 +104,10 @@ export class FakeNodeUpdate {
     const step = (n: number) => {
       if (this.hold !== hold || hold.reportedBy) return;
       hold.simulated = n / STEPS;
-      if (!this.app?.update) hold.reached = Math.max(hold.reached ?? 0, hold.simulated);
+      if (!this.app?.update) {
+        hold.reached = Math.max(hold.reached ?? 0, hold.simulated);
+        hold.phase ??= 'downloading';
+      }
       this.actions.count('update', MASTER_NODE, { done: n, of: STEPS });
       if (n === STEPS) return arrive();
       setTimeout(() => step(n + 1), this.restartMs / STEPS).unref();
@@ -177,15 +183,20 @@ export class FakeNodeUpdate {
     if (update) this.changed();
   }
 
-  /** The master's own node.status updating: in a hold the share never falls, whatever the app counts afresh or leaves unsaid. */
+  /** The master's own node.status updating: in a hold neither the phase nor the share goes back, whatever the app counts afresh or
+   *  leaves unsaid; silent after installing, it is restarting. */
   masterUpdating(): AppUpdating | null {
     const report = this.app?.update ?? null;
     const hold = this.hold;
     if (!hold) return report;
     const downloading = !hold.reportedBy && hold.simulated < 1;
     const said: AppUpdating = report ?? (downloading ? { phase: 'downloading', fraction: hold.simulated } : { phase: 'preparing' });
-    if (said.fraction != null) hold.reached = Math.max(hold.reached ?? 0, said.fraction);
-    return hold.reached == null ? { phase: said.phase } : { phase: said.phase, fraction: hold.reached };
+    let phase = PHASES[Math.max(PHASES.indexOf(hold.phase ?? 'preparing'), PHASES.indexOf(said.phase))];
+    if (!report && phase === 'installing') phase = 'restarting';
+    hold.phase = phase;
+    const share = phase === 'restarting' ? 1 : said.fraction;
+    if (share != null) hold.reached = Math.max(hold.reached ?? 0, share);
+    return hold.reached == null ? { phase } : { phase, fraction: hold.reached };
   }
 
   /** node.status's updating of `node`: preparing while it starts again on the master's build, else null. */

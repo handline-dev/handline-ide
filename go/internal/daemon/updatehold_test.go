@@ -37,7 +37,7 @@ func TestAnUpdateHoldsTheMachineAsUpdatingUntilANewVersionIsHeard(t *testing.T) 
 	if got := phase("v1", "1.0", &runner.AppUpdating{Phase: "downloading", Fraction: &half}, minute); got != "downloading" {
 		t.Fatalf("the app's report: %q", got)
 	}
-	if got := phase("v1", "1.0", &runner.AppUpdating{Phase: "resting"}, minute); got != "preparing" {
+	if got := phase("v1", "1.0", &runner.AppUpdating{Phase: "resting"}, minute); got != "downloading" {
 		t.Fatalf("an unknown phase reported: %q", got)
 	}
 	if got := phase("v1", "1.1", nil, minute); got != "" {
@@ -95,7 +95,7 @@ func TestAnUpdateHoldEndsWhenTheAppReportsItStopped(t *testing.T) {
 	}
 	holds.appReported("mac", "1.0", &runner.AppUpdating{Phase: "downloading"})
 	holds.appReported("mac", "", nil)
-	if got := holds.updating("mac", "v1", "", nil, now); got == nil || got.Phase != "preparing" {
+	if got := holds.updating("mac", "v1", "", nil, now); got == nil || got.Phase != "downloading" {
 		t.Fatalf("the app went quiet: %v", got)
 	}
 	holds.appReported("mac", "1.0", nil)
@@ -124,7 +124,7 @@ func TestAppReportsClearUpdateHoldsWithoutAStatusRead(t *testing.T) {
 		Version: "1.0", Channel: "stable", Update: &runner.AppUpdating{Phase: "downloading"},
 	}}, now)
 	daemon.nodes.Hear("n-box", runner.Beat{Version: "v1", App: &runner.App{Version: "1.0"}}, now)
-	if got := daemon.nodeFacts("n-box").Updating; got == nil || got.Phase != "preparing" {
+	if got := daemon.nodeFacts("n-box").Updating; got == nil || got.Phase != "downloading" {
 		t.Fatalf("the runner's app quit: %v", got)
 	}
 	daemon.nodes.Hear("n-box", runner.Beat{Version: "v1", App: &runner.App{Version: "1.0", Channel: "stable"}}, now)
@@ -138,6 +138,30 @@ func TestAppReportsClearUpdateHoldsWithoutAStatusRead(t *testing.T) {
 		if facts := daemon.nodeFacts(node); !facts.Online || facts.App == nil || facts.Updating != nil {
 			t.Fatalf("%s after the app stopped updating: %+v", node, facts)
 		}
+	}
+}
+
+// The phases of one press only go forward, a report nobody read in node.status counted too, and an app silent after installing is
+// restarting.
+func TestAnUpdateHoldsPhaseNeverGoesBack(t *testing.T) {
+	t.Parallel()
+	var holds updateHolds
+	now := time.Unix(1000, 0)
+	holds.begin("mac", "v1", "1.0", "", now)
+	says := func(app string, report *runner.AppUpdating, want string) {
+		t.Helper()
+		if got := holds.updating("mac", "v1", app, report, now); got == nil || got.Phase != want {
+			t.Fatalf("after %+v: %+v, want %s", report, got, want)
+		}
+	}
+	says("1.0", nil, "preparing")
+	holds.appReported("mac", "1.0", &runner.AppUpdating{Phase: "installing"})
+	says("", nil, "restarting")
+	for _, report := range []*runner.AppUpdating{{Phase: "installing"}, {Phase: "downloading"}, {Phase: "preparing"}, nil} {
+		says("1.0", report, "restarting")
+	}
+	if got := holds.updating("mac", "v1", "", nil, now); got.Fraction == nil || *got.Fraction != 1 {
+		t.Fatalf("restarting is past the download: %+v", got)
 	}
 }
 

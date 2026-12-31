@@ -215,11 +215,11 @@ test('the master keeps its update held when the app disconnects and clears it wh
   await client.call('device.update', { device: 'd-master', request_id: 'app-update-retry' });
   await app.call('app.state', { version, update });
   app.close();
-  assert.deepEqual((await master()).updating, { phase: 'preparing', fraction: 0.25 });
+  assert.deepEqual((await master()).updating, { phase: 'downloading', fraction: 0.25 });
   assert.equal(changes, 6);
   for (let elapsed = 0; elapsed < daemon.admin.nodeUpdate.restartMs; elapsed += 100) t.mock.timers.tick(100);
   const quiet = await master();
-  assert.deepEqual(quiet.updating, { phase: 'preparing', fraction: 0.25 });
+  assert.deepEqual(quiet.updating, { phase: 'downloading', fraction: 0.25 });
   assert.equal(quiet.version, version);
 
   const reopened = second(daemon, net, { client: 'electron' });
@@ -247,7 +247,7 @@ test('the master update is held, its share never falling, until daemon and app b
   await app.call('app.state', { version, update: { phase: 'installing', fraction: 0.1 } });
   assert.deepEqual((await master()).updating, { phase: 'installing', fraction: 0.8 });
   await app.call('app.state', { version: '0.44.0' });
-  assert.deepEqual((await master()).updating, { phase: 'preparing', fraction: 0.8 });
+  assert.deepEqual((await master()).updating, { phase: 'restarting', fraction: 1 });
   assert.deepEqual([(await master()).version, await lastState()], [version, 'running']);
   restart();
   assert.deepEqual([(await master()).version, (await master()).updating, await lastState()], ['0.44.0', null, 'done']);
@@ -266,7 +266,7 @@ test('the master daemon reaching the release alone keeps the update held until t
   await client.call('device.update', { device: 'd-master', request_id: 'daemon-1' });
   for (let i = 0; i < 5; i++) t.mock.timers.tick(daemon.admin.nodeUpdate.restartMs / 5);
   const held = await master();
-  assert.deepEqual([held.version, held.updating, held.last_action?.state], ['0.44.0', { phase: 'preparing', fraction: 1 }, 'running']);
+  assert.deepEqual([held.version, held.updating, held.last_action?.state], ['0.44.0', { phase: 'downloading', fraction: 1 }, 'running']);
   await client.call('device.update', { device: 'd-master', request_id: 'daemon-2' });
   app.close();
   assert.equal((await master()).last_action?.state, 'running');

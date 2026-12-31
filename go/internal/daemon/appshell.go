@@ -70,7 +70,7 @@ func (a *appShell) register(s *rpc.Server) {
 		if v, given := p["update"]; given && v != nil {
 			var ok bool
 			if update, ok = runner.UpdatingOf(v); !ok {
-				return nil, rpc.BadRequestError("update is {phase: preparing, downloading or installing, fraction: 0 to 1}", "update", rpc.InvalidParams)
+				return nil, rpc.BadRequestError("update is {phase: preparing, downloading, installing or restarting, fraction: 0 to 1}", "update", rpc.InvalidParams)
 			}
 		}
 		root := c.Root()

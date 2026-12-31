@@ -12,7 +12,7 @@ import type { VersionInstall } from '#src/pkg-update.ts';
 const FRACTION_STEPS = 20;
 
 /** An update under way, as app.state and a runner home's app.json tell it. */
-export type AppUpdating = { phase: 'preparing' | 'downloading' | 'installing'; fraction?: number };
+export type AppUpdating = { phase: 'preparing' | 'downloading' | 'installing' | 'restarting'; fraction?: number };
 
 /** What an engine's heartbeat tells its master about the app, from app.json in its home. */
 export interface AppState {
@@ -39,11 +39,12 @@ export function writeApp(home: string, state: AppState): boolean {
   }
 }
 
-/** The update app.state tells while one runs, from what the status bar shows; undefined when none runs. A download is downloading,
- * its check and the restart after it installing (how far is not known there), and anything else under way preparing. */
+/** The update app.state tells from what the status bar shows, undefined when none runs: a download's check is installing. Restarting
+ * says the whole share, so a page that knows no such phase reads the download as done. */
 export function updatingOf(view: UpdateView): AppUpdating | undefined {
   if (view.phase !== 'preparing') return undefined;
-  if (view.step === 'Checking' || view.step === 'Restarting') return { phase: 'installing' };
+  if (view.step === 'Checking') return { phase: 'installing' };
+  if (view.step === 'Restarting') return { phase: 'restarting', fraction: 1 };
   const fraction = Math.min(1, Math.max(0, Math.floor(view.fraction * FRACTION_STEPS) / FRACTION_STEPS));
   return { phase: view.step === 'Downloading' ? 'downloading' : 'preparing', fraction };
 }

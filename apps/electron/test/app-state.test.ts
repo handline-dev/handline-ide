@@ -148,6 +148,7 @@ test('an update under way is told with its phase while it runs, its fraction in 
     { ...base, update: { phase: 'downloading', fraction: 0 } },
     { ...base, update: { phase: 'downloading', fraction: 0.3 } },
     { ...base, update: { phase: 'installing' } },
+    { ...base, update: { phase: 'restarting', fraction: 1 } },
     base,
     { ...base, update: { phase: 'preparing', fraction: 0.6 } },
   ]);
