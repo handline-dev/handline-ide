@@ -299,3 +299,30 @@ func TestOnlyItsPersonCanSendWaitingWorkButAnOfflineCurrentHelperCanBeTakenOver(
 		t.Fatalf("offline helper takeover %+v: %v", plan, err)
 	}
 }
+
+func TestUnstartedStandingCurrentTaskCanBeSent(t *testing.T) {
+	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "board.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { q.Close() })
+	seedAgent(t, q)
+	storetest.Exec(t, q, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'waiting', 'a1', 'p1', 1, 'p1')")
+	if err := db.SetCurrentTask(q, "a1", 1, taskCurrent); err != nil {
+		t.Fatal(err)
+	}
+	p := teamMachines(q, "p1")
+	p.WaitingReason = func(string) string { return "No device starts it" }
+	places, err := p.ListPlaces(1, "p1", nil)
+	if err != nil || !places.CanMove || places.WaitReason == nil || *places.WaitReason != "No device starts it" {
+		t.Fatalf("places: %+v %v", places, err)
+	}
+	plan, err := p.Prepare(Request{Task: 1, Person: "p1", To: "target"})
+	if err != nil || !plan.Waiting || !plan.Move.WaitingCurrent {
+		t.Fatalf("plan: %+v %v", plan, err)
+	}
+	storetest.Exec(t, q, "INSERT INTO task_refs(task, claim, ref, started_at) VALUES(1, 0, 'ref', 1)")
+	if _, err := p.Prepare(Request{Task: 1, Person: "p1", To: "target"}); err == nil {
+		t.Fatal("started task accepted")
+	}
+}

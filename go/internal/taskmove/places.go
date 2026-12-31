@@ -66,7 +66,12 @@ func (p Policy) ListPlaces(taskID int64, person string, loggedIn func(agent, per
 			var rec struct {
 				Why string `json:"why"`
 			}
-			if json.Unmarshal([]byte(raw), &rec) == nil && rec.Why != "" {
+			if plan.Move.WaitingCurrent && device == "" && p.WaitingReason != nil {
+				rec.Why = p.WaitingReason(plan.Agent)
+			} else {
+				_ = json.Unmarshal([]byte(raw), &rec)
+			}
+			if rec.Why != "" {
 				out.WaitReason = &rec.Why
 			} else {
 				why := "Waiting for its agent or a helper"

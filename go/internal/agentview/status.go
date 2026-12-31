@@ -44,17 +44,15 @@ func (e *Env) status(holdsOf func(string, *db.AgentState) hold.List, wait *Limit
 	held := func(why hold.List) status.Status {
 		first := why.First()
 		switch {
-		case first.Kind == hold.DevicesPicked:
-			return at(status.Waiting, status.DevicesPicked, first.Text())
-		case first.Kind == hold.DevicesClosed:
-			return at(status.Waiting, status.DevicesClosed, first.Text())
-		case first.Kind == hold.DevicesBusy:
-			return at(status.Waiting, status.DevicesBusy, first.Text())
+		case first.Kind == hold.DevicesPicked, first.Kind == hold.DevicesClosed, first.Kind == hold.DevicesBusy:
+			s := at(status.Waiting, string(first.Kind), first.Text())
+			s.Tasks = e.loadHeldTasks(agent, includeInitialClaim)
+			return s
 		case first.HoldsAll():
 			return at(status.Waiting, status.Paused, first.Text())
 		case !first.IsPause():
 			s := at(status.Waiting, status.Load, first.Text())
-			s.Tasks = e.loadHeldTasks(agent)
+			s.Tasks = e.loadHeldTasks(agent, movedClaimsOnly)
 			return s
 		}
 		s := at(status.Waiting, status.Paused, first.Text())
@@ -123,7 +121,10 @@ func (e *Env) status(holdsOf func(string, *db.AgentState) hold.List, wait *Limit
 	return at(status.Idle, status.None, "idle")
 }
 
-func (e *Env) loadHeldTasks(agent string) []int64 {
+const includeInitialClaim = true
+const movedClaimsOnly = false
+
+func (e *Env) loadHeldTasks(agent string, includeInitial bool) []int64 {
 	tasks := must(db.LoadHeldTasks(e.Q, agent))
 	id, ok, err := db.CurrentTask(e.Q, agent)
 	if err != nil {
@@ -133,7 +134,14 @@ func (e *Env) loadHeldTasks(agent string) []int64 {
 		return tasks
 	}
 	task := must(db.GetTask(e.Q, id))
-	if task == nil || task.Ended() || task.Owner != agent || task.Acting != agent || must(db.TaskWaits(e.Q, id)) || !must(workrefs.NeedsStart(e.Q, id)) {
+	if task == nil || task.Ended() || task.Owner != agent || task.Acting != agent || must(db.TaskWaits(e.Q, id)) {
+		return tasks
+	}
+	needsStart := must(workrefs.NeedsStart(e.Q, id))
+	if includeInitial && task.QueuedBy.String != "" {
+		needsStart = must(workrefs.Unstarted(e.Q, id, task.Claim))
+	}
+	if !needsStart {
 		return tasks
 	}
 	for _, existing := range tasks {

@@ -8,9 +8,14 @@ import type { Row } from '#src/taskrow.ts';
 /** Whether the caller may move the task now, and why it waits. */
 function standing(call: MoveCall, task: Row): { canMove: boolean; waiting: boolean; waitReason: string | null } {
   try {
-    const { waiting } = moveSource(call, task, call.tasks.deviceOn(task) ?? '');
+    const { waiting, waitingCurrent } = moveSource(call, task, call.tasks.deviceOn(task) ?? '');
     const canMove = call.tasks.deviceMoves.last(task.id)?.state !== 'running';
-    return { canMove, waiting, waitReason: waiting ? (task.hold_reason ?? 'Waiting for its agent or a helper') : null };
+    const status = call.sessions.get(task.acting ?? task.to)?.fx.view?.status;
+    const deviceReason =
+      waitingCurrent && !call.tasks.deviceOn(task) && status && ['devices_busy', 'devices_picked', 'devices_closed'].includes(status.reason)
+        ? status.text
+        : null;
+    return { canMove, waiting, waitReason: waiting ? (deviceReason ?? task.hold_reason ?? 'Waiting for its agent or a helper') : null };
   } catch (e) {
     if (!(e instanceof Failure) || e.code !== 'refused') throw e;
     return { canMove: false, waiting: false, waitReason: e.message === PERSON_SEAT_SERIAL ? PERSON_SEAT_SERIAL : null };

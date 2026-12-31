@@ -246,6 +246,41 @@ test("a helper's task that has not started is sent like a waiting one and stays 
   client.close();
 });
 
+test('an unstarted standing agent task without a device can be sent', async () => {
+  const { client, daemon, holder, waiting, to, logIn } = await queued();
+  logIn();
+  const session = daemon.sessions.get(holder)!;
+  session.hasTerminal = false;
+  session.open = false;
+  Object.assign(daemon.tasks.find(TASK), { state: 'queued', device: undefined, blockers: [] });
+  for (const reason of ['devices_busy', 'devices_picked', 'devices_closed'] as const) {
+    session.fx = {
+      ...session.fx,
+      view: { ...session.fx.view, status: { state: 'waiting', reason, text: 'Waiting', since: null, until: null, tasks: [] } },
+    };
+    const agents = await client.call('agents.list', { status: true });
+    assert.deepEqual(agents.agents.find((agent) => agent.key === holder)?.status?.tasks, [TASK]);
+  }
+  daemon.tasks.find(waiting).created = '2000-01-01T00:00:00Z';
+  session.fx.view!.status!.tasks = [waiting];
+  assert.deepEqual((await client.call('agents.list', { status: true })).agents.find((agent) => agent.key === holder)?.status?.tasks, [
+    waiting,
+    TASK,
+  ]);
+  const places = await client.call('task.places', { task: TASK });
+  assert.equal(places.can_move, true);
+  assert.equal(places.wait_reason, 'Waiting');
+  await client.call('task.move', { task: TASK, from: '', to, request_id: 'standing' });
+  await until(() => daemon.tasks.deviceMoves.last(TASK)?.state !== 'running');
+  const sent = await client.call('task.get', { task: TASK });
+  assert.equal(sent.device, to);
+  assert.equal(sent.acting ?? sent.to, holder);
+  assert.deepEqual((await client.call('agents.list', { status: true })).agents.find((agent) => agent.key === holder)?.status?.tasks, [
+    waiting,
+  ]);
+  client.close();
+});
+
 test('a running task with no kept device is where its session runs, and moves from there', async () => {
   const { client, daemon } = setup();
   applySeeds(daemon, 'devices');

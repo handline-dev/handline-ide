@@ -34,7 +34,7 @@ export function moveSource(call: MoveCall, t: Row, from: string): MoveSource {
   const session = sessions.get(agent);
   const own = (t.run_as ?? ownerOf(sessions, agent)) === caller.key;
   const current = session?.fx.task?.id === t.id;
-  const idleHelper = !!hiredFrom(sessions, agent) && !session?.hasTerminal;
+  const idleHelper = !session?.hasTerminal && (!!hiredFrom(sessions, agent) || !from);
   const unstarted = current && own && idleHelper && t.state === 'queued';
   const waiting = !current || unstarted;
   if (waiting) {

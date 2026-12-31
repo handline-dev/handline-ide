@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/internal/workbundle"
 	"github.com/handline/handline/go/internal/workcopy"
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
@@ -56,7 +57,13 @@ func (p *Parts) startTaskMove(cfg Config) sessionrpc.StartTaskMove {
 			return
 		}
 		ports := &taskMovePorts{p: p, cfg: cfg, reg: reg, placer: placer}
-		ports.policy = taskmove.Policy{DB: p.db, Self: reg.Self, PickFor: placer.PickFor, PickMove: placer.PickForMove, PickWaiting: ports.pickWaiting, Offline: reg.Offline, Known: knownMachine(p.db, reg.Self), ShareOf: reg.ShareOf, Takes: reg.Takes, RunWhy: ports.runWhy, WorkspaceWhy: placer.WorkspaceMoveWhy,
+		waitingReason := func(agent string) string {
+			if source, ok := placer.(interface{ Held(string) hold.List }); ok {
+				return source.Held(agent).Text()
+			}
+			return ""
+		}
+		ports.policy = taskmove.Policy{WaitingReason: waitingReason, DB: p.db, Self: reg.Self, PickFor: placer.PickFor, PickMove: placer.PickForMove, PickWaiting: ports.pickWaiting, Offline: reg.Offline, Known: knownMachine(p.db, reg.Self), ShareOf: reg.ShareOf, Takes: reg.Takes, RunWhy: ports.runWhy, WorkspaceWhy: placer.WorkspaceMoveWhy,
 			Current: placer.Machine, Automatic: placer.Automatic, DropSession: nodes.DropTaskSession}
 		ports.mover = &taskmove.Mover{DB: p.db, Ports: ports, Now: cfg.Now}
 		p.taskMoves = ports.mover

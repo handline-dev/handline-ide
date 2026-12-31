@@ -179,6 +179,17 @@ export class TaskStore {
         (t.id === current || (t.state !== 'draft' && (t.acting ?? t.to) === t.to && !t.blockers.some((b) => this.blocks(b.task)))),
     ).length;
   }
+  deviceHeldTasks(agent: string, current: number, existing: number[]): number[] {
+    const task = this.rows.find((row) => row.id === current);
+    const assigned = task && task.to === agent && (task.acting ?? task.to) === agent;
+    const unstarted = task && task.state === 'queued' && !task.device;
+    const eligible = assigned && unstarted && !task.blockers.some((blocker) => this.blocks(blocker.task));
+    const ids = existing.filter((id) => id !== current);
+    if (!eligible) return ids;
+    const index = ids.findIndex((id) => (this.rows.find((row) => row.id === id)?.created ?? '') > task.created);
+    ids.splice(index < 0 ? ids.length : index, 0, current);
+    return ids;
+  }
   /** As the daemon's waits_on, before it looks at whether the agent works. */
   waitsOn(agent: string, current: number | null) {
     const w = waitsOn({ rows: this.rows, agent, current, open: (id) => this.open(id) });

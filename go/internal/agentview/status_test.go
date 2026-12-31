@@ -484,3 +484,23 @@ func TestAFailedMoveIsInTheAgentsViewUntilSomethingNewHappens(t *testing.T) {
 
 // busy is a hold at a machine's CPU limit saying cause.
 func busy(cause string) hold.List { return hold.List{{Kind: hold.CPULimit, Cause: cause}} }
+
+func TestDeviceHoldsNameUnstartedCurrentTask(t *testing.T) {
+	r := newRig(t, "worker")
+	r.state(t, "worker", states.Queued, "")
+	if _, err := r.env.Q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'waiting', 'worker', 'm', 1, 'm')"); err != nil {
+		t.Fatal(err)
+	}
+	const current = true
+	if err := db.SetCurrentTask(r.env.Q, "worker", 1, current); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []hold.Kind{hold.DevicesBusy, hold.DevicesPicked, hold.DevicesClosed} {
+		r.load = func(string) hold.List { return hold.List{{Kind: kind}} }
+		r.env.RefreshOne("worker")
+		status := r.stored(t, "worker")["status"].(map[string]any)
+		if status["reason"] != string(kind) || !reflect.DeepEqual(status["tasks"], []any{float64(1)}) {
+			t.Fatalf("%s: %v", kind, status)
+		}
+	}
+}

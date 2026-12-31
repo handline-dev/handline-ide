@@ -24,11 +24,12 @@ type Policy struct {
 	PickWaiting func(agent, person string) (string, error)
 	Offline     func(agent string) (node string, offline bool)
 	// Known is whether node is still a machine of the cluster.
-	Known        func(node string) (bool, error)
-	ShareOf      func(node string) (nodes.Share, error)
-	Takes        func(node string) hold.Reason
-	RunWhy       func(agent, person, node string) (string, error)
-	WorkspaceWhy func(agent, node string) (string, error)
+	Known         func(node string) (bool, error)
+	ShareOf       func(node string) (nodes.Share, error)
+	Takes         func(node string) hold.Reason
+	RunWhy        func(agent, person, node string) (string, error)
+	WorkspaceWhy  func(agent, node string) (string, error)
+	WaitingReason func(agent string) string
 	// Current is the device agent is on or would start on, Automatic the one it would start on with no choice kept.
 	Current     func(agent string) string
 	Automatic   func(agent string, task int64, person string) (string, error)
@@ -109,7 +110,7 @@ func (p Policy) Source(in Request) (Plan, error) {
 		if err != nil {
 			return Plan{}, err
 		}
-		if seat != "" && !team.HasTerminal(p.DB, task.Acting) {
+		if !team.HasTerminal(p.DB, task.Acting) && (seat != "" || in.From == "") {
 			waiting, err = workrefs.Unstarted(p.DB, task.ID, task.Claim)
 			if err != nil {
 				return Plan{}, err
