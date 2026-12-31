@@ -273,6 +273,9 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		runsClaude: func(agent string) bool {
 			return (vendors{home: home, roster: roster}).AgentVendor(agent) == team.DefaultVendor
 		}}
+	if cfg.Nodes != nil {
+		p.runnerEnded = cfg.Nodes.SessionEnded
+	}
 	hp.limit = tickUsage{roster: roster}.ContextLimit
 	lc.Env.LiveHold = func(agent string) hold.Reason { return p.liveHold(cfg, agent) }
 	if pl, ok := placerOf(cfg); ok {

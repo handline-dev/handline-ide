@@ -151,7 +151,9 @@ type Runner struct {
 	beatMu   sync.Mutex    // order login hooks and heartbeats on the wire
 	recordMu sync.Mutex    // serialize changes to the joined master record
 	hasKept  hasKept
-	procs    *procload.Tracker // every process here and whose it is, and its agents' servers: sampled every procload.Every
+	bareMu   sync.Mutex
+	bare     map[string]time.Time // when each session's pane was first seen with nothing running in it
+	procs    *procload.Tracker    // every process here and whose it is, and its agents' servers: sampled every procload.Every
 
 	forwardCancel bool          // the link's master supports caller cancellation (under mu)
 	linkedTo      joined.Master // the master the link was made to (under mu); cfg.Master may name a later one before the link ends

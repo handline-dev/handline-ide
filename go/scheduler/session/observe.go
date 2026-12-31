@@ -7,4 +7,5 @@ type Observed struct {
 	TerminalAlive *bool
 	SessionPID    *int
 	SessionSeen   bool // whether the process table could be read
+	Ended         bool // a runner says nothing has run in the session's pane for a minute: the session on it is gone
 }

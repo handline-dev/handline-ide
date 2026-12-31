@@ -263,10 +263,11 @@ func (r *Runner) beat() (map[string]any, map[string]session) {
 	}
 	folders := r.folders
 	r.mu.Unlock()
+	r.pruneBare(sessions)
 	b.Origins, b.Unpushed = r.originsNow(folders)
 	b.Rescued = r.rescuedNow()
 	for a, s := range sessions {
-		bs := BeatSession{Agent: a, Handle: s.Handle, Session: s.Session, Servers: r.procs.ServersOf(a)}
+		bs := BeatSession{Agent: a, Handle: s.Handle, Session: s.Session, Servers: r.procs.ServersOf(a), Ended: r.sessionEnded(a, s, time.Now())}
 		if s.Committed != "" && s.Repo != "" {
 			bs.Work = &BeatWork{Repo: s.Repo, SHA: s.Committed}
 		}

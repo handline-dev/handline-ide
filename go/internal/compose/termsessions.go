@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -23,6 +22,7 @@ import (
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/peer"
+	"github.com/handline/handline/go/kit/proctree"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -406,35 +406,10 @@ func lists(t map[int]int, pids []int) bool {
 	return true
 }
 
-func readParents() map[int]int {
-	table, err := exec.Command("ps", "-axo", "pid=,ppid=").Output()
-	if err != nil {
-		return nil
-	}
-	parent := map[int]int{}
-	for _, line := range strings.Split(string(table), "\n") {
-		f := strings.Fields(line)
-		if len(f) != 2 {
-			continue
-		}
-		a, e1 := strconv.Atoi(f[0])
-		b, e2 := strconv.Atoi(f[1])
-		if e1 == nil && e2 == nil {
-			parent[a] = b
-		}
-	}
-	return parent
-}
+func readParents() map[int]int { return proctree.Parents() }
 
 // under is whether pid is root or one of its descendants.
-func under(parent map[int]int, pid, root int) bool {
-	for p, n := pid, 0; p > 1 && n < 64; p, n = parent[p], n+1 {
-		if p == root {
-			return true
-		}
-	}
-	return false
-}
+func under(parent map[int]int, pid, root int) bool { return proctree.Under(parent, pid, root) }
 
 // runnerIdleSettleS is how long a runner's row must have said IDLE before a move of its session takes it for idle.
 const runnerIdleSettleS = 60

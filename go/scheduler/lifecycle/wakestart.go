@@ -13,6 +13,7 @@ const (
 	freshNextTask  = "next_task"       // woken for a task its session does not go on into
 	freshTooBig    = "too_big_to_read" // its cache cannot serve the resume and its context is past ResumeMaxContext
 	freshTool      = "tool_changed"    // its tool changed since: a session is never resumed across tools
+	freshEnded     = "ended_bare"      // its last session ended on a runner before it did anything
 	freshElsewhere = "other_device"    // its next session opens on a machine that does not hold the conversation
 )
 
@@ -72,6 +73,8 @@ func (m *Manager) freshOrResume(agent string, row *db.AgentState, o WakeOpts, re
 		s.Why = freshHandoff
 	case s.Session != "" && m.toolMoved(agent):
 		s.Why = freshTool
+	case s.Session != "" && m.endedBare(agent):
+		s.Why = freshEnded
 	case s.Session != "" && m.ConversationElsewhere != nil && m.ConversationElsewhere(agent):
 		s.Why = freshElsewhere
 	case o.MovedTo != "":
@@ -94,6 +97,7 @@ func (m *Manager) freshOrResume(agent string, row *db.AgentState, o WakeOpts, re
 // takeFresh acts on s: a fresh start from a session takes its record and lets go of its id. too_big_to_read keeps the id for the
 // launch, which takes the record once (launchClosed). It returns the row as it now reads and the session the wake resumes, "" for none.
 func (m *Manager) takeFresh(agent string, row *db.AgentState, s start) (*db.AgentState, string) {
+	check(db.SetMeta(m.Q, bareEndKey(agent), "")) // the mark is for one start, whichever reason that start had
 	switch {
 	case s.Why == "" || s.Why == freshTooBig:
 		return row, s.Session
@@ -113,4 +117,10 @@ func (m *Manager) toolMoved(agent string) bool {
 	}
 	from, to := m.ToolMoved(agent)
 	return from != to
+}
+
+// endedBare is whether agent's last session ended on a runner before it did any work (Reconciler.noteRunnerEnd).
+func (m *Manager) endedBare(agent string) bool {
+	v, _ := must2(db.Meta(m.Q, bareEndKey(agent)))
+	return v != ""
 }

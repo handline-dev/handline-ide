@@ -412,7 +412,10 @@ func (p *Parts) observeTerminals(names []string, terminals map[string]string) ma
 			pid := rec.Pid
 			o.SessionPID = &pid
 		case sessionUnknown:
-			o.SessionSeen = false // could not look: not "no session"
+			// Could not look: not "no session". A runner that says nothing has run in the session's pane for a minute has looked for us.
+			node, local, onRunner := term.OnRunner(terminals[a])
+			o.Ended = onRunner && p.runnerEnded != nil && p.runnerEnded(node, local, p.launchedAt(a))
+			o.SessionSeen = o.Ended
 		}
 		out[a] = o
 	}

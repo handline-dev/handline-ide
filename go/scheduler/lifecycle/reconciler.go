@@ -467,6 +467,11 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 			}
 		case !alive && !closed && handle != "":
 			// It died, or a human ended it. Recording it closed is what makes work arriving wake it instead of being typed at bash.
+			if o.Ended {
+				if err := r.noteRunnerEnd(agent, actions); err != nil {
+					return err
+				}
+			}
 			sid := r.Ports.ResumableSession(r.Q, agent)
 			if err := db.SetClosed(r.Q, agent, sid); err != nil {
 				return err

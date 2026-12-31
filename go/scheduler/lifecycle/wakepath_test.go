@@ -26,6 +26,7 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 		kind           string // of the noted handoff, "" for context
 		tool           bool   // its tool changed since its last session
 		elsewhere      bool   // its next session opens on a machine without the conversation
+		endedBare      bool   // its last session ended on a runner before it did anything
 		why, cause     string
 	}{
 		{name: "no session", why: ""},
@@ -42,6 +43,7 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 		{name: "a move carries it", session: "s", full: true, owed: true, ctx: big, movedTo: "b"},
 		{name: "a move carries it past a fresh restart and a note", session: "s", restartFresh: true, noteWait: true, movedTo: "b"},
 		{name: "another tool", session: "s", warm: true, tool: true, why: freshTool},
+		{name: "its last session ended before it did anything", session: "s", warm: true, endedBare: true, why: freshEnded},
 		{name: "another device", session: "s", warm: true, elsewhere: true, why: freshElsewhere},
 		{name: "a move to another device starts fresh too", session: "s", warm: true, elsewhere: true, movedTo: "b", why: freshElsewhere},
 		{name: "a note owed before another tool", session: "s", noteWait: true, tool: true, why: freshHandoff, cause: "context_full"},
@@ -53,6 +55,9 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 			m.ToolMoved = func(string) (string, string) { return "claude", "codex" }
 		}
 		m.ConversationElsewhere = func(string) bool { return c.elsewhere }
+		if c.endedBare {
+			ok(t, db.SetMeta(m.Q, bareEndKey("a"), "1"))
+		}
 		closedOn(t, m, c.session, "")
 		if c.noteWait {
 			ok(t, db.MarkNoteWait(m.Q, "a", cmp.Or(c.kind, "context"), m.now()))
@@ -204,9 +209,28 @@ func TestAWakeForAnUnrelatedTaskResumesASessionAPersonTalkedWithWhileItsCacheSer
 const (
 	noRestartFresh = false
 	notWarm        = false
+	warmWake       = true
 )
 
 func run(m *Manager, query sqltext.SQL, args ...any) error {
 	_, err := m.Q.Exec(string(query), args...)
 	return err
+}
+
+// The fresh start a bare end owes is for one start: a start that is fresh for another reason uses it up, and the wake after resumes.
+func TestTheBareEndMarkIsUsedUpByAnyStart(t *testing.T) {
+	m, _, _ := newManager(t)
+	m.Handoff = fakeHandoff{}
+	closedOn(t, m, "s", "")
+	ok(t, db.SetMeta(m.Q, bareEndKey("a"), "1"))
+	row, _ := db.GetAgentState(m.Q, "a")
+	m.takeFresh("a", row, start{Session: "s", Why: freshHandoff}) // fresh for a handoff, the mark's own reason not the one that won
+	if m.endedBare("a") {
+		t.Fatal("the mark outlived the start that was fresh for another reason")
+	}
+	closedOn(t, m, "s", "")
+	row, _ = db.GetAgentState(m.Q, "a")
+	if s := m.freshOrResume("a", row, WakeOpts{}, noRestartFresh, warmWake, noteOwed{}); s.Why != "" {
+		t.Fatalf("the next wake did not resume: %+v", s)
+	}
 }

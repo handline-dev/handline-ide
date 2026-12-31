@@ -3,7 +3,9 @@ package nodes
 import (
 	"errors"
 	"slices"
+	"time"
 
+	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
 )
@@ -59,3 +61,13 @@ func (r *Registry) StopServer(node, agent string, port int) (int, error) {
 
 // ErrOffline is a machine that cannot be reached now.
 var ErrOffline = errors.New("the machine the agent's session is on is offline")
+
+// SessionEnded is whether the runner node's newest heartbeat says the session in pane handle has ended: nothing runs in it any more. Only a
+// heartbeat heard after since counts: an older one may be about the launch before the one that was typed into the pane since.
+func (r *Registry) SessionEnded(node, handle string, since time.Time) bool {
+	b, at, ok := r.Heard(node)
+	if !ok || !at.After(since) {
+		return false
+	}
+	return slices.ContainsFunc(b.Sessions, func(s runner.BeatSession) bool { return s.Handle == handle && s.Ended })
+}

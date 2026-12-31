@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
@@ -463,5 +464,106 @@ func TestAClosedMarkIsClearedWhenASessionStartedAfterItAndIsDrawn(t *testing.T) 
 	}
 	if row, _ := db.GetAgentState(r.Q, "a"); row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 {
 		t.Fatal("still closed")
+	}
+}
+
+func runnerEndedRec(t *testing.T) (*Reconciler, *[]string) {
+	r, _ := newRec(t, map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true, Ended: true}})
+	if err := db.SetTerminal(r.Q, "a", "n1:%1", "/wt"); err != nil {
+		t.Fatal(err)
+	}
+	var acts []string
+	return r, &acts
+}
+
+// A session on a runner whose pane is bare, before it did anything since its launch, is recorded closed, counted as a start that failed, and
+// its next start is fresh; each such end counts toward the stop, which says so after the usual number.
+func TestARunnerSessionThatEndedBeforeDoingAnythingStartsFreshAndCounts(t *testing.T) {
+	r, acts := runnerEndedRec(t)
+	if _, err := db.AddEvent(r.Q, "a", "wake"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Sweep(acts); err != nil {
+		t.Fatal(err)
+	}
+	row, _ := db.GetAgentState(r.Q, "a")
+	if !row.ClosedAt.Valid || row.StopTries != 1 {
+		t.Fatalf("%+v", row)
+	}
+	if v, _, _ := db.Meta(r.Q, bareEndKey("a")); v == "" {
+		t.Fatal("the next start is not marked fresh")
+	}
+	for range verdict.MaxTries - 1 { // it is woken and ends again, as often as the usual number
+		if err := db.ClearClosed(r.Q, "a"); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Sweep(acts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if row, _ := db.GetAgentState(r.Q, "a"); row.State != states.Stalled {
+		t.Fatalf("a start that keeps dying does not stop: %+v", row)
+	}
+}
+
+// An end after a turn's hook, or after the session lived past bareEndS, is an ordinary end: nothing is counted and the start is not fresh.
+func TestARunnerSessionThatDidWorkIsNotCounted(t *testing.T) {
+	r, acts := runnerEndedRec(t)
+	if _, err := db.AddEvent(r.Q, "a", "wake"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddEvent(r.Q, "a", "Stop"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Sweep(acts); err != nil {
+		t.Fatal(err)
+	}
+	row, _ := db.GetAgentState(r.Q, "a")
+	if !row.ClosedAt.Valid || row.StopTries != 0 {
+		t.Fatalf("%+v", row)
+	}
+	if v, _, _ := db.Meta(r.Q, bareEndKey("a")); v != "" {
+		t.Fatal("marked fresh after a turn")
+	}
+
+	// no hook of any kind, but a write of its own to the board since its wake: it worked
+	r3, acts3 := runnerEndedRec(t)
+	for _, kind := range []string{"wake", "rpc_write"} {
+		if _, err := db.AddEvent(r3.Q, "a", kind); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r3.Sweep(acts3); err != nil {
+		t.Fatal(err)
+	}
+	if row, _ := db.GetAgentState(r3.Q, "a"); !row.ClosedAt.Valid || row.StopTries != 0 {
+		t.Fatalf("a session that wrote to the board was counted: %+v", row)
+	}
+
+	r2, acts2 := runnerEndedRec(t)
+	if _, err := db.AddEvent(r2.Q, "a", "wake"); err != nil {
+		t.Fatal(err)
+	}
+	r2.Ports.Now = func() int64 { return time.Now().Unix() + bareEndS + 1 }
+	if err := r2.Sweep(acts2); err != nil {
+		t.Fatal(err)
+	}
+	if row, _ := db.GetAgentState(r2.Q, "a"); row.StopTries != 0 {
+		t.Fatalf("a session that lived was counted: %+v", row)
+	}
+}
+
+// A live session on a runner that sends no start hook is left alone: only a runner's word that its pane is bare ends it.
+func TestALiveRunnerSessionWithNoHookIsLeftAlone(t *testing.T) {
+	r, _ := newRec(t, map[string]session.Observed{"a": {TerminalAlive: ptr(true)}}) // unknown: no word of an end
+	if err := db.SetTerminal(r.Q, "a", "n1:%1", "/wt"); err != nil {
+		t.Fatal(err)
+	}
+	var acts []string
+	if err := r.Sweep(&acts); err != nil || len(acts) != 0 {
+		t.Fatalf("%v %v", acts, err)
+	}
+	if row, _ := db.GetAgentState(r.Q, "a"); row.ClosedAt.Valid {
+		t.Fatal("a live session was recorded closed")
 	}
 }

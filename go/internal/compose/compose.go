@@ -76,6 +76,9 @@ type Parts struct {
 	chatBuilt atomic.Pointer[chatport.Port] // chat, for the readers that may come before it is built
 	prompts   atomic.Pointer[prompts.Env]   // the daemon's prompt code, which a Chat agent's asks are raised through
 
+	// runnerEnded is whether the runner node says the session in a pane has ended (nodes.Registry.SessionEnded); nil without runners.
+	runnerEnded func(node, handle string, since time.Time) bool
+
 	Locks       *lifecycle.AgentLocks
 	brings      branchBrings // the branches handed to agents on runners, being brought there
 	memoryLocks lifecycle.AgentLocks

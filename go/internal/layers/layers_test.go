@@ -44,6 +44,7 @@ var layer = map[string]int{
 	"kit/owners":                      0,
 	"kit/paths":                       0,
 	"kit/peer":                        0,
+	"kit/proctree":                    0,
 	"kit/policy":                      0,
 	"kit/protected":                   0,
 	"kit/secrets":                     0,
