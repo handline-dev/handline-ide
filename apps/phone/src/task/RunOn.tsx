@@ -1,9 +1,9 @@
-// The sheet that picks the device a task runs on: a press on a row picks it, and the button below moves the task there.
+// The sheet that picks the device a task or an agent runs on: a press on a row picks it, and the button below moves the work there.
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
 import { ArrowLeftRight, Check, CloudOff, KeyRound, Users, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { pickable, useTask, useTaskPlace, type RunOn as Choices } from '@handline/app-data';
+import { pickable, startsOver, useAgentDevicePick, useRead, useTask, useTaskPlace, type RunOn as Choices } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
@@ -13,65 +13,154 @@ import { Txt } from '#src/ui/Txt.tsx';
 export const hasChoices = (runOn: Choices, node: string): boolean =>
   pickable([...runOn.shared, ...runOn.own]).some((c) => c.to !== node && c.to !== 'automatic');
 
-export function RunOn({ route }: StaticScreenProps<{ task: number }>) {
-  const nav = useNavigation();
-  const task = useTask(route.params.task).data;
+type Menu = {
+  choices: Choices['shared'];
+  /** The device the work is on; null when none is known. */
+  device: string | null;
+  /** It is offline or gone, so its uncommitted work may be lost. */
+  lost: boolean;
+  /** The work has begun there, so Automatic leaves it. */
+  started: boolean;
+  /** The button takes the work over, and the sheet opens on a device that would take it. */
+  takeOver: boolean;
+  edits: string | null;
+  moving: boolean;
+  moves: (to: string) => boolean;
+  move: (to: string) => void;
+};
+
+/** For a task, or for an agent whatever it works on. */
+export function RunOn({ route }: StaticScreenProps<{ task: number } | { agent: string }>) {
+  const { params } = route;
+  return 'task' in params ? <TaskRunOn task={params.task} /> : <AgentRunOn agent={params.agent} />;
+}
+
+function TaskRunOn({ task: id }: { task: number }) {
+  const task = useTask(id).data;
   const at = useTaskPlace(task);
-  const all = at ? [...at.runOn.shared, ...at.runOn.own] : [];
-  const choices = pickable(all);
-  // Kept from the first choices read: later ones move no check, and the button keeps its word while the sheet closes.
-  const [start, setStart] = useState<{ to: string | undefined; label: string } | null>(null);
+  const menu = at && {
+    ...at.runOn,
+    choices: [...at.runOn.shared, ...at.runOn.own],
+    device: at.place.device,
+    lost: at.place.held?.kind === 'offline',
+    started: true,
+    takeOver: at.place.line?.action === 'take_over',
+  };
+  // A task that ended while this was open runs nowhere.
+  return <PickSheet menu={menu} over={!!task && !at} />;
+}
+
+function AgentRunOn({ agent }: { agent: string }) {
+  const pick = useAgentDevicePick(agent);
+  // Helpers too, which useAgents leaves out.
+  const agents = useRead('agents.list', {}).data?.agents;
+  const row = agents?.find((a) => a.key === agent);
+  const menu = pick && {
+    ...pick,
+    choices: [...pick.choices.shared, ...pick.choices.own],
+    // A task it holds and has not begun is placed when it starts, so Automatic may mean another device than this one.
+    started: !!row?.task && pick.choices.shared.some((c) => c.to === 'automatic' && c.leastBusy === pick.device),
+    takeOver: pick.lost && pick.editsMayStay,
+  };
+  return <PickSheet menu={menu} over={!!agents && !row} />;
+}
+
+/** What follows from picking `to`: nothing to say of Automatic while no work has begun. */
+function footOf({ device, lost, started, edits, moves }: Menu, to: string): string | null {
+  const moved = moves(to);
+  if (moved && lost && edits && device) return startsOver(device);
+  // eslint-disable-next-line handline/copy -- the agreed words
+  if (to === 'automatic') return started && !moved && device ? `Stays on ${device}.` : null;
+  return ['A device you pick stays until you change it.', moved && edits].filter(Boolean).join(' ');
+}
+
+function PickSheet({ menu, over }: { menu: Menu | null; over: boolean }) {
+  const nav = useNavigation();
+  // Kept from the first choices read: later ones move no check.
+  const [start, setStart] = useState<{ to: string | undefined } | null>(null);
   const [pressed, setPressed] = useState<string | null>(null);
-  // "Any shared device" may stand for the device the task is on, whose own row then moves nothing either.
-  const stays = (c: Choices['shared'][number]) => c.current || c.to === at?.place.node;
-  if (!start && at && choices.length > 0) {
-    // After a move that failed the task's own device is still a row; Change device starts on one that would move it.
-    const takeOver = at.place.line?.action === 'take_over';
-    setStart({ to: choices.find((c) => (takeOver ? !stays(c) : c.current))?.to, label: takeOver ? 'Change device' : 'Move' });
-  }
+  const choices = pickable(menu?.choices ?? []);
+  if (!start && menu && choices.length > 0) setStart({ to: choices.find((c) => (menu.takeOver ? menu.moves(c.to) : c.current))?.to });
   // One that dropped out is found no more, so nothing is picked.
   const picked = choices.find((c) => c.to === (pressed ?? start?.to));
+  const moves = !!picked && !!menu?.moves(picked.to);
+  const now = {
+    choices: menu?.choices ?? [],
+    picked: picked?.to,
+    foot: menu && picked && footOf(menu, picked.to),
+    longest: choices.map((c) => (menu && footOf(menu, c.to)) ?? '').reduce((a, b) => (b.length > a.length ? b : a), ' '),
+    keeps: !!picked && !moves && !picked.current,
+    label: menu?.takeOver ? 'Change device' : 'Move',
+    off: !picked || !!menu?.moving || (picked.current && !moves),
+  };
+  // As it was at the press, while the sheet closes.
+  const [sent, setSent] = useState<typeof now | null>(null);
+  const shown = sent ?? now;
   const go = () => {
     if (!picked || !nav.isFocused()) return; // once: a second would close the screen under it
-    at?.runOn.move(picked.to);
+    setSent(now);
+    menu?.move(picked.to);
     nav.goBack();
   };
-  const close = () => nav.isFocused() && nav.goBack();
-  // A task that ended while this was open runs nowhere.
-  const ended = !!task && !at;
+  const gone = over || (!!start && !menu);
   useEffect(() => {
-    if (ended && nav.isFocused()) nav.goBack();
-  }, [ended, nav]);
+    if (gone && nav.isFocused()) nav.goBack();
+  }, [gone, nav]);
   return (
     <DeviceSheet
       title="Run on"
-      close={close}
-      choices={choices.length ? all : []}
-      picked={picked?.to}
+      close={() => nav.isFocused() && nav.goBack()}
+      choices={shown.choices}
+      picked={shown.picked}
       pick={setPressed}
-      foot={at?.runOn.edits}
+      foot={shown.foot}
+      longest={shown.longest}
     >
-      {start && choices.length > 0 && (
-        <Button tone="primary" label={start.label} icon={ArrowLeftRight} disabled={!picked || stays(picked)} onPress={go} />
+      {start && (
+        <Button
+          tone="primary"
+          label={shown.keeps ? 'Done' : shown.label}
+          icon={shown.keeps ? undefined : ArrowLeftRight}
+          disabled={shown.off}
+          onPress={go}
+        />
       )}
     </DeviceSheet>
   );
 }
 
-type Sheet = List & { title: string; close: () => void; foot: string | null | undefined; children: ReactNode };
+type Sheet = List & {
+  title: string;
+  close: () => void;
+  foot: string | null | undefined;
+  /** The longest the note can be: its room is kept, so a pick moves no row. */
+  longest?: string;
+  children: ReactNode;
+};
 
 /** A sheet that picks a device: the devices, a note on what follows, then its button. */
-export function DeviceSheet({ title, close, foot, children, ...list }: Sheet) {
+export function DeviceSheet({ title, close, foot, longest, children, ...list }: Sheet) {
   const theme = useTheme();
   const { height } = useWindowDimensions();
   return (
     <View style={[s.sheet, { backgroundColor: theme.bg, maxHeight: height * 0.85 }]}>
       <SheetHead title={title} close={close} closeRight />
       <ChoiceList {...list} />
-      {!!foot && (
-        <Txt kind="sub" tone="muted">
-          {foot}
-        </Txt>
+      {!!(foot || longest) && (
+        <View>
+          {!!longest && (
+            <View style={s.room} accessibilityElementsHidden>
+              <Txt kind="sub">{longest}</Txt>
+            </View>
+          )}
+          {!!foot && (
+            <View style={!!longest && StyleSheet.absoluteFill}>
+              <Txt kind="sub" tone="muted">
+                {foot}
+              </Txt>
+            </View>
+          )}
+        </View>
       )}
       {children}
     </View>
@@ -151,6 +240,7 @@ export function Mark({
 
 const s = StyleSheet.create({
   sheet: { paddingHorizontal: SIDE, paddingBottom: 24, gap: 16 },
+  room: { opacity: 0 },
   list: { marginTop: -12, flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, borderBottomWidth: StyleSheet.hairlineWidth },
   name: { flexShrink: 1 },

@@ -141,6 +141,14 @@ test('the task of an agent says where it waits, moves or did not move', () => {
   assert.equal(kind(view({ needs_login: login }), { ...noLogin, dismissedTaskMove: 7 }), 'login_on');
 });
 
+test("a failed move of an agent's device offers Try again to the person who can move it", () => {
+  const actions = [true, false].map((canMove) => {
+    const deviceMove = { kind: 'failed', to: 'Mac mini', why: 'It went offline.', action: 7, endedAt: null, canMove } as const;
+    return agentBarOf(view({}), { ...ctx, deviceMove })?.actions;
+  });
+  assert.deepEqual(actions, [['try_move', 'dismiss_task_move'], ['dismiss_task_move']]);
+});
+
 test('a start held for the CPU limit is a wait bar with Start now', () => {
   const a = view({ status: { reason: 'load', text: 'Waiting: mini is at its CPU limit.' } as AgentView['status'] });
   const bar = agentBarOf(a, { ...ctx, device: 'mini' });
@@ -181,7 +189,7 @@ const later = '2026-01-02T00:00:00Z';
 const stalled = view({ state: 'stalled', needs_you: need('stuck') });
 const moveFailed = (at: string | null) => {
   const ms = at ? Date.parse(at) : null;
-  return { kind: 'failed', to: 'mini', why: 'No room.', action: 7, endedAt: ms === null ? null : ms / 1000 } as const;
+  return { kind: 'failed', to: 'mini', why: 'No room.', action: 7, endedAt: ms === null ? null : ms / 1000, canMove: true } as const;
 };
 
 test("the person's device move takes a stop's place, and Dismiss gives it back", () => {

@@ -1,6 +1,6 @@
 // A task's move is on its way for every view of the task from the press, not only for the view that sent it.
 import type { TaskDetail } from '@handline/client';
-import { act } from 'react';
+import { act, Fragment } from 'react';
 import { afterEach, expect, it } from 'vitest';
 import { useAgentDevicePick, useStartNow, useTaskPlace } from '#src/index.ts';
 import { mount, openStore, probe, stubClient, unmount, until } from '#test/harness.tsx';
@@ -139,6 +139,43 @@ it('names on the chip the device Automatic means, for work that has not started,
   );
   await until(() => automatic.get() && picked.get(), 'both chips');
   expect([automatic.get(), picked.get()]).toEqual(['mac', 'Mac mini']);
+});
+
+it('moves an agent for another device, and for Automatic only work that is on a device that is offline', async () => {
+  const at = { current: 'mini', automatic: 'main', chosen: false, can_move: true, edits_may_stay: false, places: [] };
+  const places: Record<string, object> = {
+    online: { ...at, current: 'main', chosen: true, edits_may_stay: true },
+    idle: at,
+    picked: { ...at, chosen: true },
+    begun: at,
+    edits: { ...at, edits_may_stay: true },
+  };
+  const c = stubClient((m, p) => {
+    if (m === 'node.status') return { nodes: [node('main', 'mac'), { ...node('mini', 'Mac mini'), online: false }] };
+    if (m === 'people.list') return { people: [] };
+    if (m === 'agents.list') return { agents: [{ key: 'begun', name: 'begun', task: { id: 7, title: '' } }], cursor: 1 };
+    if (m === 'agent.places') return places[(p as { agent: string }).agent];
+    return {};
+  });
+  const views = Object.keys(places).map((agent) =>
+    probe(() => {
+      const pick = useAgentDevicePick(agent);
+      const automatic = pick?.choices.shared.find((x) => x.to === 'automatic');
+      return pick && [...['main', 'mini', 'automatic'].map(pick.moves), !!automatic?.current];
+    }),
+  );
+  await mount(
+    openStore(c),
+    views.map((v, i) => <Fragment key={i}>{v.node}</Fragment>),
+  );
+  await until(() => views.every((v) => v.get()) && views[3].get()?.[2], 'the picks');
+  expect(Object.fromEntries(Object.keys(places).map((agent, i) => [agent, views[i].get()]))).toEqual({
+    online: [false, true, false, false],
+    idle: [true, false, false, true],
+    picked: [true, false, false, false],
+    begun: [true, false, true, true],
+    edits: [true, false, true, true],
+  });
 });
 
 it('says Automatic off a lost device is moving only when edits may stay there', async () => {

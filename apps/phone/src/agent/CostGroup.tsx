@@ -4,9 +4,9 @@ import { ChevronsUpDown } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { effortLabel, listedModel, modelGroups, modelParts, modelWord, toolOfModel, type ToolModel } from '@handline/app-core/shared';
-import { EFFORTS, useAgentOptions, useAgentPlace, useAgents, useRead, useWrite, type ReadResult } from '@handline/app-data';
+import { EFFORTS, useAgentDevicePick, useAgentOptions, useRead, useWrite, type ReadResult } from '@handline/app-data';
 import { AccountLine } from '#src/agent/AccountLine.tsx';
-import { DeviceLine, movesElsewhere } from '#src/agent/DeviceLine.tsx';
+import { DeviceLine } from '#src/agent/DeviceLine.tsx';
 import { Group, GroupShape, Label, label, Line } from '#src/settings/Group.tsx';
 import { SkeletonLine } from '#src/ui/Skeleton.tsx';
 import { useTheme } from '#src/ui/theme.ts';
@@ -22,9 +22,7 @@ const GROUP = (s: Item) => (s.key === 'model' || s.key === 'effort' ? RUNS_ON : 
 
 export function CostGroups({ agent }: { agent: string }) {
   const read = useRead('settings.list', { agent });
-  const { at } = useAgentPlace(agent);
-  const task = useAgents().data?.agents.find((a) => a.key === agent)?.task?.id;
-  const device = at && task !== undefined && movesElsewhere(at) ? { task, at } : null;
+  const device = useAgentDevicePick(agent);
   const list = (read.data?.settings ?? []).filter(SHOWN);
   if (read.isPending)
     return (
@@ -54,7 +52,7 @@ export function CostGroups({ agent }: { agent: string }) {
                 <SettingLine key={s.key} s={s} agent={agent} last={!account && i === lines.length - 1} />
               ))}
               {account && <AccountLine agent={agent} last={!device} />}
-              {account && device && <DeviceLine {...device} />}
+              {account && device && <DeviceLine agent={agent} pick={device} />}
             </Group>
           </View>
         );

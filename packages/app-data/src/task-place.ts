@@ -19,6 +19,8 @@ type TaskPlace = NonNullable<ReturnType<typeof taskPlaceOf>>;
 export type RunOn = TaskPlace['choices'] & {
   /** Moves the task to a choice; the one it is on already is left as it is. */
   move: (to: string) => void;
+  /** Whether that choice moves the work, or is only kept. */
+  moves: (to: string) => boolean;
   /** A move is on its way or runs. */
   moving: boolean;
   /** What becomes of the uncommitted edits where the work runs now, for the note under the menu. */
@@ -40,13 +42,16 @@ export const vendorOf = (a: AgentView | undefined): string => {
   return words.length > 2 ? words[0] : 'claude';
 };
 
+/** Whether picking `to` moves the work off `at`. Automatic moves only work `stranded` on a device that is offline or gone. */
+const pickMoves = (to: string, at: string, stranded: boolean): boolean => to !== at && (to !== 'automatic' || stranded);
+
 /** A move takes edits along only from work that started, on a device that is reached; the task's note then says which came. */
-const editsNote = (task: TaskDetail, place: TaskPlace): string =>
-  task.state === 'queued' || place.held?.kind === 'offline'
+const editsNote = (device: string, stay: boolean): string =>
+  stay
     ? // eslint-disable-next-line handline/copy -- the agreed words
-      `Edits not committed stay on ${place.device}.`
+      `Edits not committed stay on ${device}.`
     : // eslint-disable-next-line handline/copy -- the agreed words
-      `Edits not committed come along when possible. The rest stay on ${place.device}.`;
+      `Edits not committed come along when possible. The rest stay on ${device}.`;
 
 const ENDED = new Set(['done', 'discarded']);
 
@@ -82,11 +87,14 @@ export function useTaskPlace(read: TaskDetail | undefined): { place: TaskPlace; 
   const place = taskPlaceOf({ task, nodes, places, need: agent?.needs_login, me, tool: toolName(vendorOf(agent)) });
   if (!place) return null;
   const moving = sent || place.state?.kind === 'moving';
+  const lost = place.held?.kind === 'offline';
+  const moves = (to: string) => pickMoves(to, place.node, lost);
   const move = (to: string) => {
     const choice = [...place.choices.shared, ...place.choices.own].find((c) => c.to === to);
-    if (!moving && choice && !choice.current) write.mutate({ task: task.id, from: task.device ?? '', to });
+    if (!moving && choice && (!choice.current || moves(to))) write.mutate({ task: task.id, from: task.device ?? '', to });
   };
-  return { place, runOn: { ...place.choices, move, moving, edits: editsNote(task, place), refresh: () => void placesRead.refetch() } };
+  const edits = editsNote(place.device, task.state === 'queued' || lost);
+  return { place, runOn: { ...place.choices, move, moves, moving, edits, refresh: () => void placesRead.refetch() } };
 }
 
 /** The device `agent` runs on and the menu that picks it, with a task or without; null with one device. */
@@ -102,39 +110,57 @@ export function useAgentDevicePick(agent: string) {
   const write = useWrite('agent.device.move', agent);
   const sent = usePending('agent.device.move').find((p) => p.agent === agent);
   const held = useAgentPlace(agent).at?.place.held;
+  // Helpers too, which useAgents leaves out.
+  const begun = !!useRead('agents.list', {}).data?.agents.find((a) => a.key === agent)?.task;
   const places = read.data;
   if (!on || !nodes || !places) return null;
   const current = places.current ?? '';
-  // Automatic takes the work off a device that is offline or gone, and otherwise leaves it where it is.
   const lost = current !== '' && !nodes.find((n) => n.id === current)?.online;
+  // With no work there, Automatic has nothing to move: the next task is placed when it starts.
+  const stranded = lost && (begun || places.edits_may_stay);
   const nameOf = (id: string | undefined) => nodes.find((n) => n.id === id)?.name ?? 'another device';
   // A press that moves nothing shows its check at once; one that moves says so until the daemon answers.
-  // Off a lost device it moves work that is there, which edits that may stay tell of.
-  const stays = !!sent && (sent.to === current || (sent.to === 'automatic' && !(lost && places.edits_may_stay)));
+  const moves = (to: string) => pickMoves(to, current, stranded);
+  const stays = !!sent && !moves(sent.to);
   const chosen = stays ? sent.to !== 'automatic' : places.chosen;
   const last = places.last_action;
   let deviceMove: BarContext['deviceMove'] = null;
   if (sent && !stays) deviceMove = { kind: 'moving', to: nameOf(sent.to === 'automatic' ? (places.automatic ?? '') : sent.to), stage: '' };
   else if (last?.state === 'running') deviceMove = { kind: 'moving', to: nameOf(last.target), stage: last.stage };
   else if (last?.state === 'failed')
-    deviceMove = { kind: 'failed', to: nameOf(last.target), why: last.said.trim(), action: last.id, endedAt: last.ended_at ?? null };
+    deviceMove = {
+      kind: 'failed',
+      to: nameOf(last.target),
+      why: last.said.trim(),
+      action: last.id,
+      endedAt: last.ended_at ?? null,
+      canMove: places.can_move,
+    };
   const choices = choicesOf({ at: current, asks: [{ ...places, chosen }], nodes, me });
   const moving = !!sent || last?.state === 'running';
   const send = (to: string) => write.mutate({ agent, from: current, to });
   // Under Automatic the chip names what the menu says: work not started yet would take that device, not the one it was last on.
   // Started work whose device is offline is still there, and Take over is what moves it.
-  const stuck = held?.kind === 'offline' || (lost && places.edits_may_stay);
+  const stuck = held?.kind === 'offline' || stranded;
   const runs = chosen || stuck ? current : (places.automatic ?? current);
   return {
     name: runs ? nameOf(runs) : null,
+    /** The device its session is on, or was last on. */
+    device: current ? nameOf(current) : null,
     chosen,
     canMove: places.can_move && !moving,
     editsMayStay: places.edits_may_stay,
+    /** What becomes of the uncommitted edits, for the note under the menu; null where none stay. */
+    edits: places.edits_may_stay && current ? editsNote(nameOf(current), lost) : null,
+    /** The device is offline or gone. */
+    lost,
+    moving,
+    moves,
     choices,
     deviceMove,
     move: (to: string) => {
       const choice = [...choices.shared, ...choices.own].find((c) => c.to === to);
-      if (!moving && choice && (!choice.current || (to === 'automatic' && lost))) send(to);
+      if (!moving && choice && (!choice.current || moves(to))) send(to);
     },
     /** The failed move again; one Automatic made off a lost device leaves no device picked. */
     retry: () => {

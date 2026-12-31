@@ -10,6 +10,7 @@ import {
   toolName,
   useAccounts,
   useAgentDevice,
+  useAgentDevicePick,
   useAgentPlace,
   useAgents,
   useHelperStart,
@@ -67,12 +68,16 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
   const [dismissedTask, setDismissedTask] = useState<number | null>(null);
   const { at, loginOn, task: ownTask } = useAgentPlace(agent);
   const own = useTask(ownTask ?? 0, { enabled: ownTask !== undefined }).data;
+  const pick = useAgentDevicePick(agent);
+  // A waiting task's send says itself where it starts.
+  const sending = at?.place.state?.kind === 'starting' || at?.place.state?.kind === 'unstarted';
   const context: BarContext = {
     account: (name) => accountLabel(accounts, name),
     tool: toolName,
     loginExpired: !!a && loginExpired(a, accounts),
     dismissedMove: dismissed || null,
     place: moves ? at?.place : null,
+    deviceMove: moves && !sending ? pick?.deviceMove : null,
     loginOn: moves ? loginOn : null,
     helperStart: starting.start,
     dismissedTaskMove: dismissedTask,
@@ -86,12 +91,22 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
   // The bar says which task it names; its title is read, then the bar is said with it.
   const namedTask = a ? (agentBarOf(a, context)?.task ?? null) : null;
   const pausedTitle = useTask(namedTask ?? 0, { enabled: namedTask !== null }).data?.title ?? null;
-  if (!a) return { a, bar: null, at: null, startTask: undefined, dismiss: () => undefined, dismissTaskMove: () => undefined };
-  const moved = at?.place.state;
+  if (!a)
+    return {
+      a,
+      bar: null,
+      at: null,
+      pick: null,
+      startTask: undefined,
+      dismiss: () => undefined,
+      dismissTaskMove: () => undefined,
+    };
+  const moved = context.deviceMove ?? at?.place.state;
   return {
     a,
     bar: a === helper && !starting.start ? null : agentBarOf(a, { ...context, pausedTitle }),
     at,
+    pick,
     startTask: starting.task ?? own,
     dismiss: () => setDismissed(a.move_failed?.at ?? ''),
     dismissTaskMove: () => setDismissedTask(moved?.kind === 'failed' ? moved.action : null),
@@ -147,7 +162,7 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
   const resume = useWrite('daemon.resume');
   const sendNow = useWrite('task.send_now');
   const unstalling = usePending('agent.unstall').some((w) => w.agent === agent);
-  const { a, at, startTask, dismiss, dismissTaskMove } = state;
+  const { a, at, pick, startTask, dismiss, dismissTaskMove } = state;
   const login = a?.needs_login;
   if (!a) return null;
   if (action === 'retry') return <Pill primary label="Restart" busy={unstalling} onPress={() => void unstall().catch(() => undefined)} />;
@@ -177,6 +192,7 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
       />
     );
   if (action === 'take_over' && at && a.task) return <TakeOverPill task={a.task.id} place={at.place} runOn={at.runOn} />;
+  if (action === 'try_move' && pick) return <Pill primary label="Try again" busy={pick.retrying} onPress={pick.retry} />;
   if (action === 'dismiss_task_move') return <Pill label="Dismiss" onPress={dismissTaskMove} />;
   if (action === 'dismiss_move') return <Pill label="Dismiss" onPress={dismiss} />;
   if (action === 'run_one' && bar.task !== null) {

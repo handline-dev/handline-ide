@@ -37,7 +37,7 @@ export type Screens = {
   /** The agents to give a task to: `now` hands it over at once, else the pick goes with the next comment. */
   AssignTo: { task: number; now?: boolean };
   /** The devices to run a task on, a sheet. */
-  RunOn: { task: number };
+  RunOn: { task: number } | { agent: string };
   /** The devices to start a waiting task on, a sheet. */
   StartOn: { task: number };
   /** The Run window of a story's drafts. */
