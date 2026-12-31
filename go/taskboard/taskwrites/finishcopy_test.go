@@ -53,7 +53,7 @@ func TestRunnerFinishReadsTheClaimCopy(t *testing.T) {
 		_, err := srv.DispatchContext(ctx, srv.AgentCaller(e.worker), "hl", "", "task.handoff", map[string]any{"task": json.Number("1"), "to": e.lander, "note": "built", "request_id": request})
 		return err
 	}
-	if err := call(rpc.ForwardWork{Node: "runner", Branch: "new-branch", SHA: strings.Repeat("1", len(sha))}, "behind"); err == nil || !strings.Contains(err.Error(), "runner: its commits are not copied yet") {
+	if err := call(rpc.ForwardWork{Node: "runner", Branch: "new-branch", SHA: strings.Repeat("1", len(sha))}, "behind"); err == nil || !strings.Contains(err.Error(), "runner: its commits are not copied yet, the copy is at "+sha[:10]) {
 		t.Fatalf("behind: %v", err)
 	}
 	if got := e.git("branch", "--list", "new-branch"); got != "" {
@@ -98,6 +98,33 @@ func TestRunnerFinishReadsTheClaimCopy(t *testing.T) {
 	recorded, err := db.TaskChangeOf(e.d, 1)
 	if err != nil || recorded == nil || recorded.Tip != sha || recorded.Branch != "new-branch" {
 		t.Fatalf("recorded %+v: %v", recorded, err)
+	}
+}
+
+func TestAFinishSaysWhyTheCommitIsNotCopied(t *testing.T) {
+	e := newScreenEnv(t)
+	sha := e.git("rev-parse", "HEAD")
+	ref := "refs/handline/work/1-0"
+	e.git("update-ref", ref, sha)
+	held := workrefs.Row{Ref: ref, SHA: sha, Folder: e.repo}
+	if why := notCopied(sha, held); why != "" {
+		t.Fatalf("a held copy: %q", why)
+	}
+	other := strings.Repeat("1", len(sha))
+	for name, c := range map[string]struct {
+		sha  string
+		held workrefs.Row
+		want string
+	}{
+		"no commit named":    {"", held, "the finish names no commit: try again"},
+		"nothing copied":     {sha, workrefs.Row{Ref: ref}, "its commits are not copied yet: try again"},
+		"no folder recorded": {sha, workrefs.Row{Ref: ref, SHA: sha}, "its commits are not copied yet: try again"},
+		"another commit":     {other, held, "the copy is at " + sha[:10] + " and this finish at " + other[:10] + ": try again"},
+		"ref gone":           {sha, workrefs.Row{Ref: ref + "-gone", SHA: sha, Folder: e.repo}, "is gone from the workspace repository: make a new commit"},
+	} {
+		if why := notCopied(c.sha, c.held); !strings.Contains(why, c.want) {
+			t.Errorf("%s: %q, want %q", name, why, c.want)
+		}
 	}
 }
 

@@ -97,10 +97,10 @@ func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string) (*finis
 	if node != work.Node {
 		return nil, elsewhereRefusal(c.Server().DB, tid, node, work.Node)
 	}
-	sha, repo := heldWork.SHA, heldWork.Folder
-	if work.SHA == "" || sha != work.SHA || repo == "" || strings.TrimSpace(gitrun.Run(repo, "rev-parse", "--verify", "--quiet", heldWork.Ref+"^{commit}").Stdout) != sha {
-		return nil, refusal(fmt.Sprintf("%s: its commits are not copied yet (no direct link)", nodeName(c.Server().DB, node)))
+	if why := notCopied(work.SHA, heldWork); why != "" {
+		return nil, refusal(nodeName(c.Server().DB, node) + ": " + why)
 	}
+	sha, repo := heldWork.SHA, heldWork.Folder
 	branch := named
 	if branch == "" {
 		branch = work.Branch
@@ -114,6 +114,25 @@ func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string) (*finis
 		}
 	}
 	return copy, nil
+}
+
+// notCopied is why the copy held here is not the commit sha the finishing device named, empty when it is. A copy follows the device's
+// report over a direct link alone, and one that failed waits for a new connection or a new commit.
+func notCopied(sha string, held workrefs.Row) string {
+	const again = ": try again in a minute. If it stays so, the copy needs a direct link (not a relay or cellular), " +
+		"and a new commit (git commit --allow-empty) has it copied again"
+	switch {
+	case sha == "":
+		return "the finish names no commit: try again in a minute"
+	case held.SHA == "" || held.Folder == "":
+		return "its commits are not copied yet" + again
+	case held.SHA != sha:
+		return fmt.Sprintf("its commits are not copied yet, the copy is at %.10s and this finish at %.10s%s", held.SHA, sha, again)
+	case strings.TrimSpace(gitrun.Run(held.Folder, "rev-parse", "--verify", "--quiet", held.Ref+"^{commit}").Stdout) != sha:
+		return fmt.Sprintf("the copy of %.10s is gone from the workspace repository: make a new commit (git commit --allow-empty) "+
+			"and try again in a minute", sha)
+	}
+	return ""
 }
 
 // elsewhereRefusal says what an agent on here does about a task kept on kept. Only a device a person chose needs a person: any other
