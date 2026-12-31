@@ -1,6 +1,5 @@
-// The task graph as numbers, no drawing: which tasks are nodes, which wait on which, why each waits, and where each sits. Both apps
-// draw the result (web as DOM SVG, phone with react-native-svg). An arrow goes from the task that holds to the task that waits, so
-// what is done or free sits at the top and what is blocked sinks to the bottom.
+// The task graph as numbers, no drawing: which tasks are nodes, which wait or waited on which, why each waits, and where each sits.
+// An arrow goes from the task that holds or held to the task that waits, finished waits included, so the order of the work stays.
 import dagre from '@dagrejs/dagre';
 import { WAIT_WORDS, waitingOn } from '@handline/app-ui';
 import type { Task } from '@handline/client';
@@ -28,7 +27,8 @@ export interface GraphEdge {
   /** The holder and the waiter. */
   from: number;
   to: number;
-  label: string;
+  /** Why the waiter waits on it; null when the wait is over. */
+  label: string | null;
   points: { x: number; y: number }[];
 }
 export interface TaskGraph {
@@ -49,18 +49,20 @@ export function waitReason(t: Task, me: string, open: ReadonlySet<number>): stri
   return t.block_reason || t.hold_reason || null;
 }
 
-/** The open tasks, and with `closed` the done ones as well, laid out top to bottom along "holds"; `size` sets the boxes' (default
- * NODE_W by NODE_H). */
+/** The open tasks, and with `closed` the done ones as well, laid out top to bottom along every wait recorded between two of them;
+ * `size` sets the boxes' (default NODE_W by NODE_H). */
 export function taskGraph(tasks: readonly Task[], opts: { me: string; closed?: boolean; size?: { w: number; h: number } }): TaskGraph {
   const { w: W, h: H } = opts.size ?? { w: NODE_W, h: NODE_H };
   const list = tasks.filter((t) => opts.closed || !CLOSED.includes(t.state));
   const ids = new Set(list.map((t) => t.id));
   const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: 'TB', nodesep: 24, ranksep: 56, marginx: 16, marginy: 16 });
+  g.setGraph({ rankdir: 'TB', nodesep: 24, ranksep: 32, marginx: 16, marginy: 16 });
   g.setDefaultEdgeLabel(() => ({}));
   for (const t of list) g.setNode(String(t.id), { width: W, height: H });
   const pairs: [number, number][] = [];
-  for (const t of list) for (const h of t.blocked_by ?? []) if (ids.has(h) && h !== t.id) pairs.push([h, t.id]);
+  // A daemon that sends no `waits` still sends the open ones.
+  for (const t of list)
+    for (const h of t.waits?.map((w) => w.task) ?? t.blocked_by ?? []) if (ids.has(h) && h !== t.id) pairs.push([h, t.id]);
   for (const [h, w] of pairs) g.setEdge(String(h), String(w));
   dagre.layout(g);
   const nodes = list.map((t): GraphNode => {
@@ -79,7 +81,8 @@ export function taskGraph(tasks: readonly Task[], opts: { me: string; closed?: b
   });
   const edges = pairs.map(([from, to]): GraphEdge => {
     const e = g.edge(String(from), String(to));
-    return { from, to, label: waitingOn([from]), points: e.points };
+    const open = list.find((t) => t.id === to)!.blocked_by?.includes(from);
+    return { from, to, label: open ? waitingOn([from]) : null, points: e.points };
   });
   const { width = 0, height = 0 } = g.graph();
   return { nodes, edges, width, height };

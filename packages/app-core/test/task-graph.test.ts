@@ -45,6 +45,24 @@ test('closed tasks are out unless asked for, and a closed holder no longer holds
   assert.equal(taskGraph(ts, { me: 'a', closed: true }).nodes.length, 2);
 });
 
+test('a finished wait keeps its arrow and does not read as waiting', () => {
+  const ts = [
+    task(1, { state: 'done' }),
+    task(2, { state: 'doing', blocked_by: [], waits: [{ task: 1, open: false }] }),
+    task(3, { blocked_by: [2], waits: [{ task: 2, open: true }] }),
+  ];
+  const g = taskGraph(ts, { me: 'a', closed: true });
+  assert.deepEqual(
+    g.edges.map((e) => [e.from, e.to, e.label]),
+    [
+      [1, 2, null],
+      [2, 3, 'waiting on T2'],
+    ],
+  );
+  assert.ok(at(g, 1).y < at(g, 2).y);
+  assert.equal(at(g, 2).reason, null);
+});
+
 test('an open request to the founder reads "your turn"', () => {
   const t = task(3, { requests: [{ id: 9, from: 'a', to: 'human', state: 'landed', at: '2026-01-01T00:00:00Z' }] });
   assert.equal(waitReason(t, 'human', new Set([3])), 'your turn');

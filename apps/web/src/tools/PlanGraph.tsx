@@ -10,9 +10,11 @@ import { PanZoom } from '#src/ui/PanZoom.tsx';
 import { Covers } from '#src/tools/coversWord.tsx';
 import { MOST_SUBTASKS } from '#src/tools/planRows.ts';
 
+type Graph = ReturnType<typeof taskGraph>;
+
 const BOX = { w: 200, h: 96 };
 /** The graph's height at 100%, past which it opens fitted. */
-const MAX_H = 360;
+const MAX_H = 480;
 
 export function PlanGraph({ parent, coversOf }: { parent: number; coversOf: (id: number) => number[] | undefined }) {
   const me = useMe();
@@ -35,7 +37,7 @@ export function PlanGraph({ parent, coversOf }: { parent: number; coversOf: (id:
         {g.edges.map((e) => (
           <path
             key={`${e.from}-${e.to}`}
-            d={curve({ nodes: g.nodes, edges: g.edges, from: e.from, to: e.to })}
+            d={curve(g, e)}
             fill="none"
             className="stroke-muted"
             strokeWidth={1}
@@ -71,18 +73,9 @@ function Node({ n, t, covers }: { n: GraphNode; t: Task; covers?: number[] }) {
 
 const xOf = (nodes: GraphNode[], id: number) => nodes.find((n) => n.id === id)!.x;
 
-/** An arrow from the bottom of one box to the top of another, as a soft S. */
-function curve({
-  nodes,
-  edges,
-  from,
-  to,
-}: {
-  nodes: GraphNode[];
-  edges: { from: number; to: number }[];
-  from: number;
-  to: number;
-}): string {
+/** An arrow from the bottom of one box to the top of another, as a soft S; past a row it skips, it runs straight where the layout
+ *  routed it, between that row's cards. */
+function curve({ nodes, edges }: Graph, { from, to, points }: Graph['edges'][number]): string {
   const a = nodes.find((n) => n.id === from)!;
   const b = nodes.find((n) => n.id === to)!;
   // Each arrow leaves its own point on the bottom and lands on its own point on the top, so no two share a stroke.
@@ -95,7 +88,21 @@ function curve({
     .filter((e) => e.to === to)
     .map((e) => e.from)
     .sort((p, q) => xOf(nodes, p) - xOf(nodes, q));
-  const [x1, y1, x2, y2] = [spot(a, outs, to), a.y + a.h, spot(b, ins, from), b.y - 2];
-  const m = (y1 + y2) / 2;
-  return `M${x1} ${y1} C${x1} ${m} ${x2} ${m} ${x2} ${y2}`;
+  let [x, y] = [spot(a, outs, to), a.y + a.h];
+  let d = `M${x} ${y}`;
+  const bend = (nextX: number, nextY: number) => {
+    const m = (y + nextY) / 2;
+    d += ` C${x} ${m} ${nextX} ${m} ${nextX} ${nextY}`;
+    [x, y] = [nextX, nextY];
+  };
+  const skipped = [...new Set(nodes.filter((n) => n.y > a.y && n.y < b.y).map((n) => n.y))].sort((p, q) => p - q);
+  for (const top of skipped) {
+    const middle = top + a.h / 2;
+    const at = points.reduce((best, p) => (Math.abs(p.y - middle) < Math.abs(best.y - middle) ? p : best));
+    bend(at.x, top);
+    y = top + a.h;
+    d += ` V${y}`;
+  }
+  bend(spot(b, ins, from), b.y - 2);
+  return d;
 }
