@@ -143,6 +143,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
     if (s.state !== 'stalled') throw refused({ gate: 'state', reason: `<@${s.fx.name}> is ${s.state}, not stalled` });
     // As the daemon after T9318: it answers once the agent has started, its stall gone.
     s.fx.view = { ...s.fx.view, status: undefined, needs_you: null };
+    delete s.stop;
     if (s.open) script.setState(s, 'running', actor);
     else script.startSession(s, actor, { wake: true });
     return script.accepted(`<@${s.fx.name}>: started`);

@@ -337,6 +337,8 @@ export class ScriptCore {
   }
 
   restartSession(s: Session, actor: Actor, { fresh }: { fresh: boolean }) {
+    if (s.stop?.refuse) throw refused({ gate: 'state', reason: s.stop.refuse });
+    delete s.stop;
     if (s.open) this.stopSession(s, 'close', actor);
     if (fresh) s.sessionId = null;
     return this.startSession(s, actor, { wake: false });

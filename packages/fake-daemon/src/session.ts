@@ -86,6 +86,8 @@ export interface Session {
   jobs?: (Omit<Methods['agent.jobs']['result']['jobs'][number], 'command' | 'stoppable' | 'server'> &
     Partial<Pick<Methods['agent.jobs']['result']['jobs'][number], 'command' | 'stoppable' | 'server'>>)[];
   renamed?: string; // the name agent.rename gave it; its key stays
+  /** The daemon has stopped trying to run it (a Restart ends it): the kind, when it began, and the reason a Restart is refused with, if one is. */
+  stop?: { kind: 'stuck' | 'start' | 'wake' | 'handoff'; since: Timestamp; refuse?: string };
   run?: TerminalRun; // the command run this window was opened for; none for a plain shell or an agent's terminal
 }
 

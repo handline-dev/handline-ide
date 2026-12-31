@@ -652,8 +652,8 @@ export type PendingRequest = {
   first_unread: number | null;
   /** When the row's newest item began to wait on the founder: the row's age and its place, newest first. */
   last_at: Timestamp;
-  /** What the row was made from. A login row follows waiting agents. Other rows use ForYouItem.kind, which with id names the item for NavPrefs.later. A task row with several items takes the one kind says. Absent from a daemon that does not send it. */
-  source?: "task" | "comment" | "prompt" | "proposal" | "machine" | "macos" | "login" | "offline_device";
+  /** What the row was made from. A login row follows waiting agents. A stopped_agent row follows an agent the daemon has stopped trying to run while open work waits on it. Other rows use ForYouItem.kind, which with id names the item for NavPrefs.later. A task row with several items takes the one kind says. Absent from a daemon that does not send it. */
+  source?: "task" | "comment" | "prompt" | "proposal" | "machine" | "macos" | "login" | "offline_device" | "stopped_agent";
   /** ForYouItem.id of that item. Absent from a daemon that does not send it. */
   id?: string;
   /** Who asks; null for the daemon's own warnings. Absent from a daemon that does not send it. */
@@ -683,6 +683,16 @@ export type PendingRequest = {
       task: number;
       from: string;
     }[];
+  };
+  /** The agent and its stop, for a row whose source is stopped_agent. Press session.restart with the agent, once; a refusal's message is one plain line to show as the reason. The row is gone once the agent runs again. */
+  stopped_agent?: {
+    agent: AgentRef;
+    /** stuck: it stopped answering. start, wake, handoff: it did not start. */
+    kind: "stuck" | "start" | "wake" | "handoff";
+    /** When the stop began. */
+    since: Timestamp;
+    /** The open tasks that wait on it and would go on if it ran. */
+    tasks: number[];
   };
   /** Agents with work waiting for this login, for a row whose source is login. */
   agents?: AgentRef[];

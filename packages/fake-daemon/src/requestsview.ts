@@ -2,6 +2,7 @@
 import type { Proposal, RequestsViewRow, Task } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
 import { loginRequests } from '#src/loginneeds.ts';
+import { stoppedRequests } from '#src/stoppedagents.ts';
 import { offlineRequests } from '#src/offlinerequests.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { inProgress } from '#src/requestprogress.ts';
@@ -86,9 +87,11 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>, person: 
   };
   const pending = split(d, person);
   const rows = pending.answer.map((r) => row(r));
-  const turn = [...rows.filter((r) => r.need !== 'alert' && r.need !== 'running'), ...loginRequests(d.sessions.values(), person)].sort(
-    (a, b) => b.last_at.localeCompare(a.last_at),
-  );
+  const turn = [
+    ...rows.filter((r) => r.need !== 'alert' && r.need !== 'running'),
+    ...loginRequests(d.sessions.values(), person),
+    ...stoppedRequests(d, person, rows),
+  ].sort((a, b) => b.last_at.localeCompare(a.last_at));
   const alerts = rows.filter((r) => r.need === 'alert');
   const running = rows.filter((r) => r.need === 'running');
   const put = pending.later.map((r) => row(r, r.later));

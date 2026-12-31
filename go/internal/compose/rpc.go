@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/lifecycle"
+	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/taskboard/rulesfold"
 )
 
@@ -266,7 +267,25 @@ func (c controls) Close(call sessionrpc.Call, agent string, fresh bool) (bool, s
 }
 
 func (c controls) Restart(call sessionrpc.Call, agent string, fresh, force bool) (bool, string, error) {
-	return c.lc.Manager.RestartAgent(agent, c.status(agent), lifecycle.RestartOpts{Fresh: fresh, Force: force, Person: call.Person, By: call.By, Cause: "restart"})
+	ok, said, err := c.lc.Manager.RestartAgent(agent, c.status(agent), lifecycle.RestartOpts{Fresh: fresh, Force: force, Person: call.Person, By: call.By, Cause: "restart"})
+	if !ok && err == nil {
+		said = restartRefusal(c.lc.Manager.Q, said)
+	}
+	return ok, said, err
+}
+
+// restartRefusal is a refused restart's reason as one plain line: a machine that cannot be reached is "<name> is offline".
+func restartRefusal(q db.Q, said string) string {
+	if !strings.Contains(said, "is not linked to this main computer") {
+		return said
+	}
+	machine := "its machine"
+	if m := onNode.FindStringSubmatch(said); m != nil {
+		if n, _ := db.NodeName(q, m[1], sysres.MachineName()); n != "" {
+			machine = n
+		}
+	}
+	return machine + " is offline"
 }
 
 func (c controls) Compact(call sessionrpc.Call, agent string) (bool, string, error) {

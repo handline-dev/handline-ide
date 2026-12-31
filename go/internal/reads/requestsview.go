@@ -72,7 +72,12 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 		return nil, err
 	}
 	turn = append(turn, loginRows...)
-	if len(loginRows) > 0 {
+	stopped, err := e.stoppedAgentRows(turn, loginRows)
+	if err != nil {
+		return nil, err
+	}
+	turn = append(turn, stopped...)
+	if len(loginRows)+len(stopped) > 0 {
 		sort.SliceStable(turn, func(i, j int) bool { return turn[i]["last_at"].(string) > turn[j]["last_at"].(string) })
 	}
 	fresh, err := e.decidedNew(time.Now().Unix())

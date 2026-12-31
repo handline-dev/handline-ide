@@ -2466,9 +2466,10 @@
        "machine",
        "macos",
        "login",
-       "offline_device"
+       "offline_device",
+       "stopped_agent"
       ],
-      "description": "What the row was made from. A login row follows waiting agents. Other rows use ForYouItem.kind, which with id names the item for NavPrefs.later. A task row with several items takes the one kind says. Absent from a daemon that does not send it."
+      "description": "What the row was made from. A login row follows waiting agents. A stopped_agent row follows an agent the daemon has stopped trying to run while open work waits on it. Other rows use ForYouItem.kind, which with id names the item for NavPrefs.later. A task row with several items takes the one kind says. Absent from a daemon that does not send it."
      },
      "id": {
       "type": "string",
@@ -2561,6 +2562,17 @@
        }
       },
       "required": ["node", "since", "tasks"]
+     },
+     "stopped_agent": {
+      "type": "object",
+      "description": "The agent and its stop, for a row whose source is stopped_agent. Press session.restart with the agent, once; a refusal's message is one plain line to show as the reason. The row is gone once the agent runs again.",
+      "properties": {
+       "agent": {"type": "string", "x-ref": "agent"},
+       "kind": {"type": "string", "enum": ["stuck", "start", "wake", "handoff"], "description": "stuck: it stopped answering. start, wake, handoff: it did not start."},
+       "since": {"$ref": "#/components/schemas/Timestamp", "description": "When the stop began."},
+       "tasks": {"type": "array", "items": {"type": "integer"}, "description": "The open tasks that wait on it and would go on if it ran."}
+      },
+      "required": ["agent", "kind", "since", "tasks"]
      },
      "agents": {
       "type": "array",
