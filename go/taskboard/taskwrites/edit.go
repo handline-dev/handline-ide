@@ -94,7 +94,7 @@ type change struct {
 
 // undeliverable is why task t cannot be moved to agent to, or "": the move asks to on behalf of whoever asked the old owner, or the
 // tick does as whoever queued it, and with no edge from them to to that ask is denied and the task sits unread (the supervisor's sendMovedTask).
-func undeliverable(tx *sql.Tx, t *task, to, home string) (string, error) {
+func undeliverable(tx *sql.Tx, t *task, to, home, by string) (string, error) {
 	asker := t.QueuedBy.String
 	live, err := db.LiveDelivery(tx, t.ID, t.Acting)
 	if err != nil {
@@ -103,6 +103,7 @@ func undeliverable(tx *sql.Tx, t *task, to, home string) (string, error) {
 	if live != nil {
 		asker = live.Requester
 	}
+	asker = db.MoveRequester(asker, t.QueuedBy.String, by)
 	if asker == "" || asker == to {
 		return "", nil
 	}
@@ -156,7 +157,7 @@ func editTask(tx *sql.Tx, tid int64, by string, home string, owner, reporter, ti
 	}
 	reshape := title != nil || priority != nil || estimate != nil || timeoutS != nil || body != nil || evidence != nil
 	if owner != nil && *owner != t.Owner && !actor.IsPerson(*owner) {
-		if why, err := undeliverable(tx, t, *owner, home); err != nil || why != "" {
+		if why, err := undeliverable(tx, t, *owner, home, by); err != nil || why != "" {
 			return why, "", err
 		}
 	}

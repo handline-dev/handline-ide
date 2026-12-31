@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
@@ -413,6 +414,47 @@ func TestATaskTypedBehindTheHeadIsStartedWhenTheHeadEnds(t *testing.T) {
 	r.must(err)
 	if typed := r.named(strings.Join(r.term.typed, "\n")); !strings.Contains(typed, "is your task now") {
 		t.Fatalf("the next task was never started: %q", typed)
+	}
+}
+
+func TestMovedDaemonDeliveryUsesTheQueuedRequester(t *testing.T) {
+	r := newRig(t)
+	teamtest.Seed(t, r.home, "alice/worker")
+	old, target, asker := r.k("bob"), r.k("alice/worker"), r.k("alice")
+	rid := r.task(old, asker, "work")
+	tasks, err := db.TasksForRequest(r.DB, rid)
+	r.must(err)
+	_, err = r.exec("UPDATE board_requests SET requester = 'sys' WHERE id = ?", rid)
+	r.must(err)
+	_, err = r.exec("UPDATE tasks SET owner = ? WHERE id = ?", target, tasks[0].ID)
+	r.must(err)
+	r.sendMovedTask(r.DB, tasks[0].ID, old, asker)
+	row, err := db.GetTask(r.DB, tasks[0].ID)
+	r.must(err)
+	if row.Acting != target {
+		t.Fatalf("owner: %s", row.Acting)
+	}
+	live, err := db.LiveDelivery(r.DB, tasks[0].ID, target)
+	r.must(err)
+	if live == nil || live.Requester != asker {
+		t.Fatalf("moved delivery: %+v", live)
+	}
+}
+
+func TestMovingAnUnsentDaemonQueuedTaskUsesTheCaller(t *testing.T) {
+	r := newRig(t)
+	old, target, caller := r.k("bob"), r.k("alice"), r.k("alice")
+	tid, err := db.NewTask(r.DB, "work", old, caller, 0, db.DefaultPriority, "", 0, "")
+	r.must(err)
+	_, err = db.SetTaskQueued(r.DB, tid, db.NoticeRequester)
+	r.must(err)
+	_, err = r.exec("UPDATE tasks SET owner = ? WHERE id = ?", target, tid)
+	r.must(err)
+	r.sendMovedTask(r.DB, tid, old, caller)
+	row, err := db.GetTask(r.DB, tid)
+	r.must(err)
+	if row.QueuedBy.String != caller {
+		t.Fatalf("queued by %q", row.QueuedBy.String)
 	}
 }
 

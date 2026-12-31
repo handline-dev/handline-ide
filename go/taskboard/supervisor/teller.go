@@ -348,7 +348,7 @@ func (e *Env) sendMovedTask(q db.Q, tid int64, old, by string) {
 		e.typeSay(q, old, fmt.Sprintf("T%d moved to %s by %s - stop work on it", tid, addr.Ref(owner), addr.Ref(by)), db.News("task moved"))
 	}
 	if len(taken) > 0 && !actor.IsPerson(owner) {
-		asker := taken[0].Requester
+		asker := db.MoveRequester(taken[0].Requester, row.QueuedBy.String, by)
 		if asker != owner { // given to the one who asked: advance starts it as its own below
 			out, err := e.Ask(q, AskIn{Target: owner, Body: taken[0].Body, Requester: asker, Kind: "task", OnBehalfOf: true,
 				Forward: Forward{Task: tid, Carries: db.ForwardResend, From: taken[0].ID}})
@@ -364,6 +364,8 @@ func (e *Env) sendMovedTask(q db.Q, tid int64, old, by string) {
 			e.noteRefusal(q, owner, tid, msg, nil)
 		}
 		must(db.SetTaskQueued(q, tid, asker)) // the tick tries again, with the title
+	} else if row.QueuedBy.String == db.NoticeRequester {
+		check(db.ReplaceSystemQueueRequester(q, tid, by))
 	}
 	if changed, _, err := e.AdvanceCurrentTask(q, owner); err != nil {
 		panic(dbFailure{err})

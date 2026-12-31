@@ -8,6 +8,34 @@ import (
 	"github.com/handline/handline/go/kit/sqltext"
 )
 
+func TestMoveOfDaemonDeliveryUsesQueuedRequesterOrCaller(t *testing.T) {
+	for _, tc := range []struct {
+		name, queued, caller, target string
+		allowed                      bool
+	}{
+		{"same workspace", "crew/asker", "manager", "crew/mate", true},
+		{"no queued requester", "", "crew/asker", "crew/mate", true},
+		{"different workspace", "ops/hand", "manager", "crew/mate", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			database, home, mk := discardEnvHome(t)
+			queued := tc.queued
+			if queued != "" {
+				queued = teamtest.Key(t, home, queued)
+			}
+			caller := teamtest.Key(t, home, tc.caller)
+			target := teamtest.Key(t, home, tc.target)
+			execArgs(t, database, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'work', 'worker', 'manager', 1, NULLIF(?, ''))", queued)
+			exec(t, database, "INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'sys', 'worker', 'brief', 'queued', 'task', 10, 1)",
+				"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)")
+			result := call(t, mk(caller, &fakeTeller{}), fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"task.edit","params":{"task":1,"owner":%q,"request_id":"move"}}`, target))[0]
+			if (result["result"] != nil) != tc.allowed {
+				t.Fatalf("move: %v", result)
+			}
+		})
+	}
+}
+
 func TestEditChangesATaskInOneTransactionAndLeavesTheTellingToTheTeller(t *testing.T) {
 	t.Parallel()
 	db, home, mk := discardEnvHome(t)
