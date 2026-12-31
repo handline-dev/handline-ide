@@ -342,7 +342,7 @@ func Start(cfg Config) (*Runner, error) {
 	r.turns.OnEnd(r.sessionPid, nil)
 	r.turns.OnChange(r.tellTurn)
 	r.hooks = &hooks.Recorder{Home: cfg.Home, Log: cfg.Log, Turns: r.turns, BeforeForward: r.observeLoginHook, Forward: r.sendHook}
-	r.hooks.Limits = runnerLimits{team.HooklessLimits{Home: cfg.AccountsHome}}
+	r.hooks.FailedTurns = runnerTurns{team.HooklessAccounts{Home: cfg.AccountsHome}}
 	if cfg.AccountsHome != cfg.Home {
 		lendLogins(cfg.AccountsHome)
 	}
@@ -1764,17 +1764,17 @@ func (r *Runner) drainSpool() {
 		if _, err := r.hooks.Ingest(); err != nil && !errors.Is(err, hooks.ErrUnreached) {
 			r.cfg.Log("runner: the hook spool: %v", err)
 		}
-		if err := r.hooks.NoteLimitStops(); err != nil {
-			r.cfg.Log("runner: limit stops: %v", err)
+		if err := r.hooks.NoteFailedTurns(); err != nil {
+			r.cfg.Log("runner: failed turns: %v", err)
 		}
 	}
 }
 
-// runnerLimits is hooks.Recorder's Limits for the sessions of Home's accounts: the account is the one whose folder holds the transcript.
-type runnerLimits struct{ team.HooklessLimits }
+// runnerTurns is hooks.Recorder's FailedTurns for the sessions of Home's accounts: the account is the one whose folder holds the transcript.
+type runnerTurns struct{ team.HooklessAccounts }
 
-func (l runnerLimits) LimitStop(_, transcript string) (agent.LimitStop, bool) {
-	return l.HooklessLimits.LimitStop(accountOf(l.Home, transcript), transcript)
+func (l runnerTurns) FailedTurn(_, transcript string) (agent.FailedTurn, bool) {
+	return l.HooklessAccounts.FailedTurn(accountOf(l.Home, transcript), transcript)
 }
 
 // accountOf is the account whose folder under home holds path, "" when none does. A home with no accounts table (a lent machine)

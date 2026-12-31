@@ -93,6 +93,14 @@ func (h *Healer) stuck(q db.Q, agent string, now int64) (*trouble, error) {
 		if err != nil {
 			return nil, err
 		}
+		// A failed turn that left its agent RUNNING is one another try may pass: the ladder starts at once.
+		failed, err := turnMayPass(q, agent)
+		if err != nil {
+			return nil, err
+		}
+		if failed && !closed && row.Terminal.String != "" {
+			return &trouble{what: "its turn ended on an error"}, nil
+		}
 		mins, hung := verdict.Silent(true, last, closed, row.Terminal.String != "", now)
 		if !hung {
 			return nil, nil
@@ -122,6 +130,17 @@ func (h *Healer) stuck(q db.Q, agent string, now int64) (*trouble, error) {
 		return &trouble{what: fmt.Sprintf("message %s has not been delivered for %dm", r.Ref, (now-r.TS)/60), rid: r.ID}, nil
 	}
 	return nil, nil
+}
+
+// turnMayPass is whether the agent's newest turn ended on an error another try may pass (the event's may_pass) and nothing has
+// started since: by the events' order, as a prompt can fall in the failure's own second.
+func turnMayPass(q db.Q, agent string) (bool, error) {
+	failure, payload, found, err := db.LastEvent(q, agent, "StopFailure")
+	if err != nil || !found || payload["may_pass"] != true {
+		return false, err
+	}
+	since, _, err := db.LastActivityID(q, agent, []string{"SessionStart", "UserPromptSubmit", "Stop"})
+	return since < failure, err
 }
 
 // Sweep takes each stuck agent one step up its ladder, and forgets the ladder of one that has gone QuietS without trouble.
@@ -181,14 +200,11 @@ func (h *Healer) heal(q db.Q, agent string, now int64) error {
 	return nil
 }
 
-// calm is an agent with a ladder and no trouble now: healed is noted once, and the ladder forgotten after QuietS.
+// calm is an agent with a ladder and no trouble now: the ladder is forgotten after QuietS.
 func (h *Healer) calm(q db.Q, agent string, step, quiet, now int64) error {
 	if quiet == 0 {
 		if step < cardStep {
 			h.logf("%s: healed after step %d (%s)", agent, step, stepNames[step])
-			if _, err := db.AddEvent(q, agent, "healed", db.KV{K: "step", V: step}); err != nil {
-				return err
-			}
 		}
 		return db.SetCursor(q, quietKey(agent), now)
 	}

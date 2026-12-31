@@ -16,9 +16,14 @@ const (
 	StuckHandoff StuckKind = "handoff"
 	// StuckStuck is the healer out of steps: the agent stays hung or unreached after a retry, a restart and a relaunch.
 	StuckStuck StuckKind = "stuck"
+	// StuckModel is a turn refused because its CLI or its login has no such model: the same start would be refused again.
+	StuckModel StuckKind = "model"
 )
 
-var stuckKinds = map[StuckKind]bool{StuckTrust: true, StuckDialog: true, StuckStart: true, StuckWake: true, StuckLogin: true, StuckHandoff: true, StuckStuck: true}
+// ModelNotFound is the StopFailure error of a turn refused for a model the CLI or its login does not have.
+const ModelNotFound = "model_not_found"
+
+var stuckKinds = map[StuckKind]bool{StuckTrust: true, StuckDialog: true, StuckStart: true, StuckWake: true, StuckLogin: true, StuckHandoff: true, StuckStuck: true, StuckModel: true}
 
 // ParseStuckKind is the kind a stored word names, StuckNone for none or a word it does not know.
 func ParseStuckKind(s string) StuckKind {
@@ -35,7 +40,7 @@ func (k StuckKind) Title() string {
 		return "Waiting for folder trust"
 	case StuckDialog:
 		return "Stuck at a start-up dialog"
-	case StuckStart:
+	case StuckStart, StuckModel:
 		return "Won't start"
 	case StuckWake:
 		return "Woke but didn't start"
@@ -53,9 +58,9 @@ func (k StuckKind) NeedsPerson() bool {
 }
 
 // Immediate is whether the stop needs a person at once, with no tries first: a dialog or trust prompt only a person answers, a login
-// or credits stop that only the account's own return ends, and the healer's last rung, which is its own tries already.
+// or credits stop that only the account's own return ends, a model its start cannot have, and the healer's last rung, which is its own tries already.
 func (k StuckKind) Immediate() bool {
-	return k == StuckTrust || k == StuckDialog || k == StuckLogin || k == StuckStuck
+	return k == StuckTrust || k == StuckDialog || k == StuckLogin || k == StuckStuck || k == StuckModel
 }
 
 // MaxTries is how many tries of one stop fail before a person is needed: below it the stop reads "Retrying (n/3)".

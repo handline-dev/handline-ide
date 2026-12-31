@@ -820,8 +820,8 @@ func (d *Daemon) ingestSpool() {
 	if _, err := d.hooks.Ingest(); err != nil {
 		d.cfg.Log("  spool: %v", err)
 	}
-	if err := d.hooks.NoteLimitStops(); err != nil {
-		d.cfg.Log("  limit stops: %v", err)
+	if err := d.hooks.NoteFailedTurns(); err != nil {
+		d.cfg.Log("  failed turns: %v", err)
 	}
 }
 

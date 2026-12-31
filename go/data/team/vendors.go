@@ -98,20 +98,20 @@ func AccountLimits(home, acct string) (agent.Limits, bool) {
 	return m.Limits(dir)
 }
 
-// HooklessLimits reads, for the accounts of home, the turns a CLI ends on a usage limit without a hook (agent.HooklessLimit).
-type HooklessLimits struct{ Home string }
+// HooklessAccounts reads, for the accounts of home, the turns a CLI ends on an error without a hook (agent.HooklessTurns).
+type HooklessAccounts struct{ Home string }
 
-func (h HooklessLimits) reader(acct string) (agent.HooklessLimit, bool) {
-	r, ok := facts(AccountVendor(h.Home, acct)).(agent.HooklessLimit)
+func (h HooklessAccounts) reader(acct string) (agent.HooklessTurns, bool) {
+	r, ok := facts(AccountVendor(h.Home, acct)).(agent.HooklessTurns)
 	return r, ok
 }
 
-func (h HooklessLimits) Hookless(acct string) bool {
+func (h HooklessAccounts) Hookless(acct string) bool {
 	_, ok := h.reader(acct)
 	return ok
 }
 
-func (h HooklessLimits) Transcript(acct, session string) string {
+func (h HooklessAccounts) Transcript(acct, session string) string {
 	r, ok := h.reader(acct)
 	dir, err := AccountConfigDir(h.Home, acct)
 	if !ok || err != nil {
@@ -120,12 +120,12 @@ func (h HooklessLimits) Transcript(acct, session string) string {
 	return r.Transcript(dir, session)
 }
 
-func (h HooklessLimits) LimitStop(acct, transcript string) (agent.LimitStop, bool) {
+func (h HooklessAccounts) FailedTurn(acct, transcript string) (agent.FailedTurn, bool) {
 	r, ok := h.reader(acct)
 	if !ok || transcript == "" {
-		return agent.LimitStop{}, false
+		return agent.FailedTurn{}, false
 	}
-	return r.LimitStop(transcript)
+	return r.FailedTurn(transcript)
 }
 
 // OneAccountPerSeat is whether the vendor's terms keep a session on its account at a limit (agent.OneAccountPerSeat).

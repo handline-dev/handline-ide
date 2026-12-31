@@ -10,18 +10,18 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/codex"
 )
 
-// codexLimits is a LimitReader over codex's own, each codex account's session s1 kept at the path it maps to.
-type codexLimits map[string]string
+// codexLimits is a TurnReader over codex's own, each codex account's session s1 kept at the path it maps to.
+type codexTurns map[string]string
 
-func (c codexLimits) Hookless(acct string) bool { return c[acct] != "" }
-func (c codexLimits) Transcript(acct, session string) string {
+func (c codexTurns) Hookless(acct string) bool { return c[acct] != "" }
+func (c codexTurns) Transcript(acct, session string) string {
 	if session != "s1" {
 		return ""
 	}
 	return c[acct]
 }
-func (codexLimits) LimitStop(_, transcript string) (agent.LimitStop, bool) {
-	return codex.Account{}.LimitStop(transcript)
+func (codexTurns) FailedTurn(_, transcript string) (agent.FailedTurn, bool) {
+	return codex.Account{}.FailedTurn(transcript)
 }
 
 // A codex turn refused at the limit fires no hook: its StopFailure is read from the transcript the session's start named, recorded once
@@ -36,7 +36,7 @@ func TestACodexTurnRefusedAtTheLimitIsRecordedAsTheWall(t *testing.T) {
 	if err := os.WriteFile(rollout, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h.Limits = codexLimits{"cx": rollout}
+	h.FailedTurns = codexTurns{"cx": rollout}
 	const ended = int64(1797207906)
 	if err := h.apply("w", "UserPromptSubmit", map[string]any{}, "p0", ended-100); err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestACodexTurnRefusedAtTheLimitIsRecordedAsTheWall(t *testing.T) {
 	const walls = "SELECT COUNT(*) FROM events WHERE agent = 'w' AND kind = 'StopFailure' AND ts = ? AND json_extract(payload, '$.error') = 'rate_limit' " +
 		"AND json_extract(payload, '$.limit') LIKE '%usage limit%'"
 	for range 2 {
-		if err := h.NoteLimitStops(); err != nil {
+		if err := h.NoteFailedTurns(); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -62,7 +62,7 @@ func TestACodexTurnRefusedAtTheLimitIsRecordedAsTheWall(t *testing.T) {
 		t.Fatalf("%d walls recorded, want 1", n)
 	}
 	// a day on, the applied id is gone: only the turn since keeps the wall from being recorded again
-	if _, err := h.DB.Exec("DELETE FROM events WHERE kind = 'StopFailure'; DELETE FROM hook_applied WHERE request_id LIKE 'limit-stop:%'"); err != nil {
+	if _, err := h.DB.Exec("DELETE FROM events WHERE kind = 'StopFailure'; DELETE FROM hook_applied WHERE request_id LIKE 'failed-turn:%'"); err != nil {
 		t.Fatal(err)
 	}
 	later := time.Now().Add(time.Minute) // the transcript is written again, so it is read again
@@ -72,7 +72,7 @@ func TestACodexTurnRefusedAtTheLimitIsRecordedAsTheWall(t *testing.T) {
 	if err := h.apply("w", "UserPromptSubmit", map[string]any{}, "p2", ended+5); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.NoteLimitStops(); err != nil {
+	if err := h.NoteFailedTurns(); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, h.DB, "SELECT COUNT(*) FROM events WHERE kind = 'StopFailure'"); n != 0 {
@@ -99,7 +99,7 @@ func TestARunnerForwardsACodexTurnRefusedAtTheLimit(t *testing.T) {
 	}
 	var got []sent
 	away := false
-	h := &Recorder{Home: home, Log: func(string, ...any) {}, Limits: codexLimits{}, Forward: func(_, kind string, data map[string]any, rid string, at int64) (string, error) {
+	h := &Recorder{Home: home, Log: func(string, ...any) {}, FailedTurns: codexTurns{}, Forward: func(_, kind string, data map[string]any, rid string, at int64) (string, error) {
 		if away {
 			return "", ErrUnreached
 		}
@@ -115,7 +115,7 @@ func TestARunnerForwardsACodexTurnRefusedAtTheLimit(t *testing.T) {
 	}
 	away = true
 	for range 2 {
-		if err := h.NoteLimitStops(); err != nil {
+		if err := h.NoteFailedTurns(); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -130,7 +130,7 @@ func TestARunnerForwardsACodexTurnRefusedAtTheLimit(t *testing.T) {
 	if err := os.Chtimes(rollout, later, later); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.NoteLimitStops(); err != nil {
+	if err := h.NoteFailedTurns(); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 3 {
@@ -138,7 +138,7 @@ func TestARunnerForwardsACodexTurnRefusedAtTheLimit(t *testing.T) {
 	}
 	w := got[2]
 	if w.kind != "StopFailure" || w.at != ended || w.data["error"] != "rate_limit" || w.data["session_id"] != "s1" ||
-		w.rid != limitStopPrefix+"01a271f0-5970-7ec2-9593-688af204d2d5" {
+		w.rid != failedTurnPrefix+"01a271f0-5970-7ec2-9593-688af204d2d5" {
 		t.Fatalf("the wall forwarded as %+v", w)
 	}
 }
@@ -158,7 +158,7 @@ func TestARunnerReadsTheTranscriptAnyEventNames(t *testing.T) {
 			t.Fatal(err)
 		}
 		walls := 0
-		h := &Recorder{Home: home, Log: func(string, ...any) {}, Limits: codexLimits{}, Forward: func(_, kind string, _ map[string]any, _ string, _ int64) (string, error) {
+		h := &Recorder{Home: home, Log: func(string, ...any) {}, FailedTurns: codexTurns{}, Forward: func(_, kind string, _ map[string]any, _ string, _ int64) (string, error) {
 			if kind == "StopFailure" {
 				walls++
 			}
@@ -167,7 +167,7 @@ func TestARunnerReadsTheTranscriptAnyEventNames(t *testing.T) {
 		if err := h.apply("w", "UserPromptSubmit", map[string]any{"session_id": "s1", "transcript_path": rollout}, "p1", after); err != nil {
 			t.Fatal(err)
 		}
-		if err := h.NoteLimitStops(); err != nil {
+		if err := h.NoteFailedTurns(); err != nil {
 			t.Fatal(err)
 		}
 		if walls != want {

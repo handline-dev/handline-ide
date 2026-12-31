@@ -4,17 +4,19 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/agentctl/verdict"
 )
 
 var (
 	_ agent.LocalMeter        = Account{}
-	_ agent.HooklessLimit     = Account{}
+	_ agent.HooklessTurns     = Account{}
 	_ agent.OneAccountPerSeat = Account{}
 )
 
@@ -72,12 +74,9 @@ type rateWindow struct {
 	ResetsAt      int64   `json:"resets_at"`
 }
 
-// usageLimitExceeded is the codex_error_info of a turn the vendor refused for the account's usage limit. Such a turn fires no Stop hook.
-const usageLimitExceeded = "usage_limit_exceeded"
-
-// LimitStop is the transcript's last turn when it ended on the usage limit: its task_complete carries the error.
-func (Account) LimitStop(transcript string) (agent.LimitStop, bool) {
-	var stop agent.LimitStop
+// FailedTurn is the transcript's last turn when it ended on an error: its task_complete carries it. Such a turn fires no Stop hook.
+func (Account) FailedTurn(transcript string) (agent.FailedTurn, bool) {
+	var turn agent.FailedTurn
 	var hit bool
 	lastLine(transcript, func(line []byte) bool {
 		if !bytes.Contains(line, []byte(`"task_complete"`)) {
@@ -91,24 +90,54 @@ func (Account) LimitStop(transcript string) (agent.LimitStop, bool) {
 				TurnID      string `json:"turn_id"`
 				CompletedAt int64  `json:"completed_at"`
 				Error       *struct {
-					Message string `json:"message"`
-					Info    any    `json:"codex_error_info"`
+					Message string          `json:"message"`
+					Info    json.RawMessage `json:"codex_error_info"`
 				} `json:"error"`
 			} `json:"payload"`
 		}
 		if json.Unmarshal(line, &rec) != nil || rec.Type != "event_msg" || rec.Payload.Type != "task_complete" {
 			return false
 		}
-		if e := rec.Payload.Error; e != nil && e.Info == usageLimitExceeded && rec.Payload.TurnID != "" {
+		if e := rec.Payload.Error; e != nil && rec.Payload.TurnID != "" {
 			at := rec.Payload.CompletedAt
 			if at == 0 {
 				at = rec.Timestamp.Unix()
 			}
-			stop, hit = agent.LimitStop{TurnID: rec.Payload.TurnID, At: at, Why: e.Message}, true
+			turn, hit = agent.FailedTurn{TurnID: rec.Payload.TurnID, At: at, Why: e.Message}, true
+			turn.Error, turn.MayPass = errorName(e.Info)
 		}
 		return true
 	})
-	return stop, hit
+	return turn, hit
+}
+
+// errorName is a codex_error_info as a StopFailure names it, and whether another try may pass it. The info is a word, or for a
+// failed request an object naming the HTTP status. A word not known here may pass.
+func errorName(info json.RawMessage) (name string, mayPass bool) {
+	var word string
+	if json.Unmarshal(info, &word) != nil {
+		var failed map[string]struct {
+			Status int `json:"http_status_code"`
+		}
+		if json.Unmarshal(info, &failed) == nil {
+			for _, f := range failed {
+				if f.Status == http.StatusUnauthorized {
+					word = "unauthorized"
+				}
+			}
+		}
+	}
+	switch word {
+	case "usage_limit_exceeded":
+		return "rate_limit", false
+	case "model_not_found":
+		return verdict.ModelNotFound, false
+	case "unauthorized":
+		return "authentication_failed", false
+	case "server_overloaded":
+		return "overloaded", true
+	}
+	return "server_error", true
 }
 
 // Transcript is the rollout of session sessionID under configDir: codex names the file for the session.

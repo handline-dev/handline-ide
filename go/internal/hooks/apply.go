@@ -36,7 +36,7 @@ var endsWait = set("UserPromptSubmit", "Stop", "StopFailure", "SessionStart", "S
 
 // allowlist is, per event, the stdin fields worth keeping.
 var allowlist = []string{"session_id", "hook_event_name", "source", "reason", "cwd", "prompt_length", "transcript_path",
-	"model", "trigger", "tool_name", "error", "error_details", "notification_type", "background_tasks"}
+	"model", "trigger", "tool_name", "error", "error_details", "notification_type", "background_tasks", mayPass}
 
 // bgTasksKept is how many of a Stop's background_tasks are stored, and bgTaskFields what of each: never the command, which can hold a secret.
 const bgTasksKept = 20
@@ -369,7 +369,7 @@ func markActivity(tx *sql.Tx, agent, event string, payload map[string]any) error
 			return nil // already correct; do not rewrite on every prompt
 		}
 		return setState(tx, agent, rowstate.Running, "working")
-	case event == "StopFailure" && row.found && row.state == rowstate.Running:
+	case event == "StopFailure" && row.found && row.state == rowstate.Running && payload[mayPass] != true:
 		// The turn ended on an error (out of usage, the API unreachable): nothing runs, and an idle agent with work is woken.
 		if payload["limit"] != nil && payload["limit"] != "" {
 			return setState(tx, agent, rowstate.Idle, "at its usage limit: "+cut(fmt.Sprint(payload["limit"]), 80))

@@ -23,8 +23,9 @@ const loginStallWords = "no other account can take it"
 const RepeatN = 4
 
 // passing are the errors that never stall an account: rate_limit has the limit path, server_error and overloaded hit every account alike, and
-// invalid_request and max_output_tokens are the turn's own. Any other error stalls the account once it repeats RepeatN times.
-var passing = map[string]bool{"rate_limit": true, "server_error": true, "overloaded": true, "invalid_request": true, "max_output_tokens": true}
+// invalid_request and max_output_tokens are the turn's own, and model_not_found stops its own agent. Any other error stalls the account once it repeats RepeatN times.
+var passing = map[string]bool{"rate_limit": true, "server_error": true, "overloaded": true, "invalid_request": true, "max_output_tokens": true,
+	verdict.ModelNotFound: true}
 
 // Login moves agents off an account that cannot be used, for every error that makes an account unusable: the CLI's own StopFailure
 // is the witness, so a structured session needs no terminal. A zero Login does nothing.

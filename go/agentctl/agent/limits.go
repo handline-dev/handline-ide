@@ -18,11 +18,15 @@ type LimitWindow struct {
 	Reset   int64
 }
 
-// LimitStop is a turn that ended on a usage limit: its id, when it ended (unix seconds) and the CLI's own words.
-type LimitStop struct {
+// FailedTurn is a turn that ended on an error: its id, when it ended (unix seconds) and the CLI's own words.
+type FailedTurn struct {
 	TurnID string
 	At     int64
 	Why    string
+	// Error names it as a StopFailure hook would (rate_limit, model_not_found, authentication_failed, overloaded, server_error).
+	Error string
+	// MayPass is that another try may not hit it again, as the network's or the vendor's own trouble.
+	MayPass bool
 }
 
 // LocalMeter is an Account whose CLI writes its account's limits into its own files, so they are read there and no process is asked.
@@ -31,12 +35,12 @@ type LocalMeter interface {
 	Limits(configDir string) (l Limits, ok bool)
 }
 
-// HooklessLimit is an Account whose CLI fires no hook for a turn that ends on a usage limit: the turn's end is read from the session's
+// HooklessTurns is an Account whose CLI fires no hook for a turn that ends on an error: the turn's end is read from the session's
 // transcript, which Transcript finds under the account's config dir ("" when there is none). ok is false when its last turn did not end
 // on one.
-type HooklessLimit interface {
+type HooklessTurns interface {
 	Transcript(configDir, sessionID string) string
-	LimitStop(transcript string) (s LimitStop, ok bool)
+	FailedTurn(transcript string) (s FailedTurn, ok bool)
 }
 
 // OneAccountPerSeat is an Account whose vendor's terms forbid moving a session to another account of its own to get past a limit.

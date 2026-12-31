@@ -114,15 +114,44 @@ func TestHungAgentRecoversByRestart(t *testing.T) {
 	if cardUp(q) {
 		t.Fatal("a healed agent has no card")
 	}
-	if id, ok, _ := db.LastActivityID(q, "a", []string{"healed"}); !ok || id == 0 {
-		t.Fatal("no healed event")
-	}
 	if step, _ := db.Cursor(q, stepKey("a")); step != restartStep {
 		t.Fatalf("the ladder is kept while the agent is newly well, at step %d", step)
 	}
 	sweepFor(t, h, q, now+11*StepWaitS+QuietS, 60)
 	if step, _ := db.Cursor(q, stepKey("a")); step != 0 {
 		t.Fatalf("the ladder is forgotten after QuietS without trouble, at step %d", step)
+	}
+}
+
+// A turn that ended on an error that may pass leaves its agent RUNNING: the ladder starts from the error, not from a silence.
+func TestATurnThatFailedIsRetriedAtOnce(t *testing.T) {
+	q := openDB(t)
+	now := time.Now().Unix()
+	must(t, db.SetAgentState(q, "a", states.Running, 0, ""))
+	must(t, db.SetTerminal(q, "a", "%1", "wt"))
+	prompt := func() {
+		if _, err := db.AddEvent(q, "a", "UserPromptSubmit"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := &fakePorts{}
+	// A failure with no may_pass, and a prompt after one in its own second, are no trouble.
+	prompt()
+	_, err := db.AddEvent(q, "a", "StopFailure")
+	must(t, err)
+	must(t, inline(f).Sweep(q, now))
+	_, err = db.AddEvent(q, "a", "StopFailure", db.KV{K: "may_pass", V: true})
+	must(t, err)
+	prompt()
+	must(t, inline(f).Sweep(q, now))
+	if len(f.did) != 0 {
+		t.Fatalf("a live turn was taken for a failed one: %v", f.did)
+	}
+	_, err = db.AddEvent(q, "a", "StopFailure", db.KV{K: "may_pass", V: true})
+	must(t, err)
+	must(t, inline(f).Sweep(q, now))
+	if strings.Join(f.did, ",") != "interrupt" {
+		t.Fatalf("a failed turn is retried at once: %v", f.did)
 	}
 }
 

@@ -10,25 +10,28 @@ import (
 	"github.com/handline/handline/go/data/db"
 )
 
-// limitStopPrefix makes a hookless limit's request id: one per turn, so each is recorded once.
-const limitStopPrefix = "limit-stop:"
+// failedTurnPrefix makes a hookless failed turn's request id: one per turn, so each is recorded once.
+const failedTurnPrefix = "failed-turn:"
 
-// LimitReader reads a turn a CLI ended on a usage limit without a hook (agent.HooklessLimit), by the account a session runs on.
-type LimitReader interface {
+// mayPass marks the StopFailure of a turn another try may get through: its agent stays RUNNING, so the healer takes it up at once.
+const mayPass = "may_pass"
+
+// TurnReader reads a turn a CLI ended on an error without a hook (agent.HooklessTurns), by the account a session runs on.
+type TurnReader interface {
 	// Hookless is whether sessions on account end such a turn without a hook.
 	Hookless(account string) bool
 	// Transcript is session's transcript on account, "" when it cannot be found.
 	Transcript(account, session string) string
-	LimitStop(account, transcript string) (agent.LimitStop, bool)
+	FailedTurn(account, transcript string) (agent.FailedTurn, bool)
 }
 
-// stamp is a transcript as it was last read for a limit stop: a file that has not changed since says nothing new.
+// stamp is a transcript as it was last read for a failed turn: a file that has not changed since says nothing new.
 type stamp struct {
 	size int64
 	mod  time.Time
 }
 
-// read is the transcripts NoteLimitStops has read, by path.
+// read is the transcripts NoteFailedTurns has read, by path.
 type read struct {
 	mu   sync.Mutex
 	seen map[string]stamp
@@ -114,16 +117,16 @@ func (s *hosted) starts() []hostedStart {
 	return out
 }
 
-// NoteLimitStops records, for each agent whose CLI ends a turn on a usage limit without a hook (codex), that turn as the StopFailure a
-// hook would have sent, with the CLI's words as the limit. The board reads the transcript of the session each agent's latest launch
+// NoteFailedTurns records, for each agent whose CLI ends a turn on an error without a hook (codex), that turn as the StopFailure a
+// hook would have sent, with the CLI's words as its details. The board reads the transcript of the session each agent's latest launch
 // reported; a runner, which has no board, the transcript the hooks it forwarded since it started named, and sends the StopFailure as
 // it sends a hook.
-func (h *Recorder) NoteLimitStops() error {
-	if h.Limits == nil {
+func (h *Recorder) NoteFailedTurns() error {
+	if h.FailedTurns == nil {
 		return nil
 	}
 	if h.Forward != nil {
-		return h.forwardLimitStops()
+		return h.forwardFailedTurns()
 	}
 	if h.DB == nil {
 		return nil
@@ -134,49 +137,49 @@ func (h *Recorder) NoteLimitStops() error {
 	}
 	for _, row := range rows {
 		acct := row.Account.String
-		if acct == "" || !h.Limits.Hookless(acct) {
+		if acct == "" || !h.FailedTurns.Hookless(acct) {
 			continue
 		}
 		session, err := db.LaunchSession(h.DB, row.Agent)
 		if err != nil {
 			return err
 		}
-		transcript := h.Limits.Transcript(acct, session)
+		transcript := h.FailedTurns.Transcript(acct, session)
 		if session == "" || transcript == "" {
 			continue
 		}
-		stop, ok := h.limitStop(acct, transcript)
+		turn, ok := h.failedTurn(acct, transcript)
 		if !ok {
 			continue
 		}
-		if done, err := turnEndedSince(h.DB, row.Agent, stop.At); err != nil || done {
+		if done, err := turnEndedSince(h.DB, row.Agent, turn.At); err != nil || done {
 			if err != nil {
 				return err
 			}
 			continue
 		}
-		if err := h.apply(row.Agent, "StopFailure", limitStopEvent(session, transcript, stop), limitStopPrefix+stop.TurnID, stop.At); err != nil {
+		if err := h.apply(row.Agent, "StopFailure", failedTurnEvent(session, transcript, turn), failedTurnPrefix+turn.TurnID, turn.At); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// forwardLimitStops is NoteLimitStops on a runner: the account is "", as the transcript's path names it, and a StopFailure the master
+// forwardFailedTurns is NoteFailedTurns on a runner: the account is "", as the transcript's path names it, and a StopFailure the master
 // cannot take now waits in the spool.
-func (h *Recorder) forwardLimitStops() error {
+func (h *Recorder) forwardFailedTurns() error {
 	for _, s := range h.hosted.starts() {
-		stop, ok := h.limitStop("", s.transcript)
-		if !ok || h.hosted.ended(s.agent, stop.At) {
+		turn, ok := h.failedTurn("", s.transcript)
+		if !ok || h.hosted.ended(s.agent, turn.At) {
 			continue
 		}
-		raw, rid := limitStopEvent(s.session, s.transcript, stop), limitStopPrefix+stop.TurnID
+		raw, rid := failedTurnEvent(s.session, s.transcript, turn), failedTurnPrefix+turn.TurnID
 		var err error
 		if spoolWaiting(h.Home) { // after what waits there, in order
-			h.hosted.note(s.agent, "StopFailure", raw, stop.At)
-			err = AppendSpool(h.Home, s.agent, "StopFailure", raw, rid, stop.At)
-		} else if err = h.apply(s.agent, "StopFailure", raw, rid, stop.At); errors.Is(err, ErrUnreached) {
-			err = AppendSpool(h.Home, s.agent, "StopFailure", raw, rid, stop.At)
+			h.hosted.note(s.agent, "StopFailure", raw, turn.At)
+			err = AppendSpool(h.Home, s.agent, "StopFailure", raw, rid, turn.At)
+		} else if err = h.apply(s.agent, "StopFailure", raw, rid, turn.At); errors.Is(err, ErrUnreached) {
+			err = AppendSpool(h.Home, s.agent, "StopFailure", raw, rid, turn.At)
 		}
 		if err != nil {
 			return err
@@ -185,17 +188,21 @@ func (h *Recorder) forwardLimitStops() error {
 	return nil
 }
 
-// limitStop is the turn transcript ended on a usage limit, read only when the transcript changed since it was last read.
-func (h *Recorder) limitStop(acct, transcript string) (agent.LimitStop, bool) {
-	if !h.limitRead.changed(transcript) {
-		return agent.LimitStop{}, false
+// failedTurn is the turn transcript ended on an error, read only when the transcript changed since it was last read.
+func (h *Recorder) failedTurn(acct, transcript string) (agent.FailedTurn, bool) {
+	if !h.turnRead.changed(transcript) {
+		return agent.FailedTurn{}, false
 	}
-	return h.Limits.LimitStop(acct, transcript)
+	return h.FailedTurns.FailedTurn(acct, transcript)
 }
 
-func limitStopEvent(session, transcript string, stop agent.LimitStop) map[string]any {
-	return map[string]any{"hook_event_name": "StopFailure", "session_id": session, "transcript_path": transcript,
-		"error": "rate_limit", "error_details": stop.Why}
+func failedTurnEvent(session, transcript string, turn agent.FailedTurn) map[string]any {
+	event := map[string]any{"hook_event_name": "StopFailure", "session_id": session, "transcript_path": transcript,
+		"error": turn.Error, "error_details": turn.Why}
+	if turn.MayPass {
+		event[mayPass] = true
+	}
+	return event
 }
 
 // turnEndedSince is whether something the agent's session did is newer than a turn that ended at at: a turn or a session start after

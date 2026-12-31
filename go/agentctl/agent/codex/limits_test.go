@@ -75,15 +75,15 @@ func TestAnAccountWithNoRolloutHasNoReading(t *testing.T) {
 func TestATurnRefusedAtTheLimitIsTheWall(t *testing.T) {
 	home := t.TempDir()
 	wall := placeRollout(t, home, "2026/12/14", "rollout-wall.jsonl", time.Now())
-	s, ok := Account{}.LimitStop(wall)
+	s, ok := Account{}.FailedTurn(wall)
 	if !ok || s.TurnID != "01a271f0-5970-7ec2-9593-688af204d2d5" || s.At != 1797207906 || !strings.Contains(s.Why, "usage limit") {
 		t.Fatalf("%v %+v", ok, s)
 	}
 	fine := placeRollout(t, home, "2026/12/12", "rollout-limits.jsonl", time.Now())
-	if s, ok := (Account{}).LimitStop(fine); ok {
+	if s, ok := (Account{}).FailedTurn(fine); ok {
 		t.Fatalf("%+v", s)
 	}
-	if _, ok := (Account{}).LimitStop(filepath.Join(home, "none.jsonl")); ok {
+	if _, ok := (Account{}).FailedTurn(filepath.Join(home, "none.jsonl")); ok {
 		t.Fatal("a wall from no transcript")
 	}
 	const sid = "01a271f0-591a-7823-a767-f59c0407bffb"
@@ -103,7 +103,34 @@ func TestTheLastLineIsFoundPastTheFirstTail(t *testing.T) {
 	if err := os.WriteFile(p, []byte(`{"type":"event_msg","payload":{"type":"task_complete","turn_id":"t1","completed_at":5,"error":{"message":"m","codex_error_info":"usage_limit_exceeded"}}}`+"\n"+big+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if s, ok := (Account{}).LimitStop(p); !ok || s.TurnID != "t1" {
+	if s, ok := (Account{}).FailedTurn(p); !ok || s.TurnID != "t1" {
 		t.Fatalf("%v %+v", ok, s)
+	}
+}
+
+// What a failed turn's codex_error_info says: whether another try may pass it, and the name a StopFailure gives it.
+func TestAFailedTurnIsNamedByItsError(t *testing.T) {
+	for info, want := range map[string]struct {
+		name    string
+		mayPass bool
+	}{
+		`"model_not_found"`: {"model_not_found", false},
+		`"unauthorized"`:    {"authentication_failed", false},
+		`{"http_connection_failed":{"http_status_code":401}}`: {"authentication_failed", false},
+		`{"http_connection_failed":{"http_status_code":403}}`: {"server_error", true},
+		`"server_overloaded"`:     {"overloaded", true},
+		`"internal_server_error"`: {"server_error", true},
+		`"other"`:                 {"server_error", true},
+		`null`:                    {"server_error", true},
+	} {
+		p := filepath.Join(t.TempDir(), "r.jsonl")
+		line := `{"type":"event_msg","payload":{"type":"task_complete","turn_id":"t1","completed_at":5,"error":{"message":"m","codex_error_info":` + info + `}}}`
+		if err := os.WriteFile(p, []byte(line+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, ok := Account{}.FailedTurn(p)
+		if !ok || got.Error != want.name || got.MayPass != want.mayPass {
+			t.Errorf("%s: %v %+v", info, ok, got)
+		}
 	}
 }

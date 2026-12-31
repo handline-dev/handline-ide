@@ -208,6 +208,10 @@ func stallNeed(q db.Q, row *db.AgentState, vendor string, label func(acct string
 		return n
 	case verdict.StuckStart:
 		return failed("start_failed", verdict.StuckStart.Title())
+	case verdict.StuckModel:
+		n := need("start_failed", verdict.StuckModel.Title(), row.Detail.String)
+		n.Detail = facts["why"]
+		return n
 	case verdict.StuckWake:
 		return failed("no_session", verdict.StuckWake.Title())
 	case verdict.StuckLogin:

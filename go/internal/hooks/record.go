@@ -27,11 +27,11 @@ type Recorder struct {
 	// FreshEyes is told the start of a fresh-eyes subagent's Agent call (its tool_use_id and the content hash of each picture its prompt
 	// names) once the call may start; the answer of one that was started is kept from its PostToolUse.
 	FreshEyes func(agent, session, toolUseID string, pictures []string) error
-	// Limits reads the turns a CLI ends on a usage limit without a hook; nil reads none. On a runner the account it is asked about is
+	// FailedTurns reads the turns a CLI ends on an error without a hook; nil reads none. On a runner the account it is asked about is
 	// "": the transcript's path names it.
-	Limits    LimitReader
-	limitRead read
-	hosted    hosted
+	FailedTurns TurnReader
+	turnRead    read
+	hosted      hosted
 	// TurnEnded is told each Stop, StopFailure and SessionEnd once it is applied.
 	TurnEnded func(agent, kind string)
 	// Elsewhere is whether agent's session runs on a runner, whose own tracker watches it and tells this daemon its turn (node.turn):

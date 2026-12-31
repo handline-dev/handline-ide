@@ -278,11 +278,11 @@ func TestARunnerReadsTheWallOfACodexRolloutUnderAnAccountsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range [][2]string{{lent, place(lent, "cx")}, {lent, place(lent, filepath.Join(paths.Unregistered, "cx-5"))}, {kept, place(kept, "9f3e0b")}} {
-		if _, ok := (runnerLimits{team.HooklessLimits{Home: c[0]}}).LimitStop("", c[1]); !ok {
+		if _, ok := (runnerTurns{team.HooklessAccounts{Home: c[0]}}).FailedTurn("", c[1]); !ok {
 			t.Errorf("%s: the wall in %s not read", c[0], c[1])
 		}
 	}
-	if _, ok := (runnerLimits{team.HooklessLimits{Home: lent}}).LimitStop("", filepath.Join(lent, "elsewhere", "rollout-1.jsonl")); ok {
+	if _, ok := (runnerTurns{team.HooklessAccounts{Home: lent}}).FailedTurn("", filepath.Join(lent, "elsewhere", "rollout-1.jsonl")); ok {
 		t.Error("a rollout under no account read as a wall")
 	}
 }
