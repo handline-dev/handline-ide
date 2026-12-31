@@ -1,8 +1,8 @@
 // Over the message box: the one bar for whatever stops or holds the agent. What it says and which one shows is app-core's agentBarOf, the Mac's too.
 import { useNavigation } from '@react-navigation/native';
 import { AlertCircle, ArrowRightLeft, Ban, Clock, CloudOff, KeyRound, Pause, PowerOff, type LucideIcon } from 'lucide-react-native';
-import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { agentBarOf, type AgentBar as Bar, type BarAction, type BarContext } from '@handline/app-core/agents';
 import { agoOrDate, clockOrDay, loginExpired } from '@handline/app-core/shared';
 import { accountLabel, switchRows } from '@handline/app-core/usage';
@@ -23,7 +23,7 @@ import { HeldLine } from '#src/chat/HeldLine.tsx';
 import { TakeOverPill } from '#src/task/TakeOver.tsx';
 import { Pill } from '#src/ui/Pill.tsx';
 import { SIDE, useTheme, wash } from '#src/ui/theme.ts';
-import { Txt } from '#src/ui/Txt.tsx';
+import { LINE_HEIGHT, Txt } from '#src/ui/Txt.tsx';
 
 let ids = 0;
 /** A fresh id for a write the daemon may be asked twice. */
@@ -84,13 +84,33 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
 
 export type BarState = ReturnType<typeof useAgentBar>;
 
+/** Whether the bar's words run over two lines beside its buttons, read before the bar is drawn. Once over, the same words stay so, or a
+ *  button that turns to its spinner would move the bar. */
+function useRunsOver(bar: Bar | null) {
+  const { width, fontScale } = useWindowDimensions();
+  const words = useRef<ComponentRef<typeof View>>(null);
+  const [over, setOver] = useState('');
+  const buttons = bar?.actions.length ?? 0;
+  const key = [width, fontScale, bar?.subject, bar?.reason, ...(bar?.actions ?? [])].join('|');
+  const most = buttons ? 2.5 * LINE_HEIGHT.sub * fontScale : Infinity;
+  useLayoutEffect(() => {
+    if ((words.current?.getBoundingClientRect().height ?? 0) > most) setOver(key);
+  }, [key, most]);
+  // A button that shows later leaves the same words less room.
+  const onLayout = (e: LayoutChangeEvent) => e.nativeEvent.layout.height > most && setOver(key);
+  return { words: { ref: words, onLayout }, over: over === key };
+}
+
 export function BarView({ agent, state }: { agent: string; state: BarState }) {
   const theme = useTheme();
   const { bar } = state;
+  const { words, over } = useRunsOver(bar);
   if (!bar) return null;
   const tint = bar.tone === 'stop' ? theme.block : bar.tone === 'wait' ? theme.wait : null;
-  // Beside two buttons there is no room for the task: they go under it.
-  const below = bar.tasks.length > 0 && bar.actions.length > 1;
+  // Beside two buttons there is no room for the task: they go under it, as under any words they would squeeze.
+  const below = over || (bar.tasks.length > 0 && bar.actions.length > 1);
+  // Why a task did not move, and which limit holds the agent until when, are read whole; words beside a button are whole to be measured.
+  const whole = bar.kind === 'task_move_failed' || bar.kind === 'limit' || (bar.actions.length > 0 && !below);
   const Mark = bar.tone === 'stop' ? AlertCircle : (WAIT_MARK[bar.kind] ?? Clock);
   return (
     <View
@@ -98,14 +118,15 @@ export function BarView({ agent, state }: { agent: string; state: BarState }) {
       style={[s.bar, below && s.wrap, { borderColor: tint ? `${tint}4d` : theme.line, backgroundColor: tint ? wash(tint) : 'transparent' }]}
     >
       {bar.tone === 'busy' ? <ActivityIndicator size="small" /> : <Mark size={16} color={tint ?? theme.muted} />}
-      {/* Why a task did not move, and which limit holds the agent until when, are read whole. */}
       {bar.tasks.length > 0 ? (
         <HeldLine agent={agent} bar={bar} />
       ) : (
-        <Txt kind="sub" numberOfLines={bar.kind === 'task_move_failed' || bar.kind === 'limit' ? undefined : 2} style={s.fill}>
-          {bar.subject}
-          {bar.reason && <Txt kind="sub" tone="muted">{` · ${bar.reason}`}</Txt>}
-        </Txt>
+        <View {...words} style={s.fill}>
+          <Txt kind="sub" numberOfLines={whole ? undefined : 2}>
+            {bar.subject}
+            {bar.reason && <Txt kind="sub" tone="muted">{` · ${bar.reason}`}</Txt>}
+          </Txt>
+        </View>
       )}
       {bar.actions.length > 0 && (
         <View style={[s.actions, below && s.below]}>
