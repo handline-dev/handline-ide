@@ -67,7 +67,7 @@ func TestJoiningWatcherReceivesNoticesInOrderAfterItsReply(t *testing.T) {
 		t.Fatal("attach did not reach its reply")
 	}
 	result(t, agent.call("screen.act", `"source":"browser","kind":"reload"`))
-	w.hub.HoldTab("a1", "viewer")
+	w.hub.HoldTab("a1", "viewer", 0)
 	pageKey := key{"a1", "browser"}
 	w.hub.mu.Lock()
 	ch := w.hub.chans[pageKey]

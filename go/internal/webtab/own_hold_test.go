@@ -40,7 +40,7 @@ func TestAHoldOfTheOwnBrowserOutlivesATabLetGoOf(t *testing.T) {
 	tabs, hub := New(), &screenpipe.Hub{Open: func(string, string) (screenpipe.Source, error) { return page{}, nil }}
 	tabs.Hooks = Hooks{Hold: hub.HoldTab, Held: hub.HeldTab,
 		Continue: func(agent, _ string) error { return hub.GiveBackTab(agent, page{}.Release) },
-		Unhold:   func(agent string) { _ = hub.GiveBackTab(agent, nil) }}
+		Unhold:   hub.GiveBackLeftTab}
 	server := func(agent string) *rpc.Server { return hubServer(d, hub, agent) }
 	a, w, p := dialPeer(t, tabs, server(ann), "agent"), dialPeer(t, tabs, server(""), "founder"), dialPeer(t, tabs, server(""), "founder")
 	set := func(n int) {

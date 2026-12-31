@@ -108,7 +108,7 @@ func TestAgentsDriveTheAppsWebTabsOneAtATime(t *testing.T) {
 	var heldBy, gaveBack, unheld []string
 	var logged strings.Builder
 	var logMu sync.Mutex
-	tabs.Hooks = Hooks{Hold: func(agent, name string) { heldBy = append(heldBy, agent+":"+name) },
+	tabs.Hooks = Hooks{Hold: func(agent, name string, _ uint64) { heldBy = append(heldBy, agent+":"+name) },
 		Continue: func(agent, endpoint string) error { gaveBack = append(gaveBack, agent+" "+endpoint); return nil },
 		Unhold:   func(agent string) { unheld = append(unheld, agent) }}
 	server := func(agent string) *rpc.Server {
@@ -330,7 +330,7 @@ func TestAnAgentIsGivenATabEmptiedAndNoneTakenMeanwhile(t *testing.T) {
 	var emptied []string
 	tabs.Hooks = Hooks{
 		Held:     func(string) string { mu.Lock(); defer mu.Unlock(); return held },
-		Hold:     func(string, string) { mu.Lock(); held = "Ron"; mu.Unlock() },
+		Hold:     func(string, string, uint64) { mu.Lock(); held = "Ron"; mu.Unlock() }, // local-ref-ok: a made-up holder
 		Continue: func(string, string) error { mu.Lock(); defer mu.Unlock(); held = ""; return nil },
 		Unhold:   func(string) { mu.Lock(); held = ""; mu.Unlock() },
 		Empty: func(endpoint string) error {

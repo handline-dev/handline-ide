@@ -205,24 +205,29 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 	h.mu.Lock()
 	hk := h.holdKey(k) // under mu: a tab let go of meanwhile ends this hold after it (Unhold), never before
 	hd := h.holds[hk]
+	use := uint64(0)
+	if hk.source == "webtab" {
+		use = h.tabUse(k.agent)
+	}
+	mineAlready := hd != nil && hd.name == name
 	forced := false // another's hold is taken over
 	switch {
-	case hd != nil && hd.name == name:
+	case mineAlready && hd.tabUse == use: // one of a tab the agent left is taken anew, which its late end leaves alone
 		hd.last = h.now()
 		if hk.source == "webtab" && view != nil && (hd.view == nil || *hd.view != *view) { // the holder's screen turned
 			hd.view = view
 		}
-	case hd != nil && !force:
+	case hd != nil && !mineAlready && !force:
 		h.mu.Unlock()
 		return nil, rpc.Refused(addr.Ref(hd.name)+" has the "+pageWord(k.source), "input_holder", "")
 	default:
-		forced = hd != nil
+		forced = hd != nil && !mineAlready
 		refused := hd != nil && hd.refused
 		if hd != nil && hd.stopIdle != nil {
 			hd.stopIdle()
 		}
 		now := h.now()
-		mine := &hold{kind: callerKind(c), name: name, person: c.Caller.Key, since: now, refused: refused, watched: true, last: now}
+		mine := &hold{kind: callerKind(c), name: name, person: c.Caller.Key, since: now, refused: refused, watched: true, last: now, tabUse: use}
 		if hk.source == "webtab" { // another source does not resize
 			mine.view = view
 		}

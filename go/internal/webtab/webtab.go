@@ -76,6 +76,8 @@ type Tabs struct {
 	hosts   map[*rpc.Conn]*host        // the apps' connections that open and close tabs (webtab.serve)
 	served  int                        // the serves counted, which orders apps never used
 	users   map[string]string          // tab -> the agent that uses it
+	uses    map[string]uint64          // tab -> the number of the assignment its user has it by (TabUse)
+	useSeq  uint64                     // the assignments numbered
 	nodes   map[string]string          // agent -> the runner it ran on when it was given a tab, "" for this machine
 	byAgent map[string]string          // tab -> the agent it was opened for
 	pending map[string]bool            // the tabs given to their agent but not yet new and emptied: no endpoint of theirs is answered
@@ -109,7 +111,7 @@ type waiting struct {
 
 // New is an empty set of tabs.
 func New() *Tabs {
-	return &Tabs{tabs: map[string]Tab{}, seen: map[*rpc.Conn]bool{}, users: map[string]string{}, nodes: map[string]string{}, byAgent: map[string]string{}, pending: map[string]bool{}, taken: map[string]bool{}, shut: map[string]bool{},
+	return &Tabs{tabs: map[string]Tab{}, seen: map[*rpc.Conn]bool{}, users: map[string]string{}, uses: map[string]uint64{}, nodes: map[string]string{}, byAgent: map[string]string{}, pending: map[string]bool{}, taken: map[string]bool{}, shut: map[string]bool{},
 		watches: map[string]*watch{}, holders: map[string]string{}, views: map[string]screenpipe.View{}, phones: map[*rpc.Conn]*phone{}, waiting: map[string]waiting{}, opening: map[string]bool{}, hosts: map[*rpc.Conn]*host{},
 		outbox: map[*rpc.Conn]*queue{},
 		moved:  map[string]string{}, stopTab: map[string]string{}, changed: make(chan struct{})}
@@ -292,6 +294,7 @@ func (t *Tabs) forget(id string) string {
 	user := t.users[id]
 	delete(t.tabs, id)
 	delete(t.users, id)
+	delete(t.uses, id)
 	delete(t.byAgent, id)
 	delete(t.pending, id)
 	delete(t.taken, id)

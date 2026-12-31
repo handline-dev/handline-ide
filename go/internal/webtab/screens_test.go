@@ -32,10 +32,10 @@ func TestABrowserLeavesTheScreensWithItsWebTab(t *testing.T) {
 				ann := teamtest.Key(t, home, "gp/ann")
 				tabs := New()
 				hub := &screenpipe.Hub{Open: func(string, string) (screenpipe.Source, error) { return nil, screenpipe.ErrNotOpen },
-					WebTab: tabs.Tab}
+					WebTab: tabs.Tab, TabUse: tabs.TabUse}
 				var mu sync.Mutex
 				var told []string
-				tabs.Hooks = Hooks{Hold: hub.HoldTab, Held: hub.HeldTab, Unhold: func(agent string) { _ = hub.GiveBackTab(agent, nil) },
+				tabs.Hooks = Hooks{Hold: hub.HoldTab, Held: hub.HeldTab, Unhold: hub.GiveBackLeftTab,
 					Changed: func(agent string) { mu.Lock(); told = append(told, agent); mu.Unlock() }}
 				a, w := dialPeer(t, tabs, hubServer(d, hub, ann), "agent"), dialPeer(t, tabs, hubServer(d, hub, ""), "founder")
 				set := func(n int) {

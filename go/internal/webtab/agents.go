@@ -21,9 +21,10 @@ type Hooks struct {
 	// with a link that cannot carry pages uses its own browser.
 	Runner func(agent string) (node string, pages bool)
 	// Hold pauses the agent's page for the person named. Continue gives it back once the password fields they typed into on the page
-	// at endpoint are emptied; Unhold gives it back with nothing to empty, the agent having left the tab.
+	// at endpoint are emptied; Unhold gives it back with nothing to empty, the agent having left the tab. use is TabUse of the tab they
+	// paused it in; Unhold may run after the agent has another tab, whose hold it leaves.
 	// These three are the hold of the web tab alone: a hold of the agent's own browser is another, which none of them ends.
-	Hold     func(agent, name string)
+	Hold     func(agent, name string, use uint64)
 	Continue func(agent, endpoint string) error
 	Unhold   func(agent string)
 	// Empty empties the password fields a person typed into on the page at endpoint: before an agent is given a page that was not its own.
@@ -293,6 +294,8 @@ func (t *Tabs) assign(tab, agent string, free bool) (was, endpoint string, err e
 		delete(t.taken, tab)
 		if agent != "" {
 			t.pending[tab] = true
+			t.useSeq++
+			t.uses[tab] = t.useSeq
 		}
 		t.tellUserLocked(tab, agent)
 	}
@@ -344,6 +347,13 @@ func (t *Tabs) Page(agent string) (tab Tab, ok bool) {
 		return Tab{}, false
 	}
 	return t.tabs[id], true
+}
+
+// TabUse numbers agent's present use of a tab, another for each tab it is given, 0 for none.
+func (t *Tabs) TabUse(agent string) uint64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.uses[t.mineLocked(agent)]
 }
 
 // Mine is the tab agent uses and its endpoint; ok is false when it uses none.
@@ -855,21 +865,15 @@ func (t *Tabs) held(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	name, _ := c.Caller.Info["name"].(string)
 	t.mu.Lock()
-	user := t.users[tab]
+	user, use := t.users[tab], t.uses[tab]
 	if user != "" {
 		t.taken[tab] = true
 		delete(t.views, tab) // a hold from the app lays nothing out
 	}
 	t.mu.Unlock()
 	if user != "" && t.Hooks.Hold != nil {
-		// outside mu (the hub calls back into the tabs); a user change that comes between ends the hold again (left)
-		t.Hooks.Hold(user, name)
-		t.mu.Lock()
-		still := t.users[tab] == user
-		t.mu.Unlock()
-		if !still && t.Hooks.Unhold != nil {
-			t.Hooks.Unhold(user)
-		}
+		// outside mu (the hub calls back into the tabs); it holds nothing if the user changed meanwhile, and left ends one made before
+		t.Hooks.Hold(user, name, use)
 	}
 	return map[string]any{"accepted": true, "said": "held"}, nil
 }

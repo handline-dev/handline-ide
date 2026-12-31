@@ -83,7 +83,7 @@ func TestAChatMessageFromTheHolderGivesTheScreensBack(t *testing.T) {
 	c := dial(t, w.founder, "founder")
 	result(t, c.call("screen.attach", page))
 	name := result(t, c.call("screen.take", page+req()))["holder"].(map[string]any)["name"].(string)
-	w.hub.HoldTab("a1", name)
+	w.hub.HoldTab("a1", name, 0)
 	w.hub.mu.Lock()
 	person := w.hub.holds[key{"a1", "browser"}].person
 	w.hub.mu.Unlock()
@@ -197,7 +197,7 @@ func TestAPagesHoldThatEndsIsToldWithItsHolder(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the give back was not told")
 	}
-	w.hub.HoldTab("a1", "Ann")
+	w.hub.HoldTab("a1", "Ann", 0)
 	if err := w.hub.GiveBackTab("a1", nil); err != nil {
 		t.Fatal(err)
 	}

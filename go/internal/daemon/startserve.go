@@ -123,11 +123,11 @@ func (d *Daemon) wireTerminals() {
 			node := d.screens.Node(agent)
 			return node, node != "" && (d.nodes.Direct(node) || d.nodes.IsLinked(node) && d.relayPagesAvailable())
 		},
-		Hold: func(agent, name string) { d.screens.HoldTab(agent, name) },
+		Hold: d.screens.HoldTab,
 		Continue: func(agent, endpoint string) error {
 			return d.screens.GiveBackTab(agent, func() error { return browser.EmptyTyped(endpoint) })
 		},
-		Unhold:   func(agent string) { _ = d.screens.GiveBackTab(agent, nil) },
+		Unhold:   d.screens.GiveBackLeftTab,
 		Empty:    browser.EmptyTyped,
 		Held:     func(agent string) string { return d.screens.HeldTab(agent) },
 		Stopped:  func(agent string) bool { return d.screens.Stopped(agent) },

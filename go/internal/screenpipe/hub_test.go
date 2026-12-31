@@ -690,7 +690,7 @@ func TestAWebTabIsHeldOutsideAWatchAndToldWhereTheAgentLooks(t *testing.T) {
 	if s := w.hub.Sources("a1"); s[0].(map[string]any)["machine"] != "air" {
 		t.Fatalf("the view names the tab's machine: %v", s)
 	}
-	w.hub.HoldTab("a1", "Ron")
+	w.hub.HoldTab("a1", "Ron", 0) // local-ref-ok: a made-up holder
 	if got := refusal(a.call("screen.act", `"source":"browser","kind":"wait"`)); got != "Ron has the page" {
 		t.Fatalf("while held: %q", got)
 	}
@@ -720,14 +720,14 @@ func TestAWebTabsHoldAndTheOwnBrowsersEndApart(t *testing.T) {
 	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
 	result(t, p.call("screen.attach", `"agent":"a1","source":"browser"`))
 	result(t, p.call("screen.take", page+req()))
-	w.hub.HoldTab("a1", "Ron")
+	w.hub.HoldTab("a1", "Ron", 0) // local-ref-ok: a made-up holder
 	if err := w.hub.GiveBackTab("a1", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := refusal(a.call("screen.act", `"source":"browser","kind":"read"`)); got == "" {
 		t.Fatal("the tab's end gave the own browser back")
 	}
-	w.hub.HoldTab("a1", "Ron")
+	w.hub.HoldTab("a1", "Ron", 0) // local-ref-ok: a made-up holder
 	result(t, p.call("screen.detach", `"agent":"a1","source":"browser"`))
 	if _, _, released := w.src.counts(); released != 1 {
 		t.Errorf("the own browser was released %d times", released)
@@ -778,14 +778,14 @@ func TestAWebTabHasOneHolderInTheAppAndInAWatch(t *testing.T) {
 	}
 	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
 
-	w.hub.HoldTab("a1", me) // the same person's click in the app
+	w.hub.HoldTab("a1", me, 0) // the same person's click in the app
 	if got := refusal(p.call("screen.input", page+click+req())); got != "" {
 		t.Fatalf("the holder's input from a watch: %q", got)
 	}
 	if err := w.hub.GiveBackTab("a1", nil); err != nil {
 		t.Fatal(err)
 	}
-	w.hub.HoldTab("a1", "Someone")
+	w.hub.HoldTab("a1", "Someone", 0)
 	if got := refusal(p.call("screen.input", page+click+req())); got != "Someone has the page" {
 		t.Fatalf("input while another holds the tab: %q", got)
 	}
@@ -965,5 +965,25 @@ func TestATakeCarriesTheHoldersViewAndItsEndGivesTheTabBack(t *testing.T) {
 	result(t, q.call("screen.take", page+req()))
 	if got := toldNow(); got[len(got)-1] != "a1:"+w.hub.HeldTab("a1")+":none" {
 		t.Fatalf("a take without a view told %v", got)
+	}
+}
+
+// A person who takes the page again before the end of their hold of the tab the agent left has run holds the new tab past that end.
+func TestATakeAfterTheAgentChangedTabsOutlivesTheLeftTabsEnd(t *testing.T) {
+	w := newWorld(t)
+	tab := uint64(1)
+	w.hub.WebTab = func(string) string { return "t1" }
+	w.hub.TabUse = func(string) uint64 { w.mu.Lock(); defer w.mu.Unlock(); return tab }
+	w.openTab()
+	p := dial(t, w.founder, "founder")
+	result(t, p.call("screen.attach", page))
+	result(t, p.call("screen.take", page+req()))
+	w.mu.Lock()
+	tab = 2
+	w.mu.Unlock()
+	result(t, p.call("screen.take", page+req()))
+	w.hub.GiveBackLeftTab("a1")
+	if w.hub.HeldTab("a1") == "" {
+		t.Fatal("the left tab's end gave back the take of the new one")
 	}
 }

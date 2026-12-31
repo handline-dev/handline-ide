@@ -32,6 +32,9 @@ type Hub struct {
 	Log func(format string, args ...any)
 	// WebTab is the app's web tab an agent drives as its browser, "" for its own browser; nil: none does.
 	WebTab func(agent string) string
+	// TabUse numbers the agent's present use of a web tab, another for each tab it is given, 0 for none: a hold of the tab is of one
+	// use. nil numbers none.
+	TabUse func(agent string) uint64
 	// WebTabOn is the name of the machine whose app holds the web tab an agent drives, "" for none known.
 	WebTabOn func(agent string) string
 	// Shut shuts down this machine's sources (screen.close); nil has nothing to shut down.
@@ -144,6 +147,7 @@ type hold struct {
 	watched    bool
 	last       time.Time
 	stopIdle   func()
+	tabUse     uint64 // TabUse of a web tab's hold when it was taken
 }
 
 func (h *Hub) now() time.Time {
@@ -203,24 +207,36 @@ func (h *Hub) heldLocked(k key) []*hold {
 	return out
 }
 
-// HoldTab is a person's pause of the agent in the app's web tab it drives: their click or key there.
-func (h *Hub) HoldTab(agent, name string) {
+func (h *Hub) tabUse(agent string) uint64 {
+	if h.TabUse == nil {
+		return 0
+	}
+	return h.TabUse(agent)
+}
+
+// HoldTab is a person's pause of the agent in the app's web tab it drives: their click or key there. use is TabUse as it was when they
+// did: a pause of a tab the agent left meanwhile holds nothing.
+func (h *Hub) HoldTab(agent, name string, use uint64) {
 	if name == "" {
 		name = "the person"
 	}
 	k := webTab(agent)
 	h.mu.Lock()
 	h.init()
-	if hd := h.holds[k]; hd != nil && hd.name == name {
+	if h.tabUse(agent) != use {
+		h.mu.Unlock()
+		return
+	}
+	hd := h.holds[k]
+	if hd != nil && hd.name == name && hd.tabUse == use {
 		hd.last = h.now() // their click in the tab is input to a hold taken in a watch too
 		h.mu.Unlock()
 		return
 	}
-	if hd := h.holds[k]; hd != nil && hd.stopIdle != nil {
+	if hd != nil && hd.stopIdle != nil {
 		hd.stopIdle()
 	}
-	refused := h.holds[k] != nil && h.holds[k].refused
-	h.holds[k] = &hold{kind: "person", name: name, since: h.now(), refused: refused}
+	h.holds[k] = &hold{kind: "person", name: name, since: h.now(), refused: hd != nil && hd.refused, tabUse: use}
 	h.mu.Unlock()
 	h.holderChanged(k)
 }
@@ -257,6 +273,20 @@ func (h *Hub) HeldTab(agent string) string {
 // empties nothing, for a page that is gone or that the agent left. A hold of the agent's own browser stays.
 func (h *Hub) GiveBackTab(agent string, release func() error) error {
 	return h.giveBackWith(webTab(agent), release)
+}
+
+// GiveBackLeftTab ends a hold of a web tab the agent no longer uses: there is no page left to empty or give back. It may run late, so
+// a hold of the tab the agent uses by then stays.
+func (h *Hub) GiveBackLeftTab(agent string) {
+	k := webTab(agent)
+	h.mu.Lock()
+	h.init()
+	hd := h.holds[k]
+	present := hd != nil && hd.tabUse != 0 && hd.tabUse == h.tabUse(agent)
+	h.mu.Unlock()
+	if hd != nil && !present {
+		_ = h.giveBackOf(k, hd, nil)
+	}
 }
 
 // source is k's source wherever its agent runs: the app's web tab it drives is this machine's to open, wherever the agent runs.
