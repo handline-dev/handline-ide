@@ -1,5 +1,6 @@
 // What an agent did between two things it said: one folded line, its steps under it once opened.
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { recordLine, runningWords, stepLine, stepsLine, toolVerb } from '@handline/app-core/chat';
 import { turnMinutes, type TurnRecord } from '@handline/app-core/shared';
@@ -47,12 +48,19 @@ export function Steps({ r, live }: { r: TurnRecord; live?: Working }) {
 }
 
 export const LiveLine = ({ live }: { live: Working }) => (
+  <WaitLine words={live.line ? `Working · ${live.line}` : 'Working'}>
+    <Minutes live={live} />
+  </WaitLine>
+);
+
+/** The chat's foot while the agent is busy: the spinner and what it does. */
+export const WaitLine = ({ words, children }: { words: string; children?: ReactNode }) => (
   <View style={s.line}>
     <ActivityIndicator size="small" />
-    <Txt kind="sub" tone="muted">
-      {live.line ? `Working · ${live.line}` : 'Working'}
+    <Txt kind="sub" tone="muted" style={s.shrink}>
+      {words}
     </Txt>
-    <Minutes live={live} />
+    {children}
   </View>
 );
 

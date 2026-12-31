@@ -4,9 +4,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { ActivityIndicator, StyleSheet, View, type TextInputInstance } from 'react-native';
 import { footShownOf } from '@handline/app-core/agents';
 import { drawsNothing, VERBS, type ChatRow } from '@handline/app-core/chat';
-import { previewText } from '@handline/app-core/shared';
+import { previewText, summarizingLine } from '@handline/app-core/shared';
 import {
   useAgentDetail,
+  useAgents,
   useChat,
   useChatActions,
   useChatReadMarks,
@@ -34,7 +35,7 @@ import { Row, rowKey } from '#src/chat/Row.tsx';
 import type { Replies } from '#src/chat/Said.tsx';
 import { LatestPill } from '#src/chat/LatestPill.tsx';
 import { chatLayout, ChatShape } from '#src/chat/Shapes.tsx';
-import { LiveLine } from '#src/chat/Steps.tsx';
+import { LiveLine, WaitLine } from '#src/chat/Steps.tsx';
 import { FoldsOf } from '#src/chat/Unfold.tsx';
 import { UnreadLine } from '#src/chat/UnreadLine.tsx';
 import { useFollowEnd } from '#src/chat/useFollowEnd.ts';
@@ -128,7 +129,9 @@ function Talk({
   const list = useRef<FlashListRef<ChatRow>>(null);
   const [opened, setOpened] = useState(false);
   const rows = (lines.earlier && !opened ? lines.rows.slice(lines.earlier.from) : lines.rows).filter(shown);
-  const live = chat.working.turn_running ? chat.working : undefined;
+  // A conversation being summarized takes the turn's line.
+  const summarizing = summarizingLine(useAgents().data?.agents.find((a) => a.key === agent)?.handoff);
+  const live = chat.working.turn_running && !summarizing ? chat.working : undefined;
   const last = rows.at(-1);
   const end = useFollowEnd(list, { newest: last && rowKey(last), hold: chat.holdPlace });
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
@@ -145,6 +148,7 @@ function Talk({
   };
   const liveRow = live && last && 'kind' in last && last.kind === 'record' ? last : null;
   const showLive = live && !liveRow && !foot && !barUp;
+  const showSummarizing = summarizing && !foot && !barUp;
   // A chat with unread messages opens on its line, at the top of the view.
   const unreadAt = unread === null ? -1 : rows.findIndex((r) => !('events' in r) && r.kind === 'message' && r.id === unread);
   const landed = useRef<string | null>(null);
@@ -188,7 +192,7 @@ function Talk({
       }
       // A reply is a message the agent gets, not the answer to its question.
       placeholder={(!reply && placeholder) || (named ? `Message ${name === nameOf(agent) ? name : `helper ${name}`}` : 'Message')}
-      stop={live && (() => run(VERBS.interrupt))}
+      stop={chat.working.turn_running ? () => run(VERBS.interrupt) : undefined}
       onSend={(text, pictures) => post(text, pictures)}
       onSendMarked={post}
     />
@@ -251,7 +255,7 @@ function Talk({
                     </>
                   }
                   ListEmptyComponent={
-                    !live && !foot ? (
+                    !live && !summarizing && !foot ? (
                       <Txt tone="muted" style={s.none}>
                         No messages yet
                       </Txt>
@@ -259,6 +263,11 @@ function Talk({
                   }
                   ListFooterComponent={
                     <>
+                      {showSummarizing && (
+                        <View style={chatLayout.row}>
+                          <WaitLine words={summarizing} />
+                        </View>
+                      )}
                       {showLive && (
                         <View style={chatLayout.row}>
                           <LiveLine live={live} />
