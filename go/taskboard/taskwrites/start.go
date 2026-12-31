@@ -43,9 +43,6 @@ func start(c *rpc.Conn, p map[string]any) (any, error) {
 		if err := db.SetCurrentTask(tx, me, tid, holdsIt); err != nil {
 			return nil, err
 		}
-		if err := db.SetStartToken(tx, me, c.StampsStarts()); err != nil {
-			return nil, err
-		}
 		if err := promoteOwn(tx, tid, me); err != nil {
 			return nil, err
 		}

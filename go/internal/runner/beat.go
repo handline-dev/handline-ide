@@ -97,7 +97,6 @@ func (r *Runner) SendBeat() error {
 	r.keepCluster(got["cluster"])
 	r.unlimited.Store(got["cellular_limit"] == false)
 	r.keepRescuesHeld(got["rescue_held"])
-	r.keepStarts(got["starts"])
 	if key, _ := got["login_owner"].(string); key != "" {
 		if err := accountsrv.KeepLoginOwner(r.cfg.Home, key); err != nil {
 			r.cfg.Log("runner: account ownership could not be kept: %v", err)
@@ -270,7 +269,7 @@ func (r *Runner) beat() (map[string]any, map[string]session) {
 	for a, s := range sessions {
 		bs := BeatSession{Agent: a, Handle: s.Handle, Session: s.Session, Servers: r.procs.ServersOf(a), Ended: r.sessionEnded(a, s, time.Now())}
 		if s.Committed != "" && s.Repo != "" {
-			bs.Work = &BeatWork{Repo: s.Repo, SHA: s.Committed, Start: s.CommittedStart}
+			bs.Work = &BeatWork{Repo: s.Repo, SHA: s.Committed}
 		}
 		b.Sessions = append(b.Sessions, bs)
 	}

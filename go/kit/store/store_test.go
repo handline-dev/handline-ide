@@ -609,8 +609,6 @@ func stepBack(t *testing.T, p string) {
 		"ALTER TABLE nodes DROP COLUMN cellular_limit", "DROP TABLE session_claims", "ALTER TABLE node_sessions DROP COLUMN session",
 		"ALTER TABLE task_refs DROP COLUMN started_at", "DROP TABLE slow_spells", "DELETE FROM table_changes WHERE name = 'slow_spells'", "ALTER TABLE tasks DROP COLUMN own_part", "ALTER TABLE tasks DROP COLUMN device_by",
 		"ALTER TABLE tasks DROP COLUMN device_auto", "ALTER TABLE agents DROP COLUMN device_pick",
-		"ALTER TABLE agent_state DROP COLUMN start_token", "ALTER TABLE agent_state DROP COLUMN start_session",
-		"ALTER TABLE task_refs DROP COLUMN start_token", "ALTER TABLE task_refs DROP COLUMN start_sha",
 		"ALTER TABLE tasks ADD COLUMN turn_origin INTEGER", "CREATE INDEX tasks_turn_origin ON tasks(turn_origin) WHERE turn_origin IS NOT NULL",
 		"CREATE TABLE heavy_commands (workspace INTEGER NOT NULL, command TEXT NOT NULL, cheap INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, "+
 			"PRIMARY KEY (workspace, command))", "ALTER TABLE nodes ADD COLUMN share_with TEXT", switchColumn, minutesColumn, "ALTER TABLE nodes DROP COLUMN own_tasks",

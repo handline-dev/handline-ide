@@ -197,9 +197,6 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 	if err := dbpkg.RaiseMasterNumber(tx, self, p.Number); err != nil {
 		return err
 	}
-	if err := dbpkg.EndStartTokens(tx); err != nil {
-		return err
-	}
 	type held struct{ agent, handle string }
 	var theirs, mine []held
 	rs, err := tx.Query("SELECT agent, terminal FROM agent_state WHERE terminal IS NOT NULL AND terminal != ''")

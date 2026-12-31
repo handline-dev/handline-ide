@@ -15,7 +15,6 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/actor"
@@ -707,11 +706,6 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire, "rescue_held": r.noteRescues(c, node, b.Rescued),
 		"cellular_limit": r.cellularLimit(node)}
 	r.sayReach(reply)
-	if starts, err := workrefs.Starts(r.DB, node); err != nil {
-		r.log("nodes: the task starts of %s were not read: %v", node, err)
-	} else if len(starts) > 0 {
-		reply["starts"] = starts
-	}
 	if key, known := r.LoginOwnerOf(node); known {
 		reply["login_owner"] = key
 	}

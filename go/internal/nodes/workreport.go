@@ -67,9 +67,6 @@ func (r *Registry) noteWork(c *rpc.Conn, node string, s runner.BeatSession) {
 	if err == nil {
 		err = workrefs.NoteReported(tx, task, claim, node, s.Agent, s.Work.Repo, s.Work.SHA)
 	}
-	if err == nil && s.Work.Start != "" {
-		err = workrefs.NoteStartReport(tx, task, claim, s.Agent, s.Session, s.Work.Start, s.Work.SHA)
-	}
 	if err == nil {
 		err = nodesessions.SetClaim(tx, s.Session, node, s.Agent, task, claim)
 	}
