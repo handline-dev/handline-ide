@@ -1,5 +1,5 @@
 // Package cluster runs a master and runners on one machine: separate handlined processes with their own homes, sockets and loopback
-// ports, each runner joined to the master as `hl device join` joins one (On), for the tests of the cluster slices
+// ports, each runner joined to the master as `hl device join` joins one, for the tests of the cluster slices
 // (docs/several-machines.md) and `hl dev cluster`. Loopback, plain HTTP only.
 package cluster
 
@@ -424,7 +424,7 @@ func (c *Cluster) Stop() error {
 	return errors.Join(errs...)
 }
 
-// join joins r to the master: a pairing link from the master, `hl device join` on r, which joins On, and r restarted, which sets its own board aside. It waits for the master to list r.
+// join joins r to the master: a pairing link from the master, `hl device join` on r, and r restarted, which sets its own board aside. It waits for the master to list r.
 func (c *Cluster) join(r *Node) error {
 	got, err := c.Master.Call("device.pair", map[string]any{"name": r.Name, "request_id": "cluster-pair-" + r.Name})
 	if err != nil {

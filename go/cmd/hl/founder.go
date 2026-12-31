@@ -66,7 +66,7 @@ func device(c *hlclient.Client, args []string) (int, bool) {
 }
 
 // join is `hl device join <link>`, run in a machine's own terminal: it redeems the link's code at the master as this machine (a mac,
-// or a server for anything else), the device of the person who made the code, On. The daemon here sets its board aside at its
+// or a server for anything else), the device of the person who made the code. The daemon here sets its board aside at its
 // next start.
 func join(home, link string) int {
 	node, err := joined.NodeID(home, nil)
@@ -87,7 +87,7 @@ func join(home, link string) int {
 	if m.Fingerprint == "" {
 		fmt.Println("encryption: none (the link names no certificate; plain HTTP)")
 	}
-	fmt.Printf("joined %s as %s (%s, device %s), On: its person can switch it Off in Team\n", line(m.First()), line(name), kind, line(m.Device))
+	fmt.Printf("joined %s as %s (%s, device %s)\n", line(m.First()), line(name), kind, line(m.Device))
 	fmt.Println("restart the daemon here: its own board is set aside, unchanged, and a new one opens")
 	return 0
 }
