@@ -1,6 +1,8 @@
 package devices
 
 import (
+	"database/sql"
+
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -49,4 +51,42 @@ func accepted(err error) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"accepted": true}, nil
+}
+
+// registerCLIUpdate adds device.update_cli and device.cli_update: a vendor's CLI updated on a machine by the person who may update it.
+func registerCLIUpdate(s *rpc.Server, m *Manager) {
+	device := func(c *rpc.Conn, p map[string]any) (Device, string, error) {
+		id, _ := p["device"].(string)
+		vendor, _ := p["vendor"].(string)
+		if id == "" || vendor == "" {
+			return Device{}, "", rpc.BadRequestError("device and vendor are strings", "device", rpc.InvalidParams)
+		}
+		d, err := m.controlled(c, id, Update, "only the person whose device it is updates its tools")
+		return d, vendor, err
+	}
+	s.Register("device.update_cli", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
+		if m == nil || m.UpdateCLI == nil {
+			return nil, rpc.Refused("this daemon updates no tools", "state", "")
+		}
+		d, vendor, err := device(c, p)
+		if err != nil {
+			return nil, err
+		}
+		requestID, _ := p["request_id"].(string)
+		action, err := m.UpdateCLI(d, vendor, c.Caller.Actor(), requestID)
+		if err != nil {
+			return nil, err
+		}
+		return c.Effect(func(*sql.Tx) (map[string]any, error) { return map[string]any{"accepted": true, "action": action}, nil })
+	}})
+	s.Register("device.cli_update", rpc.Method{Read: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
+		if m == nil || m.CLIUpdate == nil {
+			return map[string]any{"action": nil, "command": "", "output": ""}, nil
+		}
+		d, vendor, err := device(c, p)
+		if err != nil {
+			return nil, err
+		}
+		return m.CLIUpdate(d, vendor)
+	}})
 }

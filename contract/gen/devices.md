@@ -21,6 +21,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.relay` | member | yes | `enc_pub`, `renew?`, `request_id` | `{relay}` | `refused`, `not_found` | device | not from the app |
 | `device.revoke` | member | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | settled | decided: revoke |
 | `device.update` | agent | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind, build, app | decided: update |
+| `device.update_cli` | agent | yes | `device`, `vendor`, `request_id` | `{accepted, action}` | `refused`, `not_found`, `bad_request` | person, state | decided: update tool |
+| `device.cli_update` | agent |  | `device`, `vendor` | `{action, command, output}` | `refused`, `not_found`, `bad_request` | person | not cached |
 | `app.state` | owner |  | `version`, `ready?`, `channel?`, `own?`, `update?` | `object` | `refused`, `bad_request` | app | not cached |
 | `device.share_asks` | owner |  | none | `{asks}` |  |  | `share_asks`, fed by device_asks |
 | `device.share_decide` | owner | yes | `device`, `approve`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: decide sharing |
@@ -113,6 +115,14 @@ Cancel a device and close its connections at once. A device that is not there is
 ### `device.update`
 
 Update a machine of the team, the master's own included: a lent machine takes the master's build, a Mac app installs the version it has ready. The row's Update: it updates that machine, and the presser's other machines are asked as at their own press (the main computer's own excepted): each at its next heartbeat, one offline once it is back, and after a press on the main computer once that one runs another version. A lent machine: its next heartbeat answer names the master's build (node.heartbeat's build), which it takes and starts again on, as the owner's machines do by themselves where no app installs the release, and a Mac app that runs another version than the master's release installs that release (node.heartbeat's app_update); the answer comes once a heartbeat answer handed it over, refused (gate `build`) when none did in 45 s, the ask then dropped. The master's own machine: the daemon asks its Mac app (app.state's connection) to install the version it has ready and answers with the app's answer, which the app gives before it starts again; gate `app` when no Mac app is open on it or it does not install, gate `build` when it has none ready. Only a device's own person and the agents that work for them update it, the main computer included, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; gate `build` when a lent machine is offline, already runs the master's build and release, is another OS or architecture than the master (install Handline there), or the master serves no build of its own (also when this daemon hands none). It runs beside the connection's other calls.
+
+### `device.update_cli`
+
+Update a vendor's CLI (Claude Code or Codex) on a machine of the team, the way it was installed there, for the person who may update that machine. New sessions of the vendor wait on it, the turns under way end first, and success is a newer version read back, never the tool's exit code. The action's stages are waiting (its progress counts the agents still working) and updating; a failure says why in one line (said) and keeps the command to run by hand and the cleaned last lines of output for device.cli_update. A success leaves nothing to show. A resend with the same request_id answers the same action; one for the same machine and vendor under way is refused (gate state); a way of installing Handline does not update ends failed.
+
+### `device.cli_update`
+
+What a vendor's CLI update on a machine last came to, for the person who may update that machine: its action (stage, how many agents it waits for, why it failed in one line) and, for a failure, the command to run by hand on that machine (the very command the update ran, with the full path of the tool that runs it; empty when there is none) and the last lines of its output (at most 20 lines and 2 KB, colour codes removed, tokens, keys and emails replaced; empty when cleaning failed). It ends with the action: a new try, a success, or the machine reporting a newer version removes it. Null when there is nothing to show.
 
 ### `app.state`
 

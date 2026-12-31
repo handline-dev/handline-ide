@@ -54,6 +54,7 @@ type Placer struct {
 	holds        map[string]string // by workspace or agent key, why work starts nothing now (Hold)
 	movingAgents map[string]string // agent to workspace, for mutually exclusive moves
 	idle         map[string]string // by agent with no task, the machine chosen for its next start until its terminal opens
+	updating     map[string]string // by machine and vendor, why no session of that vendor starts there now (HoldVendor)
 }
 
 // need is what an agent's session needs: its machine, its workspace (key) and its vendor's CLI.
@@ -248,6 +249,9 @@ func (p *Placer) lacks(n need) hold.Reason {
 		if why := p.unshared(node, n); !why.None() {
 			return why
 		}
+	}
+	if cause := p.updating[node+"\x00"+n.cli]; cause != "" {
+		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Name: p.name(node), Cause: cause}
 	}
 	if why := p.unfit(node, n); !why.None() {
 		return why

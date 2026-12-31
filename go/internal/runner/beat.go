@@ -631,6 +631,7 @@ func (r *Runner) has() Has {
 	}
 	h := Has{CLIs: InstalledCLIs(), Simulators: []string{}}
 	h.MCP = mcpPrograms(r.cfg.AccountsHome)
+	h.CLIVersions = r.cliVersions()
 	if out, err := r.probe("xcode-select", "-p"); err == nil && strings.TrimSpace(string(out)) != "" {
 		h.Xcode = true
 		if out, err := r.probe("xcrun", "simctl", "list", "devices", "available"); err == nil {

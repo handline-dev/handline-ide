@@ -135,3 +135,26 @@ func TestAnOpenSessionIsWhereItRunsNotWhereItsTaskWasPlaced(t *testing.T) {
 		t.Fatalf("with no session open it starts where its task is kept: %q", got)
 	}
 }
+
+// New sessions of a vendor are held on a machine while its CLI is updated there, and go on once it is released; another vendor is not held.
+func TestAVendorIsHeldOnAMachineWhileItsCLIIsUpdated(t *testing.T) {
+	p := startRig(t, onlyOwn)
+	node := p.Machine("bob")
+	storetest.Exec(t, p.DB, "UPDATE agents SET vendor = 'codex' WHERE id = 1")
+	if why := p.Held("bob"); len(why) != 0 {
+		t.Fatalf("held before: %v", why)
+	}
+	release := p.HoldVendor(node, "claude", "its claude is being updated")
+	if why := p.Held("bob"); len(why) != 0 {
+		t.Fatalf("another vendor was held: %v", why)
+	}
+	release()
+	release = p.HoldVendor(node, "codex", "its codex is being updated")
+	if why := p.Held("bob"); len(why) != 1 || why[0].Kind != hold.DeviceUnfit {
+		t.Fatalf("the vendor was not held: %v", why)
+	}
+	release()
+	if why := p.Held("bob"); len(why) != 0 {
+		t.Fatalf("still held after release: %v", why)
+	}
+}

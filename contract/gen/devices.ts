@@ -404,6 +404,26 @@ export interface DevicesMethods {
   device: string;
   request_id: RequestId;
 }; result: Accepted };
+  "device.update_cli": { params: {
+  /** The device's id, or its name when one device has it. */
+  device: string;
+  /** The vendor's name, claude or codex. */
+  vendor: string;
+  request_id: RequestId;
+}; result: {
+    accepted: boolean;
+    action: LastAction;
+  } };
+  "device.cli_update": { params: {
+  /** The device's id, or its name when one device has it. */
+  device: string;
+  /** The vendor's name, claude or codex. */
+  vendor: string;
+}; result: {
+    action: LastAction | null;
+    command: string;
+    output: string;
+  } };
   "app.state": { params: {
   version: string;
   /** The newer version its update channel has downloaded; '' or absent for none. */
@@ -744,6 +764,8 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "device.relay": { role: "member", callers: null, write: true, since: 1 },
   "device.revoke": { role: "member", callers: null, write: true, since: 1 },
   "device.update": { role: "agent", callers: null, write: true, since: 1 },
+  "device.update_cli": { role: "agent", callers: null, write: true, since: 1 },
+  "device.cli_update": { role: "agent", callers: null, write: false, since: 1 },
   "app.state": { role: "owner", callers: null, write: false, since: 1 },
   "device.share_asks": { role: "owner", callers: null, write: false, since: 1 },
   "device.share_decide": { role: "owner", callers: null, write: true, since: 1 },
@@ -775,11 +797,12 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "device.share_asks" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.took_over" | "node.launch" | "node.agent_files" | "node.agent_upload" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "device.cli_update" | "app.state" | "device.share_asks" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.took_over" | "node.launch" | "node.agent_files" | "node.agent_upload" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "device.ask_wait": false,
   "device.asks": {"resource": "device_asks", "feed": "device_asks"},
   "devices.list": {"resource": "devices", "feed": "devices"},
   "signin.status": {"resource": "signin", "feed": null},
+  "device.cli_update": false,
   "app.state": false,
   "device.share_asks": {"resource": "share_asks", "feed": "device_asks"},
   "node.status": {"resource": "nodes", "feed": "nodes"},
@@ -805,7 +828,7 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "device.redeem_failed" | "signin.start" | "signin.cancel" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.share_decide" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices" | "node.sessions.stop"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "device.redeem_failed" | "signin.start" | "signin.cancel" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.update_cli" | "device.share_decide" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices" | "node.sessions.stop"]: { kind: WriteKind; label: string } | false } = {
   "device.ask": false,
   "device.ask_reveal": false,
   "device.ask_decide": {"kind": "decided", "label": "answer device approval"},
@@ -818,6 +841,7 @@ export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "d
   "device.relay": false,
   "device.revoke": {"kind": "decided", "label": "revoke"},
   "device.update": {"kind": "decided", "label": "update"},
+  "device.update_cli": {"kind": "decided", "label": "update tool"},
   "device.share_decide": {"kind": "decided", "label": "decide sharing"},
   "device.make_master": {"kind": "decided", "label": "make master"},
   "device.rename": {"kind": "authored", "label": "rename"},

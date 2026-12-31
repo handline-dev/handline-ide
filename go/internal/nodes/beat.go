@@ -670,6 +670,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	r.loginsMoved(loggedIn, r.Accounts(node))
 	r.dropRemoved(node, b)
+	if r.CLIVersions != nil {
+		r.CLIVersions(node, b.Has.CLIVersions)
+	}
 	if r.GitHubChanged != nil && !slices.Equal(before.beat.GitHub, b.GitHub) {
 		r.GitHubChanged()
 	}

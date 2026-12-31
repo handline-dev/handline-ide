@@ -31,6 +31,7 @@ const (
 	KindLogin           = "login"             // an account's login; subject the account's name
 	KindGitHub          = "github"            // a person's GitHub connection; subject the person's key
 	KindUpdate          = "update"            // a machine's node id
+	KindCLIUpdate       = "cli_update"        // a vendor's CLI on a machine, updated from Handline; subject <node>:<vendor>
 	KindMakeMain        = "make_main"         // the node id of the machine that takes over
 	KindPair            = "pair"              // a pairing's id, as device.pair answers it
 )

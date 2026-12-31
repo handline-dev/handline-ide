@@ -156,6 +156,10 @@ type Manager struct {
 	Log func(format string, args ...any)
 	// Update, when set, has the machine that joined as device id take the master's build (device.update); it refuses when it cannot.
 	Update func(id string) error
+	// UpdateCLI, when set, starts the update of vendor's CLI on the machine that joined as device d (device.update_cli) for person and
+	// answers its action; CLIUpdate reads what the last one came to (device.cli_update). Both refuse when they cannot.
+	UpdateCLI func(d Device, vendor, person, requestID string) (map[string]any, error)
+	CLIUpdate func(d Device, vendor string) (map[string]any, error)
 	// MakeMaster, when set, has the machine that joined as device id take the master's place (device.make_master); it refuses when it
 	// cannot.
 	MakeMaster func(id string, stopSharing bool) error

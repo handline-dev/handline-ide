@@ -205,6 +205,12 @@ func (d *Daemon) wireDevices() {
 		}
 	}
 	d.dev.Update, d.dev.Renamed = d.updateDevice, d.nodesChanged
+	d.dev.UpdateCLI, d.dev.CLIUpdate = d.startCLIUpdate, d.readCLIUpdate
+	d.nodes.CLIVersions = func(node string, versions map[string]string) {
+		for vendor, version := range versions {
+			d.cliUpdates().Reported(node, vendor, version)
+		}
+	}
 	d.dev.MakeMaster = d.makeMaster
 	d.wirePairActions()
 	d.dev.WorksFor, d.dev.FirstOwner = d.worksFor, d.firstOwner

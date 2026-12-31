@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/workrefs"
+	"github.com/handline/handline/go/internal/cliupdate"
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -64,4 +65,27 @@ func (r *Registry) WorkFetchBranch(node, repo string, task int64, branch, tip st
 	why, got := r.fetchWhy(node, params, "handed-off", fmt.Sprintf("waiting for a direct link to the main computer to bring T%d's branch", task))
 	answer, _ := got["branch"].(string)
 	return why, answer == "left"
+}
+
+// UpdateCLI has the runner node update the vendor's CLI it starts, the way it was installed there (runner.cli.update). The runner reads the
+// version before and after and says how it ended; why is the words for an older runner that cannot, or for a link that failed.
+func (r *Registry) UpdateCLI(node, vendor string) (res cliupdate.Result, why string) {
+	got, err := r.callWithin(node, "runner.cli.update", map[string]any{"vendor": vendor}, cliupdate.Timeout+time.Minute)
+	var re *rpc.Error
+	switch {
+	case errors.As(err, &re) && re.RPCCode == rpc.NoSuchMethod:
+		return res, r.nodeName(node) + " runs an older Handline that cannot update a CLI; update Handline there first"
+	case err != nil:
+		r.log("nodes: %s: the update of %s could not be asked: %v", node, vendor, err)
+		return res, "The update could not be asked of " + r.nodeName(node)
+	}
+	res.Before, _ = got["before"].(string)
+	res.After, _ = got["after"].(string)
+	res.Failed, _ = got["failed"].(bool)
+	reason, _ := got["reason"].(string)
+	res.Reason = cliupdate.Clean(reason) // a person reads it in the list: cleaned as the output is
+	res.Command, _ = got["command"].(string)
+	output, _ := got["output"].(string)
+	res.Output = cliupdate.Clean(output) // cleaned again here: what a runner sends is never trusted to be clean
+	return res, ""
 }

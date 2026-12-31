@@ -34,6 +34,8 @@ import (
 	"github.com/handline/handline/go/internal/chats"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/chatwrites"
+	"github.com/handline/handline/go/internal/cliupdate"
+	"github.com/handline/handline/go/internal/cliupdates"
 	"github.com/handline/handline/go/internal/computeruse"
 	"github.com/handline/handline/go/internal/deskrpc"
 	"github.com/handline/handline/go/internal/filerw"
@@ -187,16 +189,19 @@ type Config struct {
 
 // Daemon is a running daemon. Close stops the listeners and waits for the connections to end.
 type Daemon struct {
-	cfg    Config
-	db     *sql.DB
-	lent   func() // takes db back from the shared handles (store.Lend)
-	copier *boardcopy.Copier
-	stores boardcopy.Stores // the copies of the person stores this board machine holds
-	hooks  *hooks.Recorder
-	files  *filerw.Env        // file.read, file.write and the shared docs
-	pause  pauseClock         // the founder's pause of new work: its until tells the status topic
-	health healthWatch        // the health the status topic was last told
-	hclock *reads.HealthClock // since when health has had its level, for every server
+	cliupdatesOnce sync.Once
+	cliupdatesEnv  *cliupdates.Env // the updates of vendors' CLIs on machines (device.update_cli)
+	cliVersions    cliupdate.Versions
+	cfg            Config
+	db             *sql.DB
+	lent           func() // takes db back from the shared handles (store.Lend)
+	copier         *boardcopy.Copier
+	stores         boardcopy.Stores // the copies of the person stores this board machine holds
+	hooks          *hooks.Recorder
+	files          *filerw.Env        // file.read, file.write and the shared docs
+	pause          pauseClock         // the founder's pause of new work: its until tells the status topic
+	health         healthWatch        // the health the status topic was last told
+	hclock         *reads.HealthClock // since when health has had its level, for every server
 
 	// cancels is each kind of long action's own cancel, which action.cancel calls.
 	cancels actioncancel.Registry

@@ -190,8 +190,9 @@ type BeatWindow struct {
 
 // Has is what the runner has for an agent's work.
 type Has struct {
-	CLIs       []string `json:"clis"`       // the agent CLIs on its PATH
-	MCP        []string `json:"mcp"`        // the MCP servers its accounts set up whose program is there
-	Xcode      bool     `json:"xcode"`      // Xcode is installed
-	Simulators []string `json:"simulators"` // the iOS simulators it has
+	CLIs        []string          `json:"clis"`                   // the agent CLIs on its PATH
+	CLIVersions map[string]string `json:"cli_versions,omitempty"` // the version of each, by vendor
+	MCP         []string          `json:"mcp"`                    // the MCP servers its accounts set up whose program is there
+	Xcode       bool              `json:"xcode"`                  // Xcode is installed
+	Simulators  []string          `json:"simulators"`             // the iOS simulators it has
 }

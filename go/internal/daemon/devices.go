@@ -30,6 +30,7 @@ func (d *Daemon) devicesLoop() {
 			return
 		case <-t.C:
 		}
+		d.reportOwnCLIs()
 		sweepDevices(d.db, &sim.Env{Home: d.cfg.Home}, d.screens, time.Now().Unix(), d.stop)
 		sweepWindows(d.db, d.screens)
 		if d.dev != nil {

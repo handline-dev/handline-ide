@@ -2071,6 +2071,39 @@
    "description": "The row's Update: it updates that machine, and the presser's other machines are asked as at their own press (the main computer's own excepted): each at its next heartbeat, one offline once it is back, and after a press on the main computer once that one runs another version. A lent machine: its next heartbeat answer names the master's build (node.heartbeat's build), which it takes and starts again on, as the owner's machines do by themselves where no app installs the release, and a Mac app that runs another version than the master's release installs that release (node.heartbeat's app_update); the answer comes once a heartbeat answer handed it over, refused (gate `build`) when none did in 45 s, the ask then dropped. The master's own machine: the daemon asks its Mac app (app.state's connection) to install the version it has ready and answers with the app's answer, which the app gives before it starts again; gate `app` when no Mac app is open on it or it does not install, gate `build` when it has none ready. Only a device's own person and the agents that work for them update it, the main computer included, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; gate `build` when a lent machine is offline, already runs the master's build and release, is another OS or architecture than the master (install Handline there), or the master serves no build of its own (also when this daemon hands none). It runs beside the connection's other calls."
   },
   {
+   "name": "device.update_cli",
+   "summary": "Update a vendor's CLI (Claude Code or Codex) on a machine of the team, the way it was installed there, for the person who may update that machine. New sessions of the vendor wait on it, the turns under way end first, and success is a newer version read back, never the tool's exit code. The action's stages are waiting (its progress counts the agents still working) and updating; a failure says why in one line (said) and keeps the command to run by hand and the cleaned last lines of output for device.cli_update. A success leaves nothing to show. A resend with the same request_id answers the same action; one for the same machine and vendor under way is refused (gate state); a way of installing Handline does not update ends failed.",
+   "paramStructure": "by-name",
+   "params": [
+    {"name": "device", "required": true, "schema": {"type": "string", "description": "The device's id, or its name when one device has it."}},
+    {"name": "vendor", "required": true, "schema": {"type": "string", "description": "The vendor's name, claude or codex."}},
+    {"name": "request_id", "required": true, "schema": {"$ref": "#/components/schemas/RequestId"}}
+   ],
+   "result": {"name": "result", "schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "action": {"$ref": "#/components/schemas/LastAction"}}, "required": ["accepted", "action"]}},
+   "x-role": "agent",
+   "x-write": true,
+   "x-app-write": {"kind": "decided", "label": "update tool"},
+   "x-since": 1,
+   "errors": [{"$ref": "#/components/errors/refused"}, {"$ref": "#/components/errors/not_found"}, {"$ref": "#/components/errors/bad_request"}],
+   "x-gates": ["person", "state"]
+  },
+  {
+   "name": "device.cli_update",
+   "summary": "What a vendor's CLI update on a machine last came to, for the person who may update that machine: its action (stage, how many agents it waits for, why it failed in one line) and, for a failure, the command to run by hand on that machine (the very command the update ran, with the full path of the tool that runs it; empty when there is none) and the last lines of its output (at most 20 lines and 2 KB, colour codes removed, tokens, keys and emails replaced; empty when cleaning failed). It ends with the action: a new try, a success, or the machine reporting a newer version removes it. Null when there is nothing to show.",
+   "paramStructure": "by-name",
+   "params": [
+    {"name": "device", "required": true, "schema": {"type": "string", "description": "The device's id, or its name when one device has it."}},
+    {"name": "vendor", "required": true, "schema": {"type": "string", "description": "The vendor's name, claude or codex."}}
+   ],
+   "result": {"name": "result", "schema": {"type": "object", "properties": {"action": {"anyOf": [{"$ref": "#/components/schemas/LastAction"}, {"type": "null"}]}, "command": {"type": "string"}, "output": {"type": "string"}}, "required": ["action", "command", "output"]}},
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1,
+   "errors": [{"$ref": "#/components/errors/refused"}, {"$ref": "#/components/errors/not_found"}, {"$ref": "#/components/errors/bad_request"}],
+   "x-gates": ["person"]
+  },
+  {
    "name": "app.state",
    "summary": "The Mac app tells its own daemon the version it runs, the one it has ready, and the update channel it uses.",
    "paramStructure": "by-name",

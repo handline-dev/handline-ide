@@ -115,6 +115,8 @@ type Registry struct {
 	StartsOn func(agent, node string) (ok bool, off team.AccountOff)
 	// OwnLogins, when set, is whether each account may start on this machine by its login, as last looked at with Own.
 	OwnLogins func() map[string]bool
+	// CLIVersions, when set, is told the version of each vendor's CLI a runner reports at each heartbeat.
+	CLIVersions func(node string, versions map[string]string)
 	// VendorOf, when set, is the vendor of agent's tool, whose login it starts on; nil takes each as the default one's.
 	VendorOf func(agent string) string
 	// ShareOf, when set, is what a machine shares in force (settingsreg.ShareOf); nil shares none.

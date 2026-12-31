@@ -42,6 +42,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/boardcopy"
+	"github.com/handline/handline/go/internal/cliupdate"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/holepunch"
 	"github.com/handline/handline/go/internal/homefiles"
@@ -153,6 +154,7 @@ type Runner struct {
 	hasKept  hasKept
 	bareMu   sync.Mutex
 	bare     map[string]time.Time // when each session's pane was first seen with nothing running in it
+	versions cliupdate.Versions   // the version each CLI file printed, read once for each time it changed
 	procs    *procload.Tracker    // every process here and whose it is, and its agents' servers: sampled every procload.Every
 
 	forwardCancel bool          // the link's master supports caller cancellation (under mu)
@@ -1116,6 +1118,8 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return r.releaseWork(str("agent"))
 	case "runner.work.fetch":
 		return r.workFetch(p)
+	case "runner.cli.update":
+		return r.cliUpdate(p)
 	case "runner.file":
 		return fileon.Serve(p)
 	case "runner.running":

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/handline/handline/go/data/nodesessions"
 	"github.com/handline/handline/go/kit/sqltext"
@@ -513,4 +514,13 @@ func MidTurnOn(q Q, node string, self bool) (bool, error) {
 	err := q.QueryRow("SELECT EXISTS (SELECT 1 FROM agent_state WHERE state = 'RUNNING' AND closed_at IS NULL "+
 		"AND (node = ? OR (? AND COALESCE(node, '') = '')))", node, self).Scan(&on)
 	return on, err
+}
+
+// WorkingAgents are the agents with a turn under way, or a handoff: the ones a tool update waits for.
+func WorkingAgents(q Q) ([]string, error) {
+	var names sql.NullString
+	if err := q.QueryRow("SELECT group_concat(agent, char(10)) FROM agent_state WHERE state IN ('RUNNING', 'HANDOFF')").Scan(&names); err != nil || !names.Valid {
+		return nil, err
+	}
+	return strings.Split(names.String, "\n"), nil
 }

@@ -204,6 +204,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		return map[string]any{"accepted": true}, nil
 	}})
 	registerUpdate(s, m)
+	registerCLIUpdate(s, m)
 	registerRename(s, m, emit)
 	registerRelay(s, m)
 	s.Register("device.make_master", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
