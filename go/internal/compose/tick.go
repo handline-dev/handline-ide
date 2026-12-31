@@ -524,8 +524,8 @@ func (t tickUsage) AtLimit(q db.Q, agent string) *tick.Limit {
 	if err != nil || at == nil {
 		return nil
 	}
-	text, _ := at["text"].(string)
-	source, _ := at["source"].(string)
+	text, _ := at["limit"].(string)
+	source, _ := at["limit_source"].(string)
 	return &tick.Limit{Text: text, Source: source}
 }
 
