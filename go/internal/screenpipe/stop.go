@@ -24,7 +24,8 @@ const callersOwn = true
 // it back, or the need is ended some other way (ended says which).
 type need struct {
 	what  string
-	held  bool // a person has held the page since the need began
+	tab   uint64 // the use of the web tab it waits on (Hub.TabUse), 0 for the agent's own browser
+	held  bool   // a person has held the page since the need began
 	done  chan struct{}
 	ended string // "", "done", "stopped" or "closed"
 }
@@ -191,18 +192,35 @@ func (h *Hub) endNeedOf(k key, reason string) {
 	n := h.needs[k]
 	if n != nil {
 		endNeed(h, k, n, reason)
+		h.announceNeedLocked(k, "", "")
 	}
 	h.mu.Unlock()
-	if n != nil {
-		h.announceNeed(k, "", "")
-	}
 }
 
-// TabGone is an agent whose web tab went away: a login it waited for is over.
+// TabGone is an agent that lost a web tab: a login it waited for on a use of a tab that is over ends. The news may come late, so one it
+// waits for on its present use, or on its own browser, stays.
 func (h *Hub) TabGone(agent string) {
-	if h != nil {
-		h.endNeedOf(key{agent, "browser"}, "closed")
+	if h == nil {
+		return
 	}
+	k := key{agent, "browser"}
+	h.mu.Lock()
+	n := h.needs[k]
+	if n != nil && n.tab != 0 && n.tab != h.tabUse(agent) {
+		endNeed(h, k, n, "closed")
+		h.announceNeedLocked(k, "", "")
+	}
+	h.mu.Unlock()
+}
+
+// hungUp ends n, the need whose call ended, and no other: another may have taken its place meanwhile.
+func (h *Hub) hungUp(k key, n *need) {
+	h.mu.Lock()
+	if n.ended == "" {
+		endNeed(h, k, n, "gone")
+		h.announceNeedLocked(k, "", "")
+	}
+	h.mu.Unlock()
 }
 
 // endNeed ends need n of k for reason, under mu: the call that waits on it is answered.
@@ -233,22 +251,35 @@ func (h *Hub) needCall(c *rpc.Conn, params map[string]any) (any, error) {
 		h.mu.Unlock()
 		return nil, err
 	}
-	if !h.hasLocked(k) {
+	// One read says both that the agent drives a web tab and which: the tabs change while mu is held.
+	var tab uint64
+	var has bool
+	if k.source == "browser" && h.TabUse != nil {
+		tab = h.TabUse(k.agent)
+		has = tab != 0 || h.open[k]
+	} else {
+		has = h.hasLocked(k)
+	}
+	if !has {
 		h.mu.Unlock()
 		return nil, noSource(k)
 	}
 	n := h.needs[k]
+	if n != nil && n.tab != tab { // it waited on a use of a page that is over
+		endNeed(h, k, n, "closed")
+		n = nil
+	}
 	fresh := n == nil
 	if fresh {
-		n = &need{done: make(chan struct{})}
+		n = &need{tab: tab, done: make(chan struct{})}
 		h.needs[k] = n
 	}
 	n.what = what
 	n.held = n.held || len(h.heldLocked(k)) > 0
-	h.mu.Unlock()
 	if fresh {
-		h.announceNeed(k, "login", what)
+		h.announceNeedLocked(k, "login", what)
 	}
+	h.mu.Unlock()
 	h.settleNeed(k)
 	timer := time.NewTimer(h.needWait())
 	defer timer.Stop()
@@ -257,7 +288,7 @@ func (h *Hub) needCall(c *rpc.Conn, params map[string]any) (any, error) {
 	case <-timer.C:
 		return map[string]any{"accepted": true, "done": false, "said": "still waiting for the person: call again to keep waiting"}, nil
 	case <-c.Done():
-		h.endNeedOf(k, "gone") // the agent hung up: nobody waits for the person now
+		h.hungUp(k, n) // nobody waits for the person now
 		return nil, rpc.Refused("the call ended", "state", "")
 	}
 	h.mu.Lock()
@@ -272,14 +303,15 @@ func (h *Hub) needCall(c *rpc.Conn, params map[string]any) (any, error) {
 	return map[string]any{"accepted": true, "done": true, "said": "the person is done: go on"}, nil
 }
 
-// announceNeed tells watchers of k, and the view, what the agent waits for ("" when it no longer does).
-func (h *Hub) announceNeed(k key, kind, what string) {
+// announceNeedLocked tells watchers of k, and the view, what the agent waits for ("" when it no longer does). It is called under the hold
+// of mu that changed the need, so the notices are queued in the order of the changes.
+func (h *Hub) announceNeedLocked(k key, kind, what string) {
 	told := map[string]any{"source": k.source, "needs": nil}
 	if kind != "" {
 		told["needs"], told["for"] = kind, what
 	}
 	notice := watchNotice{"screen_needs", told}
-	if to := h.stage(k, notice); len(to) > 0 {
+	if to := h.stageLocked(k, notice); len(to) > 0 {
 		h.inOrder(k, func() { notify(to, notice) })
 	}
 	h.changed(k.agent)
@@ -305,9 +337,7 @@ func (h *Hub) settleNeed(k key) {
 	done := n.held
 	if done {
 		endNeed(h, k, n, "done")
+		h.announceNeedLocked(k, "", "")
 	}
 	h.mu.Unlock()
-	if done {
-		h.announceNeed(k, "", "")
-	}
 }

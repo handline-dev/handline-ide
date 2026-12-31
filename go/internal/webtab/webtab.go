@@ -282,10 +282,10 @@ func (t *Tabs) drop(c *rpc.Conn, p map[string]any) (any, error) {
 		t.shut[user] = true
 	}
 	t.mu.Unlock()
-	t.left(user)
 	if user != "" && t.Hooks.Gone != nil {
 		t.Hooks.Gone(user)
 	}
+	t.left(user)
 	return map[string]any{"accepted": true, "said": "web tab dropped"}, nil
 }
 
@@ -325,6 +325,9 @@ func (t *Tabs) dropConn(conn *rpc.Conn) {
 	t.broadcast()
 	t.mu.Unlock()
 	for _, u := range users {
+		if u != "" && t.Hooks.Gone != nil {
+			t.Hooks.Gone(u)
+		}
 		t.left(u)
 	}
 	if !local {
@@ -343,6 +346,9 @@ func (t *Tabs) goneAway(conn *rpc.Conn) {
 	}
 	t.mu.Unlock()
 	for _, u := range users {
+		if u != "" && t.Hooks.Gone != nil {
+			t.Hooks.Gone(u)
+		}
 		t.left(u)
 	}
 }

@@ -394,6 +394,10 @@ func (h *Hub) ended(k key, ch *channel, gone bool) {
 func (h *Hub) stage(k key, notice watchNotice) []teller {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.stageLocked(k, notice)
+}
+
+func (h *Hub) stageLocked(k key, notice watchNotice) []teller {
 	ch := h.chans[k]
 	if ch == nil {
 		return nil

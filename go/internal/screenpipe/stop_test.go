@@ -2,8 +2,11 @@ package screenpipe
 
 import (
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 func stopGate(r map[string]any) any {
@@ -157,6 +160,9 @@ func TestALoginNeedEndsWithItsPageAndAStopNeedsAPage(t *testing.T) {
 	if got := refusal(p.call("screen.stop", `"agent":"a1","source":"browser"`+req())); got == "" {
 		t.Fatal("a stop of a browser the agent has not was accepted")
 	}
+	var tab atomic.Uint64
+	tab.Store(1)
+	w.hub.TabUse = func(string) uint64 { return tab.Load() }
 	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
 	result(t, p.call("screen.attach", page))
 	done, id := make(chan map[string]any, 1), req()
@@ -165,6 +171,7 @@ func TestALoginNeedEndsWithItsPageAndAStopNeedsAPage(t *testing.T) {
 	for rowOf(w.hub, "browser")["needs"] == nil && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
+	tab.Store(0)
 	w.hub.TabGone("a1")
 	if got := refusal(<-done); !strings.Contains(got, "was closed") {
 		t.Fatalf("a need of a page that went: %q", got)
@@ -174,5 +181,59 @@ func TestALoginNeedEndsWithItsPageAndAStopNeedsAPage(t *testing.T) {
 	}
 	if rowOf(w.hub, "browser")["needs"] != nil {
 		t.Fatal("the need stays after its page went")
+	}
+}
+
+// A call that hangs up after its need was replaced ends nothing: the need that took its place stays.
+func TestAHungUpCallLeavesTheNeedThatTookItsPlace(t *testing.T) {
+	h := &Hub{}
+	h.init()
+	k := key{"a1", "browser"}
+	old, next := &need{done: make(chan struct{}), ended: "closed"}, &need{done: make(chan struct{})}
+	h.needs[k] = next
+	h.hungUp(k, old)
+	if h.needs[k] != next || next.ended != "" {
+		t.Fatalf("the need after an older call hung up: %v %q", h.needs[k], next.ended)
+	}
+}
+
+// A need's end is queued for the watchers before mu is let go: a need that takes its place is told after it, never hidden by it.
+func TestANeedsEndIsQueuedBeforeAnotherCanTakeItsPlace(t *testing.T) {
+	k := key{"a1", "browser"}
+	ends := map[string]func(*Hub, *need){
+		"its tab goes":   func(h *Hub, _ *need) { h.TabGone(k.agent) },
+		"its call ends":  func(h *Hub, n *need) { h.hungUp(k, n) },
+		"a stop":         func(h *Hub, _ *need) { h.endNeedOf(k, "stopped") },
+		"the hold's end": func(h *Hub, _ *need) { h.settleNeed(k) },
+	}
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			h := &Hub{}
+			h.init()
+			n := &need{tab: 1, held: true, done: make(chan struct{})}
+			h.needs[k] = n
+			h.chans[k] = &channel{watchers: map[*rpc.Conn]*watcher{nil: {live: true}}}
+			queue := &sendQueue{} // one that looks run already: the notice stays in it
+			h.sends = map[key]*sendQueue{k: queue}
+			h.sendMu.Lock() // the notice cannot be queued yet
+			ended := make(chan struct{})
+			go func() { end(h, n); close(ended) }()
+			for until := time.Now().Add(100 * time.Millisecond); time.Now().Before(until); time.Sleep(time.Millisecond) {
+				if !h.mu.TryLock() {
+					continue
+				}
+				_, waits := h.needs[k]
+				h.mu.Unlock()
+				if !waits {
+					h.sendMu.Unlock()
+					t.Fatal("mu was let go with the need ended and its end not queued")
+				}
+			}
+			h.sendMu.Unlock()
+			<-ended
+			if len(queue.waiting) != 1 {
+				t.Fatalf("queued notices: %d", len(queue.waiting))
+			}
+		})
 	}
 }
