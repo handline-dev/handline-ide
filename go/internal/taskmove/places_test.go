@@ -2,6 +2,7 @@ package taskmove
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/actions"
@@ -10,6 +11,7 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/storetest"
+	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
 func TestPlacesUsesMovePolicyAndDoesNotShowOtherPeoplesPrivateMachines(t *testing.T) {
@@ -25,7 +27,7 @@ func TestPlacesUsesMovePolicyAndDoesNotShowOtherPeoplesPrivateMachines(t *testin
 	if err := db.SetCurrentTask(q, "a1", 1, start); err != nil {
 		t.Fatal(err)
 	}
-	for _, node := range []string{"old", "own", "shared", "private", "offline"} {
+	for _, node := range []string{"old", "own", "shared", "private", "offline", "older", "newer"} {
 		storetest.Exec(t, q, "INSERT INTO nodes(id, joined_at) VALUES(?, 1)", node)
 	}
 	offline := false
@@ -35,7 +37,7 @@ func TestPlacesUsesMovePolicyAndDoesNotShowOtherPeoplesPrivateMachines(t *testin
 			switch node {
 			case "own", "self":
 				return nodes.Share{Mode: config.ShareOff, Person: "p2"}, nil
-			case "shared", "offline":
+			case "shared", "offline", "older", "newer":
 				return nodes.Share{Mode: config.ShareTeam, Person: "p1"}, nil
 			default:
 				return nodes.Share{Mode: config.ShareOff, Person: "p1"}, nil
@@ -43,6 +45,12 @@ func TestPlacesUsesMovePolicyAndDoesNotShowOtherPeoplesPrivateMachines(t *testin
 		}, Takes: func(node string) hold.Reason {
 			if node == "offline" {
 				return hold.Reason{Kind: hold.DeviceOffline}
+			}
+			if node == "older" {
+				return hold.Reason{Kind: hold.DeviceUnfit, Version: hold.VersionOlder, Cause: "it runs an old version", Name: "Older"}
+			}
+			if node == "newer" {
+				return hold.Reason{Kind: hold.DeviceUnfit, Version: hold.VersionNewer, Cause: "it runs a new version", Name: "Newer"}
 			}
 			return hold.Reason{}
 		}}
@@ -58,8 +66,16 @@ func TestPlacesUsesMovePolicyAndDoesNotShowOtherPeoplesPrivateMachines(t *testin
 	for _, place := range out.Places {
 		seen[place.Node] = place
 	}
-	if len(seen) != 5 || seen["self"].Node != "self" || seen["old"].Shared || !seen["own"].LoggedIn || seen["own"].Shared || !seen["shared"].Shared || seen["offline"].UnavailableReason == nil || *seen["offline"].UnavailableReason != "Offline" {
+	if len(seen) != 7 || seen["self"].Node != "self" || seen["old"].Shared || !seen["own"].LoggedIn || seen["own"].Shared || !seen["shared"].Shared || seen["offline"].UnavailableReason == nil || *seen["offline"].UnavailableReason != "Offline" {
 		t.Fatalf("places: %+v", seen)
+	}
+	for node, want := range map[string]string{"older": "Too old for new tasks", "newer": "Main computer needs an update"} {
+		if seen[node].UnavailableReason == nil || *seen[node].UnavailableReason != want {
+			t.Fatalf("%s: %+v, want %q", node, seen[node], want)
+		}
+	}
+	if err := p.CheckTarget(Plan{Move: taskwrites.DeviceMove{To: "newer", Person: "p2"}}); err == nil || !strings.Contains(err.Error(), "Newer runs a new version") {
+		t.Fatalf("move refusal lost its detail: %v", err)
 	}
 	offline = true
 	p.RunWhy = func(_, _, _ string) (string, error) { return "Not logged in", nil }

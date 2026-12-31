@@ -64,7 +64,7 @@ export function loggedIn({ accounts, sessions, caller }: MoveCall, agent: string
 export function unavailableReason(call: MoveCall, node: string, { agent, waiting }: { agent: string; waiting: boolean }): string | null {
   const side = call.admin.moveSide(node);
   if (!side || side.down) return 'Offline';
-  if (side.runs) return `${side.name} runs ${side.runs}`;
+  if (side.runs) return 'Too old for new tasks';
   return waiting && !loggedIn(call, agent, node) ? 'Not logged in' : null;
 }
 

@@ -530,7 +530,12 @@ func (r *Registry) Takes(node string) hold.Reason {
 		return device(hold.DeviceOffline, "it has not sent its heartbeat yet")
 	}
 	if why := r.VersionWhy(node); why != "" {
-		return device(hold.DeviceUnfit, why)
+		reason := device(hold.DeviceUnfit, why)
+		reason.Version = hold.VersionOlder
+		if b.MinWire > runner.Wire {
+			reason.Version = hold.VersionNewer
+		}
+		return reason
 	}
 	return hold.Reason{}
 }

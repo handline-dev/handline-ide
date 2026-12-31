@@ -57,7 +57,7 @@ func TestRunningTaskUsesItsSessionDeviceWithoutPinning(t *testing.T) {
 		t.Fatalf("uncopyable workspace: %v", err)
 	}
 	places, err = p.ListPlaces(1, "p1", nil)
-	if err != nil || len(places.Places) != 1 || places.Places[0].UnavailableReason == nil || *places.Places[0].UnavailableReason != "workspace has no remote" {
+	if err != nil || len(places.Places) != 1 || places.Places[0].UnavailableReason == nil || *places.Places[0].UnavailableReason != "No copy of the workspace" {
 		t.Fatalf("uncopyable places %+v: %v", places, err)
 	}
 	p.WorkspaceWhy = nil

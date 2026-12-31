@@ -146,6 +146,10 @@ func (p Policy) unavailable(agent, person, node string, loggedIn, waiting bool) 
 		label := why.Clause()
 		if why.Kind == hold.DeviceOffline {
 			label = "Offline"
+		} else if why.Version == hold.VersionOlder {
+			label = "Too old for new tasks"
+		} else if why.Version == hold.VersionNewer {
+			label = "Main computer needs an update"
 		}
 		return &label, nil
 	}
@@ -155,7 +159,8 @@ func (p Policy) unavailable(agent, person, node string, loggedIn, waiting bool) 
 			return nil, err
 		}
 		if why != "" {
-			return &why, nil
+			label := "No copy of the workspace"
+			return &label, nil
 		}
 	}
 	if !waiting {

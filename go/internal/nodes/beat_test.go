@@ -118,7 +118,7 @@ func TestTakesNeedsAHeartbeatTheVersionAndOn(t *testing.T) {
 		t.Fatalf("linked, no heartbeat yet: %q", why)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0"}}
-	if why := r.Takes("n1"); why.Cause != "it runs Handline v0, too old for this main computer: update it to take work" {
+	if why := r.Takes("n1"); why.Cause != "it runs Handline v0, too old for this main computer: update it to take work" || why.Version != hold.VersionOlder {
 		t.Fatalf("another version too old to say its wire: %q", why)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0", Wire: runner.MinWire, MinWire: runner.MinWire}}
@@ -126,7 +126,7 @@ func TestTakesNeedsAHeartbeatTheVersionAndOn(t *testing.T) {
 		t.Fatalf("another version, its wire meeting the master's: %q", why)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v2", Wire: runner.Wire + 1, MinWire: runner.Wire + 1}}
-	if why := r.Takes("n1"); !strings.Contains(why.Cause, "too new for this main computer: update the main computer") {
+	if why := r.Takes("n1"); !strings.Contains(why.Cause, "too new for this main computer: update the main computer") || why.Version != hold.VersionNewer {
 		t.Fatalf("a newer version that serves no master of this wire: %q", why)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v1"}}

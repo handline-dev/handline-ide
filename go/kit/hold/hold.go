@@ -62,6 +62,8 @@ type Reason struct {
 	// Device is the node id of the device at fault, Name its name; Cause is what is wrong with it as a clause to follow its name
 	// ("it is offline"), or the whole words when the kind has no device.
 	Device, Name, Cause string
+	// Version is the direction of an incompatible device version, if known.
+	Version VersionDirection
 	// Account and Vendor are the account walled, or the vendor nothing is logged in for.
 	Account, Vendor string
 	// Until is when the hold ends by itself, unix seconds; 0 for none known.
@@ -69,6 +71,13 @@ type Reason struct {
 	// Blockers are the tasks a BlockedBy waits on.
 	Blockers []int64
 }
+
+type VersionDirection string
+
+const (
+	VersionOlder VersionDirection = "older"
+	VersionNewer VersionDirection = "newer"
+)
 
 // None is whether r holds nothing.
 func (r Reason) None() bool { return r.Kind == "" }

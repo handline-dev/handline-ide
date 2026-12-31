@@ -39,6 +39,17 @@ test('task places lists available machines and reflects a move in progress', asy
   client.close();
 });
 
+test('task places shortens an old device version without changing the refusal', async () => {
+  const { client, daemon, move } = await started();
+  const machine = [...daemon.admin.lent.values()].find((node) => node.node !== 'm-fake' && node.row.online !== false)!;
+  daemon.admin.shares.set({ key: 'share', node: machine.node }, 'team', daemon.admin.personOfNode(machine.node)!);
+  machine.row.version = '0.41.0';
+  const places = await client.call('task.places', { task: TASK });
+  assert.equal(places.places.find((place) => place.node === machine.node)?.unavailable_reason, 'Too old for new tasks');
+  await assert.rejects(move(machine.node, 'old-version'), /too old for this main computer/);
+  client.close();
+});
+
 test('an agent cannot read task places even when the source is offline', async () => {
   const { client, daemon } = setup({ role: 'agent' });
   applySeeds(daemon, 'devices');
