@@ -205,6 +205,9 @@ func (n *Node) store() *protected.Store {
 // Joined is the master this node joined, as its protected store keeps it; false when it is a master.
 func (n *Node) Joined() (joined.Master, bool) { return joined.OfStore(n.store()) }
 
+// Tmux is the name of the tmux server (tmux -L) of the node's terminals.
+func (n *Node) Tmux() string { return n.tmux() }
+
 // tmux is the tmux server (tmux -L) of the node's terminals.
 func (n *Node) tmux() string {
 	sum := sha256.Sum256([]byte(paths.Resolved(n.Home)))

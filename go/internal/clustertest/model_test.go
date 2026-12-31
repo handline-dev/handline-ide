@@ -1,8 +1,13 @@
 package clustertest
 
 import (
+	"database/sql"
 	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,6 +66,7 @@ func TestACodexModelADeviceLacks(t *testing.T) {
 	agentOn(t, c, 91, "codex", oldID)
 	agentOn(t, c, 92, "codex", currentID)
 	q := board(t, c)
+	t.Cleanup(func() { dumpAgentRun(t, q, current, "a92") })
 	if _, err := q.Exec("UPDATE agents SET model = 'gpt-6.1-terra', session_mode = 'terminal' WHERE id IN (91, 92)"); err != nil {
 		t.Fatal(err)
 	}
@@ -90,4 +96,55 @@ func TestACodexModelADeviceLacks(t *testing.T) {
 
 	modelList(t, old, oldFolder, "gpt-6-luna", "gpt-6.1-terra")
 	waitFor(t, "the device once its list has the model", is(oldID, "[]"))
+}
+
+// dumpAgentRun says, on a failed test, where an agent's run on node stopped: its panes, its rollouts and the hook spool there, and its row
+// and newest events on the board. A red CI run has only the daemons' logs, which do not say whether the turn never ended for the daemon or
+// ended without its stop being written.
+func dumpAgentRun(t *testing.T, q *sql.DB, node *cluster.Node, agent string) {
+	if !t.Failed() {
+		return
+	}
+	var out strings.Builder
+	ids, _ := exec.Command("tmux", "-L", node.Tmux(), "list-panes", "-a", "-F", "#{pane_id}").Output()
+	for _, id := range strings.Fields(string(ids)) {
+		pane, _ := exec.Command("tmux", "-L", node.Tmux(), "capture-pane", "-p", "-t", id).CombinedOutput()
+		fmt.Fprintf(&out, "--- pane %s\n%s\n", id, strings.TrimRight(string(pane), "\n "))
+	}
+	_ = filepath.WalkDir(node.Home, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && (strings.HasPrefix(d.Name(), "rollout-") || strings.HasPrefix(d.Name(), "hook-spool")) {
+			text, _ := os.ReadFile(path)
+			fmt.Fprintf(&out, "--- %s\n%s\n", strings.TrimPrefix(path, node.Home), clipText(string(text), 4000))
+		}
+		return nil
+	})
+	var state, kind, detail string
+	var tries int64
+	if err := q.QueryRow("SELECT state, COALESCE(stop_kind, ''), COALESCE(detail, ''), stop_tries FROM agent_state WHERE agent = ?", agent).Scan(&state, &kind, &detail, &tries); err != nil {
+		fmt.Fprintf(&out, "--- agent_state %s: %v\n", agent, err)
+	} else {
+		fmt.Fprintf(&out, "--- agent_state %s: state %q, stop_kind %q, detail %q, stop_tries %d\n", agent, state, kind, detail, tries)
+	}
+	if rows, err := q.Query("SELECT id, kind, COALESCE(payload, '') FROM events WHERE agent = ? ORDER BY id DESC LIMIT 15", agent); err == nil {
+		defer rows.Close()
+		fmt.Fprintf(&out, "--- newest events of %s\n", agent)
+		for rows.Next() {
+			var id int64
+			var k, payload string
+			if rows.Scan(&id, &k, &payload) == nil {
+				fmt.Fprintf(&out, "%d %s %s\n", id, k, clipText(payload, 300))
+			}
+		}
+		if err := rows.Err(); err != nil {
+			fmt.Fprintf(&out, "(events: %v)\n", err)
+		}
+	}
+	t.Logf("the agent's run on %s:\n%s", node.Name, out.String())
+}
+
+func clipText(s string, n int) string {
+	if len(s) > n {
+		return s[:n] + "..."
+	}
+	return s
 }
