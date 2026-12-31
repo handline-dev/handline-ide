@@ -57,3 +57,17 @@ test('a refused restart says why in one plain line and keeps the row', async (t)
   await assert.rejects(client.call('session.restart', { agent: 'studio.steady' }), /Mac mini is offline/);
   assert.equal((await rowsOf(client)).rows.length, 1);
 });
+
+test('a task whose turn is passed is listed under the agent whose turn it is, not its owner', async (t) => {
+  const { daemon, client } = setup();
+  t.after(() => client.close());
+  applySeeds(daemon, ['stopped-agents']);
+  await client.start();
+  const { rows } = await rowsOf(client);
+  const [from, to] = rows.filter((r) => r.stopped_agent && r.stopped_agent.tasks.length).slice(0, 2);
+  const task = daemon.tasks.all().find((x) => x.id === from.stopped_agent!.tasks[0])!;
+  task.acting = to.stopped_agent!.agent;
+  const after = (await rowsOf(client)).rows;
+  assert.ok(!after.find((r) => r.agent === from.agent)?.stopped_agent?.tasks.includes(task.id), 'the owner still lists it');
+  assert.ok(after.find((r) => r.agent === to.agent)?.stopped_agent?.tasks.includes(task.id), 'the acting agent does not list it');
+});

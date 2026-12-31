@@ -20,7 +20,7 @@ export function stoppedRequests(
     const tasks = all
       .filter(
         (t) =>
-          t.to === s.fx.name &&
+          (t.acting ?? t.to) === s.fx.name && // the agent whose turn is on the task, as the daemon's acting reads it
           (t.state === 'queued' || t.state === 'doing') &&
           !offline.has(t.id) &&
           !t.blockers.some((b) => open(all.find((x) => x.id === b.task)?.state ?? 'done')),
