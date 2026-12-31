@@ -101,3 +101,47 @@ it.each(['fails', 'brings nothing'])('stops after a push is behind when the pull
   await wait(1000);
   expect(push).toHaveBeenCalledTimes(2);
 });
+
+const later = <T,>(ms: number, value: T) => new Promise<T>((done) => setTimeout(() => done(value), ms));
+
+it('writes the text once when a poll falls during a slow resend', async () => {
+  const f = file();
+  const { view, type } = await open(f.source);
+  Object.assign(f.disk, { text: 'za', etag: '2' });
+  const write = f.write.getMockImplementation()!;
+  // The first write is refused as stale; the resend reaches the disk at once and answers late.
+  f.write.mockImplementationOnce(write).mockImplementationOnce(async (text, etag) => later(5000, await write(text, etag)));
+  await type('b');
+  await wait(20_000);
+  expect(view.state.doc.toString()).toBe('zab');
+  expect(f.disk.text).toBe('zab');
+});
+
+it('keeps the saved text when a read from before the save ends after it', async () => {
+  const f = file();
+  const { view, type } = await open(f.source);
+  f.read.mockImplementationOnce(() => later(3000, { ...f.disk }));
+  await wait(2000);
+  await type('b');
+  // Just after the late read ends, before the next poll could put the text back.
+  await wait(3500);
+  expect(view.state.doc.toString()).toBe('ab');
+  expect(f.disk.text).toBe('ab');
+});
+
+it('spaces out the retries of a failing save, and saves without an edit once writing works', async () => {
+  const f = file();
+  const { view, type, last } = await open(f.source);
+  const write = f.write.getMockImplementation()!;
+  f.write.mockRejectedValue(new Error('offline'));
+  await type('b');
+  await wait(120_000);
+  expect(f.write.mock.calls.length).toBeLessThanOrEqual(10);
+  expect(last()).toEqual({ failed: 'offline' });
+  expect(view.state.doc.toString()).toBe('ab');
+
+  f.write.mockImplementation(write);
+  await wait(30_000);
+  expect(f.disk.text).toBe('ab');
+  expect(last()).toBe('saved');
+});

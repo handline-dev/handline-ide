@@ -58,6 +58,8 @@ const FADE_MS = 1600;
 /** How long typing rests before the edit is written, and how often the file is read again while the tab shows. */
 const SETTLE_MS = 700;
 const POLL_MS = 2000;
+/** The longest gap between tries of a save that keeps failing. */
+const RETRY_MAX_MS = 30_000;
 
 export type EditorHandle = { view: EditorView | null };
 
@@ -133,6 +135,9 @@ export function MarkdownEditor({
       let synced = '';
       let etag = '';
       let busy = false;
+      // Saves begun so far: only the last one clears `busy`, and a read one began during is stale.
+      let writes = 0;
+      let retry = SETTLE_MS;
       let settle: ReturnType<typeof setTimeout> | undefined;
       let fade: ReturnType<typeof setTimeout> | undefined;
       const say = (s: SyncStatus) => !gone && status.current(s);
@@ -156,6 +161,7 @@ export function MarkdownEditor({
         const out = sendableUpdates(v.state);
         if (!out.length) return;
         busy = true;
+        const write = ++writes;
         say('saving');
         // The document now is the agreed text with every unsent edit on it, which is exactly what goes out.
         const text = v.state.doc.toString();
@@ -172,6 +178,7 @@ export function MarkdownEditor({
           }
           synced = text;
           etag = r.etag;
+          retry = SETTLE_MS;
           say(sendableUpdates(now.state).length ? 'editing' : 'saved');
         } catch (e) {
           if (source.isStale(e)) {
@@ -179,24 +186,32 @@ export function MarkdownEditor({
             busy = false;
             await pull();
             if (etag !== sent) return void send();
+            // A newer save started while we read: how it ends is the status.
+            if (writes !== write) return;
             // Nothing newer came: the same write would be refused again, so the next edit or ⌘S tries.
             return void say({ failed: e instanceof Error ? e.message : String(e), unsent: true });
           }
           say({ failed: e instanceof Error ? e.message : String(e) });
+          // Tried again by itself, so a dropped connection loses nothing, at a gap that doubles.
+          if (!gone) schedule(retry);
+          retry = Math.min(retry * 2, RETRY_MAX_MS);
+          return;
         } finally {
-          busy = false;
+          if (writes === write) busy = false;
         }
         if (view.current && sendableUpdates(view.current.state).length) schedule();
       };
-      const schedule = () => {
+      const schedule = (gap = SETTLE_MS) => {
         clearTimeout(settle);
-        settle = setTimeout(() => void send(), SETTLE_MS);
+        settle = setTimeout(() => void send(), gap);
       };
       const pull = async () => {
         if (busy || gone) return;
+        const [known, begun] = [etag, writes];
         try {
           const r = await source.read();
-          if (!gone && !busy && r.etag !== etag) incoming(r.text, r.etag);
+          // Dropped when the text moved on while the read was out: it may be older than what is here.
+          if (!gone && etag === known && writes === begun && r.etag !== etag) incoming(r.text, r.etag);
         } catch {
           /* a missed read is retried on the next round */
         }
@@ -214,9 +229,13 @@ export function MarkdownEditor({
             me: ME,
             onEdit: () => {
               say('editing');
+              retry = SETTLE_MS;
               schedule();
             },
-            onSave: () => void send(),
+            onSave: () => {
+              retry = SETTLE_MS;
+              void send();
+            },
             readOnly: !!r.readOnly,
           });
           say('saved');
