@@ -149,3 +149,22 @@ func TestHandingATaskToTheAgentOnItsOneTurnMakesItTheOwnerAndTellsItWithASay(t *
 		}
 	}
 }
+
+func TestAHandoffLeavesTheOldAgentsDeviceWithItUnlessAPersonChoseIt(t *testing.T) {
+	t.Parallel()
+	db, mk := discardEnv(t)
+	exec(t, db,
+		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at, device) VALUES(1, 'placed', 'worker', 'manager', 1, 1, 'n1')",
+		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at, device, device_by) VALUES(2, 'chosen', 'worker', 'manager', 1, 1, 'n1', 'p1')",
+		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('worker', 'IDLE', 1, 1)")
+	line := func(id, task int) string {
+		return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"task.handoff","params":{"task":%d,"to":"other","note":"x","request_id":"r%d"}}`, id, task, id)
+	}
+	call(t, mk("worker", &fakeTeller{}), line(2, 1), line(3, 2))
+	if got := count(t, db, "SELECT COUNT(*) FROM tasks WHERE id = 1 AND owner = 'other' AND device IS NULL"); got != 1 {
+		t.Errorf("a device nobody chose stays with the old agent: %d", got)
+	}
+	if got := count(t, db, "SELECT COUNT(*) FROM tasks WHERE id = 2 AND owner = 'other' AND device = 'n1' AND device_by = 'p1'"); got != 1 {
+		t.Errorf("a device a person chose goes with the task: %d", got)
+	}
+}

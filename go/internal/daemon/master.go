@@ -223,6 +223,10 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 			if err := dbpkg.SetTerminalHandle(tx, h.agent, term.RunnerHandle(p.From, h.handle)); err != nil {
 				return err
 			}
+			// Where the session runs is the former main now, not "this machine" as an empty node reads on the board that took over.
+			if err := dbpkg.SetNode(tx, h.agent, p.From); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(`INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES(?, ?, ?, ?)
 				ON CONFLICT(agent) DO UPDATE SET node = excluded.node, handle = excluded.handle, session = '', opened_at = excluded.opened_at`,
 				h.agent, p.From, h.handle, now.Unix()); err != nil {
@@ -232,6 +236,9 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 	}
 	for _, h := range mine {
 		if err := dbpkg.SetTerminalHandle(tx, h.agent, h.handle); err != nil {
+			return err
+		}
+		if err := dbpkg.SetNode(tx, h.agent, ""); err != nil { // its session runs here now: an empty node is this machine
 			return err
 		}
 	}

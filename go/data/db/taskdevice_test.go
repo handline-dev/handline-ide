@@ -32,6 +32,8 @@ func TestTaskDeviceFallsBackToTheOpenCurrentSession(t *testing.T) {
 	if moved, err := MoveTaskFromSession(q, task, "a", "main", "target", "main", 0, "", "p1"); err != nil || !moved {
 		t.Fatalf("current session did not move: %v %v", moved, err)
 	}
+	_, err = q.Exec("UPDATE agent_state SET terminal = NULL WHERE agent = 'a'") // a move closes the session it leaves
+	ok(t, err)
 	if device, err := EffectiveTaskDevice(q, task, "main"); err != nil || device != "target" {
 		t.Fatalf("kept device %q: %v", device, err)
 	}

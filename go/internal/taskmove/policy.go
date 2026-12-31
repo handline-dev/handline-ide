@@ -151,7 +151,7 @@ func (p Policy) Source(in Request) (Plan, error) {
 		return Plan{}, rpc.Refused("Take over is for a task whose device is offline.", "state", "")
 	}
 	plan := Plan{Agent: task.Acting, SourceOffline: offline, Waiting: waiting, Move: taskwrites.DeviceMove{
-		Task: in.Task, Claim: task.Claim, From: in.From, Person: in.Person, Holder: task.Acting, SourceOffline: offline, WaitingCurrent: waiting && held && current == in.Task, FromSession: !waiting && task.Device.String == "", Self: p.Self,
+		Task: in.Task, Claim: task.Claim, From: in.From, Person: in.Person, Holder: task.Acting, SourceOffline: offline, WaitingCurrent: waiting && held && current == in.Task, FromSession: !waiting && task.Device.String != in.From, Self: p.Self,
 	}}
 	return plan, nil
 }

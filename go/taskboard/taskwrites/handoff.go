@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -318,6 +319,9 @@ func moveTaskWithDelivery(tx *sql.Tx, tell Teller, h *Handover, note string, now
 				return err
 			}
 		}
+		if err := letGoDevice(tx, h); err != nil {
+			return err
+		}
 		at := float64(time.Now().UnixNano()) / 1e9
 		return addEvent(tx, h.By, "task_handoff", append([]kv{{"task_id", h.Task}, {"from", h.From}, {"to", h.To}, {"note", note},
 			{"request_id", h.RID}, {"at", at}}, more...)...)
@@ -412,4 +416,21 @@ func HandOffAsDaemon(d *sql.DB, home string, tell Teller, tid int64, to, note st
 	}
 	tell.HandedOver(h)
 	return nil
+}
+
+// letGoDevice lets the device go that h.From's placement kept for the task, when it passes to another agent and no person chose the device;
+// once work is begun there, the commits are on that device and it stays.
+func letGoDevice(tx *sql.Tx, h *Handover) error {
+	if actor.KindOf(h.To) != actor.Agent || h.To == h.From {
+		return nil
+	}
+	task, err := db.GetTask(tx, h.Task)
+	if err != nil {
+		return err
+	}
+	unstarted, err := workrefs.Unstarted(tx, h.Task, task.Claim)
+	if err != nil || !unstarted {
+		return err
+	}
+	return db.LetGoUnchosenTaskDevice(tx, h.Task)
 }

@@ -46,8 +46,11 @@ func KeepLocalLocked(db *sql.DB, agent string, expectedTask, expectedClaim int64
 	if err != nil || row == nil {
 		return err
 	}
-	if row.Ended() || row.Claim != expectedClaim || node != "" && row.Device.String != "" && row.Device.String != node {
+	if row.Ended() || row.Claim != expectedClaim {
 		return nil
+	}
+	if device, err := dbpkg.EffectiveTaskDevice(tx, task, node); err != nil || node != "" && device != "" && device != node {
+		return err
 	}
 	begun, err := workrefs.Begun(tx, agent, task)
 	if err != nil || !begun {

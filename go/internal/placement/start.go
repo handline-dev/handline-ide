@@ -11,7 +11,7 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 )
 
-// Where an agent starts, the first that applies: the device its open task keeps; the one its session runs on; the one a person picked for
+// Where an agent starts, the first that applies: the one its session runs on; the device its open task keeps; the one a person picked for
 // it; with a task, the list of choose; with none, idleMachine.
 
 // taskMachine is n with the machine its agent's next session starts on, in that order.
@@ -21,14 +21,14 @@ func (p *Placer) taskMachine(n need, fresh startKind) (need, error) {
 		return n, err
 	}
 	n.task = t.id
-	if t.device != "" {
-		n.machine = t.device // a machine without a copy of the workspace holds it (lacks)
-		return n, nil
-	}
-	if fresh == withTerminal && team.HasTerminal(p.DB, n.agent) { // a session under way stays where it runs
+	if fresh == withTerminal && team.HasTerminal(p.DB, n.agent) { // a session under way is where it runs, whatever device its task keeps
 		at, err := team.SessionNodeOf(p.DB, n.agent)
 		n.machine = cmp.Or(at, n.machine)
 		return n, err
+	}
+	if t.device != "" {
+		n.machine = t.device // a machine without a copy of the workspace holds it (lacks)
+		return n, nil
 	}
 	pick, err := p.pickOf(n.agent, t.id)
 	if err == nil && pick != "" && t.id != 0 {

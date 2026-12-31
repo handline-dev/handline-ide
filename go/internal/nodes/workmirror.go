@@ -147,12 +147,16 @@ func (r *Registry) placedOn(task int64, node string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if row == nil || row.Ended() || row.Device.String == "" {
+	if row == nil || row.Ended() {
 		return false, nil
 	}
-	if row.Device.String == node {
+	device, err := db.EffectiveTaskDevice(r.DB, task, r.Self)
+	if err != nil || device == "" {
+		return false, err
+	}
+	if device == node {
 		return true, nil
 	}
-	of, err := team.NodeOfDevice(r.DB, row.Device.String)
+	of, err := team.NodeOfDevice(r.DB, device)
 	return of == node, err
 }

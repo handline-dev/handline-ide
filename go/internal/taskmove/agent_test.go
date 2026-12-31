@@ -164,3 +164,25 @@ func (p *policyPorts) Prepare(in Request) (Plan, error) {
 	}
 	return p.p.Prepare(in)
 }
+
+// A task kept on one device and worked by a session on another reads the session's device, and picking the kept one moves the session.
+func TestATaskKeptOnOneDeviceWorkedOnAnotherReadsTheSessionsDevice(t *testing.T) {
+	q, p := agentRig(t)
+	p.Current = func(string) string { return "new" }
+	storetest.Exec(t, q, "INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(1, 'work', 'a1', 'p1', 1, 'old')")
+	if err := db.SetCurrentTask(q, "a1", 1, taskCurrent); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, q, "UPDATE agent_state SET node = 'new', terminal = 'pane' WHERE agent = 'a1'")
+	places, err := p.ListAgentPlaces("a1", "p1", nil)
+	if err != nil || places.Current == nil || *places.Current != "new" {
+		t.Fatalf("agent places %+v: %v", places, err)
+	}
+	if _, err := p.Prepare(Request{Task: 1, Person: "p1", From: "old", To: "new"}); err == nil {
+		t.Fatal("the task's move started from the device its session is not on")
+	}
+	plan, err := p.PrepareAgent(Request{Agent: "a1", Person: "p1", From: "new", To: "old"})
+	if err != nil || plan.Settled || plan.Move.From != "new" || plan.Move.To != "old" || !plan.Move.FromSession {
+		t.Fatalf("picking the kept device: %+v %v", plan, err)
+	}
+}

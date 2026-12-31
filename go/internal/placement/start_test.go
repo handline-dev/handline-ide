@@ -121,3 +121,17 @@ func TestAConversationIsElsewhereWhenTheNextSessionOpensOnAnotherMachine(t *test
 		})
 	}
 }
+
+// An agent whose session is open is where that session runs, whatever device its task kept.
+func TestAnOpenSessionIsWhereItRunsNotWhereItsTaskWasPlaced(t *testing.T) {
+	p := startRig(t, onlyOwn)
+	storetest.Exec(t, p.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(1, 'work', 'a1', 'p1', 1, 'm0')")
+	storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, current_task, node, terminal) VALUES('a1', 'IDLE', 1, 1, 'r1', '%1')")
+	if got := p.Machine("bob"); got != "r1" {
+		t.Fatalf("with its session open on r1: %q", got)
+	}
+	storetest.Exec(t, p.DB, "UPDATE agent_state SET terminal = NULL")
+	if got := p.Machine("bob"); got != "m0" {
+		t.Fatalf("with no session open it starts where its task is kept: %q", got)
+	}
+}

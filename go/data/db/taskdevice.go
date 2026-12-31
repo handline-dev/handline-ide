@@ -7,7 +7,8 @@ import (
 	"github.com/handline/handline/go/kit/sqltext"
 )
 
-// EffectiveTaskDevice is the kept device, or the current holder's open session device.
+// EffectiveTaskDevice is where the task's work is now: the device its holder's open session runs on, else the device the task keeps (where a start
+// would go).
 func EffectiveTaskDevice(q Q, task int64, self string) (string, error) {
 	devices, err := EffectiveTaskDevices(q, []int64{task}, self)
 	return devices[task], err
@@ -15,9 +16,9 @@ func EffectiveTaskDevice(q Q, task int64, self string) (string, error) {
 
 // EffectiveTaskDeviceSQL is the same rule for a task row t; its parameter is the main computer's node.
 func EffectiveTaskDeviceSQL() sqltext.SQL {
-	return "COALESCE(NULLIF(t.device, ''), CASE WHEN t.done_evidence IS NULL AND t.discarded_by IS NULL THEN " +
+	return "COALESCE(CASE WHEN t.done_evidence IS NULL AND t.discarded_by IS NULL THEN " +
 		"(SELECT COALESCE(NULLIF(s.node, ''), ?) FROM agent_state s WHERE s.agent = " + ActingSQL("t") +
-		" AND s.current_task = t.id AND COALESCE(s.terminal, '') <> '' AND COALESCE(s.closed_at, 0) = 0) END, '')"
+		" AND s.current_task = t.id AND COALESCE(s.terminal, '') <> '' AND COALESCE(s.closed_at, 0) = 0) END, NULLIF(t.device, ''), '')"
 }
 
 // EffectiveTaskDevices reads the current devices of several tasks in one query.
@@ -96,9 +97,9 @@ func MoveTask(q Q, task int64, from, to string, claim int64, runAs, person strin
 	return deviceChanged(q, task, result)
 }
 
-// MoveTaskFromSession checks the former session's machine when the task kept no device.
+// MoveTaskFromSession checks the former session's machine when the task kept no device, or kept another one than its session runs on.
 func MoveTaskFromSession(q Q, task int64, agent, from, to, self string, claim int64, runAs, person string) (bool, error) {
-	result, err := q.Exec("UPDATE tasks SET device = ?, device_by = NULLIF(?, ''), device_auto = 0, claim = claim + 1, run_as = NULLIF(?, '') WHERE id = ? AND device IS NULL AND claim = ? AND done_evidence IS NULL AND discarded_by IS NULL AND EXISTS (SELECT 1 FROM agent_state WHERE agent = ? AND current_task = ? AND COALESCE(NULLIF(node, ''), ?) = ?)", to, person, runAs, task, claim, agent, task, self, from)
+	result, err := q.Exec("UPDATE tasks SET device = ?, device_by = NULLIF(?, ''), device_auto = 0, claim = claim + 1, run_as = NULLIF(?, '') WHERE id = ? AND COALESCE(device, '') <> ? AND claim = ? AND done_evidence IS NULL AND discarded_by IS NULL AND EXISTS (SELECT 1 FROM agent_state WHERE agent = ? AND current_task = ? AND COALESCE(NULLIF(node, ''), ?) = ?)", to, person, runAs, task, from, claim, agent, task, self, from)
 	if err != nil {
 		return false, err
 	}
@@ -115,6 +116,17 @@ func ForgetNode(q Q, node string) error {
 // session can write nothing for it.
 func ClearTaskDevice(q Q, task int64, from string) error {
 	result, err := q.Exec("UPDATE tasks SET device = NULL, device_by = NULL, claim = claim + 1 WHERE id = ? AND device = ?", task, from)
+	if err != nil {
+		return err
+	}
+	_, err = deviceChanged(q, task, result)
+	return err
+}
+
+// LetGoUnchosenTaskDevice lets task's kept device go when no person chose it: its next holder's session, else its pick, else the placement,
+// says where it runs. A chosen device stays.
+func LetGoUnchosenTaskDevice(q Q, task int64) error {
+	result, err := q.Exec("UPDATE tasks SET device = NULL WHERE id = ? AND device IS NOT NULL AND device_by IS NULL", task)
 	if err != nil {
 		return err
 	}
