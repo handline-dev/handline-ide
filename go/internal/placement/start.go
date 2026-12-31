@@ -8,6 +8,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/hold"
+	"github.com/handline/handline/go/kit/paths"
 )
 
 // Where an agent starts, the first that applies: the device its open task keeps; the one its session runs on; the one a person picked for
@@ -137,4 +138,21 @@ func (p *Placer) Automatic(agent string, taskID int64, person string) (string, e
 		return "", nil
 	}
 	return n.machine, nil
+}
+
+// ConversationElsewhere is whether agent's next session opens on a machine other than the one its last conversation ran on: that machine
+// has no copy of it, so a resume there finds nothing. An agent that never recorded a machine counts as on this one.
+func (p *Placer) ConversationElsewhere(agent string) bool {
+	key, err := paths.AgentKeyIn(p.DB, agent)
+	if err != nil || key == "" {
+		return false
+	}
+	last, err := team.SessionNodeOf(p.DB, key)
+	if err != nil {
+		return false
+	}
+	if last == p.Reg.Self {
+		last = ""
+	}
+	return last != p.Next(agent)
 }

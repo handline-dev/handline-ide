@@ -96,3 +96,28 @@ func TestAutomaticIgnoresThePick(t *testing.T) {
 		t.Fatalf("with no device open: %q %v", got, err)
 	}
 }
+
+// A conversation is elsewhere when the next session opens on a machine other than the one it ran on; this machine counts the same
+// whether its id or nothing was recorded.
+func TestAConversationIsElsewhereWhenTheNextSessionOpensOnAnotherMachine(t *testing.T) {
+	for _, c := range []struct {
+		name, pick, last string
+		want             bool
+	}{
+		{"never recorded, starts here", "", "", false},
+		{"ran here by id, starts here", "", "m0", false},
+		{"ran on a runner, starts here", "m0", "r1", true},
+		{"ran here, picked a runner", "r1", "m0", true},
+		{"never recorded, picked a runner", "r1", "", true},
+		{"ran on a runner, picked it", "r1", "r1", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := startRig(t, onlyOwn)
+			storetest.Exec(t, p.DB, "UPDATE agents SET device_pick = NULLIF(?, '') WHERE id = 1", c.pick)
+			storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, node) VALUES('a1', 'IDLE', 1, NULLIF(?, ''))", c.last)
+			if got := p.ConversationElsewhere("bob"); got != c.want {
+				t.Fatalf("elsewhere %v, want %v", got, c.want)
+			}
+		})
+	}
+}
