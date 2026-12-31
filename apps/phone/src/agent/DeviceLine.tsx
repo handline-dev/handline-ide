@@ -1,7 +1,7 @@
 // The device the agent's task runs on, as the last line of its Runs on group: a press opens the sheet that moves the task.
 import { ChevronsUpDown } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
-import type { useAgentPlace } from '@handline/app-data';
+import { pickable, type useAgentPlace } from '@handline/app-data';
 import { Line } from '#src/settings/Group.tsx';
 import { useMoveSheet } from '#src/task/TakeOver.tsx';
 import { useTheme } from '#src/ui/theme.ts';
@@ -11,7 +11,7 @@ type At = NonNullable<ReturnType<typeof useAgentPlace>['at']>;
 
 /** Whether the task could run on another device: Any shared device may only name the one it is on. */
 export const movesElsewhere = ({ place, runOn }: At): boolean =>
-  [...runOn.shared, ...runOn.own].some((c) => c.to !== 'shared' && c.to !== place.node);
+  pickable([...runOn.shared, ...runOn.own]).some((c) => c.to !== 'shared' && c.to !== place.node);
 
 export function DeviceLine({ task, at: { place, runOn } }: { task: number; at: At }) {
   const theme = useTheme();

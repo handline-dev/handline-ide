@@ -18,7 +18,7 @@ export function RunsOnRow({ t }: { t: TaskDetail }) {
   if (!at) return null;
   const { place, runOn } = at;
   const { line } = place;
-  const opens = place.canMove && !runOn.moving && hasChoices(runOn);
+  const opens = place.canMove && !runOn.moving && hasChoices(runOn, place.node);
   const need = place.state?.kind === 'login' ? place.state.need : null;
   const row = (
     <View style={s.row}>

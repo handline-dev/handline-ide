@@ -159,3 +159,10 @@ test('a start held for memory pressure says so', () => {
   const a = view({ status: { reason: 'load', text: 'Waiting: mini is under memory pressure.' } as AgentView['status'] });
   assert.equal(agentBarOf(a, { ...ctx, device: 'mini' })?.subject, 'mini is under memory pressure');
 });
+
+test("the agent's own waiting task, sent to a device, says where it starts or that it did not", () => {
+  const at = (state: object) => agentBarOf(view({}), { ...ctx, place: { device: 'mini', state, held: null } as never });
+  assert.equal(at({ kind: 'starting' })?.subject, 'Starting on mini');
+  const failed = at({ kind: 'unstarted', to: 'mini', why: 'No account.' });
+  assert.deepEqual([failed?.subject, failed?.reason, failed?.actions], ['Did not start on mini', 'No account', ['start_on']]);
+});

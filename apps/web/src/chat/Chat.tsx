@@ -17,6 +17,7 @@ import {
   useVerbRun,
   useChatRows,
   useDraft,
+  useNoRoom,
 } from '@handline/app-data';
 import { VERBS } from '@handline/app-core/chat';
 import { useNearEnd } from '@handline/app-react/near-end';
@@ -114,6 +115,7 @@ export function Chat({ agent }: { agent: string }) {
   // The message the next one replies to, picked by Reference or Quote.
   const [reply, setReply] = useKept<Reply | null>('reply', null);
   const alongside = useAlongside(agent);
+  const noRoom = useNoRoom(agent);
   const row = useAgents().data?.agents.find((a) => a.key === agent);
   // While it waits for a busy device the bar names the task, so the strip does not show it a second time.
   const strip = row?.status?.reason === 'load' ? [] : alongside;
@@ -196,7 +198,7 @@ export function Chat({ agent }: { agent: string }) {
                     strip.length || reply || (asking && questionAway) ? (
                       <>
                         {asking && questionAway && <AnsweringLine agent={agent} onJump={() => stream.current?.toQuestion()} />}
-                        {strip.length > 0 && <AlongsideStrip running={strip} />}
+                        {strip.length > 0 && <AlongsideStrip running={strip} waiting={noRoom} />}
                         {reply && (
                           <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
                             <CornerDownRight size={14} className="shrink-0" />

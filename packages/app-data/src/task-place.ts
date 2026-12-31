@@ -1,13 +1,16 @@
 // Where a task runs and where the reader may move it, for its screen and its agent's chat.
-import { taskPlaceOf } from '@handline/app-core/tasks';
+import type { HelperStart } from '@handline/app-core/agents';
+import { noRoomOf, sendOfTask, startChoicesOf, startFoot, startOffered, startWords, taskPlaceOf } from '@handline/app-core/tasks';
 import { useMe, useStore } from '@handline/app-react';
 import { useQueries } from '@tanstack/react-query';
 import type { AgentView, TaskDetail } from '@handline/client';
 import { useData } from '#src/data-context.ts';
 import { toolName } from '#src/login-need.ts';
 import { keyOf } from '#src/reads.ts';
-import { useAgents, useRead, useTask } from '#src/read.ts';
+import { useAgents, useDirectory, useRead, useTask, useTasks } from '#src/read.ts';
 import { usePending, useWrite } from '#src/write.ts';
+
+export { pickable } from '@handline/app-core/tasks';
 
 type TaskPlace = NonNullable<ReturnType<typeof taskPlaceOf>>;
 
@@ -35,14 +38,26 @@ export const vendorOf = (a: AgentView | undefined): string => {
 
 const ENDED = new Set(['done', 'discarded']);
 
+/** `task` as it will read once the daemon answers a send of it: from the press, a waiting task is on its way to the device picked. */
+export function useSentTask<T extends TaskDetail | undefined>(task: T): T {
+  const pending = usePending('task.move').find((p) => p.task === task?.id);
+  const shared = pending?.to === 'shared';
+  const places = useRead('task.places', { task: task?.id ?? 0 }, { enabled: !!task && shared }).data;
+  if (!task || !pending || task.state !== 'queued') return task;
+  const target = (shared ? places?.shared : pending.to) ?? pending.to;
+  return { ...task, last_action: { id: 0, kind: 'task_move', state: 'running', stage: 'wait', target, said: '' } };
+}
+
 /** Where `task` runs and its Run on menu; null where that says nothing, before it has a machine and once it has ended. */
-export function useTaskPlace(task: TaskDetail | undefined): { place: TaskPlace; runOn: RunOn } | null {
+export function useTaskPlace(read: TaskDetail | undefined): { place: TaskPlace; runOn: RunOn } | null {
+  const task = useSentTask(read);
   const me = useMe();
   const many = useManyPlaces();
   const nodes = useRead('node.status', {}).data?.nodes;
   const holder = task?.acting ?? task?.to;
   const agent = useAgents().data?.agents.find((a) => a.key === holder);
-  const on = many && !!task?.device && !ENDED.has(task.state);
+  const sentWaiting = task?.state === 'queued' && task.last_action?.kind === 'task_move';
+  const on = many && (!!task?.device || sentWaiting) && !ENDED.has(task.state);
   // Which machine is the least busy, what each shares and who is logged in there move with no event of the task's.
   const placesRead = useRead('task.places', { task: task?.id ?? 0 }, { enabled: on, refetchMs: 10_000 });
   const places = placesRead.data;
@@ -55,7 +70,7 @@ export function useTaskPlace(task: TaskDetail | undefined): { place: TaskPlace; 
   const moving = sent || place.state?.kind === 'moving';
   const move = (to: string) => {
     const target = to === 'shared' ? places?.shared : to;
-    if (!moving && target && target !== place.node) write.mutate({ task: task.id, from: place.node, to });
+    if (!moving && target && target !== place.node) write.mutate({ task: task.id, from: task.device ?? '', to });
   };
   return { place, runOn: { ...place.choices, move, moving, refresh: () => void placesRead.refetch() } };
 }
@@ -97,4 +112,68 @@ export function useMovingTasks(): { task: number; to: string; stage: string }[] 
         return [{ task: r.data!.id, to: nodes.find((n) => n.id === last.target)?.name ?? 'another device', stage: last.stage }];
       }),
   });
+}
+
+/** Start now for a task that waits to start; null where it is not offered. */
+export function useStartNow(task: TaskDetail | undefined) {
+  const me = useMe();
+  const nodes = useRead('node.status', {}).data?.nodes;
+  // Helpers too, which useAgents leaves out.
+  const agents = useRead('agents.list', {}).data?.agents;
+  const holder = task?.acting ?? task?.to;
+  const agent = agents?.find((a) => a.key === holder);
+  const waits = task?.state === 'queued' && !task.blockers.length;
+  const read = useRead('task.places', { task: task?.id ?? 0 }, { enabled: waits, refetchMs: 10_000 });
+  const write = useWrite('task.move', String(task?.id ?? 0));
+  const sent = usePending('task.move').some((p) => p.task === task?.id);
+  const places = read.data;
+  const underWay = sent || task?.last_action?.state === 'running';
+  const ready = !!task && !!nodes && waits;
+  if (!ready || underWay || !startOffered(places)) return null;
+  const helperOwn = !!agent?.hired_from && agent.task?.id === task.id;
+  const ran = nodes.find((n) => n.id === task.device)?.name ?? null;
+  return {
+    reason: places.wait_reason,
+    helperOwn,
+    ...startChoicesOf({ places, nodes, me }),
+    foot: startFoot({ agent: agent?.name ?? '', helperOwn, ran }),
+    start: (to: string) => write.mutate({ task: task.id, from: task.device ?? '', to }),
+    refresh: () => void read.refetch(),
+  };
+}
+
+export type StartNow = NonNullable<ReturnType<typeof useStartNow>>;
+
+/** A send of a waiting task, as a chat tells it: under way, or failed there. */
+function useSend(task: TaskDetail | undefined): { failed: boolean; device: string; why: string } | null {
+  const nodes = useRead('node.status', {}).data?.nodes;
+  const send = task ? sendOfTask(task) : null;
+  if (!send) return null;
+  const device = nodes?.find((n) => n.id === send.target)?.name ?? 'another device';
+  return { failed: send.state === 'failed', device, why: send.said };
+}
+
+export type NoRoom = { task: TaskDetail; send: ReturnType<typeof useSend> };
+
+/** The task of `agent`'s that waits for room for a helper, shown under the one it works on, sent from the press on. */
+export function useNoRoom(agent: string): NoRoom | undefined {
+  const current = useAgents().data?.agents.find((a) => a.key === agent)?.task?.id;
+  const queued = useTasks({ acting: agent, state: 'queued' }, { enabled: current !== undefined }).data?.items;
+  const first = noRoomOf(queued ?? [], current);
+  const task = useSentTask(useTask(first?.id ?? 0, { enabled: !!first }).data);
+  const send = useSend(task);
+  return task && { task, send };
+}
+
+/** The start of the task a helper holds and has not started, for its chat's bar; `task` is what Start now sends. */
+export function useHelperStart(helper: AgentView | undefined): { start: HelperStart | null; task: TaskDetail | undefined } {
+  const dir = useDirectory();
+  const task = useTask(helper?.task?.id ?? 0, { enabled: !!helper?.task }).data;
+  const offer = useStartNow(helper ? task : undefined);
+  const sentTask = useSentTask(task);
+  const send = useSend(sentTask);
+  if (!helper) return { start: null, task };
+  if (!send) return { start: offer?.helperOwn ? { kind: 'waiting', why: startWords(dir, offer.reason) } : null, task };
+  const { failed, device, why } = send;
+  return { start: failed ? { kind: 'failed', device, why: startWords(dir, why) } : { kind: 'sent', device }, task };
 }

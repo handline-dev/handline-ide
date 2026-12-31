@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { count } from '@handline/app-core/shared';
-import { takeOverChoices } from '@handline/app-core/tasks';
+import { pickable, takeOverChoices } from '@handline/app-core/tasks';
 import { useMe, useStore } from '@handline/app-react';
 import type { RequestsViewRow } from '@handline/client';
 import { useData, useServes } from '#src/data-context.ts';
@@ -84,7 +84,8 @@ export function useTakeOver(asked: Waits) {
   const { mutateAsync: move } = useWrite('task.move', undefined, { inline: true });
   const at = useTakeOverChoices(left);
   // A pick that is offered no more leaves none: another one is the person's to pick.
-  const to = picked === undefined ? at.choices?.[0]?.to : at.choices?.find((c) => c.to === picked)?.to;
+  const open = pickable(at.choices ?? []);
+  const to = picked === undefined ? open[0]?.to : open.find((c) => c.to === picked)?.to;
   /** Moves them; the refusal, empty when every one was accepted. */
   const go = async (): Promise<string> => {
     if (!to || busy) return refusal;

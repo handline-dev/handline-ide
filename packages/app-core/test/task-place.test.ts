@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Methods, Node, TaskDetail } from '@handline/client';
-import { taskPlaceOf } from '#src/task-place.ts';
+import { noRoomOf, sendOfTask, startChoicesOf, startOffered, startWords, taskPlaceOf } from '#src/task-place.ts';
 
 const at = new Date();
 at.setHours(14, 2, 0, 0);
@@ -77,22 +77,127 @@ test('a missing login shows on the machine it is missing on, when a login there 
   assert.equal(line({ device: 'studio' }, { ...need, tool_missing: true }), null);
 });
 
-test('Run on lists any shared machine, the shared ones, then the own ones that are online', () => {
+test('Run on lists any shared machine, the shared ones, then the own ones', () => {
   const { choices } = placeOf({ device: 'mini' })!;
   assert.deepEqual(choices, {
     shared: [
-      { to: 'shared', title: 'Any shared device', shared: false, leastBusy: 'Mac mini', loginMissing: false, current: true },
-      { to: 'mini', title: 'Mac mini', shared: true, leastBusy: null, loginMissing: false, current: false },
-      { to: 'studio', title: 'Studio', shared: true, leastBusy: null, loginMissing: true, current: false },
+      {
+        to: 'shared',
+        title: 'Any shared device',
+        shared: false,
+        leastBusy: 'Mac mini',
+        loginMissing: false,
+        current: true,
+        unavailable: null,
+      },
+      { to: 'mini', title: 'Mac mini', shared: true, leastBusy: null, loginMissing: false, current: false, unavailable: null },
+      { to: 'studio', title: 'Studio', shared: true, leastBusy: null, loginMissing: true, current: false, unavailable: null },
     ],
-    own: [{ to: 'book', title: "Ben's MacBook", shared: false, leastBusy: null, loginMissing: false, current: false }],
+    own: [
+      { to: 'book', title: "Ben's MacBook", shared: false, leastBusy: null, loginMissing: false, current: false, unavailable: null },
+      { to: 'air', title: "Ben's Air", shared: false, leastBusy: null, loginMissing: false, current: false, unavailable: 'Offline' },
+    ],
   });
   const marked = (device: string) => {
     const { shared, own } = placeOf({ device })!.choices;
     return [...shared, ...own].filter((c) => c.current).map((c) => c.to);
   };
-  assert.deepEqual([marked('mini'), marked('studio'), marked('book'), marked('air')], [['shared'], ['studio'], ['book'], []]);
+  assert.deepEqual([marked('mini'), marked('studio'), marked('book'), marked('air')], [['shared'], ['studio'], ['book'], ['air']]);
   const task: Task = { state: 'doing', device: 'book', last_action: undefined };
   const none = taskPlaceOf({ task, nodes, places: { ...places, shared: null }, need: null, me: 'p3', tool: 'Claude' })!.choices;
   assert.deepEqual([none.shared.map((c) => c.to), none.own], [['mini', 'studio'], []]);
+});
+
+const startPlaces = {
+  can_move: true,
+  wait_reason: 'Mac mini is at its CPU limit',
+  shared: null,
+  places: [
+    { node: 'mine', shared: false, logged_in: true, unavailable_reason: null },
+    { node: 'studio', shared: true, logged_in: false, unavailable_reason: 'Not logged in' },
+    { node: 'theirs', shared: false, logged_in: true, unavailable_reason: null },
+  ],
+};
+const startNodes = [node('mine', 'mac', { person: 'me' }), node('studio', 'Studio'), node('theirs', 'Air', { person: 'p2' })];
+
+test("Start on keeps a device that cannot start the task, and leaves out another person's unshared one", () => {
+  const { shared, own } = startChoicesOf({ places: startPlaces, nodes: startNodes, me: 'me' });
+  assert.deepEqual(
+    shared.map((c) => [c.to, c.unavailable, c.loginMissing]),
+    [['studio', 'Not logged in', true]],
+  );
+  assert.deepEqual(
+    own.map((c) => c.to),
+    ['mine'],
+  );
+});
+
+test('Start now is offered only for a waiting task the reader may send', () => {
+  assert.equal(startOffered(startPlaces), true);
+  assert.equal(startOffered({ ...startPlaces, can_move: false }), false);
+  assert.equal(startOffered({ ...startPlaces, wait_reason: null }), false);
+});
+
+test('a sent waiting task shows where it goes, and why it did not start there', () => {
+  const sent = (state: 'running' | 'failed', said: string) =>
+    taskPlaceOf({
+      task: { state: 'queued', device: null, waiting: null, last_action: { kind: 'task_move', target: 'studio', state, said } as never },
+      nodes: startNodes,
+      places: startPlaces,
+      need: null,
+      me: 'me',
+      tool: 'Claude',
+    });
+  assert.equal(sent('running', '')?.line?.text, 'Starting a helper');
+  assert.equal(sent('failed', 'no account')?.line?.text, 'Did not start on Studio: no account');
+  assert.equal(sent('failed', 'no account')?.line?.action, 'start');
+});
+
+test('the first task waiting for room is marked while the agent is on another', () => {
+  const queued = [
+    { id: 1, waiting: { on: 'owner' } },
+    { id: 2, waiting: { on: 'full' } },
+  ];
+  assert.equal(noRoomOf(queued, 9)?.id, 2);
+  assert.equal(noRoomOf(queued, undefined), undefined);
+});
+
+test('a done send stops being told once the task waits again', () => {
+  const task = { state: 'queued', device: 'studio', waiting: null, last_action: { kind: 'task_move', target: 'studio', state: 'done' } };
+  assert.ok(sendOfTask(task as never));
+  assert.equal(sendOfTask({ ...task, waiting: { on: 'full' } } as never), null);
+  assert.equal(sendOfTask({ ...task, device: 'mine' } as never), null);
+});
+
+test('a bar says the cause of a wait alone, with names written out', () => {
+  const dir = { me: 'p1', agents: [{ key: 'a7', name: 'book', workspace: 'w' }], people: [], workspaces: [] } as never;
+  assert.equal(startWords(dir, 'Mac mini is at its CPU limit. It starts by itself when it calms down.'), 'Mac mini is at its CPU limit');
+  assert.equal(startWords(dir, '<@a7> is on the landing seat.'), 'book is on the landing seat');
+});
+
+test('Run on keeps a device that cannot take the task, with why: offline, or the reason read', () => {
+  const rows = (device: string, studio: { unavailable_reason: string; logged_in?: boolean }) => {
+    const all = [
+      { node: 'mine', shared: false, logged_in: true, unavailable_reason: 'No copy of the workspace' },
+      { node: 'studio', shared: true, logged_in: true, ...studio },
+      { node: 'off', shared: false, logged_in: true, unavailable_reason: null },
+    ];
+    const at = [...startNodes, node('off', 'Air', { online: false, person: 'me' })];
+    const task: Task = { state: 'doing', device, last_action: undefined };
+    const { shared, own } = taskPlaceOf({
+      task,
+      nodes: at,
+      places: { ...startPlaces, places: all },
+      need: null,
+      me: 'me',
+      tool: 'Claude',
+    })!.choices;
+    return [...shared, ...own].map((c) => [c.to, c.unavailable, c.loginMissing]);
+  };
+  assert.deepEqual(rows('studio', { unavailable_reason: 'No copy of the workspace' }), [
+    ['studio', null, false],
+    ['mine', 'No copy of the workspace', false],
+    ['off', 'Offline', false],
+  ]);
+  assert.deepEqual(rows('mine', { unavailable_reason: 'Not logged in', logged_in: false })[0], ['studio', null, true]);
 });

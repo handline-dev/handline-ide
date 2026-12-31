@@ -21,6 +21,7 @@ export type BarAction =
   | 'take_over'
   | 'dismiss_task_move'
   | 'start_now'
+  | 'start_on'
   | 'run_one'
   | 'resume_all';
 export type AgentBar = {
@@ -53,6 +54,11 @@ export function footShownOf(input: { bar: AgentBar | null; pins: boolean; turn: 
   return input.turn ? 'turn' : null;
 }
 
+/** A helper's task before it works: waiting (the reader may start it on a device), sent to one, or not started there. Words are
+ * ready to show. */
+export type HelperStart =
+  { kind: 'waiting'; why: string } | { kind: 'sent'; device: string } | { kind: 'failed'; device: string; why: string };
+
 /** What the screen knows that the agent view does not carry: names, the account that wants a login. */
 export type BarContext = {
   /** A person's name for an account, and for a tool. */
@@ -73,6 +79,8 @@ export type BarContext = {
   place?: TaskPlace | null;
   /** The machine its login is missing on, and how many other agents wait for that login; left out as `place` is. */
   loginOn?: { device: string; others: number } | null;
+  /** Where the start of a helper's own task stands, while it has not started. */
+  helperStart?: HelperStart | null;
   /** The failed task move the person closed (its action's id), so its bar stays away. */
   dismissedTaskMove?: number | null;
   clock: (iso: string) => string;
@@ -98,10 +106,19 @@ const bar = (tone: BarTone, kind: string, subject: string, over: Partial<AgentBa
 
 /** The one bar to show, stops before waits; null when nothing stops or holds the agent. */
 export function agentBarOf(a: AgentView, c: BarContext): AgentBar | null {
+  // A helper that has not started: whatever else is wrong, starting it on another device is what gets it going.
+  if (c.helperStart) return helperStartOf(c.helperStart);
   const act = activityOf(a);
   if (a.status?.reason === 'retry')
     return bar('busy', 'starting_again', 'Starting again', { reason: plain(a.status.text).replace(/^Starting again\s*·\s*/i, '') || null });
   return loginOnOf(a, c) ?? stopOf(a, c, act) ?? placeOf(c) ?? waitOf(a, c);
+}
+
+function helperStartOf(at: HelperStart): AgentBar {
+  if (at.kind === 'sent') return bar('busy', 'starting_on', `Starting on ${at.device}`);
+  if (at.kind === 'failed')
+    return bar('wait', 'start_failed_on', `Did not start on ${at.device}`, { reason: at.why || null, actions: ['start_on'] });
+  return bar('wait', 'start_wait', 'Waiting to start', { reason: at.why, actions: ['start_on'] });
 }
 
 /** One login on a machine lets every agent that waits for it start there. A move, which takes the task away from there, goes first. */
@@ -124,6 +141,9 @@ const takeOver = (c: BarContext): BarAction[] => (c.place?.canMove ? ['take_over
 function taskMoveOf(c: BarContext): AgentBar | null {
   const at = c.place?.state;
   if (at?.kind === 'moving') return bar('busy', 'task_moving', `Moving to ${at.to}`, { reason: moveStage(at.stage) });
+  // The agent's own task that waits, sent to a device.
+  if (at?.kind === 'starting') return helperStartOf({ kind: 'sent', device: c.place!.device });
+  if (at?.kind === 'unstarted') return helperStartOf({ kind: 'failed', device: at.to, why: plain(at.why) });
   if (at?.kind === 'failed' && at.action !== c.dismissedTaskMove)
     return bar('wait', 'task_move_failed', `Did not move to ${at.to}`, {
       reason: plain(at.why) || null,

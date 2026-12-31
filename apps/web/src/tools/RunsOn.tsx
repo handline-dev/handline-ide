@@ -6,27 +6,50 @@ import { cloneElement } from 'react';
 import { useDevices } from '#src/settings/data/devices.ts';
 import { DeviceChoice } from '#src/tools/DeviceChoice.tsx';
 import { Label, ValueButton } from '#src/tools/TaskFields.tsx';
+import { StartNow } from '#src/tools/StartNow.tsx';
 import { openTakeOver } from '#src/tools/TakeOverDialog.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '#src/ui/Menu.tsx';
 import { LoginActions } from '#src/usage/LoginNeed.tsx';
 
-/** The Run on menu's items; `trigger` is what opens it, `foot` a note under them. */
-export function RunOnMenu({ runOn, trigger, side, foot }: { runOn: RunOn; trigger: React.ReactElement; side?: 'top'; foot?: string }) {
+type Choice = RunOn['shared'][number];
+
+/** A menu of devices, shared then own: Run on and Start on. `foot` is a note under them. */
+export function DeviceMenu({
+  label,
+  shared,
+  own,
+  pick,
+  disabled,
+  trigger,
+  side,
+  foot,
+  onOpen,
+}: {
+  label: string;
+  shared: Choice[];
+  own: Choice[];
+  pick: (to: string) => void;
+  disabled?: boolean;
+  trigger: React.ReactElement;
+  side?: 'top';
+  foot?: string;
+  onOpen: () => void;
+}) {
   const { rows } = useDevices();
   const hereNode = rows.find((r) => r.here)?.node?.id;
-  const item = (c: RunOn['shared'][number]) => (
-    <MenuItem key={c.to} checked={c.current} disabled={runOn.moving} onClick={() => runOn.move(c.to)}>
+  const item = (c: Choice) => (
+    <MenuItem key={c.to} checked={c.current} disabled={disabled || !!c.unavailable} dimsItself={!!c.unavailable} onClick={() => pick(c.to)}>
       <DeviceChoice choice={c} here={c.to === hereNode} />
     </MenuItem>
   );
   return (
-    <Menu trigger={trigger} side={side} onOpen={runOn.refresh}>
-      <MenuLabel>Run on</MenuLabel>
-      {runOn.shared.map(item)}
-      {runOn.shared.length > 0 && runOn.own.length > 0 && <MenuSeparator />}
-      {runOn.own.map(item)}
+    <Menu trigger={trigger} side={side} align={side ? 'end' : 'start'} onOpen={onOpen}>
+      <MenuLabel>{label}</MenuLabel>
+      {shared.map(item)}
+      {shared.length > 0 && own.length > 0 && <MenuSeparator />}
+      {own.map(item)}
       {foot && (
         <>
           <MenuSeparator />
@@ -34,6 +57,23 @@ export function RunOnMenu({ runOn, trigger, side, foot }: { runOn: RunOn; trigge
         </>
       )}
     </Menu>
+  );
+}
+
+/** The Run on menu; `trigger` is what opens it. */
+export function RunOnMenu({ runOn, trigger, side, foot }: { runOn: RunOn; trigger: React.ReactElement; side?: 'top'; foot?: string }) {
+  return (
+    <DeviceMenu
+      label="Run on"
+      shared={runOn.shared}
+      own={runOn.own}
+      pick={runOn.move}
+      disabled={runOn.moving}
+      trigger={trigger}
+      side={side}
+      foot={foot}
+      onOpen={runOn.refresh}
+    />
   );
 }
 
@@ -66,22 +106,24 @@ export function RunsOn({ t, open }: { t: TaskDetail; open: boolean }) {
   const { place, runOn } = at;
   const { line } = place;
   const value = (
-    <>
+    <span>
       {place.device}
       {place.shared && <span className="text-muted"> · shared</span>}
-    </>
+    </span>
   );
-  const picks = open && place.canMove && !runOn.moving;
+  const picks = open && place.canMove && !runOn.moving && t.state !== 'queued';
+  // A send that failed left the task where it was: only its words and Start now.
+  const unstarted = place.state?.kind === 'unstarted';
   return (
     <>
       <Label icon={<Server size={14} />}>Runs on</Label>
       <dd className="flex flex-wrap items-center gap-x-3">
-        {picks ? (
+        {unstarted ? null : picks ? (
           <MoveMenu task={t.id} place={place} runOn={runOn} trigger={<ValueButton shown>{value}</ValueButton>} />
         ) : (
           <span className="flex h-7 items-center text-fg">{value}</span>
         )}
-        {place.state?.kind === 'moving' && <Spinner size={14} />}
+        {(place.state?.kind === 'moving' || place.state?.kind === 'starting') && <Spinner size={14} />}
         {line && <span className={`text-xs ${line.tone === 'wait' ? 'text-warning-text' : 'text-muted'}`}>{line.text}</span>}
         {line?.action === 'take_over' && (
           <MoveMenu
@@ -95,6 +137,7 @@ export function RunsOn({ t, open }: { t: TaskDetail; open: boolean }) {
             }
           />
         )}
+        {line?.action === 'start' && <StartNow task={t} />}
         {line?.action === 'login' && place.state?.kind === 'login' && <LoginActions need={place.state.need} bare size="sm" />}
       </dd>
     </>

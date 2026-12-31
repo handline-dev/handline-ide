@@ -41,3 +41,14 @@ test('several tasks are offered only what takes all of them, with the login any 
   const book = [{ node: 'book', shared: false, logged_in: false, unavailable_reason: null }];
   assert.deepEqual(choices(places(), places({ shared: null, places: book })), [['book', false, null, true]]);
 });
+
+test('several tasks are refused a device that refuses any of them, with the first reason', () => {
+  const rows = (why: string | null) => [{ node: 'book', shared: false, logged_in: true, unavailable_reason: why }];
+  const asks = [places({ places: rows(null) }), places({ places: rows('First') }), places({ places: rows('Second') })];
+  assert.deepEqual(
+    takeOverChoices({ from: 'air', asks, nodes, me: 'p1' })
+      .filter((c) => c.to === 'book')
+      .map((c) => c.unavailable),
+    ['First'],
+  );
+});

@@ -1,4 +1,4 @@
-import { useAgentPlace } from '@handline/app-data';
+import { pickable, useAgentPlace } from '@handline/app-data';
 import { Server } from 'lucide-react';
 import { chip } from '#src/chat/agent/menuParts.tsx';
 import { MoveMenu } from '#src/tools/RunsOn.tsx';
@@ -8,7 +8,7 @@ export function DeviceItem({ agent }: { agent: string }) {
   const { at, task } = useAgentPlace(agent);
   if (!at || task === undefined) return null;
   const { place, runOn } = at;
-  const elsewhere = [...runOn.shared, ...runOn.own].some((c) => c.to !== 'shared' && c.to !== place.node);
+  const elsewhere = pickable([...runOn.shared, ...runOn.own]).some((c) => c.to !== 'shared' && c.to !== place.node);
   if (!elsewhere) return null;
   return (
     <MoveMenu

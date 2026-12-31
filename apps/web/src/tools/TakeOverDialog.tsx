@@ -1,5 +1,5 @@
 // Taking tasks over from an offline device: the dialog that picks where they go on, the same from Requests, a chat and a task.
-import { startsOver, useTakeOver, type RunOn, type Waits } from '@handline/app-data';
+import { pickable, startsOver, useTakeOver, type RunOn, type Waits } from '@handline/app-data';
 import { count } from '@handline/app-core/shared';
 import { ArrowLeftRight, ChevronDown } from 'lucide-react';
 import { useDevices } from '#src/settings/data/devices.ts';
@@ -38,14 +38,14 @@ function TakeOver({ tasks, setMoving, close }: { tasks: Waits; setMoving: (now: 
         </Button>
       }
     >
-      {!!t.choices?.length && <Pick choices={t.choices} picked={t.picked} pick={t.pick} here={here} />}
+      {t.choices && pickable(t.choices).length > 0 && <Pick choices={t.choices} picked={t.picked} pick={t.pick} here={here} />}
       {!t.choices &&
         (t.failed ? (
           <FailureCard failure={{ line: 'Could not read the devices' }} actions={<Button onClick={t.retry}>Retry</Button>} />
         ) : (
           <Spinner size={14} className="text-muted" label="Loading" />
         ))}
-      {t.choices?.length === 0 && <p className="text-muted">No device can take it now</p>}
+      {t.choices && pickable(t.choices).length === 0 && <p className="text-muted">No device can take it now</p>}
       <p className="pt-3 text-muted">{startsOver(t.device)}</p>
     </ModalFrame>
   );
@@ -63,7 +63,7 @@ function Pick({
   here: string | undefined;
 }) {
   const item = (c: RunOn['shared'][number]) => (
-    <MenuItem key={c.to} checked={c.to === picked} onClick={() => pick(c.to)}>
+    <MenuItem key={c.to} checked={c.to === picked} disabled={!!c.unavailable} dimsItself={!!c.unavailable} onClick={() => pick(c.to)}>
       <DeviceChoice choice={c} here={c.to === here} />
     </MenuItem>
   );

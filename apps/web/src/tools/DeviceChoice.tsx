@@ -2,19 +2,29 @@
 import type { RunOn } from '@handline/app-data';
 import { KeyRound, Users } from 'lucide-react';
 
+/** An unavailable one says why nothing can go there: its name and marks dim, the reason does not. */
 export function DeviceChoice({ choice, here }: { choice: RunOn['shared'][number]; here: boolean }) {
+  const { unavailable } = choice;
+  const dim = unavailable ? 'opacity-60' : '';
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <span className="truncate text-fg">{choice.title}</span>
+      <span className={`truncate ${unavailable ? 'text-muted opacity-60' : 'text-fg'}`}>{choice.title}</span>
       {choice.leastBusy && <span className="shrink-0 text-xs text-muted">{choice.leastBusy} now</span>}
       {choice.shared && (
-        <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
+        <span className={`flex shrink-0 items-center gap-1 text-xs text-muted ${dim}`}>
           <Users size={14} aria-hidden />
           Shared
         </span>
       )}
-      {here && <span className="shrink-0 text-xs text-muted">this Mac</span>}
-      {choice.loginMissing && <NotLoggedIn />}
+      {here && <span className={`shrink-0 text-xs text-muted ${dim}`}>this Mac</span>}
+      {unavailable ? (
+        <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
+          {choice.loginMissing && <KeyRound size={12} aria-hidden />}
+          {unavailable}
+        </span>
+      ) : (
+        choice.loginMissing && <NotLoggedIn />
+      )}
     </span>
   );
 }

@@ -3,21 +3,21 @@ import { useNavigation, type StaticScreenProps } from '@react-navigation/native'
 import { ArrowLeftRight, Check, KeyRound, Users, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useTask, useTaskPlace, type RunOn as Choices } from '@handline/app-data';
+import { pickable, useTask, useTaskPlace, type RunOn as Choices } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-/** Whether there is anywhere to move the task to. */
-export const hasChoices = (runOn: Choices): boolean => runOn.shared.length + runOn.own.length > 0;
+/** Whether there is anywhere to move the task to, from the device it is on. */
+export const hasChoices = (runOn: Choices, node: string): boolean => pickable([...runOn.shared, ...runOn.own]).some((c) => c.to !== node);
 
 export function RunOn({ route }: StaticScreenProps<{ task: number }>) {
   const nav = useNavigation();
   const theme = useTheme();
   const task = useTask(route.params.task).data;
   const at = useTaskPlace(task);
-  const choices = at ? [...at.runOn.shared, ...at.runOn.own] : [];
+  const choices = at ? pickable([...at.runOn.shared, ...at.runOn.own]) : [];
   const { height } = useWindowDimensions();
   // Kept from the first choices read: later ones move no check, and the button keeps its word while the sheet closes.
   const [start, setStart] = useState<{ to: string | undefined; label: string } | null>(null);

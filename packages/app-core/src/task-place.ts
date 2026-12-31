@@ -1,6 +1,8 @@
 // Where a task runs, the same on the Mac and the phone: the machine, what holds the work there, its words, and the Run on choices.
 import type { AgentView, Methods, Node, TaskDetail } from '@handline/client';
+import { type Directory, plainRefs } from '#src/names.ts';
 import { clockOrDay } from '#src/time.ts';
+import { waitCause } from '#src/wait-cause.ts';
 
 type Places = Methods['task.places']['result'];
 type LoginNeed = NonNullable<AgentView['needs_login']>;
@@ -10,6 +12,10 @@ type PlaceState =
   | { kind: 'moving'; to: string; stage: string }
   | { kind: 'failed'; to: string; why: string; action: number }
   | { kind: 'offline'; since: string | null }
+  /** A waiting task sent to a device, until it works there. */
+  | { kind: 'starting' }
+  /** That send failed. */
+  | { kind: 'unstarted'; to: string; why: string }
   | { kind: 'login'; need: LoginNeed };
 
 export type TaskPlace = {
@@ -29,7 +35,7 @@ export type TaskPlace = {
 };
 
 /** What the row says under the device: its tone, and the button beside it. */
-type PlaceLine = { text: string; tone: 'muted' | 'wait'; action: 'take_over' | 'login' | null };
+type PlaceLine = { text: string; tone: 'muted' | 'wait'; action: 'take_over' | 'login' | 'start' | null };
 
 export type RunOnChoice = {
   to: string;
@@ -41,6 +47,8 @@ export type RunOnChoice = {
   /** The account the work's tool needs is not logged in there. */
   loginMissing: boolean;
   current: boolean;
+  /** Why it cannot be picked; null when it can. */
+  unavailable: string | null;
 };
 
 const STAGE: Record<string, string> = { draining: 'waiting for its turn to end', reading: 'checking its branch' };
@@ -55,7 +63,7 @@ export const canLogIn = (need: LoginNeed | null | undefined): need is LoginNeed 
 
 /** Where an open task runs; null before it has a machine, and once it has ended. */
 export function taskPlaceOf(o: {
-  task: Pick<TaskDetail, 'state' | 'device' | 'last_action'>;
+  task: Pick<TaskDetail, 'state' | 'device' | 'last_action' | 'waiting'>;
   nodes: readonly Node[];
   places: Places | undefined;
   /** The login its agent misses (AgentView.needs_login). */
@@ -65,7 +73,10 @@ export function taskPlaceOf(o: {
   tool: string;
 }): TaskPlace | null {
   const { task, nodes, places, need } = o;
-  const node = task.device;
+  // A waiting task changes device only when its send ends well: until then the device it was sent to is the one to show.
+  const send = sendOfTask(task);
+  // One that failed left the task where it was.
+  const node = send?.state === 'failed' ? (task.device ?? send.target) : (send?.target ?? task.device);
   if (!node || task.state === 'done' || task.state === 'discarded') return null;
   const held = offlineOf(nodes, node) ?? (canLogIn(need) && need.machine === node ? ({ kind: 'login', need } as const) : null);
   const place = {
@@ -73,7 +84,7 @@ export function taskPlaceOf(o: {
     device: nameOf(nodes, node),
     shared: places?.places.find((p) => p.node === node)?.shared ?? false,
     canMove: places?.can_move ?? false,
-    state: moveOf(task.last_action, nodes) ?? held,
+    state: (send ? sendOf(send, nodes) : moveOf(task.last_action, nodes)) ?? held,
     held,
   };
   return {
@@ -91,6 +102,20 @@ function moveOf(action: TaskDetail['last_action'], nodes: readonly Node[]): Plac
   return null;
 }
 
+/** The send of a waiting task that its page still tells: under way or failed, or done while nothing has said it waits again (the
+ * helper is coming up). A done move stays on the task, so one it has since waited after says nothing. */
+export function sendOfTask(task: Pick<TaskDetail, 'state' | 'device' | 'last_action' | 'waiting'>) {
+  const action = task.last_action;
+  if (task.state !== 'queued' || action?.kind !== 'task_move') return null;
+  return action.state !== 'done' || (!task.waiting && task.device === action.target) ? action : null;
+}
+
+function sendOf(action: NonNullable<TaskDetail['last_action']>, nodes: readonly Node[]): PlaceState | null {
+  if (action.state === 'running' || action.state === 'done') return { kind: 'starting' };
+  if (action.state === 'failed') return { kind: 'unstarted', to: nameOf(nodes, action.target), why: action.said.trim() };
+  return null;
+}
+
 function offlineOf(nodes: readonly Node[], id: string): PlaceState | null {
   const node = nodes.find((n) => n.id === id);
   return node?.online ? null : { kind: 'offline', since: node?.last_seen ?? null };
@@ -101,6 +126,10 @@ function lineOf(place: Pick<TaskPlace, 'state' | 'canMove'>, tool: string): Plac
   if (!s) return null;
   const move = place.canMove ? 'take_over' : null;
   switch (s.kind) {
+    case 'starting':
+      return { text: 'Starting a helper', tone: 'muted', action: null };
+    case 'unstarted':
+      return { text: s.why ? `Did not start on ${s.to}: ${s.why}` : `Did not start on ${s.to}`, tone: 'wait', action: 'start' };
     case 'moving':
       return { text: [`Moving to ${s.to}`, moveStage(s.stage)].filter(Boolean).join(' · '), tone: 'muted', action: null };
     case 'failed':
@@ -113,7 +142,16 @@ function lineOf(place: Pick<TaskPlace, 'state' | 'canMove'>, tool: string): Plac
   }
 }
 
-/** The machines each of the tasks on `at` can go to. One that is offline cannot take a task and is left out. */
+/** The devices of a menu that can be picked. */
+export const pickable = (choices: readonly RunOnChoice[]): RunOnChoice[] => choices.filter((c) => !c.unavailable);
+
+/** Why none of `places`, one device's row for each task, can move there. A missing login is no such reason: the task moves and waits for it. */
+function refusalOf(node: Node, places: Places['places']): string | null {
+  if (!node.online) return 'Offline';
+  return places.map((p) => p.unavailable_reason).find((why) => why && why !== 'Not logged in') ?? null;
+}
+
+/** The devices the tasks on `at` can go to, and those they cannot, with why. */
 export function choicesOf(o: { at: string; asks: readonly Places[]; nodes: readonly Node[]; me: string }): TaskPlace['choices'] {
   const { at, asks, nodes, me } = o;
   const [first] = asks;
@@ -121,8 +159,10 @@ export function choicesOf(o: { at: string; asks: readonly Places[]; nodes: reado
   const rows = first.places.flatMap((p) => {
     const node = nodes.find((n) => n.id === p.node);
     const all = asks.flatMap((a) => a.places.filter((x) => x.node === p.node));
-    if (!node?.online || all.length < asks.length) return [];
-    return [{ ...p, name: node.name, mine: node.person === me, loginMissing: all.some((x) => !x.logged_in) }];
+    if (!node || all.length < asks.length) return [];
+    const unavailable = p.node === at ? null : refusalOf(node, all);
+    const loginMissing = !unavailable && all.some((x) => !x.logged_in);
+    return [{ ...p, name: node.name, mine: node.person === me, unavailable, loginMissing }];
   });
   const shares = asks.every((a) => a.shared) ? first.shared : null;
   // The mark is on the choice that would leave the task where it is.
@@ -134,12 +174,84 @@ export function choicesOf(o: { at: string; asks: readonly Places[]; nodes: reado
     leastBusy: null,
     loginMissing: r.loginMissing,
     current: r.node === at && !(r.shared && onLeast),
+    unavailable: r.unavailable,
   });
   const shared = rows.filter((r) => r.shared).map(choice);
   const least = shares ? nodes.find((n) => n.id === shares)?.name : undefined;
   const any: RunOnChoice[] = least
-    ? [{ to: 'shared', title: 'Any shared device', shared: false, leastBusy: least, loginMissing: false, current: onLeast }]
+    ? [
+        {
+          to: 'shared',
+          title: 'Any shared device',
+          shared: false,
+          leastBusy: least,
+          loginMissing: false,
+          current: onLeast,
+          unavailable: null,
+        },
+      ]
     : [];
   const own = rows.filter((r) => !r.shared && r.mine).map(choice);
   return { shared: [...any, ...shared], own };
+}
+
+/** Start now is offered for a task that waits to start and that the reader may send. */
+export const startOffered = (places: Places | undefined): places is Places & { wait_reason: string } =>
+  !!places?.wait_reason && places.can_move;
+
+/** The Start on menu: any shared device and each shared one, then the reader's own, those that cannot start it included. */
+export function startChoicesOf(o: { places: Places; nodes: readonly Node[]; me: string }): { shared: RunOnChoice[]; own: RunOnChoice[] } {
+  const rows = o.places.places.flatMap((p) => {
+    const node = o.nodes.find((n) => n.id === p.node);
+    if (!node || (!p.shared && node.person !== o.me)) return [];
+    const choice: RunOnChoice = {
+      to: p.node,
+      title: node.name,
+      shared: p.shared,
+      leastBusy: null,
+      loginMissing: p.unavailable_reason === 'Not logged in',
+      current: false,
+      unavailable: p.unavailable_reason,
+    };
+    return [choice];
+  });
+  const least = o.places.shared ? o.nodes.find((n) => n.id === o.places.shared)?.name : undefined;
+  const any: RunOnChoice[] = least
+    ? [
+        {
+          to: 'shared',
+          title: 'Any shared device',
+          shared: false,
+          leastBusy: least,
+          loginMissing: false,
+          current: false,
+          unavailable: null,
+        },
+      ]
+    : [];
+  return { shared: [...any, ...rows.filter((r) => r.shared)], own: rows.filter((r) => !r.shared) };
+}
+
+/** The note under the Start on menu. `ran` is the device the task ran on before, whose uncommitted edits stay there. */
+export function startFoot(o: { agent: string; helperOwn: boolean; ran: string | null }): string {
+  // eslint-disable-next-line handline/copy -- the agreed words
+  const own = 'Starts there now, even at its CPU limit.';
+  // eslint-disable-next-line handline/copy -- the agreed words
+  const helper = `A helper starts it there now. ${o.agent} keeps its own task.`;
+  const what = o.helperOwn ? own : helper;
+  // eslint-disable-next-line handline/copy -- the agreed words
+  return o.ran ? `${what} Edits not committed stay on ${o.ran}.` : what;
+}
+
+/** The daemon's words on a start, as a bar shows them: the cause alone, its names written out. */
+export const startWords = (dir: Directory, text: string): string => plainRefs(dir, waitCause(text.trim()));
+
+/** The first task of `agent`'s queue that waits because no helper has room, or was sent to a device and is not there yet, while the agent is on
+ * another one. */
+export function noRoomOf<T extends { id: number; waiting?: { on: string } | null; last_action?: { kind: string; state: string } | null }>(
+  queued: readonly T[],
+  current: number | undefined,
+) {
+  const sent = (t: T) => t.last_action?.kind === 'task_move' && t.last_action.state !== 'done';
+  return current === undefined ? undefined : queued.find((t) => t.id !== current && (t.waiting?.on === 'full' || sent(t)));
 }

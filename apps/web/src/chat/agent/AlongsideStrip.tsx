@@ -3,12 +3,14 @@
 import { agoOrDate } from '@handline/app-core/shared';
 import { ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { useRead, useTask } from '@handline/app-data';
+import { useRead, useTask, type NoRoom } from '@handline/app-data';
+import { Spinner } from '#src/ui/Loading.tsx';
 import type { AgentView } from '@handline/client';
 import { useNow } from '@handline/app-react';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
+import { StartNow } from '#src/tools/StartNow.tsx';
 import { HelperTag } from '#src/ui/HelperTag.tsx';
 import { look, STATE, type Lookable } from '#src/ui/taskLook.tsx';
 
@@ -86,9 +88,40 @@ export function useAlongside(agent: string): Running[] {
 /** `who` marks a helper's row; `doing`, its step now, shows under the title. */
 export type Running = { task: number; at: string; who?: 'sub'; doing?: string };
 
+/** A task of the agent's that no helper has room for yet, with the way to start it elsewhere. Never folded away. */
+function NoRoomRow({ task, send }: NoRoom) {
+  const open = useOpenable(taskOf(task.id));
+  const failed = !!send?.failed;
+  const sent = !!send && !failed;
+  return (
+    <div className="flex min-h-7 min-w-0 items-center gap-2 px-1 text-sm">
+      <button type="button" {...open} className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md text-left hover:bg-hover">
+        <span className="grid size-4 shrink-0 place-items-center">
+          <STATE.queued.icon size={14} className="text-muted" aria-label={STATE.queued.word} />
+        </span>
+        <span className="shrink-0 font-mono text-xs text-muted">T{task.id}</span>
+        <span className="truncate text-fg">{task.title}</span>
+        {failed ? (
+          <span className="shrink-0 text-xs text-warning-text">Did not start on {send?.device}</span>
+        ) : (
+          !sent && <span className="shrink-0 text-xs text-muted">No room for a helper</span>
+        )}
+      </button>
+      {sent ? (
+        <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
+          <Spinner size={14} />
+          Starting a helper
+        </span>
+      ) : (
+        <StartNow task={task} side="top" />
+      )}
+    </div>
+  );
+}
+
 /** `ruled`: a line under the list, where the chat box's own rows follow it; there the list shows one row, the task being worked (else
  *  the first), and the rest behind "N more". */
-export function AlongsideStrip({ running, ruled = true }: { running: Running[]; ruled?: boolean }) {
+export function AlongsideStrip({ running, ruled = true, waiting }: { running: Running[]; ruled?: boolean; waiting?: NoRoom }) {
   const now = useNow();
   const [all, setAll] = useState(false);
   const [working, setWorking] = useState<ReadonlySet<number>>(new Set());
@@ -115,6 +148,7 @@ export function AlongsideStrip({ running, ruled = true }: { running: Running[]; 
           )}
         </div>
       ))}
+      {waiting && <NoRoomRow {...waiting} />}
     </div>
   );
 }

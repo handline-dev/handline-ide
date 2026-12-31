@@ -2,7 +2,7 @@
 import type { TaskDetail } from '@handline/client';
 import { act } from 'react';
 import { afterEach, expect, it } from 'vitest';
-import { useTaskPlace } from '#src/index.ts';
+import { useStartNow, useTaskPlace } from '#src/index.ts';
 import { mount, openStore, probe, stubClient, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
@@ -38,4 +38,28 @@ it('is moving in the view that did not press, while the daemon has not answered,
   expect([sheet.get()?.moving, other.get()?.moving]).toEqual([true, false]);
   await act(async () => answer({ action: { id: 1, kind: 'task_move', state: 'done' } }));
   await until(() => row.get()?.moving === false, 'the end of the press');
+});
+
+it('sends a waiting task that has no device from an empty one', async () => {
+  const c = stubClient((m) => {
+    if (m === 'node.status') return { nodes: [node('mini', 'Mac mini')] };
+    if (m === 'people.list') return { people: [] };
+    if (m === 'agents.list') return { agents: [], cursor: 1 };
+    if (m === 'task.places')
+      return {
+        can_move: true,
+        wait_reason: 'Mac mini is at its CPU limit',
+        shared: null,
+        places: [{ node: 'mini', shared: true, logged_in: true, unavailable_reason: null }],
+      };
+    if (m === 'task.move') return { action: { id: 1, kind: 'task_move', state: 'running' } };
+    return {};
+  });
+  const waiting = { id: 9, state: 'queued', device: null, to: 'a1', blockers: [] } as unknown as TaskDetail;
+  const start = probe(() => useStartNow(waiting));
+  await mount(openStore(c), start.node);
+  await until(() => start.get(), 'Start now');
+  await act(async () => start.get()?.start('mini'));
+  await until(() => c.count('task.move'), 'the send');
+  expect(c.calls.find((x) => x.method === 'task.move')?.params).toMatchObject({ task: 9, from: '', to: 'mini' });
 });

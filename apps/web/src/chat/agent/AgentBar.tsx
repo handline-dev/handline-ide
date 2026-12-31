@@ -1,7 +1,7 @@
 // Over the message box: the one bar for whatever stops or holds the agent (what it says is app-core's agentBarOf, shared with the phone).
 import { agentBarOf, type AgentBar as Bar, type BarAction, type BarContext } from '@handline/app-core/agents';
 import { agoOrDate } from '@handline/app-core/shared';
-import { useAgentDevice, useAgentPlace, useAgents, usePending, useRead, useTask, useWrite } from '@handline/app-data';
+import { useAgentDevice, useAgentPlace, useAgents, usePending, useHelperStart, useRead, useTask, useWrite } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import { usePersisted } from '#src/persist/kv.ts';
 import type { AgentView } from '@handline/client';
@@ -32,6 +32,7 @@ import { Button, useAction } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { uuid } from '#src/ui/uuid.ts';
 import { LoginActions } from '#src/usage/LoginNeed.tsx';
+import { StartNow } from '#src/tools/StartNow.tsx';
 import { MoveMenu } from '#src/tools/RunsOn.tsx';
 
 const TONE = {
@@ -60,7 +61,13 @@ function Mark({ bar }: { bar: Bar }) {
 
 /** The bar to show for `agent`, with the account a switch would take; null when nothing stops or holds it. */
 export function useAgentBar(agent: string) {
-  const a = useAgents().data?.agents.find((x) => x.key === agent);
+  // useAgents leaves helpers out; the one bar a helper's chat has is its own start.
+  const helper = useRead('agents.list', {}).data?.agents.find((x) => x.key === agent && x.hired_from);
+  const starting = useHelperStart(helper);
+  const current = useAgents().data?.agents.find((x) => x.key === agent)?.task?.id;
+  const currentTask = useTask(current ?? 0, { enabled: current !== undefined }).data;
+  const listed = useAgents().data?.agents.find((x) => x.key === agent);
+  const a = listed ?? helper;
   const limit = useLimitContext();
   const now = useNow();
   const ws = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === a?.workspace);
@@ -78,6 +85,7 @@ export function useAgentBar(agent: string) {
     workspace: ws?.name ?? null,
     place: at?.place ?? null,
     loginOn,
+    helperStart: starting.start,
     dismissedTaskMove: dismissedTaskMove ? Number(dismissedTaskMove) : null,
     pausedTitle: null,
     ago: (seconds) => agoOrDate(new Date(seconds * 1000).toISOString(), now),
@@ -85,12 +93,13 @@ export function useAgentBar(agent: string) {
   // The bar says which task it names; its title is read, then the bar is said with it.
   const namedTask = a ? (agentBarOf(a, context)?.task ?? null) : null;
   const pausedTitle = useTask(namedTask ?? 0, { enabled: namedTask !== null }).data?.title ?? null;
-  if (!a) return { a, bar: null, at: null, dismissMove: () => undefined, dismissTaskMove: () => undefined };
+  if (!a) return { a, bar: null, at: null, startTask: undefined, dismissMove: () => undefined, dismissTaskMove: () => undefined };
   const failed = at?.place.state?.kind === 'failed' ? at.place.state.action : null;
   return {
     a,
-    bar: agentBarOf(a, { ...context, pausedTitle }),
+    bar: a === helper && !starting.start ? null : agentBarOf(a, { ...context, pausedTitle }),
     at,
+    startTask: starting.task ?? currentTask,
     dismissMove: () => dismissMove(a.move_failed?.at ?? ''),
     dismissTaskMove: () => dismissTaskMove(String(failed ?? '')),
   };
@@ -103,7 +112,7 @@ export function AgentBar({ agent }: { agent: string }) {
 
 /** The bar for a state read once by the caller, so what sits beside it follows the same read. */
 export function BarView({ agent, state }: { agent: string; state: ReturnType<typeof useAgentBar> }) {
-  const { a, bar, at, dismissMove, dismissTaskMove } = state;
+  const { a, bar, at, startTask, dismissMove, dismissTaskMove } = state;
   if (!a || !bar) return null;
   return (
     <div role="status" className={`mb-2 flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2 text-sm ${TONE[bar.tone]}`}>
@@ -130,6 +139,7 @@ export function BarView({ agent, state }: { agent: string; state: ReturnType<typ
               view={a}
               task={bar.task}
               at={at}
+              startTask={startTask}
               dismiss={{ move: dismissMove, taskMove: dismissTaskMove }}
             />
           ))}
@@ -145,6 +155,7 @@ function Action({
   view,
   task,
   at,
+  startTask,
   dismiss,
 }: {
   action: BarAction;
@@ -152,6 +163,7 @@ function Action({
   view: AgentView;
   task: number | null;
   at: ReturnType<typeof useAgentBar>['at'];
+  startTask: ReturnType<typeof useAgentBar>['startTask'];
   dismiss: { move: () => void; taskMove: () => void };
 }) {
   const moveNow = useWrite('agent.move_now', agent);
@@ -227,6 +239,8 @@ function Action({
       <Button variant="primary" icon={<Play />} busy={forceStart.isPending} disabled={lost} onClick={() => forceStart.mutate({ agent })}>
         Start now
       </Button>
+    ) : action === 'start_on' ? (
+      <StartNow task={startTask} side="top" />
     ) : action === 'resume_all' ? (
       <Button
         busy={all || resumeAll.busy}

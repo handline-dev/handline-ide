@@ -1,3 +1,4 @@
+import { sendOfTask } from '@handline/app-core/tasks';
 import { useBoxHand } from '#src/tools/boxNote.ts';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { ResultCommit } from '#src/tools/ResultCommit.tsx';
@@ -25,6 +26,7 @@ import {
   useRequests,
   useTaskSeen,
   useDraft,
+  useSentTask,
 } from '@handline/app-data';
 import { LaterTurn } from '#src/tools/TaskEvents.tsx';
 import { useMe, useNow } from '@handline/app-react';
@@ -45,6 +47,7 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { Linked, Markdown } from '#src/ui/Markdown.tsx';
 import { MarkReply } from '#src/chat/MessageImages.tsx';
 import { FieldList, Fields, WaitingOn } from '#src/tools/TaskFields.tsx';
+import { StartNow } from '#src/tools/StartNow.tsx';
 import { TaskPull } from '#src/tools/TaskPull.tsx';
 import { toBottom } from '#src/tools/TaskTurn.ts';
 import { useKeepEnd } from '#src/tools/useKeepEnd.ts';
@@ -115,6 +118,7 @@ function TaskPage({ id, request, back }: TaskProps) {
   const typing = useTurnJumps(loaded, id);
   useKeepEnd(scroller, loaded);
   const t = q.data;
+  const sentTask = useSentTask(t);
   if (q.isError)
     return <LoadFailed what={`T${id}`} retry={q.refetch} error={q.error} busy={q.isFetching} layout="page" className="m-auto" />;
   if (!t) return <TaskLoading id={id} />;
@@ -123,7 +127,9 @@ function TaskPage({ id, request, back }: TaskProps) {
   const blockers = outsideBlockers(t).filter((b) => !(lease && b.owner === 'gate'));
   const open = !CLOSED.includes(t.state);
   // Blockers have their own rows: "blocked by T<n>" over them would name each twice.
-  const why = lease ? null : t.blockers.length ? null : (t.waiting?.text ?? t.block_reason ?? t.hold_reason ?? seat?.waits);
+  // A waiting task that was sent to a device says so on its Runs on row instead.
+  const sentOn = !!sendOfTask(sentTask ?? t);
+  const why = lease || sentOn || t.blockers.length ? null : (t.waiting?.text ?? t.block_reason ?? t.hold_reason ?? seat?.waits);
   const mine = open && foundersTurn(t, me);
   const later = mine ? putOff : null;
   // A request with work given out says the state of all of it, as its row in progress does.
@@ -140,8 +146,11 @@ function TaskPage({ id, request, back }: TaskProps) {
           </span>
         ),
         !mine && why && (
-          <span key="why" className="py-1 break-words text-fg">
-            <Linked text={waitCause(why)} />
+          <span key="why" className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 break-words text-fg">
+            <span>
+              <Linked text={waitCause(why)} />
+            </span>
+            <StartNow task={t} />
           </span>
         ),
         ...blockers.map((b) => (

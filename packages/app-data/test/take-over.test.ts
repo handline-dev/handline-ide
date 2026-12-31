@@ -54,3 +54,30 @@ test('a refusal goes when another device is picked, not when the same one is, an
   await act(async () => takeOver.get().pick('studio'));
   expect([takeOver.get().picked, takeOver.get().refusal]).toEqual(['studio', '']);
 });
+
+test('Take over starts on the first device that can be picked, and on none when none can', async () => {
+  const node = (id: string) => ({ id, name: id, online: true, self: false, person: 'me' });
+  const place = (id: string) => ({ node: id, shared: false, logged_in: true, unavailable_reason: null });
+  let online = true;
+  const client = stubClient((method) => {
+    if (method === 'node.status')
+      return {
+        nodes: [
+          { ...node('mini'), online: false },
+          { ...node('studio'), online },
+        ],
+      };
+    if (method === 'task.places') return { can_move: true, shared: null, places: [place('mini'), place('studio')] };
+    return {};
+  });
+  const takeOver = probe(() => useTakeOver(tasks.slice(0, 1)));
+  await mount(openStore(client), takeOver.node);
+  await until(() => takeOver.get().choices?.length === 2, 'the devices');
+  expect(takeOver.get().picked).toBe('studio');
+  await unmount();
+  online = false;
+  const none = probe(() => useTakeOver(tasks.slice(0, 1)));
+  await mount(openStore(client), none.node);
+  await until(() => none.get().choices?.length === 2, 'the devices');
+  expect(none.get().picked).toBeUndefined();
+});

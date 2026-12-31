@@ -81,6 +81,7 @@ export function MenuItem({
   checked,
   end,
   note,
+  dimsItself,
   children,
 }: {
   onClick?: (e: MouseEvent) => void;
@@ -93,13 +94,15 @@ export function MenuItem({
   end?: string;
   /** A small gray line under the choice. */
   note?: string | null;
+  /** While disabled its content says which parts are dim, so a reason in it stays readable. */
+  dimsItself?: boolean;
   children: ReactNode;
 }) {
   return (
     <M.Item
       onClick={onClick}
       disabled={disabled}
-      className={`flex ${note ? 'min-h-7 py-1' : 'h-7'} cursor-default items-center gap-2 rounded-sm px-2 text-sm outline-none select-none data-[disabled]:opacity-40 data-[highlighted]:bg-hover ${
+      className={`flex ${note ? 'min-h-7 py-1' : 'h-7'} cursor-default items-center gap-2 rounded-sm px-2 text-sm outline-none select-none data-[highlighted]:bg-hover ${dimsItself ? '' : 'data-[disabled]:opacity-40'} ${
         danger ? 'text-danger' : 'text-fg'
       }`}
     >

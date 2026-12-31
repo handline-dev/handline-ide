@@ -4,7 +4,7 @@ import { AlertCircle, ArrowLeftRight, ChevronsUpDown, KeyRound } from 'lucide-re
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { count } from '@handline/app-core/shared';
-import { startsOver, useTakeOver, type RunOn, type useTaskPlace, type Waits } from '@handline/app-data';
+import { pickable, startsOver, useTakeOver, type RunOn, type useTaskPlace, type Waits } from '@handline/app-data';
 import { ChoiceList, hasChoices, Mark } from '#src/task/RunOn.tsx';
 import { Button, TextButton } from '#src/ui/Button.tsx';
 import { Pill } from '#src/ui/Pill.tsx';
@@ -27,7 +27,7 @@ export function useMoveSheet() {
 
 export function TakeOverPill({ task, place, runOn }: { task: number; place: TaskPlace; runOn: RunOn }) {
   const open = useMoveSheet();
-  if (!hasChoices(runOn)) return null;
+  if (!hasChoices(runOn, place.node)) return null;
   return <Pill primary icon={ArrowLeftRight} label={LABEL} busy={runOn.moving} onPress={() => open(task, place)} />;
 }
 
@@ -35,7 +35,8 @@ export function TakeOver({ route }: StaticScreenProps<{ tasks: Waits }>) {
   const nav = useNavigation();
   const theme = useTheme();
   const { height } = useWindowDimensions();
-  const { device, count: n, choices, failed, retry, picked, pick, busy, refusal, go } = useTakeOver(route.params.tasks);
+  const { device, count: n, choices: all, failed, retry, picked, pick, busy, refusal, go } = useTakeOver(route.params.tasks);
+  const choices = all && pickable(all);
   const [listed, setListed] = useState(false);
   const { key } = useRoute();
   const open = useRef(false);
