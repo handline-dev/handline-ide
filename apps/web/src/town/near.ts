@@ -4,20 +4,43 @@
 import type { Facing } from '#src/town/founder.tsx';
 import type { Hung } from '#src/town/hung.ts';
 import type { Person } from '#src/town/model.ts';
-import { nearestTile, type Floor, type Spot } from '#src/town/walk.ts';
+import { SQUARE } from '#src/town/room.ts';
+import { nearestTile, through, type Floor, type Rect, type Spot } from '#src/town/walk.ts';
 
 /** A thing the founder can stand beside: where it stands for it (`at`, or `right`, the desk's other side, or any of `around`, the other
  *  squares about one standing), and what that opens. `where`: where its person or the thing hung is, which settles a square two share (sofa
  *  neighbours). */
-export type Near = { key: string; at: Spot; right?: Spot; around?: Spot[]; opens: string; title: string; person?: Person; where?: Spot };
+export type Near = {
+  key: string;
+  at: Spot;
+  right?: Spot;
+  around?: Spot[];
+  opens: string;
+  title: string;
+  person?: Person;
+  where?: Spot;
+  /** A person or the team's board is beside from any square this close to `where` too, with none of the `walls` between. */
+  reach?: { far: number; walls: Rect[] };
+};
 
 /** How close to a thing's spot the founder stops to be beside it, and how far it walks off before it has left it, in metres. */
 export const BESIDE = 0.35;
 export const LEFT = 0.6;
+/** How close to a person the founder is beside them from any side: the squares touching them, and one further behind their chair. */
+const PERSON_REACH = 0.78;
+/** The same for the team's board, from its middle: the squares touching it. It is read from the square behind it (`at`). */
+const BOARD_REACH = 0.75;
 
 const gap = (a: Spot, b: Spot) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const apart = (me: Spot, t: Pick<Near, 'at' | 'right' | 'around'>) =>
   Math.min(...[t.at, ...(t.right ? [t.right] : []), ...(t.around ?? [])].map((s) => gap(me, s)));
+
+/** How far the founder at `me` is from `t`'s person or board, when that is within its reach and in sight; else null. */
+function reached(me: Spot, t: Near, more = 0): number | null {
+  if (!t.reach || !t.where) return null;
+  const d = gap(me, t.where);
+  return d <= t.reach.far + more && !t.reach.walls.some((w) => through(w, me, t.where!)) ? d : null;
+}
 
 /** Each facing's way on the floor. */
 const AHEAD: Record<Facing, Spot> = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
@@ -49,17 +72,24 @@ export function nearOf({
 }): Near | null {
   if (!me) return null;
   const kept = was && things.find((t) => t.key === was.key);
-  const stays = kept && apart(me.at, kept) <= LEFT ? kept : null;
+  const stays = kept && (apart(me.at, kept) <= LEFT || reached(me.at, kept, LEFT - BESIDE) !== null) ? kept : null;
   if (me.moving) return stays;
-  const beside = things.filter((t) => apart(me.at, t) <= BESIDE);
+  // A thing's own spot comes before one only in reach of it.
+  const score = (t: Near) => {
+    const d = apart(me.at, t);
+    if (d <= BESIDE) return d;
+    const far = reached(me.at, t);
+    return far === null ? Infinity : BESIDE + far;
+  };
+  const beside = things.filter((t) => score(t) < Infinity);
   const looked = beside.length > 1 && me.facing ? faced(me.at, me.facing, beside) : null;
   if (looked) return looked;
   let best: Near | null = null;
-  let least = BESIDE;
+  let least = Infinity;
   const nearer = (t: Near, b: Near) => !!t.where && !!b.where && gap(me.at, t.where) < gap(me.at, b.where);
-  for (const t of things) {
-    const d = apart(me.at, t);
-    if (d < least || (d === least && (!best || nearer(t, best)))) [best, least] = [t, d];
+  for (const t of beside) {
+    const d = score(t);
+    if (d < least || (d === least && best && nearer(t, best))) [best, least] = [t, d];
   }
   return best ?? stays;
 }
@@ -102,6 +132,7 @@ export function thingsOf({
   onto = (at) => at,
   team,
   hung = [],
+  walls = [],
 }: {
   cast: { desks: Placed[]; spots: Placed[]; papers: Placed[]; mine?: { seat: Spot }; board?: { at: Spot } };
   people: Person[];
@@ -109,13 +140,24 @@ export function thingsOf({
   onto?: (at: Spot) => Spot;
   team?: { opens: string; title: string };
   hung?: Hung[];
+  walls?: Rect[];
 }): Near[] {
   const chat =
     (where: string) =>
     (s: Placed): Near => {
       const p = people.find((q) => q.key === s.person.key) ?? s.person;
       const [right, around] = [s.right && onto(s.right), s.around?.map(onto)];
-      return { key: `${where}:${p.key}`, at: onto(s.at), right, around, opens: `chat:${p.key}`, title: p.name, person: p, where: s.where };
+      return {
+        key: `${where}:${p.key}`,
+        at: onto(s.at),
+        right,
+        around,
+        opens: `chat:${p.key}`,
+        title: p.name,
+        person: p,
+        where: s.where,
+        reach: { far: PERSON_REACH, walls },
+      };
     };
   return [
     ...cast.desks.map(chat('desk')),
@@ -127,7 +169,17 @@ export function thingsOf({
       title: `Tasks · ${s.person.name}`,
     })),
     ...(cast.mine ? [{ key: 'mine', at: cast.mine.seat, ...desk }] : []),
-    ...(cast.board && team ? [{ key: 'board', at: onto(cast.board.at), ...team }] : []),
+    ...(cast.board && team
+      ? [
+          {
+            key: 'board',
+            at: onto(cast.board.at),
+            where: [cast.board.at[0], cast.board.at[1] + SQUARE] as Spot,
+            reach: { far: BOARD_REACH, walls },
+            ...team,
+          },
+        ]
+      : []),
     ...hung
       .filter((h) => h.at.length > 0)
       .map((h) => ({ key: hungKey(h), at: h.at[0], around: h.at.slice(1), where: h.where, opens: h.opens, title: h.title })),

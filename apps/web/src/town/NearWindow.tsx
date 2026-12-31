@@ -3,7 +3,7 @@
 // Enter while walking, or after a press in it, goes into its box (a pinned one's in its tab), Esc there back to walking; Esc while walking, or ×, shuts it for this stop.
 import { WindowNumber } from '#src/ui/KeyCap.tsx';
 import { FOCUSED, WINDOW } from '#src/ui/windows.ts';
-import { chorded } from '@handline/app-core/shared';
+import { keyLabel, keysOf } from '@handline/app-core/shared';
 import type { AgentLook } from '@handline/client';
 import { ChevronLeft, Footprints, Pin, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
@@ -19,8 +19,10 @@ import { TabBody } from '#src/layout/TabBody.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useLayer } from '#src/ui/layers.tsx';
 import { Face } from '#src/town/face.tsx';
-import { notMine, PRESSABLE, type Founder } from '#src/town/founder.tsx';
+import type { Founder } from '#src/town/founder.tsx';
 import { nearOf, type Near } from '#src/town/near.ts';
+import { useEnterTypes, useEscapeWalks, useWalkKey } from '#src/town/nearKeys.ts';
+import { TypeHint } from '#src/town/TypeHint.tsx';
 import { useLaidNear } from '#src/town/nearLaid.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { atTop, thrownUp } from '#src/town/windowGrip.tsx';
@@ -108,6 +110,8 @@ export function NearWindow({
   }, [again]);
   const open = !!near && !pinned && shut !== near.key;
   const root = useRef<HTMLDivElement>(null);
+  // Drawn quieter till the focus is in it: which of what it has shown the focus is in.
+  const [focused, setFocused] = useState('');
   // Esc and Cmd-W shut it, last, as in a tab bar: a key the chat takes first (closing a list) does not shut the window.
   useLayer({ close: () => near && setShut(near.key), on: open, escOnly: !nearKeys });
   // Where no place is free, it is a preview tab in a window's tab bar (nearTab.ts), which then holds its box.
@@ -143,6 +147,10 @@ export function NearWindow({
     hold(!!upKey);
     return () => hold(false);
   }, [upKey]);
+  const pinShown = () => {
+    if (near && shown) pin(picked?.opens ?? near.opens, shown.title, { side: nearBox.side, id: shown.id });
+  };
+  useWalkKey('town.pin', pinShown, open);
   if (!open || tabbed || !shown) return null;
   const p = near.person;
   const openHere = (opens: string, title: string, from?: string | null) => {
@@ -152,7 +160,6 @@ export function NearWindow({
   const look = p && looks.get(p.key);
   const agent = agentOf(shown.opens);
   const { tab, cluster } = tabIn(shown);
-  const pinShown = () => pin(picked?.opens ?? near.opens, shown.title, { side: nearBox.side, id: shown.id });
   // A thing pressed in a board's list takes the list's place, unless a tab has it; what anything else links to opens in a tab.
   const listed = near.opens.startsWith('hung:') && !picked;
   const openFrom: Open = (opens, how, made) => {
@@ -199,15 +206,21 @@ export function NearWindow({
     else if (bar) nearMove.pinTo({ opens: picked?.opens ?? near.opens, title: shown.title, pane: bar, id: shown.id });
     else if (end) nearMove.set(end);
   };
+  const inside = focused === shown.id;
+  const focusIn = () => {
+    nearHold(true);
+    setFocused(shown.id);
+  };
   return (
     <div
       ref={root}
       data-no-walk
       onPointerDownCapture={() => nearHold(true)}
-      onFocusCapture={() => nearHold(true)}
+      onFocusCapture={focusIn}
+      onBlurCapture={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocused('')}
       {...{ [WINDOW]: '', ...(nearKeys && { [FOCUSED]: '' }), ...(carried && { [CARRIED]: '' }) }}
       tabIndex={-1}
-      className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden bg-bg outline-none border-border ${frame} ${nearKeys ? '' : 'unfocused'}`}
+      className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden bg-bg outline-none border-border ${frame}`}
       // A layer of its own, as a floating window's (FloatWindow.tsx).
       style={{
         width: narrow ? undefined : nearBox.width,
@@ -216,99 +229,63 @@ export function NearWindow({
         transform: carried ? `translate(${shift.x}px, ${shift.y}px)` : undefined,
       }}
     >
-      {!narrow && (
-        <PaneGrip
-          label={shown.title}
-          carries={{ pane: 'near', tab: 'near' }}
-          hint="Drag to move"
-          aim={aim}
-          onDrop={dropped}
-          onCarry={carry}
-          onMove={setShift}
-        />
-      )}
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-3 text-sm">
-        {look && <Face look={look} size={20} />}
-        {picked && (
-          <IconButton label="Back" onClick={() => setPicked(null)} className="-ml-1.5">
-            <ChevronLeft size={14} />
-          </IconButton>
+      {/* Quieter till the focus is in it, the key's words over it not: they stand outside. */}
+      <div
+        className={`flex min-h-0 flex-1 flex-col bg-bg text-fg [&[data-mark]_textarea]:placeholder:text-transparent ${inside || narrow ? '' : 'unfocused'}`}
+        {...(!inside && !narrow && { 'data-mark': '' })}
+      >
+        {!narrow && (
+          <PaneGrip
+            label={shown.title}
+            carries={{ pane: 'near', tab: 'near' }}
+            hint="Drag to move"
+            aim={aim}
+            onDrop={dropped}
+            onCarry={carry}
+            onMove={setShift}
+          />
         )}
-        <span className="truncate font-medium">{p?.name ?? shown.title}</span>
-        <span className="flex shrink-0 items-center gap-1 rounded-sm bg-surface px-1.5 py-0.5 text-xs text-muted">
-          <Footprints size={12} />
-          Nearby
-        </span>
-        <span className="flex-1" />
-        <WindowNumber />
-        <IconButton label="Pin" onClick={pinShown}>
-          <Pin size={14} />
-        </IconButton>
-        <IconButton label="Close" onClick={() => setShut(near.key)}>
-          <X size={14} />
-        </IconButton>
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-3 text-sm">
+          {look && <Face look={look} size={20} />}
+          {picked && (
+            <IconButton label="Back" onClick={() => setPicked(null)} className="-ml-1.5">
+              <ChevronLeft size={14} />
+            </IconButton>
+          )}
+          <span className="truncate font-medium">{p?.name ?? shown.title}</span>
+          <span className="flex shrink-0 items-center gap-1 rounded-sm bg-surface px-1.5 py-0.5 text-xs text-muted">
+            <Footprints size={12} />
+            Nearby
+          </span>
+          <span className="flex-1" />
+          <WindowNumber />
+          <IconButton label="Pin" title={`Pin (${keyLabel(keysOf('town.pin')[0])})`} onClick={pinShown}>
+            <Pin size={14} />
+          </IconButton>
+          <IconButton label="Close" onClick={() => setShut(near.key)}>
+            <X size={14} />
+          </IconButton>
+        </div>
+        <div className="@container relative flex min-h-0 flex-1">
+          <PaneFocused.Provider value={nearKeys}>
+            <PaneAgent.Provider value={agent}>
+              <TabClose.Provider value={() => setShut(near.key)}>
+                <TabBody
+                  tab={tab}
+                  cluster={cluster}
+                  who={agentOf(picked?.opens ?? near.opens)}
+                  onOpen={openFrom}
+                  onChoose={(opens, title) => openHere(opensIn(cluster, opens), title)}
+                  onLeave={() => setShut(near.key)}
+                />
+              </TabClose.Provider>
+            </PaneAgent.Provider>
+          </PaneFocused.Provider>
+        </div>
       </div>
-      <div className="@container relative flex min-h-0 flex-1">
-        <PaneFocused.Provider value={nearKeys}>
-          <PaneAgent.Provider value={agent}>
-            <TabClose.Provider value={() => setShut(near.key)}>
-              <TabBody
-                tab={tab}
-                cluster={cluster}
-                who={agentOf(picked?.opens ?? near.opens)}
-                onOpen={openFrom}
-                onChoose={(opens, title) => openHere(opensIn(cluster, opens), title)}
-                onLeave={() => setShut(near.key)}
-              />
-            </TabClose.Provider>
-          </PaneAgent.Provider>
-        </PaneFocused.Provider>
-      </div>
+      {!narrow && <TypeHint key={shown.id} root={root} inside={inside} />}
     </div>
   );
 }
 
 const inRoom = (p: At, r: DOMRect) => p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
-
-/** While `on`, Enter pressed while walking, or in the window (on nothing that takes it), puts the caret in the box of the window in `root`. */
-function useEnterTypes(root: () => HTMLElement | null, on: boolean) {
-  const find = useEffectEvent(root);
-  useEffect(() => {
-    if (!on) return;
-    const down = (e: KeyboardEvent) => {
-      const plain = e.key === 'Enter' && !e.isComposing && !e.shiftKey && !chorded(e);
-      if (!plain || e.defaultPrevented) return;
-      const at = find();
-      // A tab bar's focus is on its pane, round the body that has the box.
-      const around = at?.closest('[data-pane]') ?? at;
-      // In the window itself, pressed to read say, walking's keys are not to be had: Enter still goes into its box.
-      const inside = e.target instanceof HTMLElement && !!around?.contains(e.target) && !e.target.matches('input, textarea, select');
-      if (!inside && notMine(e.target)) return;
-      if (e.target instanceof Element && e.target.closest(PRESSABLE)) return;
-      const box = at?.querySelector<HTMLTextAreaElement>('textarea:not([disabled])');
-      if (!box) return;
-      e.preventDefault();
-      box.focus();
-    };
-    window.addEventListener('keydown', down);
-    return () => window.removeEventListener('keydown', down);
-  }, [on]);
-}
-
-/** While `on`, Esc in the box of the window in `root` gives the keys back to walking, before the box hears it: here it never stops the
- *  agent at work (its stop button does) or shuts the window. */
-function useEscapeWalks(root: () => HTMLElement | null, on: boolean) {
-  const find = useEffectEvent(root);
-  useEffect(() => {
-    if (!on) return;
-    // Found as the key comes: a tab bar's body is drawn anew as its window splits or joins.
-    const down = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || !(e.target instanceof HTMLTextAreaElement) || !find()?.contains(e.target)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      e.target.blur();
-    };
-    document.addEventListener('keydown', down, { capture: true });
-    return () => document.removeEventListener('keydown', down, { capture: true });
-  }, [on]);
-}

@@ -50,7 +50,7 @@ function Line({ r, painted, onPick }: { r: InProgressRequest; painted: boolean; 
       className={`flex min-w-0 items-start gap-2.5 px-2 py-2 text-sm hover:bg-hover/30 ${painted ? 'bg-selected' : ''} ${apart ? 'opacity-40' : ''}`}
     >
       <RowBox row={row} label={r.title} className="mt-1.5" />
-      <button type="button" onClick={onPick} className="flex min-w-0 flex-1 gap-2.5 text-left">
+      <button type="button" data-enter-row onClick={onPick} className="flex min-w-0 flex-1 gap-2.5 text-left">
         <span role="img" aria-label={s.word} className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-md ${s.tone}`}>
           <s.icon size={12} strokeWidth={3} />
         </span>

@@ -40,6 +40,7 @@ function Row({ pin }: { pin: Pin }) {
   return (
     <button
       type="button"
+      data-enter-row
       {...opens}
       className="flex h-9 items-center gap-2 rounded-md px-2 text-left text-fg outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent"
     >

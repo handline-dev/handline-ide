@@ -33,6 +33,7 @@ import { InBar } from '#src/town/TownBar.tsx';
 import { useCheers } from '#src/town/cheers.ts';
 import { Bubbles, JoinOutline, Names, OFFICE_SCALE, People, useSeeThrough } from '#src/town/Cast.tsx';
 import { NearWindow } from '#src/town/NearWindow.tsx';
+import { useNextWaiting } from '#src/town/nextWaiting.ts';
 import { facingTo, nearOf, pushesInto, squareOf, thingsOf } from '#src/town/near.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
@@ -326,12 +327,15 @@ function InRoom({
     onto: squareOf(drawn.ground),
     team: teamOf(house),
     hung: hanging.hung,
+    walls: drawn.ground.floor.walls,
   });
   // As they stand when a walk ends, not when it was clicked.
   const thingsNow = useRef(things);
   useEffect(() => {
     thingsNow.current = things;
   });
+
+  useNextWaiting({ founder, things: thingsNow, on: !demo && !open });
 
   const pointAtRoom = (what: 'move' | 'leave' | 'click', at?: [number, number], piece?: string | null) => {
     if (what === 'leave' || !at) return cursor.out();

@@ -306,7 +306,12 @@ function Row({
       ];
   return (
     <div className={`flex items-center hover:bg-hover/30 ${ruled ? 'border-t border-border' : ''}`}>
-      <button type="button" {...useOpenable(taskOf(t.id))} className="flex min-w-0 flex-1 gap-2.5 px-3 py-2 text-left text-sm">
+      <button
+        type="button"
+        data-enter-row
+        {...useOpenable(taskOf(t.id))}
+        className="flex min-w-0 flex-1 gap-2.5 px-3 py-2 text-left text-sm"
+      >
         <span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-md ${s.tone}`}>
           <s.icon size={12} strokeWidth={3} />
         </span>

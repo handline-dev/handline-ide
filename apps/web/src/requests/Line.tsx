@@ -131,6 +131,7 @@ export function Line({
       <div className="flex min-w-0 flex-1 flex-col">
         <button
           type="button"
+          data-enter-row
           {...open}
           // A click opens the row, picked or not: only its box picks.
           onClick={openRow}

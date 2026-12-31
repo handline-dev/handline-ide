@@ -33,7 +33,12 @@ function Card({ a, lead }: { a: Agent; lead: boolean }) {
   const act = useRest(markActOf(a, me), a.cache_until);
   const on = act === 'working' || act === 'waking' || act === 'you' || act === 'error';
   return (
-    <button type="button" {...open} className="flex min-w-0 items-center gap-3 text-left outline-none focus-visible:underline">
+    <button
+      type="button"
+      data-enter-row
+      {...open}
+      className="flex min-w-0 items-center gap-3 text-left outline-none focus-visible:underline"
+    >
       <Head who={a.key} size={48} dim={!on} />
       <span className="flex min-w-0 flex-col gap-0.5 text-sm">
         <span className="flex items-center gap-1 truncate">

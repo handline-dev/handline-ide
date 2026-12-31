@@ -216,3 +216,25 @@ describe('a thing hung', () => {
     expect(facing('left')).toBe('spot:a');
   });
 });
+
+describe('nearOf in reach of a person', () => {
+  const sitter = (walls: { x0: number; z0: number; x1: number; z1: number }[] = []) => ({
+    key: 'a',
+    at: [1, 0.5] as [number, number],
+    where: [1, 1] as [number, number],
+    reach: { far: 0.78, walls },
+    opens: 'chat:a',
+    title: 'a',
+  });
+  const still = (x: number, z: number) => ({ at: [x, z] as [number, number], moving: false });
+
+  it('is beside them from any side that close', () => {
+    expect(nearOf({ me: still(1, 1.7), things: [sitter()], was: null })?.key).toBe('a');
+    expect(nearOf({ me: still(1, 1.9), things: [sitter()], was: null })).toBeNull();
+  });
+
+  it('is not beside them through a wall', () => {
+    const wall = { x0: 0, z0: 1.3, x1: 2, z1: 1.4 };
+    expect(nearOf({ me: still(1, 1.7), things: [sitter([wall])], was: null })).toBeNull();
+  });
+});

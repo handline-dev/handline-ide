@@ -31,6 +31,7 @@ export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: bo
   return (
     <button
       type="button"
+      data-enter-row
       {...open}
       onClick={(e: MouseEvent) => (onPick && !e.metaKey && !e.ctrlKey && !e.altKey ? onPick() : open.onClick(e))}
       className={`flex w-full gap-2.5 border-b border-border px-2 py-3 text-left ${chosen ? 'bg-selected' : 'hover:bg-hover/30'}`}
@@ -89,6 +90,7 @@ export function DecidedLine({
   return (
     <button
       type="button"
+      data-enter-row
       {...open}
       onClick={(e: MouseEvent) => (onPick && !e.metaKey && !e.ctrlKey && !e.altKey ? onPick() : open.onClick(e))}
       className={`flex w-full gap-2.5 border-b border-border px-2 py-3 text-left ${chosen ? 'bg-selected' : 'hover:bg-hover/30'}`}

@@ -31,7 +31,7 @@ const row = (id: ShortcutId): [ReactNode, string][] => {
 const WALK = ['town.left', 'town.up', 'town.right', 'town.down'] as const;
 /** The walk keys, one row per set (the arrows, then WASD). */
 const walkRows = (): [ReactNode, string][] => [0, 1].map((n) => [keys(...WALK.map((id) => keyLabel(keysOf(id)[n] ?? ''))), 'Walk']);
-const TOWN: [ReactNode, string][] = [...walkRows(), ...row('town.overview'), ...row('town.find')];
+const TOWN: [ReactNode, string][] = [...walkRows(), ...row('town.overview'), ...row('town.find'), ...row('town.pin'), ...row('town.next')];
 const TASK = (['task.approve', 'task.approveMain', 'task.sendBack', 'task.reply', 'task.assign', 'task.giveBack'] as const).flatMap(row);
 const REQUESTS = (['requests.next', 'requests.prev'] as const).flatMap(row);
 /** The first things a person does, and where each is. */

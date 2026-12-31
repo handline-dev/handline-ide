@@ -17,6 +17,7 @@ import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { closesOnLeave } from '#src/ui/leave.ts';
 import { floatingSurface } from '#src/ui/Popover.tsx';
 import { useFounder, type Founder } from '#src/town/founder.tsx';
+import { escapeWalksNext } from '#src/town/nearKeys.ts';
 import { asksOf, tipOf } from '#src/town/marks.ts';
 import { newestOf, type House, type Person } from '#src/town/model.ts';
 import type { Drawn } from '#src/town/office.ts';
@@ -207,7 +208,13 @@ export function Targets({
     const person = found.team === workspace?.name ? { ...found, team: undefined } : found;
     const opens = chatOf(person.key);
     // Its chat comes up where it is; nobody walks.
-    const showPerson = (pin: boolean) => (pin ? keep : show)(opens, person.name);
+    const showPerson = (pin: boolean) => {
+      if (pin) return keep(opens, person.name);
+      // Opened by a click, it is ready to type in.
+      escapeWalksNext(person.key);
+      askFocus(person.key);
+      show(opens, person.name);
+    };
     return (
       <PersonTarget
         key={id}

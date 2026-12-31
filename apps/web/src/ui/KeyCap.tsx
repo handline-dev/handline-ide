@@ -6,7 +6,7 @@ import { PaneFocused } from '#src/layout/openTab.tsx';
 import { useHintsHome, useKeyHints } from '#src/ui/keyHints.ts';
 import { keyWindow, numberOf, WINDOW } from '#src/ui/windows.ts';
 
-const Cap = ({ text, className = '' }: { text: string; className?: string }) => (
+export const Cap = ({ text, className = '' }: { text: string; className?: string }) => (
   <kbd className={`rounded-sm bg-hover px-1 font-sans text-xs font-medium text-fg ${className}`}>{text}</kbd>
 );
 

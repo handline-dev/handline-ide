@@ -2,7 +2,7 @@
 // something was just attached to, however it came (picked, dropped, pasted, marked up, sent from another tab), so Enter sends it.
 
 /** An ask no box took within this is dropped: a chat opened later is opened for something else. */
-const ASK_MS = 10_000;
+export const ASK_MS = 10_000;
 /** When each agent's box was asked for with none there. */
 const asked = new Map<string, number>();
 // Each agent's boxes on the page, the one drawn or used last at the end: a chat can be open twice, and each box has its own words.
@@ -19,6 +19,8 @@ export function askFocus(agent: string, near?: Element | null) {
   }
   asked.set(agent, Date.now());
 }
+
+export const isBoxOf = (agent: string, el: Element) => !!boxes.get(agent)?.some((b) => b === el);
 
 /** `box` is a message box of `agent`, taking the cursor now when it was asked to; returns the call that ends it. */
 export function takesFocus(agent: string, box: HTMLElement): () => void {

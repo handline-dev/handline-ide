@@ -92,6 +92,8 @@ export const SHORTCUTS = {
   'town.find': { mac: ['/'], other: ['/'], scope: 'window', window: 'town', label: 'Find a workspace or person' },
   'town.zoomIn': { mac: ['+', '='], other: ['+', '='], scope: 'window', window: 'town', label: 'Zoom in' },
   'town.zoomOut': { mac: ['-'], other: ['-'], scope: 'window', window: 'town', label: 'Zoom out' },
+  'town.pin': { mac: ['P'], other: ['P'], scope: 'window', window: 'town', label: 'Pin Nearby' },
+  'town.next': { mac: ['N'], other: ['N'], scope: 'window', window: 'town', label: 'Next Your turn' },
 } as const satisfies Record<string, Entry>;
 
 export type ShortcutId = keyof typeof SHORTCUTS;

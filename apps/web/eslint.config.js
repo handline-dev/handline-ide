@@ -195,7 +195,7 @@ const KEY_OWNERS = [
   'src/tools/screenInput.ts',
   'src/tools/webInput.ts',
   'src/town/ArrangePanel.tsx',
-  'src/town/NearWindow.tsx',
+  'src/town/nearKeys.ts',
   'src/town/Signs.tsx',
   'src/town/founder.tsx',
   'src/town/officeView.tsx',

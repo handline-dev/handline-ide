@@ -51,6 +51,7 @@ export function GroupRow({ kind, rows, children }: { kind: string; rows: Pending
       <div className="flex min-h-12 items-center gap-2 px-2 py-2">
         <button
           type="button"
+          data-enter-row
           aria-expanded={open}
           {...keep}
           onClick={() => setOpen(!open)}

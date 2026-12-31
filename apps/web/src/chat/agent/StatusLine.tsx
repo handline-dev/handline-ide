@@ -18,7 +18,7 @@ export function StatusLine({ agent }: { agent: string }) {
   const listed = useAgents().data?.agents.find((a) => a.key === agent);
   const jobs = listed?.background ?? [];
   return (
-    <div className="flex h-8 items-center gap-3 overflow-hidden pb-2 pl-2 text-xs text-muted @lg:gap-5">
+    <div data-foot className="flex h-8 items-center gap-3 overflow-hidden pb-2 pl-2 text-xs text-muted @lg:gap-5">
       {detail?.worktree && <BranchItem agent={agent} branch={detail.worktree.branch} path={detail.worktree.path} />}
       {detail?.account && <AccountItem agent={agent} account={detail.account} fire={detail.fire ?? null} />}
       <DeviceItem agent={agent} />

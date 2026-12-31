@@ -12,6 +12,7 @@ export function ShareAskRows({ chosen, pick }: { chosen: string | null; pick: (d
     <button
       key={a.device}
       type="button"
+      data-enter-row
       onClick={() => pick(a.device)}
       className={`flex w-full flex-col gap-0.5 border-b border-border px-2 py-3 text-left ${chosen === a.device ? 'bg-selected' : 'hover:bg-hover/30'}`}
     >
