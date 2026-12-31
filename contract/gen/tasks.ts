@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { LoginNeed } from './agents.ts';
+import type { DevicePlace, LoginNeed } from './agents.ts';
 import type { Attachment } from './chat.ts';
 import type { Accepted, AccountRef, Actor, AgentRef, AttachmentId, Duration, ImagePart, LastAction, Later, MacAsk, NodeRef, PersonRef, Prompt, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Slowness, Status, TextPart, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 import type { ScreenSource } from './screen.ts';
@@ -1400,23 +1400,20 @@ export interface TasksMethods {
     wait_reason: string | null;
     /** The node id of the shared machine task.move with to shared would take now, the least busy that can run it; null when none can. */
     shared: string | null;
+    /** A person chose the device the task is on, in this menu or as its agent's pick: the check is on that device, else on Automatic. False once automatic was chosen on this task, whatever the agent's pick. */
+    chosen: boolean;
+    /** The node Automatic means now. Started work whose device is online: that same device, as Automatic moves nothing. Work not started, or whose device is offline or gone: the device it would start on without the task's own choice or the agent's pick, null when none can take it. */
+    automatic: string | null;
+    /** Uncommitted edits may remain on the current device if the task moves. */
+    edits_may_stay: boolean;
     /** The caller's machine, machines shared with the caller, and the one the task is on. A machine that cannot run the task has an unavailable reason. Another person's machine that is not shared with the caller is not listed unless the task is on it. */
-    places: {
-      /** The machine's node id. */
-      node: string;
-      /** Its Share lets the caller's work run there; false for the caller's own machine they do not share. */
-      shared: boolean;
-      /** An account of the caller's for the agent's tool is logged in there. */
-      logged_in: boolean;
-      /** A short menu reason this machine cannot take the move, such as Offline, Not logged in, or At its usage limit until 18:00; null when it can. A running task can move to a machine without a login and wait for one there. */
-      unavailable_reason: string | null;
-    }[];
+    places: DevicePlace[];
   } };
   "task.move": { params: {
   task: number;
   /** The task's current machine as shown when the person chose Move, or an empty string when it has not been placed. */
   from: string;
-  /** A permitted machine's node id, shared for the least busy shared machine, or this for the caller's own machine. */
+  /** A permitted machine's node id, automatic to take away the choice, shared for the least busy shared machine, or this for the caller's own machine. */
   to: string;
   request_id: RequestId;
 }; result: {

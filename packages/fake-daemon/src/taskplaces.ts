@@ -17,9 +17,16 @@ function standing(call: MoveCall, task: Row): { canMove: boolean; waiting: boole
   }
 }
 
+/** The master, every lent machine and current, those person may use and current itself. */
+export function placeNodes({ admin, now, caller }: MoveCall, current: string | undefined): string[] {
+  const nodes = [MASTER_NODE, ...(admin.lentNodes(now) as unknown as Node[]).map((node) => node.id)];
+  if (current && !nodes.includes(current)) nodes.push(current);
+  return nodes.filter((node) => node === current || admin.shares.allows(node, caller.key));
+}
+
 /** The same source and machine rules as task.move, presented for its menu. */
 export function taskPlaces(call: MoveCall): Methods['task.places']['result'] {
-  const { tasks, admin, caller, now } = call;
+  const { tasks, admin, caller } = call;
   if (!Number.isInteger(call.p.task) || Number(call.p.task) <= 0) throw invalidParams('task is a task number', 'task');
   const task = tasks.find(call.p.task);
   const agent = task.acting ?? task.to;
@@ -27,16 +34,24 @@ export function taskPlaces(call: MoveCall): Methods['task.places']['result'] {
   const source = tasks.deviceOn(task);
   const person = caller.key;
   const { canMove, waiting, waitReason } = standing(call, task);
-  const nodes = [MASTER_NODE, ...(admin.lentNodes(now) as unknown as Node[]).map((node) => node.id)];
-  if (source && !nodes.includes(source)) nodes.push(source);
-  const places = nodes
-    .filter((node) => node === source || admin.shares.allows(node, person))
-    .map((node) => ({
-      node,
-      shared: !admin.shares.off(node) && admin.shares.allows(node, person),
-      logged_in: isAgent && loggedIn(call, agent, node),
-      unavailable_reason: unavailableReason(call, node, { agent, waiting }),
-    }));
+  const places = placeNodes(call, source ?? undefined).map((node) => ({
+    node,
+    shared: !admin.shares.off(node) && admin.shares.allows(node, person),
+    logged_in: isAgent && loggedIn(call, agent, node),
+    unavailable_reason: unavailableReason(call, node, { agent, waiting }),
+  }));
   const picked = isAgent ? sharedPick(call, pickable(call, { agent, waiting })) : '';
-  return { can_move: canMove, wait_reason: waitReason, shared: picked || null, places };
+  const moves = tasks.deviceMoves;
+  const started = !waiting && !!source;
+  const chosen = !!source && (moves.chosen.has(task.id) || (isAgent && moves.picks.get(agent) === source && !moves.auto.has(task.id)));
+  const automatic = started ? source : sharedPick(call, pickable(call, { agent, waiting }));
+  return {
+    can_move: canMove,
+    wait_reason: waitReason,
+    shared: picked || null,
+    chosen,
+    automatic: automatic || null,
+    edits_may_stay: started,
+    places,
+  };
 }

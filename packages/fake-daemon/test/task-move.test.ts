@@ -131,7 +131,10 @@ test('a failed move keeps the machine and says why; a new request tries again', 
 });
 
 test('a move is refused for a stale source, the same machine and a machine that is not shared', async () => {
-  const { client, daemon, move } = await started();
+  const { client, daemon, move, ended } = await started();
+  // The first press on the device it is on records the choice; a second has nothing to do.
+  await move('m-fake', 'r0');
+  assert.equal((await ended()).device, 'm-fake');
   await assert.rejects(move('m-fake', 'r1'), /already on that machine/);
   await assert.rejects(move('n-none', 'r2', 'n-old'), /moved already/);
   const theirs = [...daemon.admin.lent.values()].find((n) => daemon.admin.personOfNode(n.node) !== 'p1');
@@ -205,7 +208,8 @@ test('a waiting task is sent to a new helper on a picked machine, and the agent 
   assert.equal(sent.state, 'doing');
   assert.equal(daemon.sessions.get(sent.acting!)?.fx.view?.hired_from, holder);
   assert.equal(daemon.sessions.get(holder)?.fx.task?.id, TASK);
-  await assert.rejects(move('m-fake', 'w3'), /already on that machine/);
+  await move('m-fake', 'w3');
+  await assert.rejects(move('m-fake', 'w4'), /already on that machine/);
   client.close();
 });
 
@@ -285,5 +289,21 @@ test('a machine that can get no copy of the workspace is not a place to move to'
   assert.equal(places.places.find((p) => p.node === 'm-fake')!.unavailable_reason, null);
   assert.notEqual(places.shared, to);
   await assert.rejects(move(to, 'r1'), (e: RpcError) => e.gate === 'device' && /has no remote to copy$/.test(e.message));
+  client.close();
+});
+
+test('a picked device stays until Automatic takes it back', async () => {
+  const { client, daemon, holder } = await queued();
+  daemon.tasks.deviceMoves.stepMs = 1;
+  const places = () => client.call('agent.places', { agent: holder });
+  const before = await places();
+  const to = before.places.find((p) => p.node !== before.current && !p.unavailable_reason)!.node;
+  await client.call('agent.device.move', { agent: holder, from: before.current!, to, request_id: 'a1' });
+  await until(() => daemon.tasks.deviceMoves.agentLast(holder, TASK)?.state !== 'running');
+  const picked = await places();
+  assert.deepEqual([picked.current, picked.picked, picked.chosen], [to, to, true]);
+  await client.call('agent.device.move', { agent: holder, from: to, to: 'automatic', request_id: 'a2' });
+  const after = await places();
+  assert.deepEqual([after.current, after.picked, after.chosen], [to, null, false]);
   client.close();
 });

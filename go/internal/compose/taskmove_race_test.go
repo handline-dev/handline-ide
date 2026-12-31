@@ -30,6 +30,8 @@ type heldMovePlacer struct {
 	onHold chan struct{}
 }
 
+func (*heldMovePlacer) Machine(string) string                           { return "" }
+func (*heldMovePlacer) Automatic(string, int64, string) (string, error) { return "", nil }
 func (*heldMovePlacer) PickFor(string, string) (string, error)          { return "other", nil }
 func (*heldMovePlacer) PickForMove(string, string) (string, error)      { return "other", nil }
 func (*heldMovePlacer) WorkspaceMoveWhy(string, string) (string, error) { return "", nil }

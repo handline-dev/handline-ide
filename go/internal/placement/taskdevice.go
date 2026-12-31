@@ -79,6 +79,11 @@ func (p *Placer) roomForChoice(agent, person, device string) (string, string, bo
 	if n.machine == "" {
 		n.machine = p.Reg.Self
 	}
+	if device == "" {
+		if device, err = p.pickOf(n.agent, 0); err != nil {
+			return "", "", false, err
+		}
+	}
 	if device != "" {
 		n.machine = device
 	} else if n, err = p.waitingTaskMachine(n, person); err != nil {

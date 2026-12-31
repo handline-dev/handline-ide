@@ -68,7 +68,7 @@ func SetTaskDeviceBy(q Q, task int64, node, person string) error {
 // MoveTask changes the device only if the caller's view of its current claim is still current.
 // Call it in the transaction that transfers the task and removes the old session.
 func MoveTask(q Q, task int64, from, to string, claim int64, runAs, person string) (bool, error) {
-	result, err := q.Exec("UPDATE tasks SET device = ?, device_by = NULLIF(?, ''), claim = claim + 1, run_as = NULLIF(?, '') WHERE id = ? AND COALESCE(device, '') = ? AND claim = ? AND done_evidence IS NULL AND discarded_by IS NULL", to, person, runAs, task, from, claim)
+	result, err := q.Exec("UPDATE tasks SET device = ?, device_by = NULLIF(?, ''), device_auto = 0, claim = claim + 1, run_as = NULLIF(?, '') WHERE id = ? AND COALESCE(device, '') = ? AND claim = ? AND done_evidence IS NULL AND discarded_by IS NULL", to, person, runAs, task, from, claim)
 	if err != nil {
 		return false, err
 	}
@@ -77,7 +77,7 @@ func MoveTask(q Q, task int64, from, to string, claim int64, runAs, person strin
 
 // MoveTaskFromSession checks the former session's machine when the task kept no device.
 func MoveTaskFromSession(q Q, task int64, agent, from, to, self string, claim int64, runAs, person string) (bool, error) {
-	result, err := q.Exec("UPDATE tasks SET device = ?, device_by = NULLIF(?, ''), claim = claim + 1, run_as = NULLIF(?, '') WHERE id = ? AND device IS NULL AND claim = ? AND done_evidence IS NULL AND discarded_by IS NULL AND EXISTS (SELECT 1 FROM agent_state WHERE agent = ? AND current_task = ? AND COALESCE(NULLIF(node, ''), ?) = ?)", to, person, runAs, task, claim, agent, task, self, from)
+	result, err := q.Exec("UPDATE tasks SET device = ?, device_by = NULLIF(?, ''), device_auto = 0, claim = claim + 1, run_as = NULLIF(?, '') WHERE id = ? AND device IS NULL AND claim = ? AND done_evidence IS NULL AND discarded_by IS NULL AND EXISTS (SELECT 1 FROM agent_state WHERE agent = ? AND current_task = ? AND COALESCE(NULLIF(node, ''), ?) = ?)", to, person, runAs, task, claim, agent, task, self, from)
 	if err != nil {
 		return false, err
 	}

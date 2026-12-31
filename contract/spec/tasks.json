@@ -6195,22 +6195,16 @@
        "oneOf": [{"type": "string"}, {"type": "null"}],
        "description": "The node id of the shared machine task.move with to shared would take now, the least busy that can run it; null when none can."
       },
+      "chosen": {"type": "boolean", "description": "A person chose the device the task is on, in this menu or as its agent's pick: the check is on that device, else on Automatic. False once automatic was chosen on this task, whatever the agent's pick."},
+      "automatic": {"oneOf": [{"type": "string"}, {"type": "null"}], "description": "The node Automatic means now. Started work whose device is online: that same device, as Automatic moves nothing. Work not started, or whose device is offline or gone: the device it would start on without the task's own choice or the agent's pick, null when none can take it."},
+      "edits_may_stay": {"type": "boolean", "description": "Uncommitted edits may remain on the current device if the task moves."},
       "places": {
        "type": "array",
        "description": "The caller's machine, machines shared with the caller, and the one the task is on. A machine that cannot run the task has an unavailable reason. Another person's machine that is not shared with the caller is not listed unless the task is on it.",
-       "items": {
-        "type": "object",
-        "properties": {
-         "node": {"type": "string", "description": "The machine's node id."},
-         "shared": {"type": "boolean", "description": "Its Share lets the caller's work run there; false for the caller's own machine they do not share."},
-         "logged_in": {"type": "boolean", "description": "An account of the caller's for the agent's tool is logged in there."},
-         "unavailable_reason": {"oneOf": [{"type": "string"}, {"type": "null"}], "description": "A short menu reason this machine cannot take the move, such as Offline, Not logged in, or At its usage limit until 18:00; null when it can. A running task can move to a machine without a login and wait for one there."}
-        },
-        "required": ["node", "shared", "logged_in", "unavailable_reason"]
-       }
+       "items": {"$ref": "#/components/schemas/DevicePlace"}
       }
      },
-     "required": ["can_move", "wait_reason", "shared", "places"]
+     "required": ["can_move", "wait_reason", "shared", "chosen", "automatic", "edits_may_stay", "places"]
     }
    },
    "x-role": "member",
@@ -6224,12 +6218,12 @@
   },
   {
    "name": "task.move",
-   "summary": "A person moves an assigned task to another permitted machine, takes it over when its machine is offline, or sends a task waiting for its agent or a helper to a helper on a chosen machine. Started work resumes from the copied commit and handoff. When its old machine is online, Handline tries to carry its uncommitted edits too; the task note says what came along or stayed behind. Ignored files, secret paths, and new files over 10 MiB stay behind. Waiting work starts from its last copied commit, or fresh when it has none. A move is an action: a retry with the same request_id returns the same action, and a second move waits for the first to end.",
+   "summary": "A person moves an assigned task to another permitted machine, takes it over when its machine is offline, or sends a task waiting for its agent or a helper to a helper on a chosen machine. Started work resumes from the copied commit and handoff. When its old machine is online, Handline tries to carry its uncommitted edits too; the task note says what came along or stayed behind. Ignored files, secret paths, and new files over 10 MiB stay behind. Waiting work starts from its last copied commit, or fresh when it has none. to automatic takes away the person's choice on this task: a started one stays where it is and its later sessions start there, one not started is placed when it starts, and one whose device is offline or gone moves to the first device that can take it. to equal to from, when no person chose it, keeps it there as their choice and moves nothing. The agent's own pick is not changed by this method, but a task set to automatic no longer goes by it: it is placed as if there were none, until a person chooses a device for it. A move is an action: a retry with the same request_id returns the same action, and a second move waits for the first to end.",
    "paramStructure": "by-name",
    "params": [
     {"name": "task", "required": true, "schema": {"type": "integer"}},
     {"name": "from", "required": true, "schema": {"type": "string", "description": "The task's current machine as shown when the person chose Move, or an empty string when it has not been placed."}},
-    {"name": "to", "required": true, "schema": {"type": "string", "description": "A permitted machine's node id, shared for the least busy shared machine, or this for the caller's own machine."}},
+    {"name": "to", "required": true, "schema": {"type": "string", "description": "A permitted machine's node id, automatic to take away the choice, shared for the least busy shared machine, or this for the caller's own machine."}},
     {"name": "request_id", "required": true, "schema": {"$ref": "#/components/schemas/RequestId"}}
    ],
    "result": {

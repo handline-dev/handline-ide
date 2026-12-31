@@ -53,6 +53,7 @@ type Placer struct {
 	picked       map[string]string // by agent, the machine of its pick until its terminal opens or fails
 	holds        map[string]string // by workspace or agent key, why work starts nothing now (Hold)
 	movingAgents map[string]string // agent to workspace, for mutually exclusive moves
+	idle         map[string]string // by agent with no task, the machine chosen for its next start until its terminal opens
 }
 
 // need is what an agent's session needs: its machine, its workspace (key) and its vendor's CLI.
@@ -167,6 +168,11 @@ func (p *Placer) Placed(agent string, ok bool) {
 	p.mu.Lock()
 	node, had := p.picked[agent]
 	p.release(agent)
+	if ok {
+		if key, err := paths.AgentKeyIn(p.DB, agent); err == nil {
+			delete(p.idle, key)
+		}
+	}
 	p.mu.Unlock()
 	if !had || !ok {
 		return
@@ -383,7 +389,7 @@ func (p *Placer) name(node string) string { return p.Reg.NodeName(node) }
 
 // Machine is the node id of the machine agent's sessions open on: its workspace's, else the master's.
 func (p *Placer) Machine(agent string) string {
-	n, _ := p.needOf(agent)
+	n, _ := p.needWith(agent, withTerminal)
 	return n.machine
 }
 
@@ -446,25 +452,6 @@ func (p *Placer) needWith(agent string, fresh startKind) (need, error) {
 		n.cli = vendor.String
 	}
 	return p.taskMachine(n, fresh)
-}
-
-// taskMachine is n with the machine of its task: the one the task keeps, else the one picked for the person it runs for (choose).
-func (p *Placer) taskMachine(n need, fresh startKind) (need, error) {
-	t, err := p.taskOf(n.agent)
-	if err != nil {
-		return n, err
-	}
-	n.task = t.id
-	switch {
-	case t.id == 0:
-	case t.device == "" && fresh == withTerminal && team.HasTerminal(p.DB, n.agent): // a session under way stays where it runs
-	case t.device != "":
-		n.machine = t.device // a machine without a copy of the workspace holds it (lacks)
-	default:
-		n.assigner = t.assigner
-		n = p.choose(n)
-	}
-	return n, nil
 }
 
 func (p *Placer) log(format string, a ...any) {

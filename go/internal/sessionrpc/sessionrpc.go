@@ -85,6 +85,7 @@ type Env struct {
 	StartMove     func(ws, machine, requestID string) (action map[string]any, end func() (said string, err error), err error)
 	StartTaskMove StartTaskMove
 	TaskPlaces    func(task int64, person string) (taskmove.Places, error)
+	AgentPlaces   func(agent, person string) (taskmove.AgentPlaces, error)
 	// DismissAction hides a finished action; nil serves no action.dismiss.
 	DismissAction func(id int64) error
 	// CancelWorkspaceMove ends a workspace's move (its key or name) still waiting for its agents, or refuses; nil cancels no move.

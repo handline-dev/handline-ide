@@ -216,7 +216,8 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
 ## 7. Placement (`go/internal/placement`)
 
 - **One machine:** a session starts on the machine of the task it is for (`tasks.device`), kept once. A task opened on This
-  device (`task.new` `this_device`) names the machine it was given from; any other is placed when its session is first
+  device (`task.new` `this_device`) names the machine it was given from; else the device a person picked for the agent
+  (below), and else it is placed when its session is first
   asked for, for the person the session runs for (who took the task over, else the agent's owner), on the first device
   of one list that can start it:
   1. their own devices that are not shared and that they put first (`own_tasks` `first`);
@@ -232,7 +233,19 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   `devices_closed` when no device is open to them, else the reason of the first on the list, naming it (a login there
   clears "no login there": the start gate reads the reported logins each time). The workspace's own machine, taken at the
   third step when the list holds no other, is not kept on the task, so the task goes where the workspace goes. An agent with no
-  task starts on its workspace's machine, and a workspace that names none is on the main computer's own.
+  task and no pick starts where its last conversation ran, while that device can take it and is open to its person; else on the
+  first of the same list that can take it now and holds the workspace; else on the workspace's own machine, busy or not, when it
+  is open to them. It never waits for a shared device to have room. A workspace that names no machine is on the main
+  computer's own.
+- **The device a person picks** (`agent.device.move`, read with `agent.places`; `agents.device_pick`): only the person the
+  agent works for picks, any device of their own or shared with them, at its CPU limit or not. It stays until they pick
+  another or Automatic. The turn under way ends first, however long; then the conversation closes and opens there from the
+  handoff, and for an agent holding a task it is that task's move, which the task keeps. The agent's later tasks start there
+  too unless they keep a device of their own. A pick that is offline or cannot start holds the agent there with the reason;
+  nothing moves it by itself. A device that leaves the team clears it, and a helper does not inherit it.
+- **Automatic** takes the choice away and moves nothing while the device is online; off a device that is offline or gone it
+  moves the work to the first device that can take it. Chosen on a task (`task.move` `automatic`), it is that task's own
+  choice: the task no longer goes by its agent's pick (`tasks.device_auto`), until a person chooses a device for it.
 - **A copy of the workspace on each machine its tasks run on:** a task placed on a machine other than its workspace's has the workspace's
   folders cloned there from their remotes (`go/internal/wscopy`, rows in `workspace_copies`), each into a folder of its own name
   per machine, so desks of two machines never share a path. It is a level trigger: every pass clones what an open task's machine

@@ -23,15 +23,16 @@ const (
 
 // Kinds of action; a subject is what the action is about, and the list a screen reads gives its last one.
 const (
-	KindMove         = "move"          // a workspace's move to another machine; subject the workspace's key
-	KindTaskMove     = "task_move"     // a task's move to another machine; subject the task's number
-	KindAgentStart   = "agent_start"   // a new agent's first start; subject the agent's key
-	KindContinueChat = "continue_chat" // an agent taking over a person's own chat; subject the agent's key
-	KindLogin        = "login"         // an account's login; subject the account's name
-	KindGitHub       = "github"        // a person's GitHub connection; subject the person's key
-	KindUpdate       = "update"        // a machine's node id
-	KindMakeMain     = "make_main"     // the node id of the machine that takes over
-	KindPair         = "pair"          // a pairing's id, as device.pair answers it
+	KindMove            = "move"              // a workspace's move to another machine; subject the workspace's key
+	KindTaskMove        = "task_move"         // a task's move to another machine; subject the task's number
+	KindAgentDeviceMove = "agent_device_move" // an agent's move to another machine without a task; subject the agent's key
+	KindAgentStart      = "agent_start"       // a new agent's first start; subject the agent's key
+	KindContinueChat    = "continue_chat"     // an agent taking over a person's own chat; subject the agent's key
+	KindLogin           = "login"             // an account's login; subject the account's name
+	KindGitHub          = "github"            // a person's GitHub connection; subject the person's key
+	KindUpdate          = "update"            // a machine's node id
+	KindMakeMain        = "make_main"         // the node id of the machine that takes over
+	KindPair            = "pair"              // a pairing's id, as device.pair answers it
 )
 
 // Row is one action.
@@ -58,7 +59,7 @@ type Progress struct{ Done, Of int64 }
 func (a Row) Listed() map[string]any {
 	out := map[string]any{"id": a.ID, "kind": a.Kind, "state": a.State, "stage": a.Stage, "said": a.Said, "started_at": a.StartedAt,
 		"cancellable": a.State == Running && a.Cancellable}
-	if a.Kind == KindTaskMove {
+	if a.Kind == KindTaskMove || a.Kind == KindAgentDeviceMove {
 		if target, ok := a.Facts["to"].(string); ok && target != "" {
 			out["target"] = target
 		}

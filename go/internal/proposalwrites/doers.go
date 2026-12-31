@@ -21,6 +21,7 @@ import (
 	"github.com/handline/handline/go/internal/prefs"
 	"github.com/handline/handline/go/internal/worktreeprune"
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -36,21 +37,14 @@ func (e *Env) roster() *team.Roster { return team.NewRoster(e.Home) }
 // rosterIn is the roster on the step's transaction, which every write of the proposal is part of.
 func (e *Env) rosterIn(p step) *team.Roster { return team.NewRosterOn(p.tx, e.Home) }
 
-func strPtr(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
-}
-
 func (e *Env) register(name string, p step, repo, role string) error {
 	approver, err := p.approver()
 	if err != nil {
 		return err
 	}
 	_, err = e.rosterIn(p).Register(name, team.RegisterOpts{Role: role, Repo: repo, By: p.str("requested_by"), Approver: approver,
-		Model: strPtr(p.str("model")), Effort: strPtr(p.str("effort")),
-		Vendor: strPtr(p.str("vendor")), Account: strPtr(team.PinFor(e.Home, p.str("vendor")))})
+		Model: jsontext.OrNull(p.str("model")), Effort: jsontext.OrNull(p.str("effort")),
+		Vendor: jsontext.OrNull(p.str("vendor")), Account: jsontext.OrNull(team.PinFor(e.Home, p.str("vendor")))})
 	return err
 }
 

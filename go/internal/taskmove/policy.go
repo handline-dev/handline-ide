@@ -1,6 +1,8 @@
 package taskmove
 
 import (
+	"database/sql"
+
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/workrefs"
@@ -27,6 +29,10 @@ type Policy struct {
 	Takes        func(node string) hold.Reason
 	RunWhy       func(agent, person, node string) (string, error)
 	WorkspaceWhy func(agent, node string) (string, error)
+	// Current is the device agent is on or would start on, Automatic the one it would start on with no choice kept.
+	Current     func(agent string) string
+	Automatic   func(agent string, task int64, person string) (string, error)
+	DropSession func(tx *sql.Tx, agent, node string) error
 }
 
 // Prepare checks that the source is current, the person may move it and the target permits them.
@@ -37,6 +43,8 @@ func (p Policy) Prepare(in Request) (Plan, error) {
 	}
 	to := in.To
 	switch to {
+	case Automatic:
+		return p.automatic(in, plan)
 	case "this":
 		to = in.CallerNode
 	case "shared":
@@ -56,7 +64,7 @@ func (p Policy) Prepare(in Request) (Plan, error) {
 		return Plan{}, rpc.Refused("No machine shared with you can take it now.", "device", "")
 	}
 	if to == in.From && (!plan.Waiting || plan.Move.WaitingCurrent) {
-		return Plan{}, rpc.Refused("The task is already on that machine.", "state", "")
+		return p.chooseCurrent(in, plan)
 	}
 	plan.Move.To = to
 	if err := p.CheckTarget(plan); err != nil {

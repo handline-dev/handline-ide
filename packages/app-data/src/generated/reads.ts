@@ -25,6 +25,7 @@ export const reads = {
   "agents.list": { resource: "agents", feed: "agents" },
   "agent.get": { resource: "agent", id: "agent", feed: "agents" },
   "agent.options": { resource: "agent-options" },
+  "agent.places": { resource: "agent-places", id: "agent", feed: "agents" },
   "agent.jobs": { resource: "agent_jobs", feed: "agents" },
   "prompt.list": { resource: "prompts", id: "agent", feed: "for_you" },
   "agent.strip": { resource: "strip", id: "agent", feed: "agents" },

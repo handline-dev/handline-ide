@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/handline/handline/go/data/actions"
@@ -29,6 +30,7 @@ type Places struct {
 	WaitReason *string `json:"wait_reason"`
 	Shared     *string `json:"shared"`
 	Places     []Place `json:"places"`
+	choice
 }
 
 // ListPlaces uses the move policy for the source and each possible target.
@@ -93,50 +95,51 @@ func (p Policy) ListPlaces(taskID int64, person string, loggedIn func(agent, per
 			out.Shared = &picked
 		}
 	}
+	if out.choice, err = p.choiceOf(task, device, person); err != nil {
+		return out, err
+	}
+	agent := ""
+	if actor.KindOf(task.Acting) == actor.Agent {
+		agent = task.Acting
+	}
+	out.Places, err = p.devices(agent, person, device, plan.Waiting, loggedIn)
+	return out, err
+}
+
+// devices is the machines offered to person for agent (its key, "" for a task no agent holds): theirs, those shared with them, and
+// current, each with why it cannot take it. waiting is work not started yet, which a machine must be able to start.
+func (p Policy) devices(agent, person, current string, waiting bool, loggedIn func(agent, person, node string) (bool, error)) ([]Place, error) {
+	out := []Place{}
 	nodes, err := team.NodesByJoin(p.DB)
 	if err != nil {
 		return out, err
 	}
-	foundSource, foundSelf := false, false
-	for _, node := range nodes {
-		if node == device {
-			foundSource = true
+	for _, node := range []string{p.Self, current} {
+		if node != "" && !slices.Contains(nodes, node) {
+			nodes = append(nodes, node)
 		}
-		if node == p.Self {
-			foundSelf = true
-		}
-	}
-	if !foundSelf && p.Self != "" {
-		nodes = append(nodes, p.Self)
-		if device == p.Self {
-			foundSource = true
-		}
-	}
-	if !foundSource && device != "" {
-		nodes = append(nodes, device)
 	}
 	for _, node := range nodes {
 		share, err := p.ShareOf(node)
 		if err != nil {
-			if node != device {
+			if node != current {
 				continue
 			}
-		} else if node != device && !share.Allows(person) {
+		} else if node != current && !share.Allows(person) {
 			continue
 		}
 		shared := err == nil && share.Mode != config.ShareOff && share.Allows(person)
 		in := false
-		if actor.KindOf(task.Acting) == actor.Agent && loggedIn != nil {
-			in, err = loggedIn(task.Acting, person, node)
-			if err != nil {
+		if agent != "" && loggedIn != nil {
+			if in, err = loggedIn(agent, person, node); err != nil {
 				return out, err
 			}
 		}
-		unavailable, err := p.unavailable(task.Acting, person, node, in, plan.Waiting)
+		unavailable, err := p.unavailable(agent, person, node, in, waiting)
 		if err != nil {
 			return out, err
 		}
-		out.Places = append(out.Places, Place{Node: node, Shared: shared, LoggedIn: in, UnavailableReason: unavailable})
+		out = append(out, Place{Node: node, Shared: shared, LoggedIn: in, UnavailableReason: unavailable})
 	}
 	return out, nil
 }

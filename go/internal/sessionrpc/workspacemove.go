@@ -96,6 +96,10 @@ func (e *Env) registerMoves(s *rpc.Server) {
 	if e.StartTaskMove != nil {
 		s.Register("task.move", rpc.Method{Waits: true, Handler: e.taskMove})
 	}
+	if e.AgentPlaces != nil {
+		s.Register("agent.places", rpc.Method{Read: true, Handler: e.agentPlaces})
+		s.Register("agent.device.move", rpc.Method{Waits: true, Handler: e.agentDeviceMove})
+	}
 	if e.StartMove != nil {
 		s.Register("workspace.move", rpc.Method{Waits: true, Handler: e.workspaceMove})
 	}

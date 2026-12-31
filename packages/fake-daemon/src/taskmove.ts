@@ -9,7 +9,7 @@ import { badRequest, refused } from '#src/errors.ts';
 import { MASTER_NODE } from '#src/lentnode.ts';
 import { OWNER, identOf } from '#src/names.ts';
 import type { ModuleHost } from '#src/modules.ts';
-import { checkMoveTarget, commitWaiting, moveSource, pickable, type MovePlan } from '#src/taskwaiting.ts';
+import { checkMoveTarget, commitWaiting, moveSource, pickable, unavailableReason, type MovePlan } from '#src/taskwaiting.ts';
 import { newSession, view, type Session } from '#src/session.ts';
 import { hiredFrom } from '#src/tempview.ts';
 import type { FakeTasks } from '#src/tasks.ts';
@@ -29,6 +29,35 @@ export class FakeTaskMoves {
   edits: MoveEdits | null = { carried: true, left: [] };
   private actions = new FakeActions();
   private tasks = new Map<number, number>(); // action id -> task
+  private agents = new Set<number>(); // ids of agent_device_move actions
+  /** The device a person picked for each agent, the tasks a person chose a device for, and those set to Automatic. */
+  picks = new Map<string, string>();
+  chosen = new Set<number>();
+  auto = new Set<number>();
+
+  beginAgent(agent: string, to: string): LastAction {
+    const row = this.actions.begin('agent_device_move', agent, 'wait');
+    row.target = to;
+    row.cancellable = false;
+    this.agents.add(row.id);
+    return { ...row };
+  }
+
+  endAgent(agent: string, outcome: { state: 'done' | 'failed'; said: string }): void {
+    this.actions.end('agent_device_move', agent, outcome);
+  }
+
+  /** The newest move of the agent's device: its own, or that of the task it holds. */
+  agentLast(agent: string, task?: number): LastAction | undefined {
+    const own = this.actions.last(agent, 'agent_device_move');
+    const held = task === undefined ? undefined : this.last(task);
+    return held && (!own || held.id > own.id) ? held : own;
+  }
+
+  /** action.dismiss of an agent's move: 'none' for another kind's id. */
+  dismissAgent(id: number): 'done' | 'running' | 'none' {
+    return this.agents.has(id) ? this.actions.dismiss(id) : 'none';
+  }
 
   last(task: number): LastAction | undefined {
     return this.actions.last(`t${task}`, 'task_move');
@@ -158,7 +187,7 @@ export function checkTarget({ admin, caller }: MoveCall, to: string): void {
 }
 
 export function destination(call: MoveCall, to: string, can?: (node: string) => boolean): string {
-  if (to === 'shared') return sharedPick(call, can);
+  if (to === 'shared' || to === 'automatic') return sharedPick(call, can);
   if (to !== 'this') return to;
   try {
     return call.callerNode();
@@ -173,7 +202,8 @@ function prepare(call: MoveCall, t: Row, from: string): MovePlan {
   const { waiting, waitingCurrent } = source;
   const to = destination(call, String(call.p.to), pickable(call, source));
   if (!to) throw refused({ gate: 'device', reason: 'No machine shared with you can take it now.' });
-  if (to === from && (!waiting || waitingCurrent)) throw refused({ gate: 'state', reason: 'The task is already on that machine.' });
+  if (to === from && (!waiting || waitingCurrent) && call.tasks.deviceMoves.chosen.has(t.id))
+    throw refused({ gate: 'state', reason: 'The task is already on that machine.' });
   checkMoveTarget(call, to, source);
   return { ...source, to, from, fromSession: !t.device };
 }
@@ -199,6 +229,7 @@ function commit(call: MoveCall, id: number, plan: MovePlan) {
     (offline ? ` Its commits stay on ${name(from)}.` : '');
   tasks.deviceMoves.stage(id, 'done');
   tasks.deviceMoves.end(id, { state: 'done', said: note });
+  keepChoice(tasks, id, call.p.to);
   const holder = seatFor(call, agent, person);
   const runAs = holder === agent && ownerOf(sessions, agent) !== person ? person : undefined;
   if (holder !== agent) handOver(call, { from: agent, to: holder });
@@ -217,8 +248,11 @@ function handOver({ sessions, agentChanged }: MoveCall, { from, to }: { from: st
   agentChanged(seat);
 }
 
-/** action.dismiss of a task's move: false for another kind's id; a running one is refused. */
+/** action.dismiss of a task's or an agent's move: false for another kind's id; a running one is refused. */
 export function dismissMove(tasks: FakeTasks, id: number): boolean {
+  const agents = tasks.deviceMoves.dismissAgent(id);
+  if (agents === 'running') throw refused({ gate: 'state', reason: 'The action is still running: it can be hidden once it has ended.' });
+  if (agents === 'done') return true;
   const moved = tasks.deviceMoves.dismiss(id);
   if (moved === 'running') throw refused({ gate: 'state', reason: 'The action is still running: it can be hidden once it has ended.' });
   if (moved === undefined) return false;
@@ -246,6 +280,28 @@ export function seatPorts(d: ModuleHost): Pick<MoveCall, 'lands' | 'uncopyable' 
   return { lands, uncopyable, agentChanged };
 }
 
+/** The choice a move of a task leaves: the person's device, or Automatic. */
+function keepChoice(tasks: FakeTasks, id: number, to: unknown): void {
+  const { chosen, auto } = tasks.deviceMoves;
+  chosen[to === 'automatic' ? 'delete' : 'add'](id);
+  auto[to === 'automatic' ? 'add' : 'delete'](id);
+}
+
+/** A press that moves nothing: Automatic with the task's device online, or the device it is on. */
+function settle(call: MoveCall, t: Row, from: string): { action: LastAction } | null {
+  const to = String(call.p.to);
+  const kept = call.tasks.deviceMoves.chosen.has(t.id);
+  const online = unavailableReason(call, from, { agent: t.acting ?? t.to, waiting: false }) !== 'Offline';
+  if (!(to === 'automatic' ? online : to === from && !kept)) return null;
+  moveSource(call, t, from);
+  const moves = call.tasks.deviceMoves;
+  moves.begin(t.id, from);
+  moves.end(t.id, { state: 'done', said: '' });
+  keepChoice(call.tasks, t.id, to);
+  call.tasks.touch(t.id);
+  return { action: moves.last(t.id)! };
+}
+
 /** task.move: answers the action it began; the stages run behind, each telling the task's change. */
 export function moveTask(call: MoveCall): { action: LastAction } {
   const { tasks, p, caller } = call;
@@ -254,6 +310,8 @@ export function moveTask(call: MoveCall): { action: LastAction } {
   const from = String(p.from);
   if (!String(p.to).trim()) throw badRequest('from and to name the machines', 'to');
   const t = tasks.find(p.task);
+  const settled = settle(call, t, from);
+  if (settled) return settled;
   const plan = prepare(call, t, from);
   const action = moves.begin(t.id, plan.to);
   if (!action) throw refused({ gate: 'state', reason: 'the task is moving already' });

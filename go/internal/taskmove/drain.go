@@ -8,6 +8,9 @@ import (
 	"github.com/handline/handline/go/internal/outcome"
 )
 
+// longWait is how long a turn under way is waited for when nothing should cut it short.
+const longWait = 24 * time.Hour
+
 // ErrStray means a local session is still running outside its closed terminal.
 var ErrStray = errors.New("a second session is still running outside its terminal; end it, then move again")
 
@@ -24,6 +27,8 @@ type Drainer struct {
 	BeforeClose  func(Plan) error
 	LetGo        func(string) (bool, string)
 	Fence        func(string) (func(), error)
+	Stopped      func() bool     // the daemon is stopping: a turn is waited for no longer
+	Lost         func(Plan) bool // the source went offline while its turn was waited for
 	Wait         time.Duration
 	Poll         time.Duration
 }
@@ -66,12 +71,20 @@ func (d Drainer) closeSource(plan Plan) (func(), error) {
 	if wait == 0 {
 		wait = outcome.Limit
 	}
+	if plan.LongWait {
+		wait = longWait
+	}
 	if poll == 0 {
 		poll = time.Second
 	}
 	deadline := time.Now().Add(wait)
+	over := func() bool { return !time.Now().Before(deadline) || d.Stopped != nil && d.Stopped() }
+	lost := func() bool { return d.Lost != nil && d.Lost(plan) }
 	for !plan.SourceOffline && (d.Picking(plan.Agent) || d.Alive(plan.Agent) && !d.Idle(plan.Agent)) {
-		if !time.Now().Before(deadline) {
+		if lost() {
+			return nil, errors.New("its device went offline")
+		}
+		if over() {
 			return nil, fmt.Errorf("the agent is still working; move it again when it finishes")
 		}
 		time.Sleep(poll)
@@ -81,7 +94,7 @@ func (d Drainer) closeSource(plan Plan) (func(), error) {
 			if unlock, ok := d.TakeTerminal(plan.Agent); ok {
 				return unlock, nil
 			}
-			if !time.Now().Before(deadline) {
+			if over() {
 				return nil, fmt.Errorf("the agent is starting; move it again in a moment")
 			}
 			time.Sleep(poll)
@@ -96,7 +109,7 @@ func (d Drainer) closeSource(plan Plan) (func(), error) {
 	}
 	for d.Picking(plan.Agent) || d.Alive(plan.Agent) && !d.Idle(plan.Agent) {
 		unlock()
-		if !time.Now().Before(deadline) {
+		if over() {
 			return nil, fmt.Errorf("the agent is still working; move it again when it finishes")
 		}
 		time.Sleep(poll)

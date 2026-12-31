@@ -3,6 +3,37 @@
 import type { Accepted, AccountRef, AgentRef, InputHolder, LastAction, MacAsk, NodeRef, PersonRef, Prompt, ReadCursor, Repo, RequestId, RequestName, RequestRef, Role, Status, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 import type { ScreenHolder, ScreenSource } from './screen.ts';
 
+/** The devices the caller can offer an agent, and its current device choice. */
+export type AgentDevicePlaces = {
+  /** The node where its session runs, or would start; null when no device can be named. */
+  current: string | null;
+  /** The node a person picked for this agent; null for Automatic. A task's kept device takes precedence. */
+  picked: string | null;
+  /** A person chose the device current names: the agent's pick is it, or its task's own menu kept it there. False reads as Automatic. */
+  chosen: boolean;
+  /** The node Automatic means now. Started work whose device is online: that same device, as Automatic moves nothing. Work not started, or whose device is offline or gone: the device it would start on without a pick, null when none can take it. */
+  automatic: string | null;
+  /** Whether the caller can change this agent's device now, apart from a target's own availability. */
+  can_move: boolean;
+  /** Uncommitted edits may remain on the source if the move cannot carry them. */
+  edits_may_stay: boolean;
+  places: DevicePlace[];
+  /** The newest move of this agent's device that is not dismissed, its own (kind agent_device_move) or its current task's (kind task_move); absent before one. */
+  last_action?: LastAction;
+};
+
+/** A device the caller owns or that is shared with them, including one that cannot start this work. A task's current device is included even when it is another person's unshared device. */
+export type DevicePlace = {
+  /** The machine's node id. */
+  node: string;
+  /** The machine shares work with the caller; false for the caller's own unshared machine. */
+  shared: boolean;
+  /** An account of the caller's for the agent's tool is logged in there. */
+  logged_in: boolean;
+  /** A short reason this move cannot use the device, or null. CPU load and an owner's unshared device do not block a person picking it. A running task may move to a device with no login and wait there for one. */
+  unavailable_reason: string | null;
+};
+
 export type LoginNeed = {
   /** The target machine's node id. */
   machine: NodeRef;
@@ -597,6 +628,8 @@ export interface AgentsMethods {
       folder: string | null;
       /** The machine its open session runs on, else its open task's device, workspace machine or last session's machine, in that order; null before its first session. A node id node.status lists. */
       node: NodeRef | null;
+      /** The same action as agent.places last_action, so a change of it sends the row: read agent.places again. Absent when there is none. */
+      device_move?: LastAction;
       /** The newer of the agent's start (kind agent_start: a start that failed after agent.create was accepted says why here) and its last takeover of a chat (kind continue_chat) that is not dismissed. */
       last_action?: LastAction;
     })[];
@@ -607,6 +640,20 @@ export interface AgentsMethods {
   "agent.options": { params: {
   agent?: Who;
 }; result: AgentOptions };
+  "agent.places": { params: {
+  agent: Who;
+}; result: AgentDevicePlaces };
+  "agent.device.move": { params: {
+  agent: Who;
+  /** The current node as shown by agent.places, or an empty string when none is known. */
+  from: string;
+  /** A listed device's node id, or automatic to clear the pick. */
+  to: string;
+  request_id: RequestId;
+}; result: {
+    accepted: boolean;
+    action: LastAction;
+  } };
   "agent.move": { params: {
   agent: Who;
   account: string;
@@ -967,6 +1014,8 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "agents.list": { role: "agent", callers: null, write: false, since: 1 },
   "agent.get": { role: "agent", callers: null, write: false, since: 1 },
   "agent.options": { role: "member", callers: null, write: false, since: 1 },
+  "agent.places": { role: "member", callers: null, write: false, since: 1 },
+  "agent.device.move": { role: "member", callers: ["member", "owner"], write: true, since: 1 },
   "agent.move": { role: "member", callers: null, write: true, since: 1 },
   "agent.move_cancel": { role: "owner", callers: null, write: true, since: 1 },
   "agent.move_now": { role: "owner", callers: null, write: true, since: 1 },
@@ -1008,10 +1057,11 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.options" | "agent.jobs" | "session.launch_prepare" | "session.adopt" | "prompt.list" | "permission.ask" | "agent.strip" | "progress.get" | "access.list" | "sandbox.always" | "agent.context" | "agent.memory" | "schedules.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.options" | "agent.places" | "agent.jobs" | "session.launch_prepare" | "session.adopt" | "prompt.list" | "permission.ask" | "agent.strip" | "progress.get" | "access.list" | "sandbox.always" | "agent.context" | "agent.memory" | "schedules.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "agents.list": {"resource": "agents", "feed": "agents"},
   "agent.get": {"resource": "agent", "id": "agent", "feed": "agents"},
   "agent.options": {"resource": "agent-options", "feed": null},
+  "agent.places": {"resource": "agent-places", "id": "agent", "feed": "agents"},
   "agent.jobs": {"resource": "agent_jobs", "feed": "agents"},
   "session.launch_prepare": false,
   "session.adopt": false,
@@ -1027,7 +1077,8 @@ export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.opti
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "agent.job.stop" | "agent.jobs.stop" | "agent.server.stop" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.rule_remove" | "sandbox.always_remove" | "agent.context.set" | "agent.memory.remove" | "schedule.adopt"]: { kind: WriteKind; label: string } | false } = {
+export const AGENTS_APP_WRITES: { [K in "agent.device.move" | "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "agent.job.stop" | "agent.jobs.stop" | "agent.server.stop" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.rule_remove" | "sandbox.always_remove" | "agent.context.set" | "agent.memory.remove" | "schedule.adopt"]: { kind: WriteKind; label: string } | false } = {
+  "agent.device.move": {"kind": "decided", "label": "move agent device"},
   "agent.move": {"kind": "decided", "label": "move"},
   "agent.move_cancel": {"kind": "decided", "label": "cancel move"},
   "agent.move_now": {"kind": "decided", "label": "move now"},

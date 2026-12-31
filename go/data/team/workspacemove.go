@@ -136,6 +136,9 @@ func ForgetMachine(q db.Q, node, main string) error {
 	if _, err := q.Exec("UPDATE workspaces SET machine = ?, unpushed = '{}' WHERE machine = ?", main, node); err != nil {
 		return err
 	}
+	if _, err := q.Exec("UPDATE agents SET device_pick = NULL WHERE device_pick = ?", node); err != nil {
+		return err
+	}
 	_, err := q.Exec("DELETE FROM workspace_copies WHERE node = ?", node)
 	return err
 }

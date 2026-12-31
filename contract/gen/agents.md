@@ -8,6 +8,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `agents.list` | agent |  | `status?` | `{agents} & ReadCursor` | `bad_request` |  | `agents`, fed by agents |
 | `agent.get` | agent |  | `agent` | `AgentDetail & ReadCursor` | `not_found` |  | `agent` by agent, fed by agents |
 | `agent.options` | member |  | `agent?` | `AgentOptions` |  |  | `agent-options`, snapshot |
+| `agent.places` | member |  | `agent` | `AgentDevicePlaces` | `not_found`, `refused` |  | `agent-places` by agent, fed by agents |
+| `agent.device.move` | member (only member, owner) | yes | `agent`, `from`, `to`, `request_id` | `{accepted, action}` | `refused`, `not_found`, `bad_request` | role, state, device | decided: move agent device |
 | `agent.move` | member | yes | `agent`, `account`, `model?`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: move |
 | `agent.move_cancel` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: cancel move |
 | `agent.move_now` | owner | yes | `agent`, `account?`, `model?`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: move now |
@@ -58,6 +60,14 @@ One agent: the view plus session and terminal facts.
 ### `agent.options`
 
 What the new-agent form and a model menu offer. tool_models is each tool's models, as each tool's own CLI lists them in the config dir of an account of it (Claude Code's model catalog, Codex's models_cache.json, its hidden models left out); Claude Code with no account holding its list is its model families. With `agent`, tools is the tools that agent may move to: each with an account it may run on (logged in, added by its owner, allowed by its workspace, not paused), its own first. A menu offers another tool's models only when the tool is in tools; picking one is setting.set model, which moves the agent to that tool.
+
+### `agent.places`
+
+The caller's and shared devices for an agent, its current and picked device, and the device Automatic would select. A device that cannot start the agent remains listed with a short reason.
+
+### `agent.device.move`
+
+The person an agent works for picks a device for it, or returns it to Automatic. A pick waits for the current turn, carries the conversation and, when it holds a task, uses that task's move as one task_move action. Otherwise it uses an agent_device_move action. The pick remains for later work unless a task names its own device. to equal to the current device records the pick and moves nothing. automatic clears the pick, and the choice on the task it holds, and moves nothing while the current device is online; while that device is offline or gone it moves the work to the first device that can take it. A resend with the same request_id returns the same action; a retry after failure uses a new request_id, and action.dismiss hides the ended action.
 
 ### `agent.move`
 

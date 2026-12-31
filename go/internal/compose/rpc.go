@@ -35,6 +35,7 @@ func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 	env.StartTaskMove = p.startTaskMove(cfg)
 	if p.taskMoves != nil {
 		env.TaskPlaces = p.taskMoves.Ports.(*taskMovePorts).Places
+		env.AgentPlaces = p.taskMoves.Ports.(*taskMovePorts).AgentPlaces
 	}
 	env.DismissAction = p.dismissAction(cfg)
 	env.CancelWorkspaceMove = p.cancelWorkspaceMove(cfg)

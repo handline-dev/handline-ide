@@ -1,11 +1,10 @@
 package compose
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/handline/handline/go/data/actions"
@@ -20,6 +19,7 @@ import (
 	"github.com/handline/handline/go/internal/workcopy"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
@@ -31,6 +31,8 @@ type taskMovePlacer interface {
 	HoldAgent(string, string) bool
 	Unhold(string)
 	Picking(string) bool
+	Machine(string) string
+	Automatic(string, int64, string) (string, error)
 }
 
 type taskMovePorts struct {
@@ -39,16 +41,8 @@ type taskMovePorts struct {
 	reg    *nodes.Registry
 	placer taskMovePlacer
 	policy taskmove.Policy
-}
-
-// knownMachine is whether node is a machine of the cluster; this one is, with a row or not yet.
-func knownMachine(q *sql.DB, self string) func(string) (bool, error) {
-	return func(node string) (bool, error) {
-		if node == self {
-			return true, nil
-		}
-		return team.NodeKnown(q, node)
-	}
+	mover  *taskmove.Mover
+	open   sync.Map // by agent, a session without a task that the move closed and opens again
 }
 
 func (p *Parts) startTaskMove(cfg Config) sessionrpc.StartTaskMove {
@@ -62,8 +56,10 @@ func (p *Parts) startTaskMove(cfg Config) sessionrpc.StartTaskMove {
 			return
 		}
 		ports := &taskMovePorts{p: p, cfg: cfg, reg: reg, placer: placer}
-		ports.policy = taskmove.Policy{DB: p.db, Self: reg.Self, PickFor: placer.PickFor, PickMove: placer.PickForMove, PickWaiting: ports.pickWaiting, Offline: reg.Offline, Known: knownMachine(p.db, reg.Self), ShareOf: reg.ShareOf, Takes: reg.Takes, RunWhy: ports.runWhy, WorkspaceWhy: placer.WorkspaceMoveWhy}
-		p.taskMoves = &taskmove.Mover{DB: p.db, Ports: ports, Now: cfg.Now}
+		ports.policy = taskmove.Policy{DB: p.db, Self: reg.Self, PickFor: placer.PickFor, PickMove: placer.PickForMove, PickWaiting: ports.pickWaiting, Offline: reg.Offline, Known: knownMachine(p.db, reg.Self), ShareOf: reg.ShareOf, Takes: reg.Takes, RunWhy: ports.runWhy, WorkspaceWhy: placer.WorkspaceMoveWhy,
+			Current: placer.Machine, Automatic: placer.Automatic, DropSession: nodes.DropTaskSession}
+		ports.mover = &taskmove.Mover{DB: p.db, Ports: ports, Now: cfg.Now}
+		p.taskMoves = ports.mover
 	})
 	if p.taskMoves == nil {
 		return nil
@@ -72,45 +68,24 @@ func (p *Parts) startTaskMove(cfg Config) sessionrpc.StartTaskMove {
 }
 
 func (p *taskMovePorts) Prepare(in taskmove.Request) (taskmove.Plan, error) {
-	plan, err := p.policy.Prepare(in)
+	prepare := p.policy.Prepare
+	if in.Agent != "" {
+		prepare = p.policy.PrepareAgent
+	}
+	plan, err := prepare(in)
 	if err == nil {
-		if !plan.Waiting && !plan.SourceOffline && plan.Move.From != p.reg.Self {
+		if !plan.Waiting && !plan.Settled && !plan.SourceOffline && plan.Move.From != p.reg.Self {
 			if why := p.reg.WireWhy(plan.Move.From, runner.WireStoppedWork, "move a running task"); why != "" {
 				return plan, rpc.Refused(why, "state", "")
 			}
 		}
-		plan.Move.FromName = p.reg.NodeName(in.From)
+		plan.Move.FromName = p.reg.NodeName(plan.Move.From)
 	}
 	return plan, err
 }
 
 func (p *taskMovePorts) CheckTarget(plan taskmove.Plan) error {
 	return p.policy.CheckTarget(plan)
-}
-
-func (p *taskMovePorts) Places(task int64, person string) (taskmove.Places, error) {
-	accounts, err := team.AccountsOf(p.p.db, person)
-	if err != nil {
-		return taskmove.Places{}, err
-	}
-	remote := p.reg.LoggedIn()
-	own := map[string]bool{}
-	for account := range accounts {
-		in, known := (team.Accounts{Home: p.cfg.Home}).LoginState(account)
-		own[account] = in && known
-	}
-	return p.policy.ListPlaces(task, person, func(agent, _ string, node string) (bool, error) {
-		vendor := p.p.LC.Launch.Ports.Vendors.AgentVendor(agent)
-		for account := range accounts {
-			if p.p.LC.Launch.Ports.Vendors.AccountVendor(account) != vendor {
-				continue
-			}
-			if node == p.reg.Self && own[account] || node != p.reg.Self && slices.Contains(remote[account], node) {
-				return true, nil
-			}
-		}
-		return false, nil
-	})
 }
 
 func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func() error) (func(), error) {
@@ -123,12 +98,38 @@ func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func() error) (func(), err
 	}
 	d := taskmove.Drainer{
 		Hold: func(plan taskmove.Plan) bool {
-			return p.placer.HoldAgent(plan.Agent, fmt.Sprintf("T%d is moving to %s", plan.Move.Task, p.reg.NodeName(plan.Move.To)))
+			what := fmt.Sprintf("T%d", plan.Move.Task)
+			if plan.Move.Task == 0 {
+				what = "It"
+			}
+			return p.placer.HoldAgent(plan.Agent, what+" is moving to "+p.reg.NodeName(plan.Move.To))
+		},
+		Stopped: p.mover.Stopped,
+		Lost: func(plan taskmove.Plan) bool {
+			gone, err := p.policy.Gone(plan.Move.From)
+			return err == nil && gone
 		},
 		Unhold:  func(plan taskmove.Plan) { p.placer.Unhold(plan.Agent) },
 		Picking: p.placer.Picking, TakeTerminal: p.p.LC.Manager.Typing.TakeTerminal,
 		Alive: held.Alive, Idle: held.Idle, Close: held.Close, Fence: p.reg.Fence,
 		BeforeClose: func(plan taskmove.Plan) error {
+			if plan.LongWait { // the turn waited out may have ended its task or taken one
+				_, held, err := p.policy.Holding(plan.Agent)
+				if err != nil {
+					return err
+				}
+				var current int64
+				if held != nil {
+					current = held.ID
+				}
+				if current != plan.Move.Task {
+					return taskmove.ErrChanged
+				}
+			}
+			if plan.Move.Task == 0 {
+				p.open.Store(plan.Agent, true)
+				return nil
+			}
 			task, err := db.GetTask(p.p.db, plan.Move.Task)
 			if err != nil {
 				return err
@@ -175,7 +176,9 @@ func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func() error) (func(), err
 	}
 	var unlock func()
 	release, err := d.Drain(plan, func() error {
-		unlock = workcopy.LockTask(plan.Move.Task)
+		if plan.Move.Task != 0 {
+			unlock = workcopy.LockTask(plan.Move.Task)
+		}
 		return pin()
 	})
 	if release == nil {
@@ -210,6 +213,9 @@ func (p *taskMovePorts) drainWaiting(plan taskmove.Plan, pin func() error) (func
 }
 
 func (p *taskMovePorts) Pin(plan taskmove.Plan) (string, string, error) {
+	if plan.Move.Task == 0 {
+		return "", "", nil
+	}
 	if _, _, _, _, err := workrefs.Current(p.p.db, plan.Move.Task); err != nil {
 		return "", "", err
 	}
@@ -354,13 +360,18 @@ func (p *taskMovePorts) remoteSource(plan taskmove.Plan) (workrefs.Row, error) {
 
 func (p *taskMovePorts) Teller() taskwrites.Teller { return p.p.LC.Env }
 func (p *taskMovePorts) Committed(plan taskmove.Plan) {
-	if plan.Waiting {
+	if plan.Waiting || plan.Settled {
 		return
 	}
 	if !plan.SourceOffline && plan.Move.From != p.reg.Self {
 		_, _ = p.reg.Call(plan.Move.From, "runner.work.release", map[string]any{"agent": plan.Agent})
 	}
 	p.reg.CompleteTaskMove(plan.Move.From, plan.Agent)
+	if plan.Move.Task == 0 {
+		if err := p.p.LC.Manager.ForgetConversation(plan.Agent); err != nil {
+			p.cfg.Log("the conversation of %s after its device move: %v", plan.Agent, err)
+		}
+	}
 }
 func (p *taskMovePorts) Aborted(plan taskmove.Plan, err error) {
 	if plan.Move.Edits != "" {
@@ -368,6 +379,7 @@ func (p *taskMovePorts) Aborted(plan taskmove.Plan, err error) {
 			gitrun.RunTimeout(row.Folder, workbundle.Limit, "update-ref", "-d", workrefs.EditsRef(plan.Move.Task, plan.Move.Claim), plan.Move.Edits)
 		}
 	}
+	p.open.Delete(plan.Agent)
 	if plan.Waiting && !plan.Move.WaitingCurrent {
 		return
 	}
@@ -388,4 +400,9 @@ func (p *taskMovePorts) Finished(plan taskmove.Plan, out taskwrites.DeviceMoved)
 		}
 	}
 	p.p.ActNow(out.Holder)
+	if _, open := p.open.LoadAndDelete(plan.Agent); open {
+		if ok, why, err := p.p.LC.Manager.WakeAgent(plan.Agent, lifecycle.WakeOpts{Force: true, Person: true}); err != nil || !ok {
+			p.cfg.Log("%s did not open on its new device yet: %s %v", plan.Agent, why, err)
+		}
+	}
 }

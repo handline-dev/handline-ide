@@ -121,25 +121,25 @@ type CopyWant struct {
 	Node      string
 }
 
-// CopyWants are the workspaces open tasks are placed on a machine for: each pair once.
+// CopyWants are the workspaces open tasks are placed on a machine for, or a person picked a machine for one of their agents: each pair once.
 func CopyWants(q db.Q) ([]CopyWant, error) {
-	return db.Collect[CopyWant](q.Query("SELECT DISTINCT a.workspace, t.device FROM tasks t JOIN agents a ON 'a' || a.id = t.owner " +
+	return db.Collect[CopyWant](q.Query("SELECT a.workspace, t.device FROM tasks t JOIN agents a ON 'a' || a.id = t.owner " +
 		"WHERE t.device IS NOT NULL AND t.device != '' AND a.workspace IS NOT NULL AND t.done_evidence IS NULL AND t.discarded_by IS NULL " +
-		"ORDER BY a.workspace, t.device"))(func(rows *sql.Rows) (w CopyWant, err error) { return w, rows.Scan(&w.Workspace, &w.Node) })
+		"UNION SELECT workspace, device_pick FROM agents WHERE device_pick IS NOT NULL AND workspace IS NOT NULL " +
+		"ORDER BY 1, 2"))(func(rows *sql.Rows) (w CopyWant, err error) { return w, rows.Scan(&w.Workspace, &w.Node) })
 }
 
-// CopyAgents names the agents with open tasks placed on this workspace and machine.
+// CopyAgents names the agents with open tasks placed on this workspace and machine, or with the machine picked.
 func CopyAgents(q db.Q, workspace int64, node string) ([]string, error) {
-	return db.Collect[string](q.Query("SELECT DISTINCT t.owner FROM tasks t JOIN agents a ON 'a' || a.id = t.owner WHERE a.workspace = ? AND t.device = ? AND t.done_evidence IS NULL AND t.discarded_by IS NULL", workspace, node))(func(rows *sql.Rows) (agent string, err error) { return agent, rows.Scan(&agent) })
+	return db.Collect[string](q.Query("SELECT t.owner FROM tasks t JOIN agents a ON 'a' || a.id = t.owner WHERE a.workspace = ? AND t.device = ? AND t.done_evidence IS NULL AND t.discarded_by IS NULL "+
+		"UNION SELECT 'a' || id FROM agents WHERE workspace = ? AND device_pick = ?", workspace, node, workspace, node))(func(rows *sql.Rows) (agent string, err error) { return agent, rows.Scan(&agent) })
 }
 
-// CopyRepoOf is the folder agent's (its key) project is in on the machine its open task is placed on: repo as it is for a task with no
-// machine of its own or placed on the workspace's machine, else the folder of the workspace's copy there that stands for repo. wait is
-// that the machine holds no copy yet.
-func CopyRepoOf(q db.Q, agent, self, repo string) (folder string, wait bool, err error) {
-	t, err := TaskPlaceOf(q, agent)
-	if err != nil || t.Device == "" {
-		return repo, false, err
+// CopyRepoOf is the folder agent's (its key) project is in on node, the machine it runs or starts on: repo as it is on the workspace's
+// machine, else the folder of the workspace's copy there that stands for repo. wait is that the machine holds no copy yet.
+func CopyRepoOf(q db.Q, agent, node, self, repo string) (folder string, wait bool, err error) {
+	if node == "" {
+		return repo, false, nil
 	}
 	var ws sql.NullInt64
 	kind, id, ok := actor.Parse(agent)
@@ -150,10 +150,10 @@ func CopyRepoOf(q db.Q, agent, self, repo string) (folder string, wait bool, err
 		return repo, false, nil
 	}
 	site, err := SiteOf(q, ws.Int64)
-	if err != nil || t.Device == site.Machine || site.Machine == "" && t.Device == self {
+	if err != nil || node == site.Machine || site.Machine == "" && node == self {
 		return repo, false, err
 	}
-	folders, held, err := CopyFolders(q, ws.Int64, t.Device)
+	folders, held, err := CopyFolders(q, ws.Int64, node)
 	if err != nil || !held {
 		return repo, !held, err
 	}

@@ -32,6 +32,8 @@ func testMovePolicy(q db.Q) taskmove.Policy {
 		Takes:   func(string) hold.Reason { return hold.Reason{} }}
 }
 
+func (moveTestPlacer) Machine(string) string                           { return "" }
+func (moveTestPlacer) Automatic(string, int64, string) (string, error) { return "", nil }
 func (moveTestPlacer) PickFor(string, string) (string, error)          { return "other", nil }
 func (moveTestPlacer) PickForMove(string, string) (string, error)      { return "other", nil }
 func (moveTestPlacer) WorkspaceMoveWhy(string, string) (string, error) { return "", nil }

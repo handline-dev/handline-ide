@@ -36,7 +36,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.wait` | agent | yes | `task`, `watch`, `then?`, `time_box?`, `request_id` | `Accepted & {gate}` | `refused`, `not_found`, `bad_request` |  | not from the app |
 | `task.discard` | agent | yes | `task?`, `tasks?`, `reason?`, `reasons?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | authored: discard |
 | `task.board` | agent |  | `everyone?` | `{mine}` |  |  | `board`, fed by tasks |
-| `task.places` | member |  | `task` | `{can_move, wait_reason, shared, places}` | `not_found`, `bad_request` |  | `task-places` by task, fed by tasks |
+| `task.places` | member |  | `task` | `{can_move, wait_reason, shared, chosen, automatic, edits_may_stay, places}` | `not_found`, `bad_request` |  | `task-places` by task, fed by tasks |
 | `task.move` | member (only member, owner) | yes | `task`, `from`, `to`, `request_id` | `{accepted, action}` | `refused`, `not_found`, `bad_request` | role, state, device | decided: move task |
 | `task.edit` | agent | yes | `task`, `owner?`, `reporter?`, `title?`, `body?`, `evidence?`, `time_box?`, `priority?`, `estimate?`, `blocked_by?`, `unblock?`, `parent?`, `no_parent?`, `request?`, `no_request?`, `add_tags?`, `remove_tags?`, `request_id`, `pr?`, `pr_repo?`, `lines?`, `covers?` | `Accepted` | `refused`, `not_found` |  | authored: edit |
 | `task.ok` | agent | yes | `task`, `comment?`, `note?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | settled | decided: Approve |
@@ -176,7 +176,7 @@ Where the caller may have a task's work run, answered by the rules task.move goe
 
 ### `task.move`
 
-A person moves an assigned task to another permitted machine, takes it over when its machine is offline, or sends a task waiting for its agent or a helper to a helper on a chosen machine. Started work resumes from the copied commit and handoff. When its old machine is online, Handline tries to carry its uncommitted edits too; the task note says what came along or stayed behind. Ignored files, secret paths, and new files over 10 MiB stay behind. Waiting work starts from its last copied commit, or fresh when it has none. A move is an action: a retry with the same request_id returns the same action, and a second move waits for the first to end.
+A person moves an assigned task to another permitted machine, takes it over when its machine is offline, or sends a task waiting for its agent or a helper to a helper on a chosen machine. Started work resumes from the copied commit and handoff. When its old machine is online, Handline tries to carry its uncommitted edits too; the task note says what came along or stayed behind. Ignored files, secret paths, and new files over 10 MiB stay behind. Waiting work starts from its last copied commit, or fresh when it has none. to automatic takes away the person's choice on this task: a started one stays where it is and its later sessions start there, one not started is placed when it starts, and one whose device is offline or gone moves to the first device that can take it. to equal to from, when no person chose it, keeps it there as their choice and moves nothing. The agent's own pick is not changed by this method, but a task set to automatic no longer goes by it: it is placed as if there were none, until a person chooses a device for it. A move is an action: a retry with the same request_id returns the same action, and a second move waits for the first to end.
 
 ### `task.edit`
 

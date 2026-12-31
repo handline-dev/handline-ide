@@ -154,7 +154,14 @@ func personChoseCurrent(q db.Q, agent string) bool {
 		return false
 	}
 	task := must(db.GetTask(q, tid))
-	return task != nil && !task.Ended() && task.DeviceBy.String != "" && !must(db.TaskWaits(q, tid))
+	if task == nil || task.Ended() || must(db.TaskWaits(q, tid)) {
+		return false
+	}
+	if task.DeviceBy.String != "" {
+		return true
+	}
+	pick := must(team.AgentDevicePick(q, agent))
+	return pick != "" && task.Device.String == pick && !must(db.TaskDeviceAuto(q, tid))
 }
 
 // landsFor is whether agent is one of the land_by agents of its workspace.

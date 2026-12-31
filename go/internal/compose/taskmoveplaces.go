@@ -1,10 +1,12 @@
 package compose
 
 import (
+	"database/sql"
 	"slices"
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/internal/taskmove"
 	"github.com/handline/handline/go/kit/timefmt"
 )
 
@@ -106,4 +108,57 @@ func localNode(self, node string) string {
 		return ""
 	}
 	return node
+}
+
+func (p *taskMovePorts) Places(task int64, person string) (taskmove.Places, error) {
+	loggedIn, err := p.loggedInOf(person)
+	if err != nil {
+		return taskmove.Places{}, err
+	}
+	return p.policy.ListPlaces(task, person, loggedIn)
+}
+
+// AgentPlaces is agent.places: the devices its reader may see, with their own logins.
+func (p *taskMovePorts) AgentPlaces(agent, person string) (taskmove.AgentPlaces, error) {
+	loggedIn, err := p.loggedInOf(person)
+	if err != nil {
+		return taskmove.AgentPlaces{}, err
+	}
+	return p.policy.ListAgentPlaces(agent, person, loggedIn)
+}
+
+// loggedInOf answers whether an account of person's for agent's tool is logged in on a machine.
+func (p *taskMovePorts) loggedInOf(person string) (func(agent, person, node string) (bool, error), error) {
+	accounts, err := team.AccountsOf(p.p.db, person)
+	if err != nil {
+		return nil, err
+	}
+	remote := p.reg.LoggedIn()
+	own := map[string]bool{}
+	for account := range accounts {
+		in, known := (team.Accounts{Home: p.cfg.Home}).LoginState(account)
+		own[account] = in && known
+	}
+	return func(agent, _ string, node string) (bool, error) {
+		vendor := p.p.LC.Launch.Ports.Vendors.AgentVendor(agent)
+		for account := range accounts {
+			if p.p.LC.Launch.Ports.Vendors.AccountVendor(account) != vendor {
+				continue
+			}
+			if node == p.reg.Self && own[account] || node != p.reg.Self && slices.Contains(remote[account], node) {
+				return true, nil
+			}
+		}
+		return false, nil
+	}, nil
+}
+
+// knownMachine is whether node is a machine of the cluster; this one is, with a row or not yet.
+func knownMachine(q *sql.DB, self string) func(string) (bool, error) {
+	return func(node string) (bool, error) {
+		if node == self {
+			return true, nil
+		}
+		return team.NodeKnown(q, node)
+	}
 }

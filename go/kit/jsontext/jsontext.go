@@ -17,6 +17,14 @@ type Pair struct {
 	V any
 }
 
+// OrNull is s for a field that goes out as null when s is empty.
+func OrNull(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
 // Spaced is v as spaced JSON (", " and ": " between items, a map's keys sorted when sortKeys, non-ASCII escaped as
 // \uXXXX when ensureASCII): one fixed text for a value, so a hash or comparison of it is stable. v holds nil, bool, string, json.Number, int, int64, float64, []string, []any, map[string]any.
 func Spaced(v any, sortKeys, ensureASCII bool) string {

@@ -200,32 +200,30 @@ func TestACopyWithNoRemoteWaitsAndAFailedCloneIsRetriedLater(t *testing.T) {
 	}
 }
 
-// An agent's project is the workspace's own folder while its task is on the workspace's machine or on none, the waiting copy before the
-// copy is made, and the copy's folder after it.
-func TestAnAgentsFolderFollowsTheMachineItsTaskIsOn(t *testing.T) {
+// An agent's project is the workspace's own folder on the workspace's machine or on none, the waiting copy before the copy is made, and
+// the copy's folder after it.
+func TestAnAgentsFolderFollowsTheMachineItRunsOn(t *testing.T) {
 	c, _, _ := rig(t, both)
-	of := func() (string, bool) {
+	of := func(node string) (string, bool) {
 		t.Helper()
-		folder, wait, err := team.CopyRepoOf(c.DB, "a1", "m0", "/w/shop")
+		folder, wait, err := team.CopyRepoOf(c.DB, "a1", node, "m0", "/w/shop")
 		if err != nil {
 			t.Fatal(err)
 		}
 		return folder, wait
 	}
-	if folder, wait := of(); folder != "/w/shop" || !wait {
+	if folder, wait := of("r1"); folder != "/w/shop" || !wait {
 		t.Fatalf("before the copy: %q %v", folder, wait)
 	}
 	_ = c.Sweep()
 	settle(t, c)
-	if folder, wait := of(); folder != "/copies/shop-r1" || wait {
+	if folder, wait := of("r1"); folder != "/copies/shop-r1" || wait {
 		t.Fatalf("on the copy: %q %v", folder, wait)
 	}
-	storetest.Exec(t, c.DB, "UPDATE tasks SET device = 'm0'")
-	if folder, wait := of(); folder != "/w/shop" || wait {
+	if folder, wait := of("m0"); folder != "/w/shop" || wait {
 		t.Fatalf("on the workspace's own machine: %q %v", folder, wait)
 	}
-	storetest.Exec(t, c.DB, "UPDATE tasks SET device = NULL")
-	if folder, wait := of(); folder != "/w/shop" || wait {
-		t.Fatalf("a task with no machine: %q %v", folder, wait)
+	if folder, wait := of(""); folder != "/w/shop" || wait {
+		t.Fatalf("no machine: %q %v", folder, wait)
 	}
 }

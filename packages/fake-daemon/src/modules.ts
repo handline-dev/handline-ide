@@ -42,6 +42,7 @@ import type { FakeTasks } from '#src/tasks.ts';
 import { taskCall } from '#src/taskcall.ts';
 import { withPictures } from '#src/taskpictures.ts';
 import { dismissMove, moveTask, seatPorts } from '#src/taskmove.ts';
+import { agentDeviceMove, agentPlaces } from '#src/agentdevice.ts';
 import { taskPlaces } from '#src/taskplaces.ts';
 import type { FakeWork } from '#src/workroom.ts';
 import type { FakeWorkspaces } from '#src/workspaces.ts';
@@ -223,6 +224,15 @@ function moveModel({ d, method, p }: Call): null {
   return null;
 }
 
+/** agent.places and agent.device.move. */
+function agentDevice({ d, c, method, p }: Call): { value: unknown } | null {
+  if (method !== 'agent.places' && method !== 'agent.device.move') return null;
+  const callerNode = () => callerNodeOf(c.caller, (id) => d.admin.lent.get(id)?.node);
+  const { admin, sessions, tasks, accounts } = d;
+  const call = { tasks, admin, sessions, accounts, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) };
+  return { value: method === 'agent.places' ? agentPlaces(call) : agentDeviceMove(call) };
+}
+
 /** The rest of the settings; an agent given a look is told of on its feed. */
 function settingOrLook({ d, method, p }: Call): { value: unknown } | null {
   const said = settingsRegCall(d, method, p);
@@ -284,6 +294,7 @@ const AREAS: Area[] = [
   rowSetting,
   fieldOrConfig,
   moveModel,
+  agentDevice,
   ({ d, method, p, ok }) => (method === 'setting.set' ? d.spaces.setting(p, ok) : null),
   ({ d, c, method, p, ok }) => {
     if (method === 'accounts.list' && d.knobs.accounts) return { value: accountsReply(d.knobs.accounts, [...d.sessions.values()]) };

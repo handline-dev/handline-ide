@@ -91,7 +91,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 
 - [core](gen/core.md): 43 methods
 - [accounts](gen/accounts.md): 16 methods
-- [agents](gen/agents.md): 41 methods
+- [agents](gen/agents.md): 43 methods
 - [chat](gen/chat.md): 21 methods
 - [chats](gen/chats.md): 4 methods
 - [devices](gen/devices.md): 44 methods

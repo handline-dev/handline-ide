@@ -152,7 +152,7 @@ func (d disk) Setup(repo, wt string, s worktreesetup.Setup, now time.Time, limit
 // DiskOf is the machine agent's project is on (its open task's machine, else its workspace's), as the worktree pool works it: nil for the master's own and for
 // an agent on no workspace, the runner's Disk for another, or why that machine cannot be reached now, a wait (hold.DeviceOffline).
 func (r *Registry) DiskOf(agent string) (worktreepool.Disk, string) {
-	node, err := r.machineOf(agent)
+	node, err := r.deskMachine(agent)
 	if err != nil {
 		return nil, "its project's machine could not be read: " + err.Error()
 	}
@@ -166,8 +166,16 @@ func (r *Registry) DiskOf(agent string) (worktreepool.Disk, string) {
 	return run.Disk(), ""
 }
 
-// machineOf is the machine agent's project is on: the one its open task is placed on (a copy of its workspace is there), else its
-// workspace's, "" for none.
+// deskMachine is the machine agent's folder is on: the one its session runs or next starts on (placement.Placer.Machine).
+func (r *Registry) deskMachine(agent string) (string, error) {
+	if placer, ok := r.Placer.(interface{ Machine(string) string }); ok {
+		return placer.Machine(agent), nil
+	}
+	return r.machineOf(agent)
+}
+
+// machineOf is the machine agent's project is on: the one its open task is placed on (a copy of its workspace is there), else the one a
+// person picked for it, else its workspace's, "" for none.
 func (r *Registry) machineOf(agent string) (string, error) {
 	key, err := paths.AgentKeyIn(r.DB, agent)
 	if err != nil || key == "" {
@@ -175,6 +183,9 @@ func (r *Registry) machineOf(agent string) (string, error) {
 	}
 	if t, err := team.TaskPlaceOf(r.DB, key); err != nil || t.Device != "" {
 		return t.Device, err
+	}
+	if pick, err := team.AgentDevicePick(r.DB, key); err != nil || pick != "" {
+		return pick, err
 	}
 	_, id, ok := actor.Parse(key)
 	if !ok {

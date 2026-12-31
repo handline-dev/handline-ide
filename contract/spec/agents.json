@@ -1,6 +1,32 @@
 {
  "components": {
   "schemas": {
+   "AgentDevicePlaces": {
+    "type": "object",
+    "description": "The devices the caller can offer an agent, and its current device choice.",
+    "properties": {
+     "current": {"oneOf": [{"type": "string"}, {"type": "null"}], "description": "The node where its session runs, or would start; null when no device can be named."},
+     "picked": {"oneOf": [{"type": "string"}, {"type": "null"}], "description": "The node a person picked for this agent; null for Automatic. A task's kept device takes precedence."},
+     "chosen": {"type": "boolean", "description": "A person chose the device current names: the agent's pick is it, or its task's own menu kept it there. False reads as Automatic."},
+     "automatic": {"oneOf": [{"type": "string"}, {"type": "null"}], "description": "The node Automatic means now. Started work whose device is online: that same device, as Automatic moves nothing. Work not started, or whose device is offline or gone: the device it would start on without a pick, null when none can take it."},
+     "can_move": {"type": "boolean", "description": "Whether the caller can change this agent's device now, apart from a target's own availability."},
+     "edits_may_stay": {"type": "boolean", "description": "Uncommitted edits may remain on the source if the move cannot carry them."},
+     "places": {"type": "array", "items": {"$ref": "#/components/schemas/DevicePlace"}},
+     "last_action": {"$ref": "#/components/schemas/LastAction", "description": "The newest move of this agent's device that is not dismissed, its own (kind agent_device_move) or its current task's (kind task_move); absent before one."}
+    },
+    "required": ["current", "picked", "chosen", "automatic", "can_move", "edits_may_stay", "places"]
+   },
+   "DevicePlace": {
+    "type": "object",
+    "description": "A device the caller owns or that is shared with them, including one that cannot start this work. A task's current device is included even when it is another person's unshared device.",
+    "properties": {
+     "node": {"type": "string", "description": "The machine's node id."},
+     "shared": {"type": "boolean", "description": "The machine shares work with the caller; false for the caller's own unshared machine."},
+     "logged_in": {"type": "boolean", "description": "An account of the caller's for the agent's tool is logged in there."},
+     "unavailable_reason": {"oneOf": [{"type": "string"}, {"type": "null"}], "description": "A short reason this move cannot use the device, or null. CPU load and an owner's unshared device do not block a person picking it. A running task may move to a device with no login and wait there for one."}
+    },
+    "required": ["node", "shared", "logged_in", "unavailable_reason"]
+   },
    "LoginNeed": {
     "type": "object",
     "properties": {
@@ -2292,6 +2318,10 @@
               ],
               "description": "The machine its open session runs on, else its open task's device, workspace machine or last session's machine, in that order; null before its first session. A node id node.status lists."
              },
+             "device_move": {
+              "$ref": "#/components/schemas/LastAction",
+              "description": "The same action as agent.places last_action, so a change of it sends the row: read agent.places again. Absent when there is none."
+             },
              "last_action": {
               "$ref": "#/components/schemas/LastAction",
               "description": "The newer of the agent's start (kind agent_start: a start that failed after agent.create was accepted says why here) and its last takeover of a chat (kind continue_chat) that is not dismissed."
@@ -2395,6 +2425,37 @@
     "feed": null
    },
    "x-since": 1
+  },
+  {
+   "name": "agent.places",
+   "summary": "The caller's and shared devices for an agent, its current and picked device, and the device Automatic would select. A device that cannot start the agent remains listed with a short reason.",
+   "paramStructure": "by-name",
+   "params": [{"name": "agent", "required": true, "schema": {"$ref": "#/components/schemas/Who"}}],
+   "result": {"name": "result", "schema": {"$ref": "#/components/schemas/AgentDevicePlaces"}},
+   "x-role": "member",
+   "x-write": false,
+   "x-app-cache": {"resource": "agent-places", "id": "agent", "feed": "agents"},
+   "x-since": 1,
+   "errors": [{"$ref": "#/components/errors/not_found"}, {"$ref": "#/components/errors/refused"}]
+  },
+  {
+   "name": "agent.device.move",
+   "summary": "The person an agent works for picks a device for it, or returns it to Automatic. A pick waits for the current turn, carries the conversation and, when it holds a task, uses that task's move as one task_move action. Otherwise it uses an agent_device_move action. The pick remains for later work unless a task names its own device. to equal to the current device records the pick and moves nothing. automatic clears the pick, and the choice on the task it holds, and moves nothing while the current device is online; while that device is offline or gone it moves the work to the first device that can take it. A resend with the same request_id returns the same action; a retry after failure uses a new request_id, and action.dismiss hides the ended action.",
+   "paramStructure": "by-name",
+   "params": [
+    {"name": "agent", "required": true, "schema": {"$ref": "#/components/schemas/Who"}},
+    {"name": "from", "required": true, "schema": {"type": "string", "description": "The current node as shown by agent.places, or an empty string when none is known."}},
+    {"name": "to", "required": true, "schema": {"type": "string", "description": "A listed device's node id, or automatic to clear the pick."}},
+    {"name": "request_id", "required": true, "schema": {"$ref": "#/components/schemas/RequestId"}}
+   ],
+   "result": {"name": "result", "schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "action": {"$ref": "#/components/schemas/LastAction"}}, "required": ["accepted", "action"]}},
+   "x-role": "member",
+   "x-callers": ["member", "owner"],
+   "x-write": true,
+   "x-app-write": {"kind": "decided", "label": "move agent device"},
+   "x-since": 1,
+   "errors": [{"$ref": "#/components/errors/refused"}, {"$ref": "#/components/errors/not_found"}, {"$ref": "#/components/errors/bad_request"}],
+   "x-gates": ["role", "state", "device"]
   },
   {
    "name": "agent.move",

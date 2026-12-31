@@ -155,6 +155,11 @@ export class TaskStore {
   }
 
   /** As the daemon reads it (taskDevice); deviceOf is the kept one alone, which pins an agent. */
+  deviceMoveRow(agent: string, current: number | undefined) {
+    const last = this.deviceMoves.agentLast(agent, current);
+    return last ? { device_move: last } : {};
+  }
+
   deviceOn(t: Row): string | null {
     return taskDevice(t, this.host.sessions, { tasks: this, spaces: this.host.spaces });
   }

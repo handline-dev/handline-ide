@@ -151,6 +151,7 @@ export interface TaskCounter {
   taskCount(agent: string, current: number | null): number;
   waitsOn(agent: string, current: number | null): AgentView['waits_on'];
   steps(current: number | null): AgentView['steps'];
+  deviceMoveRow?(agent: string, current: number | undefined): object; // the row's device_move
 }
 
 /** The agent's view, with task_count as the daemon counts it unless the fixture pins one. */
@@ -191,6 +192,7 @@ export function view(s: Session, tasks: TaskCounter, defaults?: EffortDefaults):
     ...(lookOf(s) !== null && { look: lookOf(s)! }),
     session_mode_now: !s.open ? null : s.structured ? 'chat' : 'terminal',
     ...(s.fx.lastAction && { last_action: s.fx.lastAction }),
+    ...tasks.deviceMoveRow?.(s.fx.name, s.fx.task?.id),
     ...s.fx.view,
   };
 }

@@ -43,13 +43,17 @@ func (p *Parts) copyRepo(cfg Config) func(agent, repo string) (string, string) {
 		if err != nil || key == "" {
 			return repo, ""
 		}
-		folder, wait, err := team.CopyRepoOf(p.db, key, cfg.Nodes.Self, repo)
+		pl, ok := placerOf(cfg)
+		if !ok {
+			return repo, ""
+		}
+		folder, wait, err := team.CopyRepoOf(p.db, key, pl.Machine(key), cfg.Nodes.Self, repo)
 		switch {
 		case err != nil:
 			cfg.Log("compose: the folder of %s's copy could not be read: %v", agent, err)
 			return repo, ""
 		case wait:
-			return repo, hold.Reason{Kind: hold.DeviceUnfit, Cause: "its workspace is being copied to the machine its task runs on"}.Text()
+			return repo, hold.Reason{Kind: hold.DeviceUnfit, Cause: "its workspace is being copied to the machine it runs on"}.Text()
 		}
 		return folder, ""
 	}
