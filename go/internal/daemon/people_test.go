@@ -227,7 +227,7 @@ func TestOnlyAnOwnerReadsAPendingInviteLink(t *testing.T) {
 	}
 }
 
-// joinRefusals are the joins refused once Mina joined from home with in: the same device again, a machine signed in to a cluster of
+// joinRefusals are the joins refused once Mina joined from home with in: the same device again, a machine signed in to a team of
 // its own, and a device whose relay key is not the one the account server keeps.
 func joinRefusals(t *testing.T, d *Daemon, home string, in hlclient.Invite) {
 	t.Helper()
@@ -236,7 +236,7 @@ func joinRefusals(t *testing.T, d *Daemon, home string, in hlclient.Invite) {
 	}
 	if _, _, err := hlclient.JoinInvite(d.cfg.Home, in, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, hlclient.Joining{Name: "x", DeviceName: "x", Kind: "mac"}); err == nil ||
 		!strings.Contains(err.Error(), "team of its own") {
-		t.Fatalf("a machine signed in to its own cluster joined another: %v", err)
+		t.Fatalf("a machine signed in to its own team joined another: %v", err)
 	}
 	k, _ := accountsrv.Load(home)
 	if _, _, err := d.invited(k.Device, "not-its-key"); err == nil {

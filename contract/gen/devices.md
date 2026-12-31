@@ -52,7 +52,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 ### `device.ask`
 
-Start the approval of this new Mac. Only on an unpaired relay connection proving the key of a desktop device registered to this cluster at the account server. The account's owner can ask, as can a member with a paired device already. One open ask per person. At most five starts in ten minutes per person. The ask ends after ten minutes, when this connection closes, or when the daemon stops. Use this same connection for device.ask_reveal and device.ask_wait. If the approval reply was lost before the new Mac said hello, the Mac can request approval again using the same node and key. A device that already said hello uses its paired token.
+Start the approval of this new Mac. Only on an unpaired relay connection proving the key of a desktop device registered to this team at the account server. The account's owner can ask, as can a member with a paired device already. One open ask per person. At most five starts in ten minutes per person. The ask ends after ten minutes, when this connection closes, or when the daemon stops. Use this same connection for device.ask_reveal and device.ask_wait. If the approval reply was lost before the new Mac said hello, the Mac can request approval again using the same node and key. A device that already said hello uses its paired token.
 
 ### `device.ask_reveal`
 
@@ -92,7 +92,7 @@ Whether this master is signed in at the account server, which a device on anothe
 
 ### `signin.start`
 
-Sign this master in at the account server: Connect a device, the first time a device elsewhere is connected. With code it finishes at once. Without, it answers pending (a device code the person approves on any screen) and the daemon polls the account server until it is approved, refused or expired; a device code in progress is answered again. Once signed in as an owner machine the master keeps a link to its cluster's relay and pairing links carry it (device.pair relay). The grant is kept where no agent reads it. A refusal from the account server is gate `signin`.
+Sign this master in at the account server: Connect a device, the first time a device elsewhere is connected. With code it finishes at once. Without, it answers pending (a device code the person approves on any screen) and the daemon polls the account server until it is approved, refused or expired; a device code in progress is answered again. Once signed in as an owner machine the master keeps a link to its team's relay and pairing links carry it (device.pair relay). The grant is kept where no agent reads it. A refusal from the account server is gate `signin`.
 
 ### `signin.cancel`
 
@@ -112,11 +112,11 @@ Cancel a device and close its connections at once. A device that is not there is
 
 ### `device.update`
 
-Update a machine of the cluster, the master's own included: a lent machine takes the master's build, a Mac app installs the version it has ready. The row's Update: it updates that machine, and the presser's other machines are asked as at their own press (the main computer's own excepted): each at its next heartbeat, one offline once it is back, and after a press on the main computer once that one runs another version. A lent machine: its next heartbeat answer names the master's build (node.heartbeat's build), which it takes and starts again on, as the owner's machines do by themselves where no app installs the release, and a Mac app that runs another version than the master's release installs that release (node.heartbeat's app_update); the answer comes once a heartbeat answer handed it over, refused (gate `build`) when none did in 45 s, the ask then dropped. The master's own machine: the daemon asks its Mac app (app.state's connection) to install the version it has ready and answers with the app's answer, which the app gives before it starts again; gate `app` when no Mac app is open on it or it does not install, gate `build` when it has none ready. Only a device's own person and the agents that work for them update it, the main computer included, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; gate `build` when a lent machine is offline, already runs the master's build and release, is another OS or architecture than the master (install Handline there), or the master serves no build of its own (also when this daemon hands none). It runs beside the connection's other calls.
+Update a machine of the team, the master's own included: a lent machine takes the master's build, a Mac app installs the version it has ready. The row's Update: it updates that machine, and the presser's other machines are asked as at their own press (the main computer's own excepted): each at its next heartbeat, one offline once it is back, and after a press on the main computer once that one runs another version. A lent machine: its next heartbeat answer names the master's build (node.heartbeat's build), which it takes and starts again on, as the owner's machines do by themselves where no app installs the release, and a Mac app that runs another version than the master's release installs that release (node.heartbeat's app_update); the answer comes once a heartbeat answer handed it over, refused (gate `build`) when none did in 45 s, the ask then dropped. The master's own machine: the daemon asks its Mac app (app.state's connection) to install the version it has ready and answers with the app's answer, which the app gives before it starts again; gate `app` when no Mac app is open on it or it does not install, gate `build` when it has none ready. Only a device's own person and the agents that work for them update it, the main computer included, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; gate `build` when a lent machine is offline, already runs the master's build and release, is another OS or architecture than the master (install Handline there), or the master serves no build of its own (also when this daemon hands none). It runs beside the connection's other calls.
 
 ### `app.state`
 
-The Mac app tells its own daemon the version it runs, the one it has ready, and the update channel it uses. Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: ready is the newer version its channel has, found whether or not a window is open, and is the cluster's newest (node.status newest) and what every lent Mac is told (node.heartbeat's app_update newer); the master's own row's device.update calls app.update {version: ready} on that connection, which the app answers once it starts installing exactly that release (a failed install is its own update notice). It refuses when that release cannot be read or it reads no updates. The channel is the one the app reads and own its build's own. The team's update_channel (settings.list) is the master app's to follow: the first app that tells a channel gives it, and the daemon calls app.set_channel {channel} on that connection when the setting is set and when an app connects reading another, which the app answers with {channel} once it saved it.
+The Mac app tells its own daemon the version it runs, the one it has ready, and the update channel it uses. Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: ready is the newer version its channel has, found whether or not a window is open, and is the team's newest (node.status newest) and what every lent Mac is told (node.heartbeat's app_update newer); the master's own row's device.update calls app.update {version: ready} on that connection, which the app answers once it starts installing exactly that release (a failed install is its own update notice). It refuses when that release cannot be read or it reads no updates. The channel is the one the app reads and own its build's own. The team's update_channel (settings.list) is the master app's to follow: the first app that tells a channel gives it, and the daemon calls app.set_channel {channel} on that connection when the setting is set and when an app connects reading another, which the app answers with {channel} once it saved it.
 
 ### `device.share_asks`
 
@@ -132,7 +132,7 @@ Have one of the owner's Macs or servers take the master's place: "Make master" o
 
 ### `device.rename`
 
-Give one of the cluster's devices a new name: the one name the device list, node.status and every other read show for it. Only an owner (gate `role`), for a device of their own (one paired before people had keys is the first owner's), gate `person`. A name another device of the cluster has, letters compared regardless of case, is refused, gate `name` ("Another device is called <name>"); a daemon with no network listener has no devices, gate `network`. A machine takes the computer's own name when it first joins; a rejoin and a restart keep the name it has. Sends device.changed.
+Give one of the team's devices a new name: the one name the device list, node.status and every other read show for it. Only an owner (gate `role`), for a device of their own (one paired before people had keys is the first owner's), gate `person`. A name another device of the team has, letters compared regardless of case, is refused, gate `name` ("Another device is called <name>"); a daemon with no network listener has no devices, gate `network`. A machine takes the computer's own name when it first joins; a rejoin and a restart keep the name it has. Sends device.changed.
 
 ### `device.push_token`
 
@@ -144,7 +144,7 @@ A paired phone sets its own notices: level, batching, quiet days and hours. Call
 
 ### `node.status`
 
-The machines of this master, its own first: each one's link, version, load, agents and what stops work there. Read only. Every machine of the cluster, the master's own first.
+The machines of this master, its own first: each one's link, version, load, agents and what stops work there. Read only. Every machine of the team, the master's own first.
 
 ### `node.sessions.stop`
 
@@ -224,5 +224,5 @@ What this daemon's network doors carried over the last days, per kind of device 
 
 ### `data.status`
 
-Where the cluster's data is held: the tasks and chats copy on each machine that keeps one, and per workspace the machine and, for each folder, the GitHub repo of its code. Read only.
+Where the team's data is held: the tasks and chats copy on each machine that keeps one, and per workspace the machine and, for each folder, the GitHub repo of its code. Read only.
 

@@ -352,7 +352,7 @@ func (d *Daemon) opened() {
 		}
 	}
 	if err := adminwrites.EnsureClusterName(d.db); err != nil {
-		cfg.Log("cluster: no name given: %v", err)
+		cfg.Log("team: no name given: %v", err)
 	}
 	if cfg.OnOpen != nil {
 		cfg.OnOpen(d.db, d.env(), d.nodes)

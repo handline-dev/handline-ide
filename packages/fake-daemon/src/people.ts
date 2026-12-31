@@ -248,7 +248,7 @@ export class FakePeople {
       case 'person.leave': {
         const who = this.find(method === 'person.leave' ? caller : String(p.person));
         if (!who) throw refused({ gate: 'person', reason: 'no such person' });
-        if (who.key === OWNER) throw refused({ gate: 'person', reason: 'the owner who made the cluster stays' });
+        if (who.key === OWNER) throw refused({ gate: 'person', reason: 'the owner who made the team stays' });
         who.removed = true;
         who.here = false;
         who.office = null;

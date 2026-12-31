@@ -550,7 +550,7 @@
       "additionalProperties": {
        "type": "string"
       },
-      "description": "settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the cluster); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what setting.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the cluster), sandbox the one entry its Allow allows, once for the asking agent's next session or always for its workspace (proposal.decide grant)."
+      "description": "settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the team); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what setting.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the team), sandbox the one entry its Allow allows, once for the asking agent's next session or always for its workspace (proposal.decide grant)."
      },
      "resets": {
       "type": "array",
@@ -609,7 +609,7 @@
       "items": {
        "type": "string"
       },
-      "description": "run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the cluster; the command gets each in its environment, read at the start. One not kept so is bad_request, naming the hl propose secret that asks for it. secret: the names to add, each a valid secret name (as secret.set's), at most 20 with files, remove, to_runs and to_env; a name once among them."
+      "description": "run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the team; the command gets each in its environment, read at the start. One not kept so is bad_request, naming the hl propose secret that asks for it. secret: the names to add, each a valid secret name (as secret.set's), at most 20 with files, remove, to_runs and to_env; a name once among them."
      },
      "files": {
       "type": "array",
@@ -707,7 +707,7 @@
        "accepted",
        "joined"
       ],
-      "description": "The person's progress through joining: invited while no acceptance is known (including expired links), accepted once they accepted the invite and their first device has yet to join, joined once in the cluster. Absent for removed people and on older daemons."
+      "description": "The person's progress through joining: invited while no acceptance is known (including expired links), accepted once they accepted the invite and their first device has yet to join, joined once in the team. Absent for removed people and on older daemons."
      },
      "invited_until": {
       "oneOf": [
@@ -794,7 +794,7 @@
      },
      "here": {
       "type": "boolean",
-      "description": "Whether the person has the app open now: true while any of their devices holds a connection to this cluster, or for the owner the app on the main computer its local one. Kept in memory only; false for a removed person."
+      "description": "Whether the person has the app open now: true while any of their devices holds a connection to this team, or for the owner the app on the main computer its local one. Kept in memory only; false for a removed person."
      },
      "office": {
       "oneOf": [
@@ -1539,7 +1539,7 @@
       },
       "link": {
        "type": "string",
-       "description": "The invite link, https://handline.dev/join/<ticket>, with the inviter's name, the cluster's name and, for an account server that is not Handline's own, its address (as) in the fragment. It works once, until expires_at."
+       "description": "The invite link, https://handline.dev/join/<ticket>, with the inviter's name, the team's name and, for an account server that is not Handline's own, its address (as) in the fragment. It works once, until expires_at."
       },
       "expires_at": {
        "$ref": "#/components/schemas/Timestamp"
@@ -1572,7 +1572,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "Adds the person with their role (member when left out) and makes their invite at the account server. After acceptance the cluster can show the account profile name as a starting value. The first iPhone joining through the invite uses the name chosen on that device. Another first device supplies a name when no profile name has been set. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id gives a new link for the same person while the invite is pending.",
+   "description": "Adds the person with their role (member when left out) and makes their invite at the account server. After acceptance the team can show the account profile name as a starting value. The first iPhone joining through the invite uses the name chosen on that device. Another first device supplies a name when no profile name has been set. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id gives a new link for the same person while the invite is pending.",
    "x-gates": [
     "own_name",
     "signin"
@@ -1697,7 +1697,7 @@
   },
   {
    "name": "person.join",
-   "summary": "Join the cluster as the invited person this device signed in as.",
+   "summary": "Join the team as the invited person this device signed in as.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -1705,7 +1705,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The person's name, one line of 1 to 64 characters. Required on a first iPhone joining through an invite, where it replaces any starting profile name. Another first device supplies it if the cluster has no profile name for the person. Rejoining after the invite is complete keeps the existing cluster name."
+      "description": "The person's name, one line of 1 to 64 characters. Required on a first iPhone joining through an invite, where it replaces any starting profile name. Another first device supplies it if the team has no profile name for the person. Rejoining after the invite is complete keeps the existing team name."
      }
     },
     {
@@ -1892,7 +1892,7 @@
   },
   {
    "name": "person.remove",
-   "summary": "Remove a person: their devices are revoked, their machines leave and they leave the cluster at the account server.",
+   "summary": "Remove a person: their devices are revoked, their machines leave and they leave the team at the account server.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -1943,7 +1943,7 @@
   },
   {
    "name": "person.leave",
-   "summary": "Leave the cluster yourself: as person.remove does to you, from a device that joined by your invite.",
+   "summary": "Leave the team yourself: as person.remove does to you, from a device that joined by your invite.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -1982,7 +1982,7 @@
   },
   {
    "name": "github.list",
-   "summary": "Each person's GitHub connection on each machine of the cluster, and the caller's own latest login.",
+   "summary": "Each person's GitHub connection on each machine of the team, and the caller's own latest login.",
    "paramStructure": "by-name",
    "params": [],
    "result": {
@@ -2015,7 +2015,7 @@
          },
          "machine_name": {
           "type": "string",
-          "description": "The machine's name (its device's); the node id when the cluster knows no such node."
+          "description": "The machine's name (its device's); the node id when the team knows no such node."
          }
         },
         "required": [
@@ -2088,7 +2088,7 @@
   },
   {
    "name": "github.connect",
-   "summary": "Connect your own GitHub account on this machine or another of the cluster: answers the device page and the one-time code to type there.",
+   "summary": "Connect your own GitHub account on this machine or another of the team: answers the device page and the one-time code to type there.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2169,7 +2169,7 @@
   },
   {
    "name": "github.disconnect",
-   "summary": "Forget your own GitHub connection on one machine of the cluster.",
+   "summary": "Forget your own GitHub connection on one machine of the team.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2552,7 +2552,7 @@
   },
   {
    "name": "workspace.move",
-   "summary": "Begin moving a workspace's project to another machine of the cluster, and answer at once with the move's action (the same row as workspaces.list last_action, state running; a resend of the same request_id answers that row and begins nothing). The move runs on in the daemon: its agents' new turns are held, it waits until none of them has a turn running (a turn is never cut), up to 10 minutes, closes each session at its prompt and lets it go from that machine, copies the project's folders with their worktrees and the worktrees' uncommitted changes to the same paths on the target, and sets the workspace's machine (workspaces.list machine). Its agents' next sessions start there, fresh from their handoffs; its old folders are removed once the workspace is no longer on the old machine. How it went is the action: its state ends done, failed (with said, the reason as the person reads it) or cancelled. A refusal before the first stage (the project's machine or the target offline, the target on another Handline version than the master's, the target already its machine, no folder to move) is stored on an action that has already failed and is answered like any other; an unknown workspace or machine, or a workspace that moves already, is the error alone. With wait true the call is answered only once the move ended, as it was before: with the move's sentence, or the refusal as the error. Git-ignored files of the worktrees (build output, installed packages) are not carried; the folders themselves are, whole. A folder's worktree setup (RepoSetup) does not move with it: a setup is kept for the machine it was set on. Owner only.",
+   "summary": "Begin moving a workspace's project to another machine of the team, and answer at once with the move's action (the same row as workspaces.list last_action, state running; a resend of the same request_id answers that row and begins nothing). The move runs on in the daemon: its agents' new turns are held, it waits until none of them has a turn running (a turn is never cut), up to 10 minutes, closes each session at its prompt and lets it go from that machine, copies the project's folders with their worktrees and the worktrees' uncommitted changes to the same paths on the target, and sets the workspace's machine (workspaces.list machine). Its agents' next sessions start there, fresh from their handoffs; its old folders are removed once the workspace is no longer on the old machine. How it went is the action: its state ends done, failed (with said, the reason as the person reads it) or cancelled. A refusal before the first stage (the project's machine or the target offline, the target on another Handline version than the master's, the target already its machine, no folder to move) is stored on an action that has already failed and is answered like any other; an unknown workspace or machine, or a workspace that moves already, is the error alone. With wait true the call is answered only once the move ended, as it was before: with the move's sentence, or the refusal as the error. Git-ignored files of the worktrees (build output, installed packages) are not carried; the folders themselves are, whole. A folder's worktree setup (RepoSetup) does not move with it: a setup is kept for the machine it was set on. Owner only.",
    "paramStructure": "by-name",
    "params": [
     {

@@ -948,7 +948,7 @@ export type RequestsView = {
 
 /** requests.view's counts. */
 export type RequestsCounts = {
-  /** The length of turn: what waits on the founder, the count every badge shows (for_you's count is the same number). The sidebar, the Town board, the daily report and the dock badge all show this number, summed over clusters. */
+  /** The length of turn: what waits on the founder, the count every badge shows (for_you's count is the same number). The sidebar, the Town board, the daily report and the dock badge all show this number, summed over teams. */
   turn: number;
   /** turn counted by RequestsViewRow.need, every need present (0 when none), in the order a summary names them. */
   by: {

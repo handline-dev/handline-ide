@@ -1,6 +1,6 @@
 # Moving a workspace to another machine
 
-`workspace.move` puts a workspace's project at the same paths on another machine of the cluster and sets `workspaces.machine`, so its
+`workspace.move` puts a workspace's project at the same paths on another machine of the team and sets `workspaces.machine`, so its
 agents' next sessions start there. This is how it stands as built; `go/internal/wsmove` is the code and
 `go/internal/projectdir/movematrix_test.go` the scenarios that check the copy.
 

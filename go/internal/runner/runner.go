@@ -591,9 +591,9 @@ func (r *Runner) retire(addr string, refusal error) {
 	open := len(r.sessions)
 	r.mu.Unlock()
 	if open > 0 {
-		r.cfg.Log("runner: %d session(s) here did not stop: this home stays in the cluster until they do", open)
+		r.cfg.Log("runner: %d session(s) here did not stop: this home stays in the team until they do", open)
 	} else if r.ownBoardAside() {
-		r.cfg.Log("runner: this home set its own board aside to join: it leaves the cluster and starts again on that board")
+		r.cfg.Log("runner: this home set its own board aside to join: it leaves the team and starts again on that board")
 		r.leftOnce.Do(func() { close(r.left) })
 	}
 }

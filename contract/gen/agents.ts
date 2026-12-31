@@ -111,7 +111,7 @@ export type AgentView = {
     /** Every task they wait on, each once; the first is task. Absent from a daemon that does not send it. */
     tasks?: {
       task: number;
-      /** The state a task's row draws: draft; waiting when any person's turn is on top, or an ask to the cluster's owner is open on it and no open blocker holds it; blocked when it was begun and something else holds it; else queued (behind its own blockers too) or doing. */
+      /** The state a task's row draws: draft; waiting when any person's turn is on top, or an ask to the team's owner is open on it and no open blocker holds it; blocked when it was begun and something else holds it; else queued (behind its own blockers too) or doing. */
       state: "draft" | "queued" | "doing" | "waiting" | "blocked";
       /** Who acts on it now, as holder says it. */
       acting: (AgentRef | PersonRef) | null;

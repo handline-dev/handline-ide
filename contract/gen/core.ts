@@ -234,7 +234,7 @@ export type DaemonStatus = {
   vendors?: VendorStatus[];
   /** Null when new work is not paused; absent on a daemon that does not serve it. */
   paused?: DaemonPause | null;
-  /** Why no new work starts anywhere in the cluster, null when it can: hold, new work is paused (daemon.pause). A waiting agent's status names the same reason. Absent on a daemon that does not serve it. */
+  /** Why no new work starts anywhere in the team, null when it can: hold, new work is paused (daemon.pause). A waiting agent's status names the same reason. Absent on a daemon that does not serve it. */
   starts_held?: "hold" | null;
   /** Absent on a daemon that does not serve it. */
   health?: DaemonHealth;
@@ -393,7 +393,7 @@ export type Capabilities = {
   cluster?: Cluster;
 };
 
-/** The cluster this daemon is the master of: its name (cluster_name) and how many machines it has, the master's own and those lent on Run or Pause, as node.status lists them. */
+/** The team this daemon is the master of: its name (cluster_name) and how many machines it has, the master's own and those lent on Run or Pause, as node.status lists them. */
 export type Cluster = {
   name: string;
   machines: number;
@@ -834,7 +834,7 @@ export type SettingItem = {
   surface?: boolean;
   /** The value in force at this scope: its own, or what it follows. */
   value: unknown;
-  /** What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster the built-in, for a device the one its Mac app's build reads; null for none (a value that follows another setting, or a device with no Mac app open). */
+  /** What it stands at with no value of its own here: for an agent or a workspace the team's value, for the team the built-in, for a device the one its Mac app's build reads; null for none (a value that follows another setting, or a device with no Mac app open). */
   default: unknown;
   /** It has a value of its own here that is not the default: Changed, which Reset undoes. */
   differs: boolean;
@@ -842,14 +842,14 @@ export type SettingItem = {
   changed_by: unknown;
   /** When, unix seconds; null with changed_by. */
   changed_at: unknown;
-  /** For a cluster value of a setting an agent or a workspace also keeps: the agents' keys (a rule: the workspaces' names) whose own value differs. Absent otherwise. */
+  /** For a team value of a setting an agent or a workspace also keeps: the agents' keys (a rule: the workspaces' names) whose own value differs. Absent otherwise. */
   differ?: string[];
 };
 
 /** Every setting kept at one scope, in the order screens list them. */
 export type SettingsList = {
   scope: "cluster" | "workspace" | "agent" | "device" | "account" | "person";
-  /** The agent's key, the workspace's id, the device's node id, the account's name, the person's key; empty for the cluster. */
+  /** The agent's key, the workspace's id, the device's node id, the account's name, the person's key; empty for the team. */
   target: string;
   settings: SettingItem[];
 };
@@ -1421,7 +1421,7 @@ export interface CoreMethods {
   person?: string;
 }; result: SettingsList };
   "setting.set": { params: {
-  /** A setting's key, or env.<NAME> for an environment variable (a shell name; HANDLINE_* is Handline's own; a value with no NUL): a value sets it, reset takes this scope's value away. A cluster reset removes it where no narrower scope sets it. An agent's change takes the founder's OK, as every setting's does. */
+  /** A setting's key, or env.<NAME> for an environment variable (a shell name; HANDLINE_* is Handline's own; a value with no NUL): a value sets it, reset takes this scope's value away. A team reset removes it where no narrower scope sets it. An agent's change takes the founder's OK, as every setting's does. */
   key: SettingKey;
   /** An agent's own values. */
   agent?: Who;
@@ -1435,7 +1435,7 @@ export interface CoreMethods {
   person?: string;
   /** The new value, of the setting's kind. Required unless reset. */
   value?: unknown;
-  /** Back to the default at this scope: an agent's or a workspace's own value goes and it follows the cluster's; the cluster's goes back to the built-in. repo and cluster_name have none (bad_request). */
+  /** Back to the default at this scope: an agent's or a workspace's own value goes and it follows the team's; the team's goes back to the built-in. repo and cluster_name have none (bad_request). */
   reset?: boolean;
   request_id: RequestId;
 }; result: Accepted };
@@ -1449,7 +1449,7 @@ export interface CoreMethods {
       /** The environment variable a session gets it as. */
       name: string;
       scope: "cluster" | "workspace" | "agent";
-      /** The agent's key or the workspace's name; empty for the cluster. */
+      /** The agent's key or the workspace's name; empty for the team. */
       target: string;
       /** Kept for runs only: no session gets it, a run proposal names it. */
       runs_only: boolean;

@@ -197,7 +197,7 @@ export type ProposalArgs = {
   members?: string[];
   /** team: repo by member. */
   repos?: { [key: string]: string };
-  /** settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the cluster); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what setting.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the cluster), sandbox the one entry its Allow allows, once for the asking agent's next session or always for its workspace (proposal.decide grant). */
+  /** settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the team); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what setting.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the team), sandbox the one entry its Allow allows, once for the asking agent's next session or always for its workspace (proposal.decide grant). */
   sets?: { [key: string]: string };
   /** settings: keys to put back to their default at the scope, so the wider scope's value applies; the card shows the default each falls back to. A key in sets too, one with no default (repo, cluster_name) or one at its default already is refused. */
   resets?: string[];
@@ -219,7 +219,7 @@ export type ProposalArgs = {
   command?: string;
   /** run: the folder it runs in; it must be a directory when proposed. A relative one is taken from the agent's worktree; kept absolute. */
   cwd?: string;
-  /** run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the cluster; the command gets each in its environment, read at the start. One not kept so is bad_request, naming the hl propose secret that asks for it. secret: the names to add, each a valid secret name (as secret.set's), at most 20 with files, remove, to_runs and to_env; a name once among them. */
+  /** run: the names of secrets the founder keeps for runs only (secret.set runs_only) for the agent, its workspace or the team; the command gets each in its environment, read at the start. One not kept so is bad_request, naming the hl propose secret that asks for it. secret: the names to add, each a valid secret name (as secret.set's), at most 20 with files, remove, to_runs and to_env; a name once among them. */
   secrets?: string[];
   /** secret: names whose value is a file (the card offers Choose file); each is asked too, named in secrets or not. */
   files?: string[];
@@ -249,7 +249,7 @@ export type Person = {
   role: "owner" | "member";
   /** The owner removed them (person.remove): kept so their past words still name them, with no device and no login. */
   removed: boolean;
-  /** The person's progress through joining: invited while no acceptance is known (including expired links), accepted once they accepted the invite and their first device has yet to join, joined once in the cluster. Absent for removed people and on older daemons. */
+  /** The person's progress through joining: invited while no acceptance is known (including expired links), accepted once they accepted the invite and their first device has yet to join, joined once in the team. Absent for removed people and on older daemons. */
   join_state?: "invited" | "accepted" | "joined";
   /** The invite's original expiry while the person is invited or accepted. The link is spent once accepted. null once joined and for a person added before. */
   invited_until: Timestamp | null;
@@ -274,7 +274,7 @@ export type Person = {
     /** IDs of the tasks the reader asked for that wait on this person. */
     on_them: number[];
   };
-  /** Whether the person has the app open now: true while any of their devices holds a connection to this cluster, or for the owner the app on the main computer its local one. Kept in memory only; false for a removed person. */
+  /** Whether the person has the app open now: true while any of their devices holds a connection to this team, or for the owner the app on the main computer its local one. Kept in memory only; false for a removed person. */
   here: boolean;
   /** Where they are while here: the workspace whose office their most recently reporting connection has open (presence.office), "phone" when only their phones are connected and none reported one, null otherwise. */
   office: WorkspaceRef | "phone" | null;
@@ -433,7 +433,7 @@ export interface TeamMethods {
     accepted: true;
     /** The invited person's key in people.list. Once they accept, the row can show their account profile name before a device joins. */
     person: PersonRef;
-    /** The invite link, https://handline.dev/join/<ticket>, with the inviter's name, the cluster's name and, for an account server that is not Handline's own, its address (as) in the fragment. It works once, until expires_at. */
+    /** The invite link, https://handline.dev/join/<ticket>, with the inviter's name, the team's name and, for an account server that is not Handline's own, its address (as) in the fragment. It works once, until expires_at. */
     link: string;
     expires_at: Timestamp;
   } };
@@ -454,7 +454,7 @@ export interface TeamMethods {
     accepted: true;
   } };
   "person.join": { params: {
-  /** The person's name, one line of 1 to 64 characters. Required on a first iPhone joining through an invite, where it replaces any starting profile name. Another first device supplies it if the cluster has no profile name for the person. Rejoining after the invite is complete keeps the existing cluster name. */
+  /** The person's name, one line of 1 to 64 characters. Required on a first iPhone joining through an invite, where it replaces any starting profile name. Another first device supplies it if the team has no profile name for the person. Rejoining after the invite is complete keeps the existing team name. */
   name?: string;
   /** The sign-in's email: only its local part is read, for a handle when the name has no ASCII letter, and it is not kept. */
   email?: string;
@@ -503,7 +503,7 @@ export interface TeamMethods {
       name: string;
       /** The node id of the machine it is connected on: a runner's as its heartbeat names it. */
       machine: NodeRef;
-      /** The machine's name (its device's); the node id when the cluster knows no such node. */
+      /** The machine's name (its device's); the node id when the team knows no such node. */
       machine_name: string;
     }[];
     /** The caller's last GitHub connection (kind github) that is not dismissed: it says how the connection ended after a restart of Handline, which login (a login of memory) does not. */

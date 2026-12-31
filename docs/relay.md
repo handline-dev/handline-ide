@@ -1,7 +1,7 @@
 # The relay
 
 A device and its main computer reach each other through the relay when no direct path works. The relay passes the
-devices' own encrypted messages between the devices of one cluster and keeps nothing of them; it reads only a
+devices' own encrypted messages between the devices of one team and keeps nothing of them; it reads only a
 frame's header. The wire below is the same on any host: moving the relay changes only its address for the daemon
 and the app.
 
@@ -14,7 +14,7 @@ and the app.
   the same `device` replaces the first, which is closed with code `4000`. A phone or a machine that changes network
   simply connects again.
 - The connection lasts while its token does: the first frame after the token's `exp` closes it with code `4001`,
-  and the device connects again with a new token. A cluster the account server does not know gets `401`.
+  and the device connects again with a new token. A team the account server does not know gets `401`.
 - When the account server removes a device (or a person, which ends their devices), the relay closes that device's
   connection at once with code `4003` and answers a connect with its id `403 {"error": "removed"}` until the longest token it could
   hold has ended (24 h). The other devices are not touched. A new allowance reaches the open connections the same way.
@@ -26,7 +26,7 @@ Binary messages carry the devices' traffic. A frame is one byte `n` (1 to 255), 
 
 - Sent: the id is the device the frame goes to.
 - Received: the id is the device the frame came from.
-- An owner machine (`role` `owner`) may send to any device of its cluster; any other device (`device` or `guest`)
+- An owner machine (`role` `owner`) may send to any device of its team; any other device (`device` or `guest`)
   to the owner machines only.
 - A frame's payload is at most 69,632 bytes. The devices' largest transport message is 65,548 bytes (the phone too: its link is the same Go code), so they never reach it.
 
@@ -42,7 +42,7 @@ Text messages come from the relay only, as JSON; a device sends none.
 
 ## Rate and allowance
 
-The relay counts the payload bytes of every frame it passes for the cluster owner's account and adds them to the
+The relay counts the payload bytes of every frame it passes for the team owner's account and adds them to the
 account's day in the account server's store, once 64 KiB or 10 seconds have built up and when a device leaves. The
 count is kept in the relay's own storage every 8 KiB, so at most that much goes uncounted when an idle relay is
 unloaded. Two limits, both settings of the relay:
@@ -58,7 +58,7 @@ app, a phone) opens a session with its main computer, and streams inside the ses
 main computer's door would (HTTP, `/rpc` as a WebSocket). The Go side is `go/internal/relay`.
 
 - **Keys:** every machine and app has a static X25519 key, kept in the protected store's `relay-keys` folder, which no
-  agent session reads, and a machine also an ML-KEM-768 key (a 64-byte seed beside it); the iPhone app keeps its X25519 key per cluster in the Keychain. The X25519 public key is `enc_pub` at the account server. The pairing link's `nk` is the main
+  agent session reads, and a machine also an ML-KEM-768 key (a 64-byte seed beside it); the iPhone app keeps its X25519 key per team in the Keychain. The X25519 public key is `enc_pub` at the account server. The pairing link's `nk` is the main
   computer's *master key*: its X25519 public key, then the SHA-256 of its ML-KEM encapsulation key (64 bytes, base64url), so the QR stays small.
   A joined device is given its main computer's master key and the plain X25519 key (32 bytes) of every owner machine the main
   computer paired (never one the account server lists that it did not pair), so it reaches a main computer that moved with no new pairing.
@@ -106,7 +106,7 @@ on pion/ice and quic-go.
   STUN servers (Cloudflare's, Google's) see. No TURN: with no path, the link stays on the relay.
 - **Offers:** the runner opens `/direct` on the main computer's relay door with its device token (`Authorization: Bearer`), inside
   the session above, and sends its offer as JSON: ICE's credentials, its addresses, and the SHA-256 of a certificate it made for this
-  one path. The main computer answers its own. A device that is not a machine of the cluster is refused.
+  one path. The main computer answers its own. A device that is not a machine of the team is refused.
 - **Streams:** QUIC over the path ICE found, the runner the client. Each end accepts only the certificate whose hash the other's offer
   named, so the path is as trusted as the relay session the offers crossed. Each QUIC stream carries what a TCP connection to the
   main computer's door would.

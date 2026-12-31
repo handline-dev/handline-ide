@@ -135,7 +135,7 @@ func (r *Runner) keepCluster(raw any) {
 	token := r.cfg.Master.Token
 	r.mu.Unlock()
 	if _, err := joined.Update(r.cfg.Home, token, func(m *joined.Master) { m.Cluster = name }); err != nil {
-		r.cfg.Log("runner: the cluster's name was not kept: %v", err)
+		r.cfg.Log("runner: the team's name was not kept: %v", err)
 	}
 }
 

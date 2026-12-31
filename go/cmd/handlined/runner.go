@@ -141,7 +141,7 @@ func runRunner(home, accounts, dbFile, sock, claude, listen string, m joined.Mas
 	if left {
 		exe, _ = paths.Getenv(installedExe) // off the master's build it took, back to the one installed
 		if err := runner.Leave(home, exe); err != nil {
-			log.Fatalf("handlined: the cluster that removed this machine is not all dropped from this home: %v", err)
+			log.Fatalf("handlined: the team that removed this machine is not all dropped from this home: %v", err)
 		}
 	}
 	single.Release() // before the start again, which takes it as master

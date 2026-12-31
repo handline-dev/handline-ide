@@ -2142,7 +2142,7 @@
         "type": "null"
        }
       ],
-      "description": "Why no new work starts anywhere in the cluster, null when it can: hold, new work is paused (daemon.pause). A waiting agent's status names the same reason. Absent on a daemon that does not serve it."
+      "description": "Why no new work starts anywhere in the team, null when it can: hold, new work is paused (daemon.pause). A waiting agent's status names the same reason. Absent on a daemon that does not serve it."
      },
      "health": {
       "$ref": "#/components/schemas/DaemonHealth",
@@ -2718,7 +2718,7 @@
    },
    "Cluster": {
     "type": "object",
-    "description": "The cluster this daemon is the master of: its name (cluster_name) and how many machines it has, the master's own and those lent on Run or Pause, as node.status lists them.",
+    "description": "The team this daemon is the master of: its name (cluster_name) and how many machines it has, the master's own and those lent on Run or Pause, as node.status lists them.",
     "properties": {
      "name": {
       "type": "string"
@@ -3974,7 +3974,7 @@
       "description": "The value in force at this scope: its own, or what it follows."
      },
      "default": {
-      "description": "What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster the built-in, for a device the one its Mac app's build reads; null for none (a value that follows another setting, or a device with no Mac app open)."
+      "description": "What it stands at with no value of its own here: for an agent or a workspace the team's value, for the team the built-in, for a device the one its Mac app's build reads; null for none (a value that follows another setting, or a device with no Mac app open)."
      },
      "differs": {
       "type": "boolean",
@@ -3999,7 +3999,7 @@
       "items": {
        "type": "string"
       },
-      "description": "For a cluster value of a setting an agent or a workspace also keeps: the agents' keys (a rule: the workspaces' names) whose own value differs. Absent otherwise."
+      "description": "For a team value of a setting an agent or a workspace also keeps: the agents' keys (a rule: the workspaces' names) whose own value differs. Absent otherwise."
      }
     },
     "required": [
@@ -4034,7 +4034,7 @@
      },
      "target": {
       "type": "string",
-      "description": "The agent's key, the workspace's id, the device's node id, the account's name, the person's key; empty for the cluster."
+      "description": "The agent's key, the workspace's id, the device's node id, the account's name, the person's key; empty for the team."
      },
      "settings": {
       "type": "array",
@@ -6509,7 +6509,7 @@
   },
   {
    "name": "settings.list",
-   "summary": "Every setting at one scope (the cluster with no scope named, or one agent, workspace or device): the registry the screens, hl and search read. The environment variables in force there follow, group Environment, key env.<NAME>, by name: each session of an agent is given them at launch, the narrowest of the cluster, its workspace and the agent (for a helper, the agent it is a seat of) winning, unless Handline sets that variable itself. Name at most one of agent, workspace and device; two is bad_request.",
+   "summary": "Every setting at one scope (the team with no scope named, or one agent, workspace or device): the registry the screens, hl and search read. The environment variables in force there follow, group Environment, key env.<NAME>, by name: each session of an agent is given them at launch, the narrowest of the team, its workspace and the agent (for a helper, the agent it is a seat of) winning, unless Handline sets that variable itself. Name at most one of agent, workspace and device; two is bad_request.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6591,7 +6591,7 @@
      "schema": {
       "type": "string",
       "x-setting-key": true,
-      "description": "A setting's key, or env.<NAME> for an environment variable (a shell name; HANDLINE_* is Handline's own; a value with no NUL): a value sets it, reset takes this scope's value away. A cluster reset removes it where no narrower scope sets it. An agent's change takes the founder's OK, as every setting's does."
+      "description": "A setting's key, or env.<NAME> for an environment variable (a shell name; HANDLINE_* is Handline's own; a value with no NUL): a value sets it, reset takes this scope's value away. A team reset removes it where no narrower scope sets it. An agent's change takes the founder's OK, as every setting's does."
      }
     },
     {
@@ -6646,7 +6646,7 @@
      "required": false,
      "schema": {
       "type": "boolean",
-      "description": "Back to the default at this scope: an agent's or a workspace's own value goes and it follows the cluster's; the cluster's goes back to the built-in. repo and cluster_name have none (bad_request)."
+      "description": "Back to the default at this scope: an agent's or a workspace's own value goes and it follows the team's; the team's goes back to the built-in. repo and cluster_name have none (bad_request)."
      }
     },
     {
@@ -6695,7 +6695,7 @@
   },
   {
    "name": "secrets.list",
-   "summary": "The founder's secrets by name, never a value: with agent, those its sessions are given (the narrowest of the cluster, its workspace and the agent for each name; a helper's are its agent's), then those its run proposals may name (runs_only); with workspace, the workspace's and the cluster's; with neither, every one kept.",
+   "summary": "The founder's secrets by name, never a value: with agent, those its sessions are given (the narrowest of the team, its workspace and the agent for each name; a helper's are its agent's), then those its run proposals may name (runs_only); with workspace, the workspace's and the team's; with neither, every one kept.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6739,7 +6739,7 @@
          },
          "target": {
           "type": "string",
-          "description": "The agent's key or the workspace's name; empty for the cluster."
+          "description": "The agent's key or the workspace's name; empty for the team."
          },
          "runs_only": {
           "type": "boolean",
@@ -6788,7 +6788,7 @@
   },
   {
    "name": "secret.set",
-   "summary": "Keep a secret the founder put in: the cluster's with no scope named, a workspace's or an agent's (one set on a helper is its agent's). One of the same name and scope is replaced. Each session launched after it gets it in its environment, unless Handline sets that variable itself; one running gets it at its next start. With runs_only, no session gets it: only the command of a run proposal that names it, once the founder approves.",
+   "summary": "Keep a secret the founder put in: the team's with no scope named, a workspace's or an agent's (one set on a helper is its agent's). One of the same name and scope is replaced. Each session launched after it gets it in its environment, unless Handline sets that variable itself; one running gets it at its next start. With runs_only, no session gets it: only the command of a run proposal that names it, once the founder approves.",
    "paramStructure": "by-name",
    "params": [
     {

@@ -123,7 +123,7 @@ func main() {
 	serveFDs := flag.String("serve-fds", "", "comma-separated file descriptors of connections already open (socketpairs "+
 		"made by the parent, for a run where no socket can be bound); each is served and no socket file is made")
 	web := flag.String("web", "", "the built web UI to serve on the listener's own origin; empty serves none")
-	addressesHome := flag.String("addresses-home", "", "the home whose network_addresses the network listener serves, when not -home's (a cluster engine follows its Mac's own daemon)")
+	addressesHome := flag.String("addresses-home", "", "the home whose network_addresses the network listener serves, when not -home's (a team engine follows its Mac's own daemon)")
 	advertise := flag.String("advertise", "", "the host:port a pairing code names, when it differs from -listen (a host name, or a proxy in front)")
 	serveNetFDs := flag.String("serve-net-fds", "", "like -serve-fds, but each connection is served as one of the network listener's "+
 		"(past TLS), so it is unpaired until a device token says otherwise; needs -listen")

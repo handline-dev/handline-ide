@@ -1,6 +1,6 @@
 # The account server
 
-The account server knows accounts, their clusters, devices and plans, sells relay tokens, and passes a phone's notices
+The account server knows accounts, their teams, devices and plans, sells relay tokens, and passes a phone's notices
 to Apple. Nothing of the work passes it in the clear: devices talk end to end through the relay, and a notice is sealed
 for its phone. It runs as a Cloudflare Worker with D1 from the private
 server repository; the daemon, the app and the relay are built against this page.
@@ -10,7 +10,7 @@ server repository; the daemon, the app and the relay are built against this page
 - A device call carries `Authorization: Bearer <device key>`; a missing or removed key gets `401 unauthorized`.
 - Times are unix seconds.
 
-For AI logins on a Mac with several cluster engines, the main computer tells each runner the ownership key of its own
+For AI logins on a Mac with several team engines, the main computer tells each runner the ownership key of its own
 Handline account. The key is a SHA-256 digest of the lower-cased sign-in email. The runner keeps the key locally for its
 next start, when it compares it with the Mac's own account key. This comparison uses the digest alone and stores no AI
 login on the account server.
@@ -19,20 +19,20 @@ login on the account server.
 
 - Accounts: the email, and for each provider (`google` or `github`) its id for the person. The name is kept empty
   and the provider's tokens are dropped.
-- Clusters and the account that owns each.
-- Devices: id, cluster, kind (`desktop` or `phone`), whether it is an owner machine, created, last seen, a SHA-256
+- Teams and the account that owns each.
+- Devices: id, team, kind (`desktop` or `phone`), whether it is an owner machine, created, last seen, a SHA-256
   of its device key, its public encryption key (X25519, 32 bytes, base64url), and the invited person it is bound to
   (empty for the owner's devices).
 - Account keys: a SHA-256 hash and the account it signs in, until the key is revoked or the account is deleted.
-- Memberships: a person of a cluster other than its owner, by the cluster's own key for that person (the daemon's
+- Memberships: a person of a team other than its owner, by the team's own key for that person (the daemon's
   person id, at most 64 of `A-Z a-z 0-9 _ -`) and the account that signed in with their invite. An account may own
-  one cluster and be a member of others; a cluster has each person and each account once.
-- Join tickets: a hash, the cluster, 15 minutes.
-- Person invites: a hash, the cluster, the person key, and an expiry (the server's `INVITE_SECONDS`, 7 days).
+  one team and be a member of others; a team has each person and each account once.
+- Join tickets: a hash, the team, 15 minutes.
+- Person invites: a hash, the team, the person key, and an expiry (the server's `INVITE_SECONDS`, 7 days).
   An accepted invite also keeps the account that accepted it until the invite ends. The daily cron deletes expired invites.
 - Plans: state, renewal date and the Stripe subscription behind it. Nothing else of a payment.
 - Relayed bytes per account per day.
-- Device days (`device_days`): account, cluster, device, device kind, day, connects, seconds connected, relayed payload
+- Device days (`device_days`): account, team, device, device kind, day, connects, seconds connected, relayed payload
   bytes, and country (the edge's `request.cf.country`). One row per device per day; no content. Kept `USE_KEEP_DAYS` days
   (365), a var of the account Worker.
 - IPs seen (`ip_seen`): account, device or the sign-in, IP (`CF-Connecting-IP`), kind (`relay` or `signin`), day. One row
@@ -42,7 +42,7 @@ login on the account server.
   (3 minutes), a device code (15 minutes).
 
 A daily cron run of the account Worker deletes device days and IPs past their periods; both go with the account
-(`ON DELETE CASCADE`). No person, device or cluster names, no IP beyond `ip_seen`, no work, no code, no model account, and nothing of a notice: not the
+(`ON DELETE CASCADE`). No person, device or team names, no IP beyond `ip_seen`, no work, no code, no model account, and nothing of a notice: not the
 phone's push address, nor what was sent or when.
 
 ## Sign-in
@@ -50,12 +50,12 @@ phone's push address, nor what was sent or when.
 Google or GitHub only; no passwords. Sign-in runs on better-auth; the providers call back to
 `https://<host>/auth/callback/{google|github}`. An account needs a verified email. A token call without
 `app` or `invite` signs the main computer in as an owner machine or adds a phone as a device. This call creates
-the account's own cluster if it does not yet exist.
+the account's own team if it does not yet exist.
 
 ### Accept a person invite in the browser
 
 The invite page at `https://handline.dev/join/<ticket>` accepts the invite before any app opens.
-The inviter's and cluster's names ride in the original link's fragment. The page keeps them in session storage
+The inviter's and team's names ride in the original link's fragment. The page keeps them in session storage
 across the provider redirect.
 
 - `GET /v1/browser` with browser credentials answers `{"email","provider"}` for a live browser session, or
@@ -66,13 +66,13 @@ across the provider redirect.
   sign-in, a short-lived HttpOnly cookie carries the ticket to the callback.
 - One atomic write creates the membership and marks the invite used by the account, without creating a device.
   A refusal leaves the invite unchanged. While the invite is live, the same account can accept it again
-  successfully. An account that owns the cluster or is in it as another person cannot accept it.
+  successfully. An account that owns the team or is in it as another person cannot accept it.
 - The browser returns to `https://handline.dev/join/<ticket>#joined=<cluster id>&email=<email>&provider=<provider>`
   or `https://handline.dev/join/<ticket>#failed=<code>`. Both fragments include `as=<account server origin>` so
   the page can retry against the same server. Fragment values are URL-encoded. The failure codes are
   `invite_used`, `invite_ended`, `already_member`, `cancelled`, `signin_failed`, and `suspended`.
 - The page opens the Mac app with `handline://team/<cluster id>#name=<team name>`. The app uses its Handline
-  account and the cluster id from the link. On a phone, the invite can still go to the phone app for redemption.
+  account and the team id from the link. On a phone, the invite can still go to the phone app for redemption.
 
 ### Sign in to the Mac app
 
@@ -82,28 +82,28 @@ across the provider redirect.
    one-time code and the original state.
 2. `POST /v1/signin/token` with `{"code","code_verifier","app":true}` answers
    `{"account":{"id","email","provider"},"account_key":"hla_…","clusters":[{"id","owner","person"}]}`.
-   `person` is null for the account's own cluster. The app keeps the account key in its protected store. This
-   sign-in does not make any devices or clusters. An unusable code or verifier answers `400 invalid_grant`.
-3. With `Authorization: Bearer <account key>`, `GET /v1/account` answers the account and clusters.
+   `person` is null for the account's own team. The app keeps the account key in its protected store. This
+   sign-in does not make any devices or teams. An unusable code or verifier answers `400 invalid_grant`.
+3. With `Authorization: Bearer <account key>`, `GET /v1/account` answers the account and teams.
    `DELETE /v1/account/key` revokes that key and answers `204`. A missing or revoked key answers
    `401 unauthorized`. Memberships are listed newest first. App sign-in and account-key calls for a suspended
    account answer `403 suspended`, except `DELETE /v1/account/key`, which still revokes the presented key
    without returning account data.
-4. The app opens the cluster named by the link. Without a link, it uses the newest membership, then its own
-   cluster if there are no memberships. If the account has no matching cluster, the app shows “No team on this account.” `POST /v1/clusters/<id>/devices` with the account key and `{"kind","enc_pub"}`
-   returns the device grant below. The account must belong to the cluster. A member's grant binds the device
+4. The app opens the team named by the link. Without a link, it uses the newest membership, then its own
+   team if there are no memberships. If the account has no matching team, the app shows “No team on this account.” `POST /v1/clusters/<id>/devices` with the account key and `{"kind","enc_pub"}`
+   returns the device grant below. The account must belong to the team. A member's grant binds the device
    to their person key. An owner signing in this way receives `owner:false, person:null` and an existing owner
    machine approves the new device separately. A person's first device can continue at once. A later device waits
-   for approval by one of that person's existing devices. An inaccessible cluster answers `404 not_found` and an
-   invalid body answers `400 invalid_request`. Repeating the same registration with the same account key, cluster,
+   for approval by one of that person's existing devices. An inaccessible team answers `404 not_found` and an
+   invalid body answers `400 invalid_request`. Repeating the same registration with the same account key, team,
    and `enc_pub` recovers the same device id and key while that device exists. The app keeps `enc_pub` across retries.
 
 ### Sign in with an invite on a phone or an older app
 
-A sign-in that carries `"invite"` in the token call joins the invited cluster: the account becomes the person's
-membership, its device is bound to that person, and no cluster of the account's own is made. The same atomic
+A sign-in that carries `"invite"` in the token call joins the invited team: the account becomes the person's
+membership, its device is bound to that person, and no team of the account's own is made. The same atomic
 write creates the device and records the successful use. The sign-in code is still spent if the call fails.
-An unknown, expired or used invite answers `400 invalid_invite`. The phone's QR pairing flow uses its existing tickets. An account that owns the cluster
+An unknown, expired or used invite answers `400 invalid_invite`. The phone's QR pairing flow uses its existing tickets. An account that owns the team
 or is in it as another person, or a person already bound to another account, gets `409 already_member`.
 
 ### A desktop with a browser (loopback, RFC 8252)
@@ -155,21 +155,21 @@ The device key is shown once and kept in the protected store. A used, expired or
 | `GET /v1/me` | any device | | `{"cluster", "device": {"id", "kind", "owner", "person"}}` |
 | `GET /v1/devices` | any device | | `{"devices": [{"id", "kind", "owner", "person", "created_at", "last_seen_at", "enc_pub"}]}` |
 | `POST /v1/devices` | owner | `{"kind", "owner", "enc_pub"}` | `201 {"id", "key"}` |
-| `DELETE /v1/devices/{id}` | owner | | `204`; `404 not_found` outside the cluster |
+| `DELETE /v1/devices/{id}` | owner | | `204`; `404 not_found` outside the team |
 | `POST /v1/tickets` | owner | | `201 {"ticket", "expires_at"}`, 15 minutes |
 | `POST /v1/tickets/redeem` | anyone with the ticket | `{"ticket"}` | `{"cluster", "token", "expires_at"}`; once, else `400 invalid_ticket` |
 | `POST /v1/invites` | owner | `{"person"}` | `201 {"ticket", "expires_at"}` |
 | `GET /v1/members` | owner | | `{"members": [{"person", "created_at", "email", "provider"}], "seats"}` |
-| `DELETE /v1/members/{person}` | owner | | `204`, and the person's devices and open invites in the cluster end; `404 not_found` when it has none |
-| `DELETE /v1/membership` | a member's device | | `204`: the person leaves, and their devices, this one too, and open invites in the cluster end; `403 forbidden` from an owner machine |
+| `DELETE /v1/members/{person}` | owner | | `204`, and the person's devices and open invites in the team end; `404 not_found` when it has none |
+| `DELETE /v1/membership` | a member's device | | `204`: the person leaves, and their devices, this one too, and open invites in the team end; `403 forbidden` from an owner machine |
 
 A member's `provider` is `google` or `github` when recorded by the accepting sign-in. For older memberships
 where the accepting provider could not be recovered, it is null.
 
 A call an owner machine alone may make gets `403 forbidden` from another device.
 
-`seats` is the number of members, the owner not counted: the quantity a cluster pays for. A person invite link
-carries its ticket, and the inviter's and the cluster's names ride only in the link's `#` fragment for the link page to
+`seats` is the number of members, the owner not counted: the quantity a team pays for. A person invite link
+carries its ticket, and the inviter's and the team's names ride only in the link's `#` fragment for the link page to
 show; the server never sees them.
 
 Joining a machine elsewhere: the main computer's join link carries a ticket. The joining machine redeems it for a guest
@@ -188,8 +188,8 @@ A token is three dot-separated parts: `v1.<payload>.<signature>`.
   `{"cluster": string, "device": string, "role": "owner"|"device"|"guest", "account"?: string, "kind"?: "desktop"|"phone", "allowance": integer, "exp": integer}`.
   `role` is `owner` for an owner machine, `device` for any other device, `guest` for a redeemed ticket (its
   `device` is `guest-<random>`). Tokens issued to devices include `account`, the device's account ID (which may
-  belong to a cluster member), and `kind`, the device's kind. Guest tokens omit both fields. `allowance` is the
-  relayed bytes a month the cluster owner's account may use, 0 for no limit. `exp` is unix seconds.
+  belong to a team member), and `kind`, the device's kind. Guest tokens omit both fields. `allowance` is the
+  relayed bytes a month the team owner's account may use, 0 for no limit. `exp` is unix seconds.
 - `signature`: base64url, no padding, of the Ed25519 signature over the ASCII bytes of `v1.<payload>`.
 
 A relay checks the signature with the public key alone and refuses a token whose `exp` has passed, so a relay on
@@ -197,7 +197,7 @@ any host checks the same token unchanged. A removed device's last token works un
 
 ## Allowance
 
-`GET /v1/usage` with a device key answers `{"month": "YYYY-MM", "bytes", "allowance", "over"}` for the cluster
+`GET /v1/usage` with a device key answers `{"month": "YYYY-MM", "bytes", "allowance", "over"}` for the team
 owner's account: `over` is true once this month's relayed bytes pass a non-zero allowance. The relay adds each account's bytes per
 day to the account server's store. The allowance without a
 plan and with an active one are settings of the server, 0 (no limit) until set.
@@ -209,7 +209,7 @@ and its customer portal cancels, changes the card and gives receipts.
 
 | Call | Who | Answer |
 |---|---|---|
-| `POST /v1/checkout` | owner | `{"url"}` of Stripe's Checkout for the cluster owner's account; `409 already_subscribed` with an active plan |
+| `POST /v1/checkout` | owner | `{"url"}` of Stripe's Checkout for the team owner's account; `409 already_subscribed` with an active plan |
 | `POST /v1/billing-portal` | owner | `{"url"}` of Stripe's customer portal; `404 no_plan` before any purchase |
 
 The app opens the url in the browser; Stripe sends the person back to a page of the server that says to go back to

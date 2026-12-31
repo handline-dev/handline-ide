@@ -410,7 +410,7 @@ export type SpendWeek = {
 /** The person's numbers per day, from what the daemon already records, oldest day first. */
 export type ReportNumbers = {
   days: NumbersDay[];
-  /** The cluster's machines set to work now. */
+  /** The team's machines set to work now. */
   working_machines: number;
 };
 

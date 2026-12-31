@@ -1672,7 +1672,7 @@
      },
      "working_machines": {
       "type": "integer",
-      "description": "The cluster's machines set to work now."
+      "description": "The team's machines set to work now."
      }
     },
     "required": [

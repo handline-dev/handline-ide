@@ -11,7 +11,7 @@ The app tells the person what waits on them, in one place, with one primary acti
   instead of reading it again.
 - **One count, one set of words:** the daemon counts the turn (`counts.turn`) and says what each row asks (`need`: approval,
   decision, question, permission, proposal, review). The sidebar, the Town board, the daily report, the tray and the dock badge
-  show that count summed over clusters, under the name Your turn (`apps/web/src/requests/words.ts`); the badge takes it from
+  show that count summed over teams, under the name Your turn (`apps/web/src/requests/words.ts`); the badge takes it from
   each `for_you` event.
 - **Usage:** each account's 5-hour and week gauges with their reset times, and the Outlook page's guess of when a week
   runs out at the pace so far (`stats.outlook`, `runs_out_in_seconds`).

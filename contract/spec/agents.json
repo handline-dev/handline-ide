@@ -386,7 +386,7 @@
               "waiting",
               "blocked"
              ],
-             "description": "The state a task's row draws: draft; waiting when any person's turn is on top, or an ask to the cluster's owner is open on it and no open blocker holds it; blocked when it was begun and something else holds it; else queued (behind its own blockers too) or doing."
+             "description": "The state a task's row draws: draft; waiting when any person's turn is on top, or an ask to the team's owner is open on it and no open blocker holds it; blocked when it was begun and something else holds it; else queued (behind its own blockers too) or doing."
             },
             "acting": {
              "oneOf": [

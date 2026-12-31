@@ -33,7 +33,7 @@ daemon sends it for the app to show.
    | Stopped              | it hit a fault and needs a look                                             | needs attention, stuck, failed              |
    | Idle                 | on, with nothing to do                                                      | on, resting, finished its turn              |
    | Asleep               | its prompt cache has ended, session closed or not; the next reply is slower | sleeping, parked                            |
-   | device               | a computer in the cluster; "this Mac" marks only the one in front           | machine, computer                           |
+   | device               | a computer in the team; "this Mac" marks only the one in front           | machine, computer                           |
    | Main                 | the device that holds the board; "the main computer" in a sentence          | master, main device                         |
    | workspace            | a team of agents and its folder; "office" only in Town's picture            | team, project, office board                 |
    | group                | a named set of a workspace's agents in the agent list                       | team                                        |
@@ -44,7 +44,7 @@ daemon sends it for the app to show.
    | assigned to          | the agent that does the task (the wire's `owner`)                           | owner, owned by                             |
    | asked by             | who opened the task                                                         | requester, creator                          |
    | Connect              | link a browser or phone to this Mac                                         | pair                                        |
-   | Remove               | take a device out of the cluster                                            | revoke                                      |
+   | Remove               | take a device out of the team                                            | revoke                                      |
    | Changes              | what an agent's work changed; the branch name only on hover                 | diff, the branch name                       |
    | Merged / Merged by   | work that reached the main line, and who puts it there                      | landed, land by                             |
    | Get from a link      | start a workspace from a repository's address                               | clone                                       |

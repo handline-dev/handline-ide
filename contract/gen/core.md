@@ -151,7 +151,7 @@ Timings, terminal host, trust folders, hooks installed.
 
 ### `settings.list`
 
-Every setting at one scope (the cluster with no scope named, or one agent, workspace or device): the registry the screens, hl and search read. The environment variables in force there follow, group Environment, key env.<NAME>, by name: each session of an agent is given them at launch, the narrowest of the cluster, its workspace and the agent (for a helper, the agent it is a seat of) winning, unless Handline sets that variable itself. Name at most one of agent, workspace and device; two is bad_request.
+Every setting at one scope (the team with no scope named, or one agent, workspace or device): the registry the screens, hl and search read. The environment variables in force there follow, group Environment, key env.<NAME>, by name: each session of an agent is given them at launch, the narrowest of the team, its workspace and the agent (for a helper, the agent it is a seat of) winning, unless Handline sets that variable itself. Name at most one of agent, workspace and device; two is bad_request.
 
 ### `setting.set`
 
@@ -159,11 +159,11 @@ Change one setting at one scope, or reset it to its default there, as settings.l
 
 ### `secrets.list`
 
-The founder's secrets by name, never a value: with agent, those its sessions are given (the narrowest of the cluster, its workspace and the agent for each name; a helper's are its agent's), then those its run proposals may name (runs_only); with workspace, the workspace's and the cluster's; with neither, every one kept. A secret is put in only through the app (secret.set): an agent lists the names, and asks the founder for one it lacks.
+The founder's secrets by name, never a value: with agent, those its sessions are given (the narrowest of the team, its workspace and the agent for each name; a helper's are its agent's), then those its run proposals may name (runs_only); with workspace, the workspace's and the team's; with neither, every one kept. A secret is put in only through the app (secret.set): an agent lists the names, and asks the founder for one it lacks.
 
 ### `secret.set`
 
-Keep a secret the founder put in: the cluster's with no scope named, a workspace's or an agent's (one set on a helper is its agent's). One of the same name and scope is replaced. Each session launched after it gets it in its environment, unless Handline sets that variable itself; one running gets it at its next start. With runs_only, no session gets it: only the command of a run proposal that names it, once the founder approves. The write keeps no reply for a retry: a retry sets it again.
+Keep a secret the founder put in: the team's with no scope named, a workspace's or an agent's (one set on a helper is its agent's). One of the same name and scope is replaced. Each session launched after it gets it in its environment, unless Handline sets that variable itself; one running gets it at its next start. With runs_only, no session gets it: only the command of a run proposal that names it, once the founder approves. The write keeps no reply for a retry: a retry sets it again.
 
 ### `secret.remove`
 

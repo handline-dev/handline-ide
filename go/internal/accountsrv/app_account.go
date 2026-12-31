@@ -157,7 +157,7 @@ func (c *Client) RegisterAppDevice(key, cluster, kind, publicKey string) (Grant,
 	err := c.call("POST", "/v1/clusters/"+url.PathEscape(cluster)+"/devices", key,
 		map[string]any{"kind": kind, "enc_pub": publicKey}, &out)
 	if err == nil && (out.Cluster != cluster || out.Device.ID == "" || out.Device.Key == "" || out.Device.Owner) {
-		err = errors.New("account server: incomplete cluster grant")
+		err = errors.New("account server: incomplete team grant")
 	}
 	return out, err
 }

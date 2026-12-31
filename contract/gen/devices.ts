@@ -172,7 +172,7 @@ export type Node = {
     /** The keys of the agents total counts, in key order. */
     keys: AgentRef[];
   } | null;
-  /** The version its Update (device.update) installs: the master's build on another machine that can take it, else the version its Mac app has ready; on the master's own the cluster's newest (newest). null when it runs the newest it can take. */
+  /** The version its Update (device.update) installs: the master's build on another machine that can take it, else the version its Mac app has ready; on the master's own the team's newest (newest). null when it runs the newest it can take. */
   update_to?: string | null;
   /** Its Mac app's update in progress, null when none runs. The app's own report when it gives one (app.state's update on the master's own, node.heartbeat's app.update on another). From the moment device.update is asked the machine is held as updating, phase preparing while the app says nothing, its fraction never below one said before in the hold, until it is heard on another daemon or app version than it ran (one that asked its app for a release: until daemon and app both run that release; an app not heard, as one quitting to install, does not). That hold also ends when the app reports an update in progress and then reports none on the same version, when the Update is refused and no other Update of the machine was accepted, or 20 minutes pass. A report counts only while the machine is online. */
   updating: AppUpdating | null;
@@ -325,7 +325,7 @@ export interface DevicesMethods {
   name: string;
   /** What the client is: ios, android, web, desktop, or mac or server for a machine that lends itself, kept as Device.kind. Any other value is kept as null, so a newer client still pairs. */
   kind?: string;
-  /** The machine's node id: required with kind mac or server, refused with any other. The device comes with that machine's node row, On. */
+  /** The machine's node id: required with kind mac or server, refused with any other. The device comes with that machine's node row. */
   node?: string;
   /** A one-way fingerprint of the machine's hardware id, the same for every home on it: with node, it finds the machine again when it joins from a new home. Ignored without node, and kept as none when it is not 1 to 64 letters, digits, - or _. */
   machine?: string;
@@ -335,7 +335,7 @@ export interface DevicesMethods {
 }; result: Accepted & {
     token: string;
     device: string;
-    /** The node the machine is in this cluster, which it takes as its node id: another than the one it sent when it joined again from a new home. Null for a device that is no machine. */
+    /** The node the machine is in this team, which it takes as its node id: another than the one it sent when it joined again from a new home. Null for a device that is no machine. */
     node?: unknown;
     /** For a machine, the ownership key of its person's Handline sign-in, or an empty string when unknown. The runner compares it with the Mac's own key to choose which local AI login folders to use. */
     login_owner?: string;
@@ -354,7 +354,7 @@ export interface DevicesMethods {
     signed_in: boolean;
     /** The account's email, on the machine that signed in. */
     email: unknown;
-    /** Whether this machine is an owner machine of the account's cluster, which keeps the master on the relay. */
+    /** Whether this machine is an owner machine of the account's team, which keeps the master on the relay. */
     owner: boolean;
     /** A sign-in waiting for the person: they open verify_url on any screen, check user_code and press Sign in. */
     pending: unknown;
@@ -369,7 +369,7 @@ export interface DevicesMethods {
     signed_in: boolean;
     /** The account's email, on the machine that signed in. */
     email: unknown;
-    /** Whether this machine is an owner machine of the account's cluster, which keeps the master on the relay. */
+    /** Whether this machine is an owner machine of the account's team, which keeps the master on the relay. */
     owner: boolean;
     /** A sign-in waiting for the person: they open verify_url on any screen, check user_code and press Sign in. */
     pending: unknown;
@@ -476,7 +476,7 @@ export interface DevicesMethods {
     };
     nodes: Node[];
     cluster: Cluster;
-    /** The newest Handline release in the cluster when newer than the master's build, '' otherwise: the one the master's Mac app's channel has (app.state) and the one each lent Mac online runs. The master's own Update installs it, and the master's app installs it by itself once no window is open there. */
+    /** The newest Handline release in the team when newer than the master's build, '' otherwise: the one the master's Mac app's channel has (app.state) and the one each lent Mac online runs. The master's own Update installs it, and the master's app installs it by itself once no window is open there. */
     newest: string;
   } };
   "node.sessions.stop": { params: {
@@ -567,7 +567,7 @@ export interface DevicesMethods {
   build_refused?: string;
   /** What each folder the master's last answer listed (folders) is cloned from, by folder: its origin's URL with any password cut and, but over ssh, the user too; '' for none another machine can reach. A folder git could not read is left out. The master keeps them on the workspace, and a move off this machine while it is offline clones from them. */
   origins?: { [key: string]: string };
-  /** The Mac app around this runner (a cluster engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses), own (its build's own), update (AppUpdating, absent when no update runs) and may_install (whether an update may start by itself now: its switch is on and no window is open; absent counts as true); channel and own '' for a build that reads no updates or an app that quit. */
+  /** The Mac app around this runner (a team engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses), own (its build's own), update (AppUpdating, absent when no update runs) and may_install (whether an update may start by itself now: its switch is on and no window is open; absent counts as true); channel and own '' for a build that reads no updates or an app that quit. */
   app?: { [key: string]: unknown };
   /** Each agent with detached jobs (hl detach) recorded on this machine: the answer names those no longer agents (forget_jobs). */
   jobs?: string[];
@@ -592,7 +592,7 @@ export interface DevicesMethods {
     forget_jobs?: string[];
     /** Whether the limit on cellular data holds on this machine (the cellular_limit setting): false, the runner pulls on cellular data and in Low Data Mode too, never over the relay. */
     cellular_limit?: boolean;
-    /** The cluster's name (SettingsValues.cluster_name), absent before it has one: the runner keeps it with its master, and the mark it leaves once the master no longer knows its device names it. */
+    /** The team's name (SettingsValues.cluster_name), absent before it has one: the runner keeps it with its master, and the mark it leaves once the master no longer knows its device names it. */
     cluster?: string;
     /** To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it; never one newer than the master's); install, when the app runs an older one: now (its row's Update, device.update), or idle (by itself once no agent turn runs there and its app allows it: may_install). The runner holds idle back as none while an agent turn runs there. The app starts again on it; sessions there go on. */
     app_update?: { [key: string]: unknown };
@@ -704,7 +704,7 @@ export interface DevicesMethods {
     /** The start of the first hour counted in the window; null when nothing was. */
     since: string | null;
     rows: {
-      /** The kind of device on the other end: another machine of the cluster, an app window (desktop or web), a phone, one that named no kind (or a connection before its hello); all is every kind together, its peak the cluster's own. */
+      /** The kind of device on the other end: another machine of the team, an app window (desktop or web), a phone, one that named no kind (or a connection before its hello); all is every kind together, its peak the team's own. */
       device: "computer" | "app" | "phone" | "other" | "all";
       /** screen: the live screens (screen_frame, a screen's attach, detach, input, take, close, act and status, webtab.*, and their answers) and the agents' web pages (/port, counted on both legs when another machine serves the page), which never cross the relay; rest: everything else, screen shots and pictures included. */
       traffic: "screen" | "rest";

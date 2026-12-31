@@ -711,7 +711,7 @@
         "type": "null"
        }
       ],
-      "description": "The version its Update (device.update) installs: the master's build on another machine that can take it, else the version its Mac app has ready; on the master's own the cluster's newest (newest). null when it runs the newest it can take."
+      "description": "The version its Update (device.update) installs: the master's build on another machine that can take it, else the version its Mac app has ready; on the master's own the team's newest (newest). null when it runs the newest it can take."
      },
      "updating": {
       "oneOf": [
@@ -1068,7 +1068,7 @@
     "ask_open",
     "attempt_limit"
    ],
-   "description": "Only on an unpaired relay connection proving the key of a desktop device registered to this cluster at the account server. The account's owner can ask, as can a member with a paired device already. One open ask per person. At most five starts in ten minutes per person. The ask ends after ten minutes, when this connection closes, or when the daemon stops. Use this same connection for device.ask_reveal and device.ask_wait. If the approval reply was lost before the new Mac said hello, the Mac can request approval again using the same node and key. A device that already said hello uses its paired token."
+   "description": "Only on an unpaired relay connection proving the key of a desktop device registered to this team at the account server. The account's owner can ask, as can a member with a paired device already. One open ask per person. At most five starts in ten minutes per person. The ask ends after ten minutes, when this connection closes, or when the daemon stops. Use this same connection for device.ask_reveal and device.ask_wait. If the approval reply was lost before the new Mac said hello, the Mac can request approval again using the same node and key. A device that already said hello uses its paired token."
   },
   {
    "name": "device.ask_reveal",
@@ -1471,7 +1471,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The machine's node id: required with kind mac or server, refused with any other. The device comes with that machine's node row, On."
+      "description": "The machine's node id: required with kind mac or server, refused with any other. The device comes with that machine's node row."
      }
     },
     {
@@ -1527,7 +1527,7 @@
           "string",
           "null"
          ],
-         "description": "The node the machine is in this cluster, which it takes as its node id: another than the one it sent when it joined again from a new home. Null for a device that is no machine."
+         "description": "The node the machine is in this team, which it takes as its node id: another than the one it sent when it joined again from a new home. Null for a device that is no machine."
         },
         "login_owner": {
          "type": "string",
@@ -1668,7 +1668,7 @@
       },
       "owner": {
        "type": "boolean",
-       "description": "Whether this machine is an owner machine of the account's cluster, which keeps the master on the relay."
+       "description": "Whether this machine is an owner machine of the account's team, which keeps the master on the relay."
       },
       "pending": {
        "type": [
@@ -1762,7 +1762,7 @@
       },
       "owner": {
        "type": "boolean",
-       "description": "Whether this machine is an owner machine of the account's cluster, which keeps the master on the relay."
+       "description": "Whether this machine is an owner machine of the account's team, which keeps the master on the relay."
       },
       "pending": {
        "type": [
@@ -1814,7 +1814,7 @@
    "x-gates": [
     "signin"
    ],
-   "description": "With code it finishes at once. Without, it answers pending (a device code the person approves on any screen) and the daemon polls the account server until it is approved, refused or expired; a device code in progress is answered again. Once signed in as an owner machine the master keeps a link to its cluster's relay and pairing links carry it (device.pair relay). The grant is kept where no agent reads it. A refusal from the account server is gate `signin`."
+   "description": "With code it finishes at once. Without, it answers pending (a device code the person approves on any screen) and the daemon polls the account server until it is approved, refused or expired; a device code in progress is answered again. Once signed in as an owner machine the master keeps a link to its team's relay and pairing links carry it (device.pair relay). The grant is kept where no agent reads it. A refusal from the account server is gate `signin`."
   },
   {
    "name": "signin.cancel",
@@ -2020,7 +2020,7 @@
   },
   {
    "name": "device.update",
-   "summary": "Update a machine of the cluster, the master's own included: a lent machine takes the master's build, a Mac app installs the version it has ready.",
+   "summary": "Update a machine of the team, the master's own included: a lent machine takes the master's build, a Mac app installs the version it has ready.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2135,7 +2135,7 @@
    "x-gates": [
     "app"
    ],
-   "description": "Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: ready is the newer version its channel has, found whether or not a window is open, and is the cluster's newest (node.status newest) and what every lent Mac is told (node.heartbeat's app_update newer); the master's own row's device.update calls app.update {version: ready} on that connection, which the app answers once it starts installing exactly that release (a failed install is its own update notice). It refuses when that release cannot be read or it reads no updates. The channel is the one the app reads and own its build's own. The team's update_channel (settings.list) is the master app's to follow: the first app that tells a channel gives it, and the daemon calls app.set_channel {channel} on that connection when the setting is set and when an app connects reading another, which the app answers with {channel} once it saved it."
+   "description": "Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: ready is the newer version its channel has, found whether or not a window is open, and is the team's newest (node.status newest) and what every lent Mac is told (node.heartbeat's app_update newer); the master's own row's device.update calls app.update {version: ready} on that connection, which the app answers once it starts installing exactly that release (a failed install is its own update notice). It refuses when that release cannot be read or it reads no updates. The channel is the one the app reads and own its build's own. The team's update_channel (settings.list) is the master app's to follow: the first app that tells a channel gives it, and the daemon calls app.set_channel {channel} on that connection when the setting is set and when an app connects reading another, which the app answers with {channel} once it saved it."
   },
   {
    "name": "device.share_asks",
@@ -2305,7 +2305,7 @@
   },
   {
    "name": "device.rename",
-   "summary": "Give one of the cluster's devices a new name: the one name the device list, node.status and every other read show for it.",
+   "summary": "Give one of the team's devices a new name: the one name the device list, node.status and every other read show for it.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2361,7 +2361,7 @@
     "network",
     "name"
    ],
-   "description": "Only an owner (gate `role`), for a device of their own (one paired before people had keys is the first owner's), gate `person`. A name another device of the cluster has, letters compared regardless of case, is refused, gate `name` (\"Another device is called <name>\"); a daemon with no network listener has no devices, gate `network`. A machine takes the computer's own name when it first joins; a rejoin and a restart keep the name it has. Sends device.changed."
+   "description": "Only an owner (gate `role`), for a device of their own (one paired before people had keys is the first owner's), gate `person`. A name another device of the team has, letters compared regardless of case, is refused, gate `name` (\"Another device is called <name>\"); a daemon with no network listener has no devices, gate `network`. A machine takes the computer's own name when it first joins; a rejoin and a restart keep the name it has. Sends device.changed."
   },
   {
    "name": "device.push_token",
@@ -2632,7 +2632,7 @@
       },
       "newest": {
        "type": "string",
-       "description": "The newest Handline release in the cluster when newer than the master's build, '' otherwise: the one the master's Mac app's channel has (app.state) and the one each lent Mac online runs. The master's own Update installs it, and the master's app installs it by itself once no window is open there."
+       "description": "The newest Handline release in the team when newer than the master's build, '' otherwise: the one the master's Mac app's channel has (app.state) and the one each lent Mac online runs. The master's own Update installs it, and the master's app installs it by itself once no window is open there."
       }
      },
      "required": [
@@ -2650,7 +2650,7 @@
     "feed": "nodes"
    },
    "x-since": 1,
-   "description": "Every machine of the cluster, the master's own first."
+   "description": "Every machine of the team, the master's own first."
   },
   {
    "name": "node.sessions.stop",
@@ -3171,7 +3171,7 @@
      "required": false,
      "schema": {
       "type": "object",
-      "description": "The Mac app around this runner (a cluster engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses), own (its build's own), update (AppUpdating, absent when no update runs) and may_install (whether an update may start by itself now: its switch is on and no window is open; absent counts as true); channel and own '' for a build that reads no updates or an app that quit."
+      "description": "The Mac app around this runner (a team engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses), own (its build's own), update (AppUpdating, absent when no update runs) and may_install (whether an update may start by itself now: its switch is on and no window is open; absent counts as true); channel and own '' for a build that reads no updates or an app that quit."
      }
     },
     {
@@ -3254,7 +3254,7 @@
       },
       "cluster": {
        "type": "string",
-       "description": "The cluster's name (SettingsValues.cluster_name), absent before it has one: the runner keeps it with its master, and the mark it leaves once the master no longer knows its device names it."
+       "description": "The team's name (SettingsValues.cluster_name), absent before it has one: the runner keeps it with its master, and the mark it leaves once the master no longer knows its device names it."
       },
       "app_update": {
        "type": "object",
@@ -3975,7 +3975,7 @@
            "other",
            "all"
           ],
-          "description": "The kind of device on the other end: another machine of the cluster, an app window (desktop or web), a phone, one that named no kind (or a connection before its hello); all is every kind together, its peak the cluster's own."
+          "description": "The kind of device on the other end: another machine of the team, an app window (desktop or web), a phone, one that named no kind (or a connection before its hello); all is every kind together, its peak the team's own."
          },
          "traffic": {
           "type": "string",
@@ -4040,7 +4040,7 @@
   },
   {
    "name": "data.status",
-   "summary": "Where the cluster's data is held: the tasks and chats copy on each machine that keeps one, and per workspace the machine and, for each folder, the GitHub repo of its code. Read only.",
+   "summary": "Where the team's data is held: the tasks and chats copy on each machine that keeps one, and per workspace the machine and, for each folder, the GitHub repo of its code. Read only.",
    "paramStructure": "by-name",
    "params": [],
    "result": {
