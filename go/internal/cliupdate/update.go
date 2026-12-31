@@ -2,6 +2,8 @@ package cliupdate
 
 import (
 	"context"
+	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -110,21 +112,25 @@ func needsPassword(out string) bool {
 }
 
 // execRun runs argv in a process group of its own, which the limit ends whole, with its output in a file and not a pipe: the daemon may stop
-// while brew or npm runs, and a pipe that closed under them would end them half way. What a daemon that stopped leaves running finishes.
+// while brew or npm runs, and a pipe that closed under them would end them half way. What a daemon that stopped leaves running finishes. The
+// file loses its name as soon as it is made, so a process that exits mid-run, running no defer, leaves nothing behind.
 func execRun(ctx context.Context, argv []string) (string, error) {
 	file, err := os.CreateTemp("", "handline-update-*.log")
 	if err != nil {
 		return "", err
 	}
-	defer os.Remove(file.Name())
 	defer file.Close()
+	if err := os.Remove(file.Name()); err != nil {
+		return "", err
+	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Stdout, cmd.Stderr = file, file
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 3 * time.Second
 	runErr := cmd.Run()
-	out, _ := os.ReadFile(file.Name())
+	// read by position: a child still running shares the offset it writes at
+	out, _ := io.ReadAll(io.NewSectionReader(file, 0, math.MaxInt64))
 	if len(out) > 64<<10 {
 		out = out[len(out)-64<<10:] // only the end is kept, and is cut again by Clean
 	}

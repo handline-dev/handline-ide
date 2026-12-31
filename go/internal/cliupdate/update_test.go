@@ -193,6 +193,16 @@ func TestAnUpdateIsEndedAtTheLimitWithItsChildren(t *testing.T) {
 	}
 }
 
+// A daemon or runner may exit while a run is under way: the run's log has no name for it to leave behind.
+func TestARunsLogHasNoNameWhileItRuns(t *testing.T) {
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
+	out, err := execRun(context.Background(), []string{"/bin/sh", "-c", `echo first; ls "$TMPDIR"; echo last >&2`})
+	if err != nil || out != "first\nlast\n" {
+		t.Fatalf("%q, %v", out, err)
+	}
+}
+
 func TestCleanTakesTheUserOutOfAnAddressAndSplitsProgressFrames(t *testing.T) {
 	out := Clean("fetch https://someone:" + strings.Repeat("p", 6) + "@host.example/x\n10%\r50%\r100%")
 	if strings.Contains(out, "someone") || strings.Contains(out, strings.Repeat("p", 6)) {
