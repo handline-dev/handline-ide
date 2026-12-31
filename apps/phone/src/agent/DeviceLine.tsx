@@ -11,7 +11,7 @@ type At = NonNullable<ReturnType<typeof useAgentPlace>['at']>;
 
 /** Whether the task could run on another device: Any shared device may only name the one it is on. */
 export const movesElsewhere = ({ place, runOn }: At): boolean =>
-  pickable([...runOn.shared, ...runOn.own]).some((c) => c.to !== 'shared' && c.to !== place.node);
+  pickable([...runOn.shared, ...runOn.own]).some((c) => c.to !== 'automatic' && c.to !== place.node);
 
 export function DeviceLine({ task, at: { place, runOn } }: { task: number; at: At }) {
   const theme = useTheme();

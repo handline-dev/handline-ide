@@ -2,7 +2,7 @@
 import type { TaskDetail } from '@handline/client';
 import { act } from 'react';
 import { afterEach, expect, it } from 'vitest';
-import { useStartNow, useTaskPlace } from '#src/index.ts';
+import { useAgentDevicePick, useStartNow, useTaskPlace } from '#src/index.ts';
 import { mount, openStore, probe, stubClient, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
@@ -117,4 +117,26 @@ it("tells a task no device starts as its agent's own to start", async () => {
   await until(() => current.get() && next.get(), 'Start now');
   expect(current.get()).toBe('Starts there now, even at its CPU limit.');
   expect(next.get()).toBe('A helper starts it there now. lead keeps its own task.');
+});
+
+it('names on the chip the device Automatic means, for work that has not started, and a picked device as it is', async () => {
+  const places = (chosen: boolean) => ({ current: 'mini', automatic: 'main', chosen, can_move: true, edits_may_stay: false, places: [] });
+  const c = stubClient((m, p) => {
+    if (m === 'node.status') return { nodes: [node('main', 'mac'), node('mini', 'Mac mini')] };
+    if (m === 'people.list') return { people: [] };
+    if (m === 'agents.list') return { agents: [], cursor: 1 };
+    if (m === 'agent.places') return places((p as { agent: string }).agent === 'picked');
+    return {};
+  });
+  const automatic = probe(() => useAgentDevicePick('idle')?.name);
+  const picked = probe(() => useAgentDevicePick('picked')?.name);
+  await mount(
+    openStore(c),
+    <>
+      {automatic.node}
+      {picked.node}
+    </>,
+  );
+  await until(() => automatic.get() && picked.get(), 'both chips');
+  expect([automatic.get(), picked.get()]).toEqual(['mac', 'Mac mini']);
 });

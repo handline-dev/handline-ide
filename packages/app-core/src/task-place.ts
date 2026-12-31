@@ -40,9 +40,9 @@ type PlaceLine = { text: string; tone: 'muted' | 'wait'; action: 'take_over' | '
 export type RunOnChoice = {
   to: string;
   title: string;
-  /** A device that takes other people's work; not set on "Any shared device". */
+  /** A device that takes other people's work; not set on "Automatic". */
   shared: boolean;
-  /** On "Any shared device": the name of the one that would take it now. */
+  /** On "Automatic" (and Start now's "Any shared device"): the name of the one it means now. */
   leastBusy: string | null;
   /** The account the work's tool needs is not logged in there. */
   loginMissing: boolean;
@@ -147,15 +147,23 @@ function lineOf(place: Pick<TaskPlace, 'state' | 'canMove'>, tool: string): Plac
 /** The devices of a menu that can be picked. */
 export const pickable = (choices: readonly RunOnChoice[]): RunOnChoice[] => choices.filter((c) => !c.unavailable);
 
-/** Why none of `places`, one device's row for each task, can move there. A missing login is no such reason: the task moves and waits for it. */
+/** Why none of `places`, one device's row for each task, can move there. */
 function refusalOf(node: Node, places: Places['places']): string | null {
   if (!node.online) return 'Offline';
-  return places.map((p) => p.unavailable_reason).find((why) => why && why !== 'Not logged in') ?? null;
+  return places.map((p) => p.unavailable_reason).find(Boolean) ?? null;
 }
 
-/** The devices the tasks on `at` can go to, and those they cannot, with why. */
-export function choicesOf(o: { at: string; asks: readonly Places[]; nodes: readonly Node[]; me: string }): TaskPlace['choices'] {
-  const { at, asks, nodes, me } = o;
+/** The devices the tasks (or the agent) on `at` can go to, and those they cannot, with why; Automatic leads them. Tasks `leaving` an
+ * offline device are offered no way back to it, though it is online again while the pick is open. */
+export function choicesOf(o: {
+  at: string;
+  asks: readonly Pick<Places, 'places' | 'chosen' | 'automatic'>[];
+  nodes: readonly Node[];
+  me: string;
+  leaving?: boolean;
+}): TaskPlace['choices'] {
+  const { at, asks, me, leaving } = o;
+  const nodes = leaving ? o.nodes.filter((n) => n.id !== at) : o.nodes;
   const [first] = asks;
   if (!first) return { shared: [], own: [] };
   const rows = first.places.flatMap((p) => {
@@ -163,40 +171,36 @@ export function choicesOf(o: { at: string; asks: readonly Places[]; nodes: reado
     const all = asks.flatMap((a) => a.places.filter((x) => x.node === p.node));
     if (!node || all.length < asks.length) return [];
     const unavailable = p.node === at ? null : refusalOf(node, all);
-    const loginMissing = !unavailable && all.some((x) => !x.logged_in);
+    const loginMissing = all.some((x) => !x.logged_in) && p.node !== at;
     return [{ ...p, name: node.name, mine: node.person === me, unavailable, offline: unavailable === 'Offline', loginMissing }];
   });
-  const shares = asks.every((a) => a.shared) ? first.shared : null;
-  // The mark is on the choice that would leave the task where it is.
-  const onLeast = shares === at;
+  // The check is on Automatic or on the device a person picked, never both.
+  const picked = asks.every((a) => a.chosen);
   const choice = (r: (typeof rows)[number]): RunOnChoice => ({
     to: r.node,
     title: r.name,
     shared: r.shared,
     leastBusy: null,
     loginMissing: r.loginMissing,
-    current: r.node === at && !(r.shared && onLeast),
+    current: picked && r.node === at,
     unavailable: r.unavailable,
     offline: r.offline,
   });
+  const same = asks.every((a) => a.automatic === first.automatic);
+  const automatic: RunOnChoice = {
+    to: 'automatic',
+    title: 'Automatic',
+    shared: false,
+    leastBusy: (same && nodes.find((n) => n.id === first.automatic)?.name) || null,
+    loginMissing: false,
+    current: asks.every((a) => !a.chosen),
+    unavailable: null,
+    offline: false,
+  };
   const shared = rows.filter((r) => r.shared).map(choice);
-  const least = shares ? nodes.find((n) => n.id === shares)?.name : undefined;
-  const any: RunOnChoice[] = least
-    ? [
-        {
-          to: 'shared',
-          title: 'Any shared device',
-          shared: false,
-          leastBusy: least,
-          loginMissing: false,
-          current: onLeast,
-          unavailable: null,
-          offline: false,
-        },
-      ]
-    : [];
   const own = rows.filter((r) => !r.shared && r.mine).map(choice);
-  return { shared: [...any, ...shared], own };
+  // Automatic takes tasks away only where it means one device for all.
+  return { shared: leaving && !automatic.leastBusy ? shared : [automatic, ...shared], own };
 }
 
 /** Start now is offered for a task that waits to start and that the reader may send. */

@@ -80,13 +80,13 @@ test('a missing login shows on the machine it is missing on, when a login there 
   assert.equal(line({ device: 'studio' }, { ...need, tool_missing: true }), null);
 });
 
-test('Run on lists any shared machine, the shared ones, then the own ones', () => {
+test('Run on lists Automatic, the shared machines, then the own ones, with one check', () => {
   const { choices } = placeOf({ device: 'mini' })!;
   assert.deepEqual(choices, {
     shared: [
       {
-        to: 'shared',
-        title: 'Any shared device',
+        to: 'automatic',
+        title: 'Automatic',
         shared: false,
         leastBusy: 'Mac mini',
         loginMissing: false,
@@ -138,14 +138,32 @@ test('Run on lists any shared machine, the shared ones, then the own ones', () =
       },
     ],
   });
-  const marked = (device: string) => {
-    const { shared, own } = placeOf({ device })!.choices;
+  const marked = ([device, chosen]: [string, boolean]) => {
+    const at = { ...places, chosen };
+    const { shared, own } = taskPlaceOf({
+      task: { state: 'doing', device },
+      nodes,
+      places: at,
+      need: null,
+      me: 'p1',
+      tool: 'Claude',
+    })!.choices;
     return [...shared, ...own].filter((c) => c.current).map((c) => c.to);
   };
-  assert.deepEqual([marked('mini'), marked('studio'), marked('book'), marked('air')], [['shared'], ['studio'], ['book'], ['air']]);
+  assert.deepEqual(
+    (
+      [
+        ['mini', false],
+        ['mini', true],
+        ['book', true],
+        ['air', true],
+      ] as [string, boolean][]
+    ).map(marked),
+    [['automatic'], ['mini'], ['book'], ['air']],
+  );
   const task: Task = { state: 'doing', device: 'book', last_action: undefined };
-  const none = taskPlaceOf({ task, nodes, places: { ...places, shared: null }, need: null, me: 'p3', tool: 'Claude' })!.choices;
-  assert.deepEqual([none.shared.map((c) => c.to), none.own], [['mini', 'studio'], []]);
+  const none = taskPlaceOf({ task, nodes, places: { ...places, automatic: null }, need: null, me: 'p3', tool: 'Claude' })!.choices;
+  assert.deepEqual([none.shared.map((c) => c.to), none.own], [['automatic', 'mini', 'studio'], []]);
 });
 
 const startPlaces = {
@@ -235,12 +253,12 @@ test('Run on keeps a device that cannot take the task, with why: offline, or the
       me: 'me',
       tool: 'Claude',
     })!.choices;
-    return [...shared, ...own].map((c) => [c.to, c.unavailable, c.loginMissing]);
+    return [...shared.slice(1), ...own].map((c) => [c.to, c.unavailable, c.loginMissing]);
   };
   assert.deepEqual(rows('studio', { unavailable_reason: 'No copy of the workspace' }), [
     ['studio', null, false],
     ['mine', 'No copy of the workspace', false],
     ['off', 'Offline', false],
   ]);
-  assert.deepEqual(rows('mine', { unavailable_reason: 'Not logged in', logged_in: false })[0], ['studio', null, true]);
+  assert.deepEqual(rows('mine', { unavailable_reason: 'Not logged in', logged_in: false })[0], ['studio', 'Not logged in', true]);
 });

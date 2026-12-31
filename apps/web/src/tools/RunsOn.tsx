@@ -15,7 +15,7 @@ import { LoginActions } from '#src/usage/LoginNeed.tsx';
 
 type Choice = RunOn['shared'][number];
 
-/** A menu of devices, shared then own: Run on and Start on. `foot` is a note under them. */
+/** A menu of devices, Automatic first, then this Mac and the rest: Run on and Start on. `foot` is a note under them. */
 export function DeviceMenu({
   label,
   shared,
@@ -44,12 +44,16 @@ export function DeviceMenu({
       <DeviceChoice choice={c} here={c.to === hereNode} />
     </MenuItem>
   );
+  const all = [...shared, ...own];
+  const isAny = (c: Choice) => c.to === 'automatic' || c.to === 'shared';
+  const automatic = all.filter(isAny);
+  const devices = all.filter((c) => !isAny(c)).sort((a, b) => Number(b.to === hereNode) - Number(a.to === hereNode));
   return (
     <Menu trigger={trigger} side={side} align={side ? 'end' : 'start'} onOpen={onOpen}>
       <MenuLabel>{label}</MenuLabel>
-      {shared.map(item)}
-      {shared.length > 0 && own.length > 0 && <MenuSeparator />}
-      {own.map(item)}
+      {automatic.map(item)}
+      {automatic.length > 0 && devices.length > 0 && <MenuSeparator />}
+      {devices.map(item)}
       {foot && (
         <>
           <MenuSeparator />

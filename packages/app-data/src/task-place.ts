@@ -1,8 +1,18 @@
 // Where a task runs and where the reader may move it, for its screen and its agent's chat.
-import type { HelperStart } from '@handline/app-core/agents';
-import { noRoomOf, sendOfTask, startChoicesOf, startFoot, startOffered, startWords, taskPlaceOf } from '@handline/app-core/tasks';
+import type { BarContext, HelperStart } from '@handline/app-core/agents';
+import {
+  choicesOf,
+  noRoomOf,
+  sendOfTask,
+  startChoicesOf,
+  startFoot,
+  startOffered,
+  startWords,
+  taskPlaceOf,
+} from '@handline/app-core/tasks';
 import { useMe, useStore } from '@handline/app-react';
 import { useQueries } from '@tanstack/react-query';
+import { useState } from 'react';
 import type { AgentView, TaskDetail } from '@handline/client';
 import { useData } from '#src/data-context.ts';
 import { toolName } from '#src/login-need.ts';
@@ -51,10 +61,12 @@ const ENDED = new Set(['done', 'discarded']);
 /** `task` as it will read once the daemon answers a send of it: from the press, a waiting task is on its way to the device picked. */
 export function useSentTask<T extends TaskDetail | undefined>(task: T): T {
   const pending = usePending('task.move').find((p) => p.task === task?.id);
-  const shared = pending?.to === 'shared';
-  const places = useRead('task.places', { task: task?.id ?? 0 }, { enabled: !!task && shared }).data;
+  // The word for "whichever device", as the sends name it.
+  const any = pending?.to === 'automatic' || pending?.to === 'shared';
+  const places = useRead('task.places', { task: task?.id ?? 0 }, { enabled: !!task && any }).data;
   if (!task || !pending || task.state !== 'queued') return task;
-  const target = (shared ? places?.shared : pending.to) ?? pending.to;
+  const picked = pending.to === 'automatic' ? places?.automatic : places?.shared;
+  const target = (any ? picked : pending.to) ?? pending.to;
   return { ...task, last_action: { id: 0, kind: 'task_move', state: 'running', stage: 'wait', target, said: '' } };
 }
 
@@ -79,10 +91,64 @@ export function useTaskPlace(read: TaskDetail | undefined): { place: TaskPlace; 
   if (!place) return null;
   const moving = sent || place.state?.kind === 'moving';
   const move = (to: string) => {
-    const target = to === 'shared' ? places?.shared : to;
-    if (!moving && target && target !== place.node) write.mutate({ task: task.id, from: task.device ?? '', to });
+    const choice = [...place.choices.shared, ...place.choices.own].find((c) => c.to === to);
+    if (!moving && choice && !choice.current) write.mutate({ task: task.id, from: task.device ?? '', to });
   };
   return { place, runOn: { ...place.choices, move, moving, edits: editsNote(task, place), refresh: () => void placesRead.refetch() } };
+}
+
+/** The device `agent` runs on and the menu that picks it, with a task or without; null with one device. */
+export function useAgentDevicePick(agent: string) {
+  const me = useMe();
+  const nodes = useRead('node.status', {}).data?.nodes;
+  const on = (nodes?.length ?? 0) > 1;
+  // Logins, sharing and load move what can take it with no event of the agent's.
+  // A move under way is read often, so its end shows as it happens.
+  const [running, setRunning] = useState(false);
+  const read = useRead('agent.places', { agent }, { enabled: on, refetchMs: running ? 1_000 : 10_000 });
+  if (running !== (read.data?.last_action?.state === 'running')) setRunning(!running);
+  const write = useWrite('agent.device.move', agent);
+  const sent = usePending('agent.device.move').find((p) => p.agent === agent);
+  const held = useAgentPlace(agent).at?.place.held;
+  const places = read.data;
+  if (!on || !nodes || !places) return null;
+  const current = places.current ?? '';
+  // Automatic takes the work off a device that is offline or gone, and otherwise leaves it where it is.
+  const lost = current !== '' && !nodes.find((n) => n.id === current)?.online;
+  const nameOf = (id: string | undefined) => nodes.find((n) => n.id === id)?.name ?? 'another device';
+  // A press that moves nothing shows its check at once; one that moves says so until the daemon answers.
+  const stays = !!sent && (sent.to === current || (sent.to === 'automatic' && !lost));
+  const chosen = stays ? sent.to !== 'automatic' : places.chosen;
+  const last = places.last_action;
+  let deviceMove: BarContext['deviceMove'] = null;
+  if (sent && !stays) deviceMove = { kind: 'moving', to: nameOf(sent.to === 'automatic' ? (places.automatic ?? '') : sent.to), stage: '' };
+  else if (last?.state === 'running') deviceMove = { kind: 'moving', to: nameOf(last.target), stage: last.stage };
+  else if (last?.state === 'failed') deviceMove = { kind: 'failed', to: nameOf(last.target), why: last.said.trim(), action: last.id };
+  const choices = choicesOf({ at: current, asks: [{ ...places, chosen }], nodes, me });
+  const moving = !!sent || last?.state === 'running';
+  const send = (to: string) => write.mutate({ agent, from: current, to });
+  // Under Automatic the chip names what the menu says: work not started yet would take that device, not the one it was last on.
+  // Started work whose device is offline is still there, and Take over is what moves it.
+  const stuck = held?.kind === 'offline' || (lost && places.edits_may_stay);
+  const runs = chosen || stuck ? current : (places.automatic ?? current);
+  return {
+    name: runs ? nameOf(runs) : null,
+    chosen,
+    canMove: places.can_move && !moving,
+    editsMayStay: places.edits_may_stay,
+    choices,
+    deviceMove,
+    move: (to: string) => {
+      const choice = [...choices.shared, ...choices.own].find((c) => c.to === to);
+      if (!moving && choice && (!choice.current || (to === 'automatic' && lost))) send(to);
+    },
+    /** The failed move again; one Automatic made off a lost device leaves no device picked. */
+    retry: () => {
+      if (!moving && last?.target) send(lost && !places.chosen ? 'automatic' : last.target);
+    },
+    retrying: !!sent,
+    refresh: () => void read.refetch(),
+  };
 }
 
 /** The same for the task `agent` works on now, or the first no device starts, and the machine its login is missing on with how many other agents wait for that login. */

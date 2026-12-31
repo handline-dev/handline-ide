@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { count } from '@handline/app-core/shared';
-import { pickable, takeOverChoices } from '@handline/app-core/tasks';
+import { choicesOf, pickable } from '@handline/app-core/tasks';
 import { useMe, useStore } from '@handline/app-react';
 import type { RequestsViewRow } from '@handline/client';
 import { useData, useServes } from '#src/data-context.ts';
@@ -47,7 +47,8 @@ export function useTakeOverChoices(tasks: Waits) {
   });
   const asks = reads.flatMap(({ data }) => (data ? [data] : []));
   const from = tasks[0]?.from ?? '';
-  const choices = nodes && asks.length === tasks.length ? takeOverChoices({ from, asks, nodes, me }) : undefined;
+  const groups = nodes && asks.length === tasks.length ? choicesOf({ at: from, asks, nodes, me, leaving: true }) : undefined;
+  const choices = groups && [...groups.shared, ...groups.own];
   return {
     device: nodes?.find((n) => n.id === from)?.name ?? 'Device',
     choices,

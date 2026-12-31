@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Methods, Node } from '@handline/client';
-import { takeOverChoices } from '#src/take-over.ts';
+import { choicesOf } from '#src/task-place.ts';
 
 const nodes = [
   { id: 'mini', name: 'Mac mini', online: true, person: 'p2' },
@@ -23,18 +23,22 @@ const places = (over: Partial<Places> = {}): Places => ({
   ],
   ...over,
 });
+const takeOverChoices = (o: { from: string; asks: Places[]; nodes: Node[]; me: string }) => {
+  const { shared, own } = choicesOf({ ...o, at: o.from, leaving: true });
+  return [...shared, ...own];
+};
 const choices = (...all: Places[]) => choicesOn(nodes, ...all);
 const choicesOn = (nodes: Node[], ...all: Places[]) =>
   takeOverChoices({ from: 'air', asks: all, nodes, me: 'p1' }).map((c) => [c.to, c.shared, c.leastBusy, c.loginMissing]);
 
-test('any shared device comes first, then each shared one and the own Mac, never the one they leave', () => {
+test('Automatic comes first, then each shared one and the own Mac, never the one they leave', () => {
   const back = nodes.map((n) => ({ ...n, online: true }));
   assert.deepEqual(
     choicesOn(back, places()).map(([to]) => to),
-    ['shared', 'mini', 'book'],
+    ['automatic', 'mini', 'book'],
   );
   assert.deepEqual(choices(places()), [
-    ['shared', false, 'Mac mini', false],
+    ['automatic', false, 'Mac mini', false],
     ['mini', true, null, false],
     ['book', false, null, false],
   ]);
@@ -42,7 +46,7 @@ test('any shared device comes first, then each shared one and the own Mac, never
 
 test('several tasks are offered only what takes all of them, with the login any of them misses', () => {
   const book = [{ node: 'book', shared: false, logged_in: false, unavailable_reason: null }];
-  assert.deepEqual(choices(places(), places({ shared: null, places: book })), [['book', false, null, true]]);
+  assert.deepEqual(choices(places(), places({ automatic: null, places: book })), [['book', false, null, true]]);
 });
 
 test('several tasks are refused a device that refuses any of them, with the first reason', () => {

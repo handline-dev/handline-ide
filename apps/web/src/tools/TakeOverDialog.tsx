@@ -67,8 +67,8 @@ function Pick({
       <DeviceChoice choice={c} here={c.to === here} />
     </MenuItem>
   );
-  // "Any shared device" and the shared ones, then the reader's own, as the Run on menu lists them.
-  const isShared = (c: RunOn['shared'][number]) => c.shared || c.to === 'shared';
+  // Automatic and the shared ones, then the reader's own.
+  const isShared = (c: RunOn['shared'][number]) => c.shared || c.to === 'automatic';
   const shared = choices.filter(isShared);
   const chosen = choices.find((c) => c.to === picked);
   const own = choices.filter((c) => !isShared(c));

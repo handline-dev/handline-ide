@@ -22,6 +22,7 @@ export type BarAction =
   | 'dismiss_task_move'
   | 'start_now'
   | 'start_on'
+  | 'try_move'
   | 'run_one'
   | 'resume_all';
 export type AgentBar = {
@@ -81,6 +82,8 @@ export type BarContext = {
   loginOn?: { device: string; others: number } | null;
   /** Where the start of a helper's own task stands, while it has not started. */
   helperStart?: HelperStart | null;
+  /** The move of the agent's device under way or failed (agent.places.last_action), with a task or without. */
+  deviceMove?: { kind: 'moving'; to: string; stage: string } | { kind: 'failed'; to: string; why: string; action: number } | null;
   /** The failed task move the person closed (its action's id), so its bar stays away. */
   dismissedTaskMove?: number | null;
   clock: (iso: string) => string;
@@ -139,7 +142,7 @@ const takeOver = (c: BarContext): BarAction[] => (c.place?.canMove ? ['take_over
 
 /** The move of the task the agent works on, under way or failed and not dismissed. */
 function taskMoveOf(c: BarContext): AgentBar | null {
-  const at = c.place?.state;
+  const at = c.deviceMove ?? c.place?.state;
   if (at?.kind === 'moving') return bar('busy', 'task_moving', `Moving to ${at.to}`, { reason: moveStage(at.stage) });
   // The agent's own task that waits, sent to a device.
   if (at?.kind === 'starting') return helperStartOf({ kind: 'sent', device: c.place!.device });
@@ -147,7 +150,8 @@ function taskMoveOf(c: BarContext): AgentBar | null {
   if (at?.kind === 'failed' && at.action !== c.dismissedTaskMove)
     return bar('wait', 'task_move_failed', `Did not move to ${at.to}`, {
       reason: plain(at.why) || null,
-      actions: [...takeOver(c), 'dismiss_task_move'],
+      // Offline, its work is taken over: that says what is lost.
+      actions: [...(c.deviceMove && c.place?.held?.kind !== 'offline' ? (['try_move'] as const) : takeOver(c)), 'dismiss_task_move'],
     });
   return null;
 }

@@ -10,7 +10,8 @@ import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 /** Whether there is anywhere to move the task to, from the device it is on. */
-export const hasChoices = (runOn: Choices, node: string): boolean => pickable([...runOn.shared, ...runOn.own]).some((c) => c.to !== node);
+export const hasChoices = (runOn: Choices, node: string): boolean =>
+  pickable([...runOn.shared, ...runOn.own]).some((c) => c.to !== node && c.to !== 'automatic');
 
 export function RunOn({ route }: StaticScreenProps<{ task: number }>) {
   const nav = useNavigation();

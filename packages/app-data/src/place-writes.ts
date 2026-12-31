@@ -1,12 +1,16 @@
 // A task's move to another machine: it shows on the task as its last action, which the answer already carries.
 import type { Methods, TaskDetail } from '@handline/client';
 import { edit } from '#src/cache.ts';
-import { qk } from '#src/reads.ts';
+import { keyOf, qk } from '#src/reads.ts';
 import type { Patch } from '#src/write-spec.ts';
 
 const taskOf = (p: never) => (p as { task: number }).task;
 
 export const placeWrites: Record<string, Patch> = {
+  // The move shows on the agent's places, read again before the press stops standing for it.
+  'agent.device.move': {
+    confirm: (d, p) => [keyOf(d, 'agent.places', { agent: (p as { agent: string }).agent })],
+  },
   'task.move': {
     touches: (d, p) => [qk.task(d, taskOf(p))],
     reconcile: (c, p, r) => {
