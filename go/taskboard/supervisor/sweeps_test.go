@@ -66,7 +66,7 @@ func TestSweepHoldsRecordsWhyEachTaskWaitsAndWarnsOnceWhenNothingIsInTheWay(t *t
 	db.SetCurrentTask(r.DB, r.k(("bob")), a, true)
 	r.must(r.SweepHolds(r.clock))
 	raw, _, _ := db.Meta(r.DB, "taskhold:1")
-	if r.named(raw) != `{"why": "nothing is in the way - the daemon sends it on its next tick", "on": "owner", "able": true, "since": 100000, "able_since": 100000}` {
+	if r.named(raw) != `{"why": "nothing is in the way - the daemon sends it on its next tick", "on": "owner", "able": true, "since": 100000, "able_since": 100000, "free_since": 100000}` {
 		t.Fatalf("%s", raw)
 	}
 	raw, _, _ = db.Meta(r.DB, "taskhold:2")

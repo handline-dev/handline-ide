@@ -17,7 +17,7 @@ import (
 // A task waiting for its owner always says why. Each tick this reads the facts the delivery paths already weigh as one level
 // and keeps a line per waiting task in meta, for readers in other processes. A reason is a cause (behind another task, blocked, mid-turn, closed,
 // usage limit, dialog, no terminal) or "the owner can take it". Past AbleWarnS in that second state the cause is unnamed: it is noted
-// once, to no one.
+// once, to no one. One that stands with a free agent past StandingS is sent again (sendAgain).
 
 const (
 	// HoldPrefix names the meta rows.
@@ -37,6 +37,7 @@ type holdRec struct {
 	Since     int64
 	AbleSince *int64
 	Warned    *int64
+	FreeSince *int64 // since when the task has stood with a free agent (standing)
 }
 
 // readHold parses the record a sweep kept; nil when there is none or it is not an object.
@@ -70,6 +71,11 @@ func readHold(q db.Q, tid int64) *holdRec {
 			if json.Unmarshal(v, &n) == nil {
 				rec.Warned = &n
 			}
+		case "free_since":
+			var n int64
+			if json.Unmarshal(v, &n) == nil {
+				rec.FreeSince = &n
+			}
 		}
 	}
 	return rec
@@ -85,6 +91,9 @@ func (r *holdRec) write(q db.Q, tid int64) {
 	}
 	if r.Warned != nil {
 		parts = append(parts, fmt.Sprintf(`"warned": %d`, *r.Warned))
+	}
+	if r.FreeSince != nil {
+		parts = append(parts, fmt.Sprintf(`"free_since": %d`, *r.FreeSince))
 	}
 	check(db.SetMeta(q, holdKey(tid), "{"+strings.Join(parts, ", ")+"}"))
 }
@@ -196,12 +205,17 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 // pickerSkips is why the free agent's next advance passes over task t, which has no request out; "" when it does not.
 func (e *Env) pickerSkips(q db.Q, agent string, t *db.Task) string {
 	if _, waiting := ok2(db.Waiting(q, agent, t)); !waiting {
-		return fmt.Sprintf("%s was sent it and answered without finishing it: it goes on when %s starts it", addr.Ref(agent), addr.Ref(agent))
+		return answeredSkip(agent)
 	}
 	if !ownTask(t, agent) && e.seatsBusyFor(q, agent, t.ID) {
 		return addr.Ref(agent) + " has a helper at work; a helper takes it next"
 	}
 	return ""
+}
+
+// answeredSkip is why a task its agent was sent and did not finish waits.
+func answeredSkip(agent string) string {
+	return fmt.Sprintf("%s was sent it and answered without finishing it: it goes on when %s starts it", addr.Ref(agent), addr.Ref(agent))
 }
 
 // overPaceForTemps is whether task t waits for agent, at work on another, only because no temp of it can start (hireTemps): every account
@@ -268,7 +282,7 @@ func valueText(v any) string {
 }
 
 // noteMissed keeps, once per wait, that task t's owner looked able for waited seconds and was not given it: an event on the owner to be
-// counted, and the log line. Nobody is told: it is the daemon's own fault, which only the daemon can mend.
+// counted, and the log line. Nobody is told: it is the daemon's own fault, which sendAgain mends.
 func (e *Env) noteMissed(q db.Q, t *db.Task, why string, now, waited int64) {
 	state := ""
 	if row := stateOf(q, t.Acting); row != nil {
@@ -281,7 +295,7 @@ func (e *Env) noteMissed(q db.Q, t *db.Task, why string, now, waited int64) {
 }
 
 // SweepHolds records why each waiting task waits, and drops what no longer waits; a task whose owner could take it and does not past
-// AbleWarnS is noted once (noteMissed).
+// AbleWarnS is noted once (noteMissed), and one left standing is sent again (sendAgain).
 func (e *Env) SweepHolds(now int64) (err error) {
 	defer Catch(&err)
 	q := db.Q(e.DB)
@@ -316,6 +330,14 @@ func (e *Env) SweepHolds(now int64) (err error) {
 			e.noteMissed(q, t, why, now, now-ableSince)
 			rec.Warned = &now
 			changed = true
+		}
+		free := e.standing(q, t, why, able)
+		if free && rec.FreeSince == nil {
+			rec.FreeSince, changed = &now, true
+		}
+		sent := free && now-*rec.FreeSince >= StandingS && e.sendAgain(q, t, why, now)
+		if rec.FreeSince != nil && (sent || !free) {
+			rec.FreeSince, changed = nil, true
 		}
 		if changed {
 			rec.write(q, tid)

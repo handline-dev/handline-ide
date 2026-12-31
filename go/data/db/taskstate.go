@@ -258,7 +258,7 @@ func NewestRequest(q Q) (int64, error) {
 }
 
 // resetEvents are the events after which a task's earlier answers no longer mean it was handled.
-var resetEvents = []string{"reopen_task", "unblock_task", "task_unblocked", "queue_task", "story_part_done", "release_task"}
+var resetEvents = []string{"reopen_task", "unblock_task", "task_unblocked", "queue_task", "story_part_done", "release_task", "task_resent"}
 
 // WaitingTask is a task that could become current and its own queued request, nil when it was never delivered.
 type WaitingTask struct {
