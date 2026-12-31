@@ -38,6 +38,19 @@ test('the line under a card: running counts up, an end says its exit and seconds
   assert.equal(runLine({ state: 'stopped', started_at: at }, now).text, 'Stopped');
 });
 
+test('a run stopped by a removed device says which, with or without its name', () => {
+  const stopped = { state: 'stopped', started_at: '2026-10-30T10:00:00Z' } as const;
+  for (const [removed_device, why] of [
+    ['Mac mini', 'Mac mini was removed'],
+    ['', 'its device was removed'],
+  ]) {
+    assert.equal(runLine({ ...stopped, removed_device }, 0).text, `Stopped · ${why}`);
+    assert.deepEqual(runOutcome({ state: 'approved', run: { ...stopped, removed_device } }), { mark: 'fail', word: 'Stopped', why });
+  }
+  assert.deepEqual(runLine(stopped, 0), { text: 'Stopped' });
+  assert.deepEqual(runOutcome({ state: 'approved', run: stopped }), { mark: 'fail', word: 'Stopped' });
+});
+
 test('commandOf: a command fence whole, a console or $-led fence by its prompt lines, else none', () => {
   assert.equal(commandOf('bash', '  npm test\n'), 'npm test');
   assert.equal(commandOf('console', '$ gh auth login\n? What account\n$ gh auth status'), 'gh auth login\ngh auth status');

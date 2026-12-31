@@ -51,13 +51,16 @@ export function commandRisk(command: string): string | null {
   return RISKS.find(([re]) => re.test(command))?.[1] ?? null;
 }
 
-/** The line under a command card: "Running · 4s", "Done · 3s", "Failed · 3s" or "Stopped"; its exit code is the title, for the hover. `now` is ms
- * since the epoch. */
+/** Why a stopped run ended, when its device was removed; an empty name is a device whose name is not known. */
+const removedWhy = (device?: string): string | undefined => (device === undefined ? undefined : `${device || 'its device'} was removed`);
+
+/** The line under a command card: "Running · 4s", "Done · 3s", "Failed · 3s" or "Stopped", with the removed device named after it; its exit
+ * code is the title, for the hover. `now` is ms since the epoch. */
 export function runLine(
-  run: { state: 'running' | 'done' | 'failed' | 'stopped'; exit?: number; seconds?: number; started_at: string },
+  run: { state: 'running' | 'done' | 'failed' | 'stopped'; exit?: number; seconds?: number; started_at: string; removed_device?: string },
   now: number,
 ): { text: string; title?: string } {
-  if (run.state === 'stopped') return { text: 'Stopped' };
+  if (run.state === 'stopped') return { text: ['Stopped', removedWhy(run.removed_device)].filter(Boolean).join(' · ') };
   if (run.state === 'running') return { text: `Running · ${Math.max(0, Math.round((now - Date.parse(run.started_at)) / 1000))}s` };
   return { text: `${run.state === 'done' ? 'Done' : 'Failed'} · ${run.seconds ?? 0}s`, title: exitTitle(run) };
 }
@@ -100,9 +103,9 @@ export function commandSteps(cmd: string): string {
   return out.trim();
 }
 
-/** How a run proposal ended, as a word and a mark; null while it waits. */
-export type RunOutcome = { mark: 'ok' | 'fail' | 'denied' | 'running' | 'other'; word: string; title?: string };
-export function runOutcome(p: { state: string; run?: { state?: string; exit?: number } }): RunOutcome | null {
+/** How a run proposal ended, as a word and a mark; null while it waits. `why` stands apart so a narrow place can leave it out. */
+export type RunOutcome = { mark: 'ok' | 'fail' | 'denied' | 'running' | 'other'; word: string; title?: string; why?: string };
+export function runOutcome(p: { state: string; run?: { state?: string; exit?: number; removed_device?: string } }): RunOutcome | null {
   if (p.state === 'open') return null;
   if (p.state === 'applying') return { mark: 'running', word: 'Allowed' }; // it waits for the agent's turn to end
   if (p.state === 'rejected') return { mark: 'denied', word: 'Denied' };
@@ -111,7 +114,10 @@ export function runOutcome(p: { state: string; run?: { state?: string; exit?: nu
   if (r === 'done') return { mark: 'ok', word: 'Ran · succeeded' };
   if (r === 'failed') return { mark: 'fail', word: 'Failed', title: exitTitle(p.run) };
   if (r === 'running') return { mark: 'running', word: 'Running' };
-  if (r === 'stopped') return { mark: 'fail', word: 'Stopped' };
+  if (r === 'stopped') {
+    const why = removedWhy(p.run?.removed_device);
+    return { mark: 'fail', word: 'Stopped', ...(why && { why }) };
+  }
   if (p.state === 'approved' && !r) return { mark: 'ok', word: 'Allowed' };
   return { mark: 'other', word: r ?? p.state };
 }

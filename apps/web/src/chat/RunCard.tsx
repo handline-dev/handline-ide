@@ -34,14 +34,16 @@ export function RunCard({
   const live = end.mark === 'running' && terminal;
   const inline = live && !shown; // a pane showing its terminal already shows the output
   const whole = folder !== undefined;
+  const code = !inline && !whole;
+  const said = [end.word, end.why].filter(Boolean).join(' · ');
   return (
     <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border text-sm">
-      <span className="flex min-h-9 min-w-0 items-center gap-2 py-1 pr-1.5 pl-3">
+      <span className={`flex min-h-9 min-w-0 items-center gap-2 py-1 pl-3 ${end.why ? 'pr-3' : 'pr-1.5'}`}>
         <RunMark mark={end.mark} />
-        <span title={end.title} className="shrink-0 text-fg">
-          {end.word}
+        <span title={end.why ? said : end.title} className={`min-w-0 truncate text-fg ${code ? 'max-w-2/3' : ''}`}>
+          {said}
         </span>
-        {!inline && !whole && (
+        {code && (
           <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted" title={command}>
             {command}
           </code>

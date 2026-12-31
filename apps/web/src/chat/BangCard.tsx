@@ -28,7 +28,11 @@ export function BangCard({ command, run, output, dropped = 0 }: { command: strin
         <Mark size={14} className={`shrink-0 ${run ? TONE[run.state] : 'text-muted'}`} />
         <ClampedCommand className="flex-1 text-fg">$ {command}</ClampedCommand>
         {run && (
-          <span role="status" title={runLine(run, now).title} className="shrink-0 text-xs text-muted">
+          <span
+            role="status"
+            title={runLine(run, now).title ?? runLine(run, now).text}
+            className="max-w-1/2 shrink-0 truncate text-xs text-muted"
+          >
             {runLine(run, now).text}
           </span>
         )}

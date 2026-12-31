@@ -48,7 +48,7 @@ export function ProposalView({ id }: { id: number }) {
     />
   );
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-w-0 flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-5 px-6 py-5 text-sm">
           <DetailHeader

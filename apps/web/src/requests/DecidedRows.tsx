@@ -28,6 +28,7 @@ export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: bo
   const Mark = said?.mark === 'ok' ? Check : said?.mark === 'denied' ? X : Minus;
   // A command he ran says how it ended, not that he allowed it.
   const ran = x.run?.state && x.state === 'approved' ? runOutcome(x) : null;
+  const ranSaid = [ran?.word, ran?.why].filter(Boolean).join(' · ');
   return (
     <button
       type="button"
@@ -50,8 +51,8 @@ export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: bo
         {ran ? (
           <span className="flex min-w-0 items-center gap-1.5 text-muted">
             <RunMark mark={ran.mark} />
-            <span title={ran.title} className="truncate">
-              {ran.word}
+            <span title={ran.why ? ranSaid : ran.title} className="truncate">
+              {ranSaid}
             </span>
           </span>
         ) : byComment(x) ? (

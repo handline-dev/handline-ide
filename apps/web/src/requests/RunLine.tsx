@@ -63,7 +63,9 @@ export function RunLine({ p, task }: { p: Proposal; task: number }) {
   return (
     <Sub>
       <RunMark mark={end.mark} />
-      <span className={`shrink-0 ${end.mark === 'fail' ? 'text-danger' : 'text-muted'}`}>{endWord(p)}</span>
+      <span title={end.why} className={`shrink-0 ${end.mark === 'fail' ? 'text-danger' : 'text-muted'}`}>
+        {endWord(p)}
+      </span>
       {code}
       {running && p.run?.terminal && <StopRun terminal={p.run.terminal} proposal={p.id} />}
       {end.mark === 'fail' && (

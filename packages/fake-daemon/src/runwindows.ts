@@ -60,21 +60,21 @@ const PNPM_404 =
 const ENDED = [
   { id: 911, command: 'pnpm install', state: 'done', exit: 0, output: 'Lockfile is up to date, resolution step is skipped\nDone in 2.1s' },
   { id: 912, command: 'pnpm install', state: 'failed', exit: 1, output: PNPM_404 },
-  { id: 926, command: 'pnpm dev', state: 'stopped', exit: undefined, output: '> vite\n  ready in 412 ms' },
+  { id: 926, command: 'pnpm dev', state: 'stopped', exit: undefined, output: '> vite\n  ready in 412 ms', removed_device: 'Mac mini' },
 ] as const;
 
 /** The ended runs agent asked on its task, then one window per started run proposal, kept after its command ended so a tab shows how
  *  it ended: its command, then its output. */
 export function seedEndedRuns(d: FakeDaemon, agent: string): void {
   const book = d.script.proposals;
-  for (const [i, { id, command, state, exit, output }] of ENDED.entries())
+  for (const [i, { id, command, state, exit, output, ...gone }] of ENDED.entries())
     book.raise({
       id,
       kind: 'run',
       agent,
       title: `run in /work, with its output told to <@${agent}>`,
       diff: `run: ${command}\ncwd: /work`,
-      run: { command, cwd: '/work', risks: [], secrets: [], state, exit, output },
+      run: { command, cwd: '/work', risks: [], secrets: [], state, exit, output, ...gone },
       requested_by: agent,
       task: 1684,
       state: 'approved',

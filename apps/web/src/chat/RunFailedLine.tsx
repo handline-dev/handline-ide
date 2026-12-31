@@ -13,8 +13,8 @@ export function RunFailedLine({ p, end, at, command }: { p: Proposal; end: RunOu
   const name = command.trim().split(/\s+/).slice(0, WORDS).join(' ');
   const exit = p.run?.exit;
   const rows = p.run?.output;
-  // The line the command ended on is what went wrong.
-  const reason = rows?.trim().split('\n').at(-1)?.trim();
+  // What the daemon knows stopped it, else the line the command ended on: that is what went wrong.
+  const reason = end.why ?? rows?.trim().split('\n').at(-1)?.trim();
   const show = () =>
     void openModal((close) => (
       <ModalFrame title={name} onClose={() => close()}>
