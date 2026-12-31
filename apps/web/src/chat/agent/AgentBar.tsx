@@ -152,9 +152,21 @@ export function BarView({ agent, state }: { agent: string; state: ReturnType<typ
           <HeldLine bar={bar} />
         </span>
       ) : (
-        <span className="min-w-0 flex-1 truncate">
-          <span>{bar.subject}</span>
-          {bar.reason && <span className="text-muted">{` · ${bar.reason}`}</span>}
+        // The reason wraps under the subject when both do not fit; its dot then falls outside the box and is clipped.
+        <span className="flex min-w-0 flex-1 flex-wrap gap-x-3 overflow-hidden">
+          <span className="max-w-full truncate" title={bar.subject}>
+            {bar.subject}
+          </span>
+          {bar.reason && (
+            <span className="relative max-w-full text-muted">
+              <span aria-hidden className="absolute -left-2">
+                ·
+              </span>
+              <span className="block truncate" title={bar.reason}>
+                {bar.reason}
+              </span>
+            </span>
+          )}
         </span>
       )}
       {bar.actions.length > 0 && (
