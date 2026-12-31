@@ -156,7 +156,7 @@ agent from the daemon's database; this file does not repeat them.
   runs no review: landing is serial. Just before pushing, whoever pushes (the land_by agent, or with none the author) does
   `git fetch` and `git rebase origin/main` (no merge commits), gets `tools/check.sh` green, then `git push origin HEAD:main` (fast-forward only, never force). If the push is refused,
   fetch, rebase and check again. Whoever turns main red fixes it first. Land a task by handing it off: the daemon records its change from
-  your branch at your finish, and the lander lands from that branch, not from `origin/<branch>`, so do not push your branch.
+  your branch at your finish, and the lander lands the commits recorded there up to that tip, not what the branch may hold later, so do not push your branch.
   Do not open a second task to land it. Where the workspace's land_check runs `hl land check`,
   a push with screen work is refused unless an OK holds for it, as the handoff reads one (only its screen lines count over the
   OK'd change); screen work that reaches main without one is told to the founder and its task reopened.

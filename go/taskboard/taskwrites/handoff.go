@@ -16,39 +16,6 @@ import (
 	"github.com/handline/handline/go/taskboard/attachments"
 )
 
-// Asked is the answer to a handoff's ask. A refusal has OK false and its writes (a denied row) stand. After runs once the transaction has
-// committed (the telling) and answers a line for the reply.
-type Asked struct {
-	OK    bool
-	Msg   string
-	RID   int64
-	After func() string
-	// Reask is a push that rewrote the founder's open question instead of putting a turn on: nothing moved.
-	Reask bool
-}
-
-// AskReq is a task's delivery to be routed. Kind "" is the routing edge's own; NoCard keeps a request to the founder from raising a decision
-// card (task.new opens its own task); Notify types the target after the commit, which a handoff leaves to HandedOver.
-type AskReq struct {
-	From, To, Body, Kind string
-	NoCard, Notify       bool
-	// System is the daemon's own step, such as the time box's handoff: no team edge is checked. Only code in the daemon sets it, never a caller.
-	System bool
-	Within func(rid int64) error
-}
-
-// Handover is a handoff that committed.
-type Handover struct {
-	Task         int64
-	By, From, To string
-	Title        string
-	RID          int64
-	WasCurrent   bool // the old owner held it as its current task
-	Freed        []string
-	Retired      []func()
-	After        func() string
-}
-
 // handoffMethod is task.handoff: anyone passes a task along with a note, the history keeping who. The ask to the new owner, the move and the
 // record of the result are one transaction, so a crash between them leaves nothing half done and a retry needs no intent to find its way.
 func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
@@ -101,19 +68,28 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		}
 		var screen screenRead // a finish's change, when it goes to the land_by agent: read before the write
 		var copy *finishCopy
+		var pass *finishPass
 		if !actor.IsPerson(me) {
 			branch, err := branchParam(p)
 			if err != nil {
 				return nil, err
 			}
-			landing := goesToLandBy(c.Server().DB, tid, to)
-			copy, err = runnerFinishCopy(c, home, tid, branch, !actor.IsPerson(to), landing, landing)
-			if err != nil {
-				return nil, err
+			if branch == "" && len(given) == 0 {
+				pass, err = remotePassWithoutChange(c, tid, to)
+				if err != nil {
+					return nil, err
+				}
 			}
-			defer copy.release()
+			if pass == nil {
+				landing := goesToLandBy(c.Server().DB, tid, to)
+				copy, err = runnerFinishCopy(c, home, tid, branch, !actor.IsPerson(to), landing || branch != "", landing)
+				if err != nil {
+					return nil, err
+				}
+				defer copy.release()
+			}
 		}
-		if !actor.IsPerson(me) && !actor.IsPerson(to) {
+		if pass == nil && !actor.IsPerson(me) && !actor.IsPerson(to) {
 			if screen, err = finishScreen(c.Server().DB, home, me, tid, to, p, copy); err != nil {
 				return nil, err
 			}
@@ -139,11 +115,20 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			store: store, agents: agents}
 		var hold *laterHold
 		letGo := false
-		if err := copy.publish(); err != nil {
+		if err := copy.publish(c.Server().DB, tid, screen.found.change.Tip); err != nil {
 			return nil, err
 		}
 		out, committed, err := c.EffectWithStatus(func(tx *sql.Tx) (map[string]any, error) {
 			hold, in.out = nil, handoffOut{}
+			if err := pass.check(tx, tid); err != nil {
+				return nil, err
+			}
+			if err := copy.checkCurrent(tx, me, tid); err != nil {
+				return nil, err
+			}
+			if err := screen.found.checkCommitClaims(tx, tid); err != nil {
+				return nil, err
+			}
 			if err := claimImages(tx, home, me, said, "", "note"); err != nil {
 				return nil, err
 			}

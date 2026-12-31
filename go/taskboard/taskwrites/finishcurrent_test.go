@@ -3,9 +3,11 @@ package taskwrites
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -205,14 +207,16 @@ func TestRunnerFinishTakesItsUnannouncedCurrentTask(t *testing.T) {
 			if tc.target == "p1" {
 				work.Branch = "t1" // a person's turn must not publish a branch checked out in the workspace
 			}
-			ctx := rpc.WithForwardWork(context.Background(), work)
+			short, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			ctx := rpc.WithForwardWork(short, work)
 			target := tc.target
 			if target == "lander" {
 				target = e.lander
 			}
 			params := map[string]any{"task": json.Number("1"), "request_id": "first", "evidence": "finished", "to": target, "note": "finished"}
 			_, err := server.DispatchContext(ctx, server.AgentCaller(e.worker), "hl", "", tc.method, params)
-			if err == nil || !strings.Contains(err.Error(), "try again in a minute") {
+			if err == nil || !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("first finish: %v", err)
 			}
 			if inHand, err := db.InHand(e.d, e.worker, 1); err != nil || !inHand {
@@ -227,6 +231,7 @@ func TestRunnerFinishTakesItsUnannouncedCurrentTask(t *testing.T) {
 				t.Fatal(err)
 			}
 			params["request_id"] = "second"
+			ctx = rpc.WithForwardWork(context.Background(), work)
 			if _, err := server.DispatchContext(ctx, server.AgentCaller(e.worker), "hl", "", tc.method, params); err != nil {
 				t.Fatalf("finish after copy: %v", err)
 			}

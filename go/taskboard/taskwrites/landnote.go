@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/handline/handline/go/kit/gitrun"
 )
 
 // landNoteFiles is how many of a change's files a landNote lists by name.
@@ -57,6 +59,17 @@ func landNote(s screenRead, tid int64, note string) string {
 			fmt.Fprintf(&b, "\n  %c %s (binary)", f.Status, f.Path)
 		} else {
 			fmt.Fprintf(&b, "\n  %c %s +%d -%d", f.Status, f.Path, f.Added, f.Removed)
+		}
+	}
+	if gitrun.PlainBranch(ch.Branch) && s.found.dir != "" {
+		result := gitrun.Run(s.found.dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+ch.Branch+"^{commit}")
+		branchTip := strings.TrimSpace(result.Stdout)
+		if result.RC == 0 && branchTip != "" && branchTip != ch.Tip {
+			where := "not at this tip"
+			if gitrun.IsAncestor(s.found.dir, ch.Tip, branchTip) {
+				where = "past this task's last commit"
+			}
+			fmt.Fprintf(&b, "\nBranch %s is at %s, %s: land %s by its commits, not the branch.", ch.Branch, branchTip, where, land)
 		}
 	}
 	if s.commits == nil {

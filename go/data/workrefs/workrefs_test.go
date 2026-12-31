@@ -35,6 +35,23 @@ func seedTask(t *testing.T, q db.Q, owner, opener string) int64 {
 	return tid
 }
 
+func TestPreviousPinIncludesAnUnavailableCopy(t *testing.T) {
+	q := open(t)
+	task := seedTask(t, q, "agent", "opener")
+	_, err := q.Exec("UPDATE tasks SET claim = 2 WHERE id = ?", task)
+	ok(t, err)
+	_, err = q.Exec("INSERT INTO task_refs(task, claim, ref, sha, folder, closed_at) VALUES(?, 0, 'first', 'held', '/repo', 1), (?, 1, 'second', 'missing', '', 2)", task, task)
+	ok(t, err)
+	held, err := Previous(q, task, 2)
+	if err != nil || held.SHA != "held" {
+		t.Fatalf("held copy = %+v: %v", held, err)
+	}
+	pin, err := PreviousPin(q, task, 2)
+	if err != nil || pin.SHA != "missing" || pin.Folder != "" {
+		t.Fatalf("latest pin = %+v: %v", pin, err)
+	}
+}
+
 func TestSessionClaimsIdentifyTheSessionAndSurviveMoves(t *testing.T) {
 	q := open(t)
 	first := seedTask(t, q, "a", "x")

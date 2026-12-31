@@ -72,10 +72,21 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 			return nil, err
 		}
 		const takeBranch = true
-		namesChange := in.Commit != "" || branch != "" || evidence != nil && !forceWords && shaLike.MatchString(*evidence)
-		copy, err := runnerFinishCopy(c, home, tid, branch, takeBranch, namesChange, branch != "" || len(given) > 0)
-		if err != nil {
-			return nil, err
+		decision := branch == "" && in.Commit == "" && len(given) == 0 && (evidence == nil || forceWords || !shaLike.MatchString(*evidence))
+		var pass *finishPass
+		if decision {
+			pass, err = remotePassWithoutChange(c, tid, "")
+			if err != nil {
+				return nil, err
+			}
+		}
+		var copy *finishCopy
+		if pass == nil {
+			claiming := branch != "" || in.Commit != "" || evidence != nil && !forceWords && shaLike.MatchString(*evidence)
+			copy, err = runnerFinishCopy(c, home, tid, branch, takeBranch, claiming, branch != "" || len(given) > 0)
+			if err != nil {
+				return nil, err
+			}
 		}
 		defer copy.release()
 		var sha, words string
@@ -138,11 +149,22 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 		var decided func()
 		var gw gateWait
 		var hold *laterHold
-		if err := copy.publish(); err != nil {
+		if err := copy.publish(c.Server().DB, tid, found.change.Tip); err != nil {
 			return nil, err
 		}
 		out, committed, err := c.EffectWithStatus(func(tx *sql.Tx) (map[string]any, error) {
 			hold = nil
+			if err := pass.check(tx, tid); err != nil {
+				return nil, err
+			}
+			if err := copy.checkCurrent(tx, by, tid); err != nil {
+				return nil, err
+			}
+			if found.names {
+				if err := found.checkCommitClaims(tx, tid); err != nil {
+					return nil, err
+				}
+			}
 			if request != nil {
 				var err error
 				*request, err = requestref.Resolve(tx, p["request"], requestref.Viewer(c), "request")

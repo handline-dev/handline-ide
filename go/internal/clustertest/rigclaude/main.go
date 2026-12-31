@@ -24,10 +24,11 @@ import (
 )
 
 var (
-	agent  = os.Getenv("HANDLINE_AGENT")
-	config = os.Getenv("CLAUDE_CONFIG_DIR")
-	logDir = os.Getenv("RIG_LOG")
-	hl     = os.Getenv("RIG_HL")
+	agent    = os.Getenv("HANDLINE_AGENT")
+	config   = os.Getenv("CLAUDE_CONFIG_DIR")
+	logDir   = os.Getenv("RIG_LOG")
+	hl       = os.Getenv("RIG_HL")
+	holdTurn bool
 )
 
 func appendLine(name, line string) {
@@ -93,8 +94,14 @@ func (s *session) took(origin, content string) {
 	s.status("busy")
 	s.record(origin, content)
 	s.hook("UserPromptSubmit", content)
-	s.status("idle")
-	s.hook("Stop", "")
+	s.endTurn()
+}
+
+func (s *session) endTurn() {
+	if !holdTurn {
+		s.status("idle")
+		s.hook("Stop", "")
+	}
 }
 
 // inbox serves the peer inbox: an auth line with the key, then one user line each connection.
@@ -155,6 +162,7 @@ func main() {
 	if agent == "" || logDir == "" {
 		os.Exit(1)
 	}
+	holdTurn = has("hold-turn")
 	_ = os.MkdirAll(logDir, 0o755)
 	appendLine("pids", fmt.Sprint(os.Getpid())) // what the rig counts the live CLIs by: a killed one writes nothing on its way out
 	appendLine("starts", config+" "+strings.Join(args, " "))
@@ -203,15 +211,14 @@ func main() {
 		s.took("human", prompt)
 	default:
 		s.hook("UserPromptSubmit", "")
-		s.status("idle")
-		s.hook("Stop", "")
+		s.endTurn()
 	}
 	prompt := afterDashes(args)
 	for _, m := range readRE.FindAllStringSubmatch(prompt, -1) { // what the prompt tells it to read, as an agent does
 		out, _ := exec.CommandContext(context.Background(), hl, strings.Fields(m[1])[1:]...).CombinedOutput()
 		appendLine("said", m[1]+": "+string(out))
 	}
-	if n := taskRE.FindString(strings.Join(args, " ")); n != "" { // the open task the prompt names, taken as an agent does
+	if n := taskRE.FindString(strings.Join(args, " ")); n != "" && !holdTurn { // the open task the prompt names, taken as an agent does
 		out, _ := exec.CommandContext(context.Background(), hl, "task", "start", n).CombinedOutput()
 		appendLine("said", string(out))
 	}
@@ -236,8 +243,7 @@ func main() {
 			}
 			_ = os.WriteFile(filepath.Join(logDir, agent+".out"), []byte(fmt.Sprintf("ran under %s\n%s\nrc=%d\n", config, out, rc)), 0o644)
 			_ = os.Remove(run + "ning")
-			s.status("idle")
-			s.hook("Stop", "")
+			s.endTurn()
 		}
 	}()
 	in := bufio.NewScanner(os.Stdin) // what is typed at the terminal

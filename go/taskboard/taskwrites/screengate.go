@@ -36,6 +36,7 @@ type screenRead struct {
 	// held is how the task's OK stands for the change (landok.Holds), read with it before the write
 	held    landok.Held
 	unread  bool       // the change could not be read: due, and no fix
+	blocked bool       // the head was attributed to another task
 	read    bool       // the agent's repo was read for the change: the land_by agent is told what was found
 	found   finishRead // the read, which the finish records
 	commits []string   // the change's commits, which a sha the note names is checked against; nil when they could not be listed
@@ -130,6 +131,11 @@ func readChange(q db.Q, home, agent string, tid int64, branch string, copy *fini
 	f, err := readFinishCopy(q, agent, tid, repos, branch, copy)
 	if err != nil {
 		return screenRead{repo: f.repo, screen: true, unread: true, read: true, why: "its change could not be read: " + err.Error()}
+	}
+	if copy != nil {
+		if err := f.otherWorkRefusal(q, tid); err != nil {
+			return screenRead{blocked: true, why: err.Error()}
+		}
 	}
 	if len(f.commits) == 0 { // none of the task's commits on the branch read: the change recorded before, if any
 		f = f.fromRecord(q, tid)

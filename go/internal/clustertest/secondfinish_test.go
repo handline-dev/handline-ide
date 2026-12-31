@@ -35,9 +35,6 @@ touch "$root/first-attempted"
 while [ ! -f "$root/finish-second" ]; do sleep 0.1; done
 "$hl" task done "T$second" 'second finished' > "$root/second-result" 2>&1
 touch "$root/second-attempted"
-while [ ! -f "$root/retry-second" ]; do sleep 0.1; done
-"$hl" task done "T$second" 'second finished' > "$root/retry-result" 2>&1
-touch "$root/second-retried"
 exec cat > /dev/null
 `
 
@@ -121,24 +118,14 @@ func TestRunnerFinishesItsNextUnannouncedTaskInTheSameTurn(t *testing.T) {
 		return err == nil
 	})
 	result, _ := os.ReadFile(filepath.Join(root, "second-result"))
-	if !strings.Contains(string(result), "try again in a minute") {
-		t.Fatalf("first attempt: %s", result)
+	if !strings.Contains(string(result), "second finished") {
+		t.Fatalf("second finish: %s", result)
 	}
 	if err := board.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'task_start' AND json_extract(payload, '$.task_id') = CAST(? AS INTEGER)", second).Scan(&starts); err != nil || starts != 1 {
 		t.Fatalf("the attempt did not record the task start: %d %v", starts, err)
 	}
-	waitFor(t, "the second task's copy", func() bool {
-		var sha string
-		return board.QueryRow("SELECT COALESCE(sha, '') FROM task_refs WHERE task = ? AND claim = 0", second).Scan(&sha) == nil && sha != ""
-	})
-	put(t, filepath.Join(root, "retry-second"), "", 0o600)
-	waitFor(t, "the second finish retry", func() bool {
-		_, err := os.Stat(filepath.Join(root, "second-retried"))
-		return err == nil
-	})
 	var evidence string
 	if err := board.QueryRow("SELECT COALESCE(done_evidence, '') FROM tasks WHERE id = ?", second).Scan(&evidence); err != nil || evidence != "second finished" {
-		result, _ := os.ReadFile(filepath.Join(root, "retry-result"))
 		t.Fatalf("second finish: %q %v, output %s", evidence, err, result)
 	}
 	var pending int

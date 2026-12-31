@@ -70,11 +70,7 @@ func (r *Registry) forwardCall(c *rpc.Conn, p map[string]any) (any, error) {
 	defer cancel()
 	defer context.AfterFunc(fwd.ctx, cancel)() // a Fence cancels the call
 	if (method == "task.done" || method == "task.handoff") && params != nil {
-		if work, ok := params["work"].(map[string]any); ok {
-			branch, _ := work["branch"].(string)
-			sha, _ := work["sha"].(string)
-			ctx = rpc.WithForwardWork(ctx, rpc.ForwardWork{Node: node, Branch: branch, SHA: sha})
-		}
+		ctx = finishWorkContext(ctx, node, params)
 		delete(params, "work")
 	}
 	res, err := l.DispatchContext(ctx, l.AgentCaller(agent), client, cwd, method, params)
@@ -82,4 +78,13 @@ func (r *Registry) forwardCall(c *rpc.Conn, p map[string]any) (any, error) {
 		return res, err
 	}
 	return r.answerFor(node, home, res), nil
+}
+
+func finishWorkContext(ctx context.Context, node string, params map[string]any) context.Context {
+	work := rpc.ForwardWork{Node: node}
+	if fields, ok := params["work"].(map[string]any); ok {
+		work.Branch, _ = fields["branch"].(string)
+		work.SHA, _ = fields["sha"].(string)
+	}
+	return rpc.WithForwardWork(ctx, work)
 }

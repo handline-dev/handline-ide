@@ -142,6 +142,15 @@ func OthersCommit(q Q, tid int64, c gitrun.AuthoredCommit) (bool, error) {
 	return bySubject > 0 && ownBySubject == 0, err
 }
 
+// OtherCommitTask names a task which recorded a commit already known to belong elsewhere.
+func OtherCommitTask(q Q, tid int64, c gitrun.AuthoredCommit) (int64, error) {
+	var task int64
+	err := q.QueryRow(`SELECT task_id FROM task_change_commits WHERE task_id != ? AND author_date = ? AND author_email = ?
+		AND (sha = ? OR subject = ?) ORDER BY (sha = ?) DESC, task_id LIMIT 1`,
+		tid, c.Key.Date, c.Key.Email, c.SHA, c.Subject, c.SHA).Scan(&task)
+	return task, err
+}
+
 // RecordedWorktree is the worktree column of agent's state row: where its session runs, as the launch recorded it; "" for none.
 func RecordedWorktree(q Q, agent string) (string, error) {
 	var recorded sql.NullString

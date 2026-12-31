@@ -219,7 +219,22 @@ func CurrentRow(q db.Q, task int64) (Row, error) {
 
 // Previous reads the most recent closed claim whose copy is held here.
 func Previous(q db.Q, task, claim int64) (Row, error) {
-	rows, err := workRefRows(q, workRefColumns+"WHERE r.task = ? AND r.claim < ? AND r.closed_at IS NOT NULL AND r.sha != '' AND r.folder != '' ORDER BY r.claim DESC LIMIT 1", task, claim)
+	const heldHere = true
+	return previous(q, task, claim, heldHere)
+}
+
+// PreviousPin is the latest closed claim with a pin, even when its copied folder is unavailable.
+func PreviousPin(q db.Q, task, claim int64) (Row, error) {
+	const includeMissingFolder = false
+	return previous(q, task, claim, includeMissingFolder)
+}
+
+func previous(q db.Q, task, claim int64, heldHere bool) (Row, error) {
+	var folder sqltext.SQL
+	if heldHere {
+		folder = " AND r.folder != ''"
+	}
+	rows, err := workRefRows(q, workRefColumns+"WHERE r.task = ? AND r.claim < ? AND r.closed_at IS NOT NULL AND r.sha != ''"+folder+" ORDER BY r.claim DESC LIMIT 1", task, claim)
 	if err != nil {
 		return Row{}, err
 	}

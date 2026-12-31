@@ -26,6 +26,8 @@ type finishRead struct {
 	repo    string // the folder of the agent's workspace it was read in (the one its worktree is of), kept with the record
 	dir     string // where git was asked: the agent's worktree, else repo
 	branch  string // the branch read; "" for a detached head
+	head    string // the head that was read, even when its task's last commit is earlier
+	hasWork bool   // the head has commits off the default branch
 	change  gitrun.Change
 	commits []gitrun.AuthoredCommit // the task's own commits of the change, oldest first: what is recorded
 	// a done's: names, it names its work (a sha, a commit or a branch), so it records the change; branch, it names the branch
@@ -80,14 +82,17 @@ func readTip(q db.Q, home, agent string, tid int64, copy *finishCopy) (finishRea
 	if f.branch == "" || f.change.Tip == "" || f.branch == gitrun.BaseOf(f.dir).Branch {
 		return finishRead{}, nil
 	}
-	return finishRead{repo: f.repo, dir: f.dir, branch: f.branch, change: gitrun.Change{Branch: f.branch, Tip: f.change.Tip}, tipOnly: true}, nil
+	return finishRead{repo: f.repo, dir: f.dir, branch: f.branch, head: f.head, hasWork: f.hasWork, change: gitrun.Change{Branch: f.branch, Tip: f.change.Tip}, tipOnly: true}, nil
 }
 
 func readFinishCopy(q db.Q, agent string, tid int64, repos []string, branch string, copy *finishCopy) (finishRead, error) {
 	if copy == nil {
 		return readFinish(q, agent, tid, repos, branch)
 	}
-	f := finishRead{repo: copy.repo, dir: copy.repo, branch: copy.branch}
+	if copy.noWork {
+		return finishRead{}, nil
+	}
+	f := finishRead{repo: copy.repo, dir: copy.repo, branch: copy.branch, head: copy.sha}
 	if gitrun.Run(copy.repo, "cat-file", "-e", copy.sha+"^{commit}").RC != 0 {
 		return f, fmt.Errorf("the copied commit cannot be read in %s", copy.repo)
 	}
@@ -95,6 +100,7 @@ func readFinishCopy(q db.Q, agent string, tid int64, repos []string, branch stri
 	if err != nil {
 		return f, err
 	}
+	f.hasWork = len(all) > 0
 	f.change, f.commits, err = gitrun.ChangeOfOwn(copy.repo, copy.sha, "", all, ownOf(q, tid))
 	f.change.Branch = copy.branch
 	return f, err
@@ -144,6 +150,7 @@ func readFinish(q db.Q, agent string, tid int64, repos []string, branch string) 
 	if err != nil {
 		return f, err
 	}
+	f.head, f.hasWork = head, len(all) > 0
 	f.change, f.commits, err = gitrun.ChangeOfOwn(dir, head, "", all, ownOf(q, tid))
 	f.change.Branch = branch
 	return f, err
@@ -162,7 +169,7 @@ func (f finishRead) fromRecord(q db.Q, tid int64) finishRead {
 		return f
 	}
 	c.Branch = rec.Branch
-	return finishRead{repo: f.repo, dir: f.dir, branch: rec.Branch, change: c, names: f.names, branchNamed: f.branchNamed}
+	return finishRead{repo: f.repo, dir: f.dir, branch: rec.Branch, head: f.head, hasWork: f.hasWork, change: c, names: f.names, branchNamed: f.branchNamed}
 }
 
 // movedRecordedTip checks a fallback to a recorded change: it has a tip but no commits to record.
@@ -185,6 +192,52 @@ func ownOf(q db.Q, tid int64) func(gitrun.AuthoredCommit) bool {
 		others, err := db.OthersCommit(q, tid, c)
 		return err != nil || !others
 	}
+}
+
+// otherWorkRefusal prevents a runner finish from falling back to an older change when its head contains only another task's work.
+func (f finishRead) otherWorkRefusal(q db.Q, tid int64) error {
+	if !f.hasWork || len(f.commits) != 0 {
+		return nil
+	}
+	commits, err := gitrun.Unlanded(f.dir, f.head)
+	if err != nil {
+		return err
+	}
+	for _, commit := range commits {
+		other, err := db.OthersCommit(q, tid, commit)
+		if err != nil {
+			return err
+		}
+		if other {
+			owner, err := db.OtherCommitTask(q, tid, commit)
+			if err != nil {
+				return err
+			}
+			return refusal(fmt.Sprintf("the work is recorded for T%d: check out this task's work, then finish again", owner))
+		}
+	}
+	return nil
+}
+
+// checkCommitClaims repeats the ownership check in the finish transaction.
+func (f finishRead) checkCommitClaims(q db.Q, tid int64) error {
+	if f.tipOnly {
+		return nil
+	}
+	for _, commit := range f.commits {
+		other, err := db.OthersCommit(q, tid, commit)
+		if err != nil {
+			return err
+		}
+		if other {
+			owner, err := db.OtherCommitTask(q, tid, commit)
+			if err != nil {
+				return err
+			}
+			return refusal(fmt.Sprintf("the work is recorded for T%d: check out this task's work, then finish again", owner))
+		}
+	}
+	return nil
 }
 
 // readLanded is the change of a done that names landed, a commit on the default branch, when the agent's branch holds none of its own:
@@ -237,6 +290,8 @@ func finishScreen(q db.Q, home, by string, tid int64, to string, p map[string]an
 	}
 	s := readScreen(q, home, by, tid, to, branch, copy)
 	switch {
+	case s.blocked:
+		return s, refusal(s.why)
 	case copy != nil && s.unread:
 		return s, refusal(s.why)
 	case branch != "" && !s.read:
@@ -272,7 +327,22 @@ func readDone(q db.Q, home, by string, tid int64, repo string, p map[string]any,
 	if err != nil {
 		return f, nil, err
 	}
-	names := in.Sha != "" || in.Commit != "" || branch != "" || copy != nil
+	names := in.Sha != "" || in.Commit != "" || branch != ""
+	if copy != nil && branch == "" {
+		names = runnerDoneNamesHead(in, copy.sha)
+		if !names && in.looked != nil && in.looked.full != "" {
+			f = readLanded(q, tid, in.Repo, in.looked.full)
+			f.names = true
+			return f, nil, nil
+		}
+		if !names && !answers {
+			f, readErr = readTip(q, home, by, tid, copy)
+			if readErr != nil {
+				return f, readErr, refusal(readErr.Error())
+			}
+			return f, nil, nil
+		}
+	}
 	if actor.IsPerson(by) || !names && !answers {
 		return f, nil, nil
 	}
@@ -280,7 +350,12 @@ func readDone(q db.Q, home, by string, tid int64, repo string, p map[string]any,
 	if (branch != "" || copy != nil) && readErr != nil {
 		return f, readErr, refusal(readErr.Error())
 	}
-	f.names, f.branchNamed = names, branch != "" || copy != nil
+	f.names, f.branchNamed = names, branch != "" || copy != nil && names
+	if copy != nil && names {
+		if err := f.otherWorkRefusal(q, tid); err != nil {
+			return f, nil, err
+		}
+	}
 	if branch == "" && copy == nil && readErr == nil {
 		if kept := f.fromRecord(q, tid); kept.change.Tip != "" { // a change recorded before stands: the done is not the finish that made it
 			return kept, nil, nil
@@ -293,9 +368,22 @@ func readDone(q db.Q, home, by string, tid int64, repo string, p map[string]any,
 	return f, readErr, nil
 }
 
+func runnerDoneNamesHead(in DoneIn, sha string) bool {
+	if in.looked == nil || sha == "" {
+		return false
+	}
+	if in.looked.full != "" {
+		return in.looked.full == sha
+	}
+	return in.looked.commitFull == sha
+}
+
 // keepDone records the change a done of task tid read, when the done names its work: when it names its branch, or the task has no change
 // recorded yet, so a done by another agent than the one who made the work (its land_by agent's) keeps the change its finish recorded.
 func (f finishRead) keepDone(tx *sql.Tx, tid int64) error {
+	if f.tipOnly {
+		return f.keep(tx, tid)
+	}
 	if !f.names {
 		return nil
 	}

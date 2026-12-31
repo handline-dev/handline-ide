@@ -50,11 +50,13 @@ func TestRunnerFinishReadsTheClaimCopy(t *testing.T) {
 	}
 	srv := writesServer(e.worker, e.d, e.home, e.tell)
 	call := func(work rpc.ForwardWork, request string) error {
-		ctx := rpc.WithForwardWork(context.Background(), work)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		ctx = rpc.WithForwardWork(ctx, work)
 		_, err := srv.DispatchContext(ctx, srv.AgentCaller(e.worker), "hl", "", "task.handoff", map[string]any{"task": json.Number("1"), "to": e.lander, "note": "built", "request_id": request})
 		return err
 	}
-	if err := call(rpc.ForwardWork{Node: "runner", Branch: "new-branch", SHA: strings.Repeat("1", len(sha))}, "behind"); err == nil || !strings.Contains(err.Error(), "runner: its commits are not copied yet, the copy is at "+sha[:10]) {
+	if err := call(rpc.ForwardWork{Node: "runner", Branch: "new-branch", SHA: strings.Repeat("1", len(sha))}, "behind"); err == nil || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("behind: %v", err)
 	}
 	if got := e.git("branch", "--list", "new-branch"); got != "" {
@@ -129,6 +131,48 @@ func TestAFinishSaysWhyTheCommitIsNotCopied(t *testing.T) {
 	}
 }
 
+func TestRunnerWithoutARepositoryCanFinishWords(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	execArgs(t, e.d, "INSERT INTO nodes(id, joined_at) VALUES('runner', 1)")
+	execArgs(t, e.d, "UPDATE tasks SET device = 'runner' WHERE id = 1")
+	execArgs(t, e.d, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'RUNNING', 1, 1) ON CONFLICT(agent) DO UPDATE SET current_task = 1", e.worker)
+	execArgs(t, e.d, "INSERT INTO events(ts, agent, kind, payload) VALUES(1, ?, 'task_start', '{\"task_id\":1}')", e.worker)
+	srv := writesServer(e.worker, e.d, e.home, e.tell)
+	ctx := rpc.WithForwardWork(context.Background(), rpc.ForwardWork{Node: "runner"})
+	claim, _, _, _, err := workrefs.Current(e.d, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.NoteReported(e.d, 1, claim, "runner", e.worker, e.repo, strings.Repeat("a", 40)); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&finishCopy{node: "runner", noWork: true}).checkCurrent(e.d, e.worker, 1); err == nil || !strings.Contains(err.Error(), "copied work changed") {
+		t.Fatalf("a report arriving during a no-work finish was not fenced: %v", err)
+	}
+	_, err = srv.DispatchContext(ctx, srv.AgentCaller(e.worker), "hl", "", "task.done", map[string]any{"task": json.Number("1"), "request_id": "pending", "evidence": "decision"})
+	if err == nil || !strings.Contains(err.Error(), "finish names no commit") {
+		t.Fatalf("a report without a finishing sha was accepted: %v", err)
+	}
+	execArgs(t, e.d, "UPDATE task_refs SET reported_sha = '' WHERE task = 1 AND claim = ?", claim)
+	if err := workrefs.NoteCopied(e.d, 1, claim, e.git("rev-parse", "HEAD"), e.repo, 2); err != nil {
+		t.Fatal(err)
+	}
+	_, err = srv.DispatchContext(ctx, srv.AgentCaller(e.worker), "hl", "", "task.done", map[string]any{"task": json.Number("1"), "request_id": "copied", "evidence": "decision"})
+	if err == nil || !strings.Contains(err.Error(), "finish names no commit") {
+		t.Fatalf("a copied commit without a finishing sha was accepted: %v", err)
+	}
+	execArgs(t, e.d, "UPDATE task_refs SET sha = '', folder = '' WHERE task = 1 AND claim = ?", claim)
+	_, err = srv.DispatchContext(ctx, srv.AgentCaller(e.worker), "hl", "", "task.done", map[string]any{"task": json.Number("1"), "request_id": "words", "evidence": "decision"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	change, err := db.TaskChangeOf(e.d, 1)
+	if err != nil || change != nil {
+		t.Fatalf("no repository recorded a change: %+v %v", change, err)
+	}
+}
+
 func TestRunnerBranchBelongsToItsRecordedTask(t *testing.T) {
 	e := newScreenEnv(t)
 	e.task(1)
@@ -140,22 +184,19 @@ func TestRunnerBranchBelongsToItsRecordedTask(t *testing.T) {
 	sha := e.git("rev-parse", "HEAD")
 	e.git("branch", "shared", old)
 	copy := &finishCopy{repo: e.repo, branch: "shared", sha: sha}
-	if err := copy.checkBranch(e.d, 1); err == nil {
+	if err := copy.publish(e.d, 1, sha); err == nil {
 		t.Fatal("unrecorded branch accepted")
 	}
 	execArgs(t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'other', ?, 'gp', 1)", e.worker)
 	execArgs(t, e.d, "INSERT INTO task_branches(task_id, repo, branch, tip, at) VALUES(2, ?, 'shared', ?, 1)", e.repo, old)
-	if err := copy.checkBranch(e.d, 1); err == nil {
+	if err := copy.publish(e.d, 1, sha); err == nil {
 		t.Fatal("another task's branch accepted")
 	}
 	if got := e.git("rev-parse", "shared"); got != old {
 		t.Fatalf("branch moved to %s", got)
 	}
 	execArgs(t, e.d, "INSERT INTO task_branches(task_id, repo, branch, tip, at) VALUES(1, ?, 'shared', ?, 1)", e.repo, old)
-	if err := copy.checkBranch(e.d, 1); err != nil {
-		t.Fatal(err)
-	}
-	if err := copy.publish(); err != nil {
+	if err := copy.publish(e.d, 1, sha); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.git("rev-parse", "shared"); got != sha {
@@ -242,7 +283,7 @@ func TestRunnerDoneRecordsCopiedWork(t *testing.T) {
 	srv := writesServer(e.worker, e.d, e.home, e.tell)
 	ctx := rpc.WithForwardWork(context.Background(), rpc.ForwardWork{Node: "runner", Branch: "runner-branch", SHA: sha})
 	_, err = srv.DispatchContext(ctx, srv.AgentCaller(e.worker), "hl", "", "task.done", map[string]any{
-		"task": json.Number("1"), "request_id": "runner-done", "evidence": "finished",
+		"task": json.Number("1"), "request_id": "runner-done", "evidence": "finished", "branch": "runner-branch",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -323,7 +364,7 @@ func TestConcurrentRunnerFinishesKeepTheSuccessfulBranch(t *testing.T) {
 	}
 	secondDone := make(chan error, 1)
 	go func() {
-		_, err := second.DispatchContext(ctx, second.AgentCaller(e.checker), "hl", "", "task.done", map[string]any{"task": json.Number("2"), "evidence": "finished", "request_id": "second"})
+		_, err := second.DispatchContext(ctx, second.AgentCaller(e.checker), "hl", "", "task.done", map[string]any{"task": json.Number("2"), "evidence": "finished", "branch": "shared", "request_id": "second"})
 		secondDone <- err
 	}()
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
