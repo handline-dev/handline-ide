@@ -35,7 +35,7 @@ type CopyHolder struct {
 func HoldersFile(home string) string { return filepath.Join(home, "copy-holders.json") }
 
 // Successor is the machine that takes over from a master that is gone: the one among holders that is online with the highest copy, the
-// lowest node id on a tie; "" when none is. Every machine reads the same list, so each names the same one.
+// highest node id on a tie; "" when none is. Every machine reads the same list, so each names the same one.
 func Successor(holders []CopyHolder, online func(CopyHolder) bool) string {
 	best := slices.IndexFunc(holders, func(h CopyHolder) bool { return h.Upto > 0 && online(h) })
 	if best < 0 {
@@ -43,11 +43,27 @@ func Successor(holders []CopyHolder, online func(CopyHolder) bool) string {
 	}
 	pick := holders[best]
 	for _, h := range holders {
-		if h.Upto > 0 && online(h) && (h.Upto > pick.Upto || h.Upto == pick.Upto && h.Node > pick.Node) {
+		if h.Upto > 0 && online(h) && fresher(h, pick) {
 			pick = h
 		}
 	}
 	return pick.Node
+}
+
+// fresher is whether a ranks before b for taking over: the higher copy, the higher node id on a tie.
+func fresher(a, b CopyHolder) bool { return a.Upto > b.Upto || a.Upto == b.Upto && a.Node > b.Node }
+
+// waitBehind is how long self must have not seen the master, given base for the first in rank. The relay shows a standby only while
+// it dials or probes, so one with a fresher copy may be missed: each such holder adds a wait in which it takes over first and
+// answers on the relay as the master.
+func waitBehind(base time.Duration, holders []CopyHolder, self CopyHolder) time.Duration {
+	wait := base
+	for _, h := range holders {
+		if h.Upto > 0 && fresher(h, self) {
+			wait += base * 3 / 2
+		}
+	}
+	return wait
 }
 
 // keepHolders keeps the copy holders a heartbeat's answer listed.
@@ -73,7 +89,7 @@ func (r *Runner) holders() []CopyHolder {
 	return out
 }
 
-// sawMaster notes that the master was reached or answered now.
+// sawMaster notes that the master answered now. A link that ends is no sign of it: a silent one is found out a heartbeat's wait late.
 func (r *Runner) sawMaster() {
 	r.mu.Lock()
 	r.seenAt = time.Now()
@@ -100,7 +116,8 @@ func (r *Runner) takeoverDue() (bool, string) {
 	if !slices.ContainsFunc(holders, func(h CopyHolder) bool { return h.Node == self }) {
 		return false, "the main computer does not list this daemon as keeping a copy"
 	}
-	if r.masterUnseenFor() < cmp.Or(r.cfg.Waits.MasterGone, MasterGoneAfter) {
+	base := cmp.Or(r.cfg.Waits.MasterGone, MasterGoneAfter)
+	if r.masterUnseenFor() < base {
 		return false, "the main computer was seen a moment ago"
 	}
 	view, err := r.relayProbe()
@@ -116,11 +133,14 @@ func (r *Runner) takeoverDue() (bool, string) {
 			mine = h
 		}
 	}
-	if mine.Relay == "" || !view.Owners[mine.Relay] {
+	if mine.Relay == "" { // a probe that got here is on the relay, which lists a machine the others, never itself
 		return false, "this daemon is not on the relay"
 	}
 	if next := Successor(holders, func(h CopyHolder) bool { return h.Node == self || h.Relay != "" && view.Owners[h.Relay] }); next != self {
 		return false, "the machine to take over is " + next
+	}
+	if r.masterUnseenFor() < waitBehind(base, holders, mine) {
+		return false, "a machine with a fresher copy takes over first if it can"
 	}
 	return true, ""
 }

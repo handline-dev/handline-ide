@@ -35,9 +35,13 @@ func TestHeartbeatKeepsUpdatedRelayKeysAndAbsentKeepsThem(t *testing.T) {
 	defer close(mock.answers)
 	r.mu.Lock()
 	r.link = link
+	r.seenAt = time.Now().Add(-time.Hour)
 	r.mu.Unlock()
 	if err := r.SendBeat(); err != nil {
 		t.Fatal(err)
+	}
+	if unseen := r.masterUnseenFor(); unseen > time.Minute {
+		t.Fatalf("an answered heartbeat did not count as the main computer seen: unseen for %s", unseen)
 	}
 	check := func() {
 		t.Helper()

@@ -38,24 +38,25 @@ func takeoverRunner(t *testing.T, holders []CopyHolder, unseen time.Duration, vi
 	}
 }
 
+// The relay lists a machine the others on it, never itself, so no view here names this machine's "rb".
 var twoHolders = []CopyHolder{{Node: "a", Relay: "ra", Upto: 10}, {Node: "b", Relay: "rb", Upto: 20}}
 
 func TestAMachineTakesOverWhenTheMasterIsGoneOnTheRelayToo(t *testing.T) {
-	r := takeoverRunner(t, twoHolders, 3*time.Minute, hlclient.RelayView{Owners: map[string]bool{"ra": true, "rb": true}}, nil)
+	r := takeoverRunner(t, twoHolders, 3*time.Minute, hlclient.RelayView{Owners: map[string]bool{"ra": true}}, nil)
 	if due, why := r.takeoverDue(); !due {
 		t.Fatalf("not due: %s", why)
 	}
 }
 
 func TestAMachineDoesNotTakeOverWhileTheMasterAnswersOnTheRelay(t *testing.T) {
-	r := takeoverRunner(t, twoHolders, 3*time.Minute, hlclient.RelayView{Owners: map[string]bool{"rb": true}, Answered: true}, nil)
+	r := takeoverRunner(t, twoHolders, 3*time.Minute, hlclient.RelayView{Answered: true}, nil)
 	if due, _ := r.takeoverDue(); due {
 		t.Fatal("took over from a master the relay still sees")
 	}
 }
 
 func TestAMachineDoesNotTakeOverBeforeTwoMinutes(t *testing.T) {
-	r := takeoverRunner(t, twoHolders, MasterGoneAfter-10*time.Second, hlclient.RelayView{Owners: map[string]bool{"rb": true}}, nil)
+	r := takeoverRunner(t, twoHolders, MasterGoneAfter-10*time.Second, hlclient.RelayView{}, nil)
 	if due, _ := r.takeoverDue(); due {
 		t.Fatal("took over before the master was gone for two minutes")
 	}
@@ -66,26 +67,32 @@ func TestAMachineThatCannotReachTheRelayDoesNotTakeOver(t *testing.T) {
 	if due, _ := r.takeoverDue(); due {
 		t.Fatal("took over with no word from the relay")
 	}
-	r = takeoverRunner(t, twoHolders, 3*time.Minute, hlclient.RelayView{Owners: map[string]bool{"ra": true}}, nil)
+	r = takeoverRunner(t, []CopyHolder{{Node: "b", Upto: 20}}, 3*time.Minute, hlclient.RelayView{}, nil)
 	if due, _ := r.takeoverDue(); due {
-		t.Fatal("took over while this machine is not on the relay")
+		t.Fatal("took over while this machine has no place on the relay")
 	}
 }
 
 func TestOnlyTheFreshestCopyHolderOnTheRelayTakesOver(t *testing.T) {
-	owners := map[string]bool{"ra": true, "rb": true}
+	owners := map[string]bool{"ra": true}
 	older := takeoverRunner(t, []CopyHolder{{Node: "a", Relay: "ra", Upto: 30}, {Node: "b", Relay: "rb", Upto: 20}}, 3*time.Minute, hlclient.RelayView{Owners: owners}, nil)
 	if due, why := older.takeoverDue(); due || !strings.Contains(why, "a") {
 		t.Fatalf("the older copy took over: %v %s", due, why)
 	}
-	offline := takeoverRunner(t, []CopyHolder{{Node: "a", Relay: "ra", Upto: 30}, {Node: "b", Relay: "rb", Upto: 20}}, 3*time.Minute, hlclient.RelayView{Owners: map[string]bool{"rb": true}}, nil)
-	if due, why := offline.takeoverDue(); !due {
+	// A fresher holder the relay does not show may be between dials: it is waited for, then passed over.
+	ranked := []CopyHolder{{Node: "a", Relay: "ra", Upto: 30}, {Node: "b", Relay: "rb", Upto: 20}}
+	early := takeoverRunner(t, ranked, 3*time.Minute, hlclient.RelayView{}, nil)
+	if due, _ := early.takeoverDue(); due {
+		t.Fatal("took over before the fresher holder had its turn")
+	}
+	late := takeoverRunner(t, ranked, 6*time.Minute, hlclient.RelayView{}, nil)
+	if due, why := late.takeoverDue(); !due {
 		t.Fatalf("the freshest holder is off the relay, and this one did not take over: %s", why)
 	}
 }
 
 func TestAMachineNotKeepingACopyDoesNotTakeOver(t *testing.T) {
-	r := takeoverRunner(t, []CopyHolder{{Node: "a", Relay: "ra", Upto: 10}}, 3*time.Minute, hlclient.RelayView{Owners: map[string]bool{"ra": true, "rb": true}}, nil)
+	r := takeoverRunner(t, []CopyHolder{{Node: "a", Relay: "ra", Upto: 10}}, 3*time.Minute, hlclient.RelayView{Owners: map[string]bool{"ra": true}}, nil)
 	if due, _ := r.takeoverDue(); due {
 		t.Fatal("a machine the master does not list as keeping a copy took over")
 	}
@@ -111,7 +118,7 @@ func TestATakeOverIsReadAgainJustBeforeIt(t *testing.T) {
 	calls := 0
 	r.cfg.RelayProbe = func(time.Duration) (hlclient.RelayView, error) {
 		calls++
-		return hlclient.RelayView{Owners: map[string]bool{"ra": true, "rb": true}, Answered: calls > 1}, nil
+		return hlclient.RelayView{Owners: map[string]bool{"ra": true}, Answered: calls > 1}, nil
 	}
 	r.stop = make(chan struct{})
 	r.takeOverUnseen()

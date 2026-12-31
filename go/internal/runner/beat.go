@@ -73,9 +73,12 @@ func (r *Runner) SendBeat() error {
 	if err != nil {
 		if e := (*rpc.Error)(nil); !errors.As(err, &e) { // no answer: the network is gone with no word, or the master hangs
 			r.endLink(l)
+		} else {
+			r.sawMaster()
 		}
 		return err
 	}
+	r.sawMaster()
 	if doors, ok := got["doors"]; ok {
 		r.keepDoors(doors)
 	}
