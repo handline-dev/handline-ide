@@ -3650,7 +3650,8 @@
       }
      },
      "required": [
-      "number"
+      "number",
+      "share_approvals"
      ]
     }
    },
