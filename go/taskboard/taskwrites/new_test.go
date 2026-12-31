@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/taskboard/taskresult"
 )
@@ -243,11 +244,31 @@ func TestNewKeepsTheCallersMachineWhenItIsGivenFromThisDevice(t *testing.T) {
 		t.Fatalf("%v", r)
 	}
 	for q, want := range map[sqltext.SQL]int{
-		"SELECT COUNT(*) FROM tasks WHERE title = 't1' AND device = 'r1'":  1,
-		"SELECT COUNT(*) FROM tasks WHERE title = 't2' AND device IS NULL": 1,
+		"SELECT COUNT(*) FROM tasks WHERE title = 't1' AND device = 'r1' AND device_by IS NULL": 1,
+		"SELECT COUNT(*) FROM tasks WHERE title = 't2' AND device IS NULL":                      1,
 	} {
 		if got := count(t, db, q); got != want {
 			t.Errorf("%s: %d, want %d", q, got, want)
 		}
+	}
+}
+
+func TestPersonChoosingDeviceIsRecorded(t *testing.T) {
+	t.Parallel()
+	database, _ := discardEnv(t)
+	tx, err := database.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tid, _, err := OpenTask(tx, &fakeTeller{}, "p1", NewIn{Owner: "worker", Title: "work here", Body: "work", Device: "r1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	task, err := db.GetTask(database, tid)
+	if err != nil || task.DeviceBy.String != "p1" {
+		t.Fatalf("task: %+v, %v", task, err)
 	}
 }

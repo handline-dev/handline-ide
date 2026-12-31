@@ -1,7 +1,9 @@
 package taskmove
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 
 	"github.com/handline/handline/go/data/actions"
@@ -9,21 +11,24 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // Place is a machine that can be shown in a task's Run on menu.
 type Place struct {
-	Node     string `json:"node"`
-	Shared   bool   `json:"shared"`
-	LoggedIn bool   `json:"logged_in"`
+	Node              string  `json:"node"`
+	Shared            bool    `json:"shared"`
+	LoggedIn          bool    `json:"logged_in"`
+	UnavailableReason *string `json:"unavailable_reason"`
 }
 
 // Places is the task's move eligibility and the machines available to its reader.
 type Places struct {
-	CanMove bool    `json:"can_move"`
-	Shared  *string `json:"shared"`
-	Places  []Place `json:"places"`
+	CanMove    bool    `json:"can_move"`
+	WaitReason *string `json:"wait_reason"`
+	Shared     *string `json:"shared"`
+	Places     []Place `json:"places"`
 }
 
 // ListPlaces uses the move policy for the source and each possible target.
@@ -36,13 +41,32 @@ func (p Policy) ListPlaces(taskID int64, person string, loggedIn func(agent, per
 	if task == nil {
 		return out, rpc.NotFoundError("The task does not exist.")
 	}
-	_, err = p.Source(Request{Task: taskID, Person: person, From: task.Device.String})
+	plan, err := p.Source(Request{Task: taskID, Person: person, From: task.Device.String})
 	if err != nil {
 		var refusal *rpc.Error
 		if !errors.As(err, &refusal) {
 			return out, err
 		}
+		if refusal.Message == personSeatSerial {
+			why := personSeatSerial
+			out.WaitReason = &why
+		}
 	} else {
+		if plan.Waiting {
+			raw, _, err := db.Meta(p.DB, fmt.Sprintf("taskhold:%d", taskID))
+			if err != nil {
+				return out, err
+			}
+			var rec struct {
+				Why string `json:"why"`
+			}
+			if json.Unmarshal([]byte(raw), &rec) == nil && rec.Why != "" {
+				out.WaitReason = &rec.Why
+			} else {
+				why := "Waiting for its agent or a helper"
+				out.WaitReason = &why
+			}
+		}
 		_, running, err := actions.RunningOf(p.DB, actions.KindTaskMove, "t"+strconv.FormatInt(taskID, 10))
 		if err != nil {
 			return out, err
@@ -50,7 +74,11 @@ func (p Policy) ListPlaces(taskID int64, person string, loggedIn func(agent, per
 		out.CanMove = !running
 	}
 	if actor.KindOf(task.Acting) == actor.Agent {
-		picked, err := p.PickFor(task.Acting, person)
+		picker := p.PickFor
+		if plan.Waiting && p.PickWaiting != nil {
+			picker = p.PickWaiting
+		}
+		picked, err := picker(task.Acting, person)
 		if err != nil {
 			return out, err
 		}
@@ -83,7 +111,7 @@ func (p Policy) ListPlaces(taskID int64, person string, loggedIn func(agent, per
 			if node != task.Device.String {
 				continue
 			}
-		} else if node != task.Device.String && (!share.Allows(person) || !p.Takes(node).None()) {
+		} else if node != task.Device.String && !share.Allows(person) {
 			continue
 		}
 		shared := err == nil && share.Mode != config.ShareOff && share.Allows(person)
@@ -94,7 +122,36 @@ func (p Policy) ListPlaces(taskID int64, person string, loggedIn func(agent, per
 				return out, err
 			}
 		}
-		out.Places = append(out.Places, Place{Node: node, Shared: shared, LoggedIn: in})
+		unavailable, err := p.unavailable(task.Acting, person, node, in, plan.Waiting)
+		if err != nil {
+			return out, err
+		}
+		out.Places = append(out.Places, Place{Node: node, Shared: shared, LoggedIn: in, UnavailableReason: unavailable})
 	}
 	return out, nil
+}
+
+func (p Policy) unavailable(agent, person, node string, loggedIn, waiting bool) (*string, error) {
+	if why := p.Takes(node); !why.None() {
+		label := why.Clause()
+		if why.Kind == hold.DeviceOffline {
+			label = "Offline"
+		}
+		return &label, nil
+	}
+	if !waiting {
+		return nil, nil
+	}
+	if p.RunWhy != nil {
+		why, err := p.RunWhy(agent, person, node)
+		if err != nil || why == "" {
+			return nil, err
+		}
+		return &why, nil
+	}
+	if !loggedIn {
+		label := "Not logged in"
+		return &label, nil
+	}
+	return nil, nil
 }

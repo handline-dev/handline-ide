@@ -76,6 +76,8 @@ type Temps interface {
 	Waiting(agent string) bool
 	// Placement is where a new task for agent can go now.
 	Placement(agent string) team.Placement
+	PlacementFor(agent string, task int64) team.Placement
+	PlacementForNew(agent, device string) team.Placement
 }
 
 // Agents is the session port the one send path delivers through (agent.Port; the peer inbox, go/internal/compose). A nil port means every

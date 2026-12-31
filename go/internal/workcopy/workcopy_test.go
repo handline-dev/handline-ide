@@ -155,6 +155,42 @@ func TestAnExplicitPullCopiesTheCurrentHeadEvenWhenTheReportIsOlder(t *testing.T
 	}
 }
 
+func TestExactPullCopiesTheReportedCommitInsteadOfTheLaterHead(t *testing.T) {
+	r := newRig(t)
+	reported := commit(t, r.wt, "reported")
+	commit(t, r.wt, "other task")
+	if err := workrefs.NoteReported(r.db, r.task, r.claim, "r1", "a1", r.theirs, reported); err != nil {
+		t.Fatal(err)
+	}
+	row, err := workrefs.CurrentRow(r.db, r.task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	p := r.puller(t, "", &calls)
+	ref := workbundle.ExportRef(row.Task, row.Claim)
+	git(t, r.wt, "update-ref", ref, reported)
+	p.Call = func(_ string, _ string, params map[string]any) (map[string]any, error) {
+		if params["exact"] != reported {
+			t.Fatalf("requested commit %v", params["exact"])
+		}
+		answer, err := workbundle.Serve(t.TempDir(), "a1", r.wt, ref, params["have"].([]string), params["offset"].(int64))
+		if err != nil {
+			return nil, err
+		}
+		data, _ := json.Marshal(answer)
+		var out map[string]any
+		_ = json.Unmarshal(data, &out)
+		return out, nil
+	}
+	if err := p.PullExactLocked(row); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.heldSHA(t); got != reported {
+		t.Fatalf("copied %s, want %s", got, reported)
+	}
+}
+
 func TestRemoteWorkspaceCommitsAreKeptInMirror(t *testing.T) {
 	r := newRig(t)
 	storetest.Exec(t, r.db, "UPDATE workspaces SET machine = 'r1', folder = ? WHERE id = 1", r.theirs)

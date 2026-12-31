@@ -19,6 +19,7 @@ type DeviceMove struct {
 	Holder                 string
 	FromName               string
 	SourceOffline          bool
+	WaitingCurrent         bool
 	At                     int64
 }
 
@@ -81,7 +82,7 @@ func CommitDeviceMove(tx *sql.Tx, tell Teller, dropSession func(*sql.Tx, string,
 		}
 	}
 	in.Note = moveCopyNote(in, heldCopy.SHA, heldCopy.CopiedAt)
-	moved, err := db.MoveTask(tx, in.Task, in.From, in.To, in.Claim, runAs)
+	moved, err := db.MoveTask(tx, in.Task, in.From, in.To, in.Claim, runAs, in.Person)
 	if err != nil {
 		return DeviceMoved{}, err
 	}

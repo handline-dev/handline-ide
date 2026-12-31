@@ -86,6 +86,11 @@ func Serve(dir, who, folder, rev string, have []string, offset int64) (Answer, e
 	return a, nil
 }
 
+// ExportRef names the short-lived ref used to bundle an exact task claim commit.
+func ExportRef(task, claim int64) string {
+	return fmt.Sprintf("refs/handline/exports/%d-%d", task, claim)
+}
+
 func makeBundle(dir, file, folder, rev, sha string, have []string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err

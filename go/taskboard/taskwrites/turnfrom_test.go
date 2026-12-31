@@ -16,6 +16,16 @@ func turnFrom(t *testing.T, d *sql.DB) (from sql.NullInt64, since int64) {
 	return from, since
 }
 
+func TestPersonTurnKeepsTakeover(t *testing.T) {
+	d, run := laterEnv(t)
+	exec(t, d, "UPDATE tasks SET run_as = 'p1' WHERE id = 1")
+	okSaid(t, run("worker", "ask", "task.comment.add", `,"text":"look","turn":"human"`))
+	okSaid(t, run("human", "answer", "task.comment.add", `,"text":"done"`))
+	if count(t, d, "SELECT COUNT(*) FROM tasks WHERE id = 1 AND run_as = 'p1'") != 1 {
+		t.Fatal("a turn lost the takeover")
+	}
+}
+
 // An agent dates its ask: a day is 09:00 on this machine's clock, a time is that time, and the founder's comment passes it before the day.
 func TestAnAskDatedFromADay(t *testing.T) {
 	t.Parallel()

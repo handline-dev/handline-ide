@@ -70,7 +70,7 @@ type Teller interface {
 	Notified(told []db.Notice)
 	// ForTemps is whether a task by opens for agent now waits, queued and unsent, for a temp of it (agent mid-turn, or a temp of it at work),
 	// and the words that say where it went; false when it is asked of agent at once.
-	ForTemps(q db.Q, by, agent string) (hold bool, where string)
+	ForTemps(q db.Q, by, agent, device string) (hold bool, where string)
 	// SeatNote writes seat's note to the agent it stands in for as a message, in the transaction of the write; its telling waits for the
 	// commit (Asked.After).
 	SeatNote(tx *sql.Tx, seat, agent, body string) (*Asked, error)

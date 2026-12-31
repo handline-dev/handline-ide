@@ -26,6 +26,7 @@ type Plan struct {
 	Move          taskwrites.DeviceMove
 	Agent         string
 	SourceOffline bool
+	Waiting       bool
 }
 
 // Ports validate a move, drain and fence the old session, and read the exact remote SHA.
@@ -134,7 +135,12 @@ func (m *Mover) run(id int64, plan Plan) {
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
-	out, err := taskwrites.CommitDeviceMove(tx, m.Ports.Teller(), nodes.DropTaskSession, plan.Move)
+	var out taskwrites.DeviceMoved
+	if plan.Waiting {
+		out, err = taskwrites.CommitWaitingDeviceMove(tx, m.Ports.Teller(), plan.Move)
+	} else {
+		out, err = taskwrites.CommitDeviceMove(tx, m.Ports.Teller(), nodes.DropTaskSession, plan.Move)
+	}
 	if err == nil {
 		err = actions.Stage(tx, id, "done", m.now())
 	}

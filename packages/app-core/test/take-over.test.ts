@@ -11,11 +11,12 @@ const nodes = [
 type Places = Methods['task.places']['result'];
 const places = (over: Partial<Places> = {}): Places => ({
   can_move: true,
+  wait_reason: null,
   shared: 'mini',
   places: [
-    { node: 'mini', shared: true, logged_in: true },
-    { node: 'book', shared: false, logged_in: true },
-    { node: 'air', shared: false, logged_in: true },
+    { node: 'mini', shared: true, logged_in: true, unavailable_reason: null },
+    { node: 'book', shared: false, logged_in: true, unavailable_reason: null },
+    { node: 'air', shared: false, logged_in: true, unavailable_reason: null },
   ],
   ...over,
 });
@@ -37,6 +38,6 @@ test('any shared device comes first, then each shared one and the own Mac, never
 });
 
 test('several tasks are offered only what takes all of them, with the login any of them misses', () => {
-  const book = [{ node: 'book', shared: false, logged_in: false }];
+  const book = [{ node: 'book', shared: false, logged_in: false, unavailable_reason: null }];
   assert.deepEqual(choices(places(), places({ shared: null, places: book })), [['book', false, null, true]]);
 });

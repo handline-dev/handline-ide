@@ -51,7 +51,7 @@ func newRig(t *testing.T) *rig {
 			_, err := d.Exec("UPDATE tasks SET owner = ? WHERE id = ?", agent, tid)
 			return err
 		},
-		Room:    func(string) string { return r.room },
+		Room:    func(string, int64) (string, bool) { return r.room, false },
 		Session: func(a string) (bool, bool) { return r.present[a], r.idle[a] },
 		Close: func(a string) (bool, string) {
 			r.closed = append(r.closed, a)
@@ -166,7 +166,12 @@ func TestNoRoomOrAFailedHandoffPutsNoSeatToWork(t *testing.T) {
 	ui := r.key("team/ui")
 	before := len(r.agents())
 	var asked []string
-	r.env.Room = func(a string) string { asked = append(asked, a); return r.room }
+	var askedTask int64
+	r.env.Room = func(a string, task int64) (string, bool) {
+		asked = append(asked, a)
+		askedTask = task
+		return r.room, false
+	}
 	tid := r.task(ui)
 	r.room = "no account can take one more agent"
 	if seat := r.env.Hire(ui, tid, ""); seat != "" {
@@ -175,7 +180,7 @@ func TestNoRoomOrAFailedHandoffPutsNoSeatToWork(t *testing.T) {
 	if after := len(r.agents()); after != before {
 		t.Fatalf("%d agents, were %d", after, before)
 	}
-	if len(asked) != 1 || asked[0] != ui {
+	if len(asked) != 1 || asked[0] != ui || askedTask != tid {
 		t.Fatalf("room asked for %v, want the agent the seat would be of", asked)
 	}
 	r.room, r.handOffErr = "", errors.New("refused")

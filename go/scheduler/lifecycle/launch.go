@@ -449,10 +449,17 @@ func (l *Launcher) leftOutAs(agent, model, acct string) string {
 	if acct == "" {
 		return ""
 	}
+	return l.leftOutAsFor(agent, model, acct, l.othersAccounts(agent)[acct])
+}
+
+func (l *Launcher) leftOutAsFor(agent, model, acct string, otherPerson bool) string {
+	if acct == "" {
+		return ""
+	}
 	if vendor, theirs := l.vendorAs(agent, model), l.Ports.Vendors.AccountVendor(acct); theirs != vendor {
 		return fmt.Sprintf("is a %s account, but it runs %s", theirs, vendor)
 	}
-	if l.othersAccounts(agent)[acct] {
+	if otherPerson {
 		return "is another person's account"
 	}
 	if why, refused := l.modelRefusedAs(agent, model)[acct]; refused {
@@ -531,6 +538,7 @@ type Verdict struct {
 	OK     bool
 	Why    string
 	HeldTo string
+	AtWall bool
 }
 
 // admission is how much of the usage test an account must pass beyond being usable at all.
@@ -693,6 +701,35 @@ func (l *Launcher) Closest(agent string, exclude map[string]string) string {
 // CanChoose is canTake for an account a person chose past the pick: only its wall is tested.
 func (l *Launcher) CanChoose(agent, acct string) Verdict {
 	return l.canTake(l.machineOf(agent), agent, acct, notWalled, ForAPerson)
+}
+
+// CanChooseForPersonOn checks a person's account on a selected machine before a helper exists.
+func (l *Launcher) CanChooseForPersonOn(agent, person, node, acct string) Verdict {
+	no := func(why string) Verdict { return Verdict{Why: why} }
+	if pin := l.PinOf(agent); pin != "" && pin != acct {
+		return no("Pinned to another account")
+	}
+	accounts, err := team.AccountsOf(l.Q, person)
+	if err != nil || !accounts[acct] {
+		return no("Not allowed")
+	}
+	const otherPerson = false
+	if l.leftOutAsFor(agent, "", acct, otherPerson) != "" {
+		return no("Not allowed")
+	}
+	if !l.loggedInOn(l.machineAt(node), acct) {
+		return no("Not logged in")
+	}
+	if l.Ports.Usage.Read(acct).Paused {
+		return no("Account paused")
+	}
+	if !l.Ports.Usage.Admit(acct, agent, l.Ports.Vendors.AgentVendor(agent)).Fits {
+		if l.Ports.Usage.Wall(acct, agent) != nil {
+			return Verdict{Why: "At its usage limit", AtWall: true}
+		}
+		return no("Not allowed")
+	}
+	return Verdict{OK: true}
 }
 
 // CanChooseModel is CanChoose of agent once it runs model, a model of acct's tool, judged with nothing written: a person's move to
@@ -943,20 +980,32 @@ func (l *Launcher) WorkspaceWait(q db.Q, agent string) *WakeWait {
 // account that could take it over its pace under the usage policy (one at its wall offers no room). ""
 // when it could. The machine's load is the caller's to ask (loadgate.Gate.Held).
 func (l *Launcher) RoomBeside(q db.Q, agent string) string {
+	return l.RoomBesideOn(q, agent, "")
+}
+
+// RoomBesideOn asks about the accounts available on the selected machine.
+func (l *Launcher) RoomBesideOn(q db.Q, agent, node string) string {
+	why, _ := l.HelperRoomOn(q, agent, node)
+	return why
+}
+
+// HelperRoomOn also says whether a load-spreading limit is the reason.
+func (l *Launcher) HelperRoomOn(q db.Q, agent, node string) (string, bool) {
 	if w := l.workspaceWait(q, agent, ""); w != nil {
-		return DescribeWakeWait(w)
+		return DescribeWakeWait(w), true
 	}
-	m := l.machineAt("")
+	m := l.machineAt(node)
 	candidates := l.mayStartOn(m, agent)
 	if pin := l.heldTo(m, agent, ForTheDaemon); pin != "" {
 		candidates = []string{pin}
 	}
 	if l.Ports.Usage.PickBeside(candidates, agent) == "" {
-		return l.noRoom(m, agent)
+		return l.noRoom(m, agent), false
 	}
 	vendor := l.Ports.Vendors.AgentVendor(agent)
 	candidates = slices.DeleteFunc(candidates, func(a string) bool { return !l.Ports.Usage.Admit(a, agent, vendor).Fits })
-	return l.Ports.Usage.OverPace(candidates)
+	why := l.Ports.Usage.OverPace(candidates)
+	return why, why != ""
 }
 
 // workspaceWait is WorkspaceWait counting every agent of the workspace mid-turn but left ("" counts all).

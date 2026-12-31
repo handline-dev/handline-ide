@@ -1,7 +1,9 @@
 package runner
 
 import (
+	"encoding/json"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -89,5 +91,27 @@ func TestAStoppedSessionsFolderIsPulledUntilItIsReleasedOrOpenedAgain(t *testing
 	r.mu.Unlock()
 	if kept {
 		t.Fatal("an open left the folder stopped before it")
+	}
+}
+
+func TestExactWorkPullServesTheRecordedCommitAfterTheSessionMovesOn(t *testing.T) {
+	isolate(t)
+	_, src := origin(t)
+	old := gitT(t, "-C", src, "rev-parse", "HEAD")
+	gitT(t, "-C", src, "commit", "-q", "--allow-empty", "-m", "other work")
+	r, err := Start(Config{Home: t.TempDir(), Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(r.Close)
+	if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": src, "command": "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.serve("runner.work.pull", map[string]any{"agent": "bob", "exact": old, "task": json.Number("1"), "claim": json.Number("0")})
+	if err != nil || got.(workbundle.Answer).SHA != old {
+		t.Fatalf("exact pull %+v: %v", got, err)
+	}
+	if out, err := exec.Command("git", "-C", src, "show-ref", "--verify", "--quiet", workbundle.ExportRef(1, 0)).CombinedOutput(); err == nil {
+		t.Fatalf("temporary export ref remains: %s", out)
 	}
 }

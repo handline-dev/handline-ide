@@ -2,24 +2,29 @@ package taskmove
 
 import (
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/hold"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
 // Policy reads the caller, task and machines before a move action begins.
 type Policy struct {
-	DB      db.Q
-	Self    string
-	PickFor func(agent, person string) (string, error)
-	Offline func(agent string) (node string, offline bool)
+	DB          db.Q
+	Self        string
+	PickFor     func(agent, person string) (string, error)
+	PickWaiting func(agent, person string) (string, error)
+	Offline     func(agent string) (node string, offline bool)
 	// Known is whether node is still a machine of the cluster.
 	Known   func(node string) (bool, error)
 	ShareOf func(node string) (nodes.Share, error)
 	Takes   func(node string) hold.Reason
+	RunWhy  func(agent, person, node string) (string, error)
 }
 
 // Prepare checks that the source is current, the person may move it and the target permits them.
@@ -33,7 +38,11 @@ func (p Policy) Prepare(in Request) (Plan, error) {
 	case "this":
 		to = in.CallerNode
 	case "shared":
-		to, err = p.PickFor(plan.Agent, in.Person)
+		picker := p.PickFor
+		if plan.Waiting && p.PickWaiting != nil {
+			picker = p.PickWaiting
+		}
+		to, err = picker(plan.Agent, in.Person)
 		if err != nil {
 			return Plan{}, err
 		}
@@ -41,7 +50,7 @@ func (p Policy) Prepare(in Request) (Plan, error) {
 	if to == "" {
 		return Plan{}, rpc.Refused("No machine shared with you can take it now.", "device", "")
 	}
-	if to == in.From {
+	if to == in.From && (!plan.Waiting || plan.Move.WaitingCurrent) {
 		return Plan{}, rpc.Refused("The task is already on that machine.", "state", "")
 	}
 	plan.Move.To = to
@@ -70,16 +79,6 @@ func (p Policy) Source(in Request) (Plan, error) {
 	if task.Ended() || actor.KindOf(task.Acting) != actor.Agent {
 		return Plan{}, rpc.Refused("The task is not held by a working agent.", "state", "")
 	}
-	current, held, err := db.CurrentTask(p.DB, task.Acting)
-	if err != nil {
-		return Plan{}, err
-	}
-	if !held || current != in.Task {
-		return Plan{}, rpc.Refused("The task is not the agent's current task.", "state", "")
-	}
-	if task.Device.String == "" || task.Device.String != in.From {
-		return Plan{}, rpc.Refused("The task moved already.", "state", "")
-	}
 	person := task.RunAs.String
 	if person == "" {
 		person, err = addr.OwnerOf(p.DB, task.Acting)
@@ -87,20 +86,89 @@ func (p Policy) Source(in Request) (Plan, error) {
 			return Plan{}, err
 		}
 	}
-	known, err := p.Known(in.From)
+	current, held, err := db.CurrentTask(p.DB, task.Acting)
+	if err != nil {
+		return Plan{}, err
+	}
+	waiting := !held || current != in.Task
+	if !waiting && person == in.Person {
+		seat, err := paths.HiredFrom(p.DB, task.Acting)
+		if err != nil {
+			return Plan{}, err
+		}
+		if seat != "" && !team.HasTerminal(p.DB, task.Acting) {
+			waiting, err = workrefs.Unstarted(p.DB, task.ID, task.Claim)
+			if err != nil {
+				return Plan{}, err
+			}
+		}
+	}
+	if waiting {
+		if person != in.Person {
+			return Plan{}, rpc.Refused("Only the person this agent works for can send a task that is still waiting.", "role", "")
+		}
+		if err := p.waitingTask(task); err != nil {
+			return Plan{}, err
+		}
+	}
+	if task.Device.String != in.From || (!waiting && in.From == "") {
+		return Plan{}, rpc.Refused("The task moved already.", "state", "")
+	}
+	known := true
+	if in.From != "" {
+		known, err = p.Known(in.From)
+	}
 	if err != nil {
 		return Plan{}, err
 	}
 	offlineNode, offline := p.Offline(task.Acting)
-	offline = !known || offline && offlineNode == in.From
+	offline = in.From != "" && (!known || offline && offlineNode == in.From)
+	if waiting && in.From != "" && p.Takes(in.From).Kind == hold.DeviceOffline {
+		offline = true
+	}
 	if !offline && person != in.Person {
 		return Plan{}, rpc.Refused("Take over is for a task whose device is offline.", "state", "")
 	}
-	plan := Plan{Agent: task.Acting, SourceOffline: offline, Move: taskwrites.DeviceMove{
-		Task: in.Task, Claim: task.Claim, From: in.From, Person: in.Person, Holder: task.Acting, SourceOffline: offline,
+	plan := Plan{Agent: task.Acting, SourceOffline: offline, Waiting: waiting, Move: taskwrites.DeviceMove{
+		Task: in.Task, Claim: task.Claim, From: in.From, Person: in.Person, Holder: task.Acting, SourceOffline: offline, WaitingCurrent: waiting && held && current == in.Task,
 	}}
 	return plan, nil
 }
+
+func (p Policy) waitingTask(task *db.Task) error {
+	if !task.QueuedBy.Valid || task.QueuedBy.String == "" {
+		return rpc.Refused("The task is a draft.", "state", "")
+	}
+	waits, err := db.TaskWaits(p.DB, task.ID)
+	if err != nil {
+		return err
+	}
+	if waits {
+		return rpc.Refused("The task waits on another task.", "state", "")
+	}
+	_, person, err := paths.PersonSeat(p.DB, task.Acting)
+	if err != nil {
+		return err
+	}
+	if person != "" {
+		return rpc.Refused(personSeatSerial, "state", "")
+	}
+	rules, _, err := team.AgentRules(p.DB, task.Acting)
+	if err != nil {
+		return err
+	}
+	for _, rule := range rules {
+		if rule.Key == team.RuleLandBy {
+			who, _ := rule.Value.(string)
+			if team.Lands(who, task.Acting) {
+				return rpc.Refused("Landing tasks run one at a time.", "state", "")
+			}
+		}
+	}
+	return nil
+}
+
+const personSeatSerial = "This agent does one task at a time for you, so the task starts when the current one ends."
 
 // CheckTarget is repeated after draining; placement checks access again before a session opens.
 func (p Policy) CheckTarget(plan Plan) error {
@@ -113,6 +181,15 @@ func (p Policy) CheckTarget(plan Plan) error {
 	}
 	if why := p.Takes(plan.Move.To); !why.None() {
 		return rpc.Refused(why.Clause(), "device", "")
+	}
+	if plan.Waiting && p.RunWhy != nil {
+		why, err := p.RunWhy(plan.Agent, plan.Move.Person, plan.Move.To)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			return rpc.Refused(why, "device", "")
+		}
 	}
 	return nil
 }

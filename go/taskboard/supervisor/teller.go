@@ -375,7 +375,7 @@ func (e *Env) sendMovedTask(q db.Q, tid int64, old, by string) {
 // ForTemps is whether a task by opens now for agent waits, queued and unsent, for a temp of it, with agent no temp itself and the ask routed as any
 // would be: while a temp of agent holds a task and another can start, or while agent is at work on a current task still asking. where says
 // whether a temp takes it or, with none able to start, it waits for agent.
-func (e *Env) ForTemps(q db.Q, by, agent string) (hold bool, where string) {
+func (e *Env) ForTemps(q db.Q, by, agent, device string) (hold bool, where string) {
 	defer func() {
 		if r := recover(); r != nil {
 			hold, where = false, "" // a read that failed asks the agent at once, as before
@@ -384,12 +384,12 @@ func (e *Env) ForTemps(q db.Q, by, agent string) (hold bool, where string) {
 	if e.Temps == nil || actor.IsPerson(agent) || landsFor(q, agent) {
 		return false, ""
 	}
-	p := e.Temps.Placement(agent)
+	p := e.Temps.PlacementForNew(agent, device)
 	if !p.Auto {
 		return false, ""
 	}
 	if !(p.Seated && p.Room) {
-		if !e.AtWork(agent) || !must(db.CurrentTaskStillAsking(q, agent)) {
+		if (!e.AtWork(agent) && !personChoseCurrent(q, agent)) || !must(db.CurrentTaskStillAsking(q, agent)) {
 			return false, ""
 		}
 	}

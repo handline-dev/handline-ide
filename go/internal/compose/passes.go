@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/internal/temps"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/scheduler/cronspec"
@@ -55,11 +56,10 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 		}
 		return ok, why
 	}
-	hired := &temps.Env{DB: lc.Env.DB, Home: cfg.Home, Room: func(a string) string {
-		if why := lc.Gate.Held(""); len(why) > 0 {
-			return why.Text()
-		}
-		return lc.Launch.RoomBeside(lc.Env.DB, a)
+	hired := &temps.Env{DB: lc.Env.DB, Home: cfg.Home, Room: func(a string, task int64) (string, bool) {
+		return helperRoom(cfg, lc, a, task)
+	}, NewRoom: func(a, device string) (string, bool) {
+		return helperRoomNew(cfg, lc, a, device)
 	}, Log: cfg.Log, Now: cfg.Now,
 		Session: func(a string) (bool, bool) { return tk.Delivery.SessionPresent(a), tk.Host.SessionIdle(a) },
 		AtWork:  lc.Env.AtWork,
@@ -119,6 +119,58 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 			return keepOwnOrigins(q, cfg.Nodes.Self)
 		}},
 	}
+}
+
+func helperRoom(cfg Config, lc *Lifecycle, agent string, task int64) (string, bool) {
+	if task == 0 || cfg.Nodes == nil {
+		if why := lc.Gate.Held(""); len(why) > 0 {
+			return why.Text(), why.First().Kind == hold.CPULimit
+		}
+		return lc.Launch.HelperRoomOn(lc.Env.DB, agent, "")
+	}
+	placer, ok := cfg.Nodes.Placer.(interface {
+		RoomForTask(string, int64) (string, string, bool, error)
+	})
+	if !ok {
+		if why := lc.Gate.Held(""); len(why) > 0 {
+			return why.Text(), why.First().Kind == hold.CPULimit
+		}
+		return lc.Launch.HelperRoomOn(lc.Env.DB, agent, "")
+	}
+	if why := lc.Env.Paused(); len(why) > 0 {
+		return why.Text(), false
+	}
+	node, why, full, err := placer.RoomForTask(agent, task)
+	if err != nil {
+		return err.Error(), false
+	}
+	if why != "" {
+		return why, full
+	}
+	return lc.Launch.HelperRoomOn(lc.Env.DB, agent, localNode(cfg.Nodes.Self, node))
+}
+
+func helperRoomNew(cfg Config, lc *Lifecycle, agent, device string) (string, bool) {
+	if cfg.Nodes == nil {
+		return helperRoom(cfg, lc, agent, 0)
+	}
+	placer, ok := cfg.Nodes.Placer.(interface {
+		RoomForNewTask(string, string) (string, string, bool, error)
+	})
+	if !ok {
+		return helperRoom(cfg, lc, agent, 0)
+	}
+	if why := lc.Env.Paused(); len(why) > 0 {
+		return why.Text(), false
+	}
+	node, why, full, err := placer.RoomForNewTask(agent, device)
+	if err != nil {
+		return err.Error(), false
+	}
+	if why != "" {
+		return why, full
+	}
+	return lc.Launch.HelperRoomOn(lc.Env.DB, agent, localNode(cfg.Nodes.Self, node))
 }
 
 // heldPorts are the tick's session calls for a roster change held until a turn ends: a session is closed only at its prompt.

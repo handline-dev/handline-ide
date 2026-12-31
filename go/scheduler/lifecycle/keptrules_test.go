@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -108,6 +109,22 @@ func TestTheAccountsRuleLeavesItsWorkspacesAgentsOnlyTheAccountsItNames(t *testi
 	}
 }
 
+func TestPersonChoosingADeviceUsesTheLaunchAccountRules(t *testing.T) {
+	r, keys, set := keptRig(t)
+	agent := keys["shop"]
+	if got := r.l.CanChooseForPersonOn(agent, "p1", "", "a"); !got.OK {
+		t.Fatalf("available account: %+v", got)
+	}
+	set("shop", team.RuleAccounts, []string{"b"})
+	if got := r.l.CanChooseForPersonOn(agent, "p1", "", "a"); got.OK {
+		t.Fatal("an account excluded by the workspace was accepted")
+	}
+	teamtest.Set(t, r.l.Home, "shop", "account", "a")
+	if got := r.l.CanChooseForPersonOn(agent, "p1", "", "b"); got.OK {
+		t.Fatal("an account other than the pin was accepted")
+	}
+}
+
 func TestAgentCapHoldsAWakeWhileThatManyOfItsWorkspaceAreMidTurn(t *testing.T) {
 	r, keys, set := keptRig(t)
 	shop, bob, lab := keys["shop"], keys["shop/bob"], keys["lab"]
@@ -171,6 +188,45 @@ func TestAWakeAtItsWorkspacesCapWaitsEvenForAPersonAndMovesNowhere(t *testing.T)
 	sayTo(t, m.Q, "a", "x")
 	if said, err := m.StartForWork("a"); err != nil || !strings.HasPrefix(said, "a: not started - waiting for a slot in workspace shop") {
 		t.Fatalf("nor does a start for waiting work: %q %v", said, err)
+	}
+}
+
+func TestPersonSentTaskStartsPastCPUAndWorkspaceCap(t *testing.T) {
+	m, _, _ := newManager(t)
+	m.Launch = capLaunch{}
+	m.Agents = fakeAgents{repo: "/repo"}
+	sp := m.Spawn.(*fakeSpawn)
+	sp.ok = true
+	passed := false
+	m.LoadHeld = func(string) hold.List { return hold.List{macBusy} }
+	m.PassLoad = func(string) { passed = true }
+	m.UnpassLoad = func(string) { passed = false }
+	sp.refuse = func(string) string {
+		if !passed {
+			return "CPU limit"
+		}
+		return ""
+	}
+	task, err := db.NewTask(m.Q, "work", "a", "boss", 0, db.DefaultPriority, "", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const current = true
+	if err := db.SetCurrentTask(m.Q, "a", task, current); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetTaskDeviceBy(m.Q, task, "machine", "p1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddEvent(m.Q, "p1", "task_device_moved", db.KV{K: "task_id", V: task}, db.KV{K: "claim", V: 0}); err != nil {
+		t.Fatal(err)
+	}
+	sayTo(t, m.Q, "a", "work")
+	if said, err := m.StartForWork("a"); err != nil || !strings.Contains(said, "started for work") {
+		t.Fatalf("start: %q %v", said, err)
+	}
+	if passed {
+		t.Fatal("CPU pass outlived the start")
 	}
 }
 

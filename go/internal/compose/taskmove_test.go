@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/internal/taskmove"
 	"github.com/handline/handline/go/internal/testgit"
 	"github.com/handline/handline/go/kit/hold"
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
@@ -162,6 +163,132 @@ func TestMoveReadsWhetherTheTaskStartedOnItsSource(t *testing.T) {
 	started, err = ports.startedSource(plan)
 	if err != nil || !started {
 		t.Fatalf("moved claim started: %+v %v", plan, err)
+	}
+}
+
+func TestWaitingMoveUsesItsRecordedCopyAndRefusesAnUnreachableReport(t *testing.T) {
+	p, _, _, _ := wired(t)
+	agent := teamtest.Key(t, p.home, "alice")
+	task := heldTask(t, p.db, agent, "p1")
+	repo := gitRepo(t)
+	recorded := testRepoHead(t, repo)
+	testgit.Run(t, repo, "commit", "--allow-empty", "-m", "other task")
+	if testRepoHead(t, repo) == recorded {
+		t.Fatal("the other task did not advance its worktree")
+	}
+	if _, _, _, _, err := workrefs.Current(p.db, task); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.NoteCopied(p.db, task, 0, recorded, repo, 1); err != nil {
+		t.Fatal(err)
+	}
+	registry := nodes.New(p.db, p.home)
+	registry.Self = "main"
+	ports := taskMovePorts{p: p, reg: registry}
+	plan := taskmove.Plan{Agent: agent, Waiting: true, Move: taskwrites.DeviceMove{Task: task, From: "runner", To: "other", Claim: 0}}
+	note, err := ports.pinWaiting(plan)
+	if err != nil || !strings.Contains(note, "Uncommitted edits stay") {
+		t.Fatalf("recorded copy: %q %v", note, err)
+	}
+	if err := workrefs.NoteReported(p.db, task, 0, "runner", agent, "folder", "newer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ports.pinWaiting(plan); err == nil || !strings.Contains(err.Error(), "direct link") {
+		t.Fatalf("unreachable report: %v", err)
+	}
+	row, err := workrefs.CurrentRow(p.db, task)
+	if err != nil || row.SHA != recorded {
+		t.Fatalf("copy changed: %+v %v", row, err)
+	}
+}
+
+func TestWaitingMoveReadsAClaimReportFromThePreviousHolder(t *testing.T) {
+	p, _, _, _ := wired(t)
+	agent := teamtest.Key(t, p.home, "alice")
+	task := heldTask(t, p.db, agent, "p1")
+	if _, _, _, _, err := workrefs.Current(p.db, task); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.NoteReported(p.db, task, 0, "runner", "previous-holder", "folder", "sha"); err != nil {
+		t.Fatal(err)
+	}
+	registry := nodes.New(p.db, p.home)
+	registry.Self = "main"
+	registry.Link("runner", &rpc.Conn{Door: "direct"})
+	ports := taskMovePorts{p: p, reg: registry}
+	plan := taskmove.Plan{Agent: agent, Waiting: true, Move: taskwrites.DeviceMove{Task: task, From: "runner"}}
+	row, err := ports.remoteSource(plan)
+	if err != nil || row.ReportedAgent != "previous-holder" {
+		t.Fatalf("claim report %+v: %v", row, err)
+	}
+	plan.Waiting = false
+	if _, err := ports.remoteSource(plan); err == nil {
+		t.Fatal("a running move accepted another holder's session")
+	}
+}
+
+func TestSendingAWaitingTaskLeavesTheOriginalAgentAlone(t *testing.T) {
+	p, _, _, _ := wired(t)
+	agent := teamtest.Key(t, p.home, "alice")
+	current := heldTask(t, p.db, agent, "p1")
+	const held = true
+	if err := db.SetCurrentTask(p.db, agent, current, held); err != nil {
+		t.Fatal(err)
+	}
+	waiting, err := db.NewTask(p.db, "waiting work", agent, "p1", 0, db.DefaultPriority, "report", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SetTaskQueued(p.db, waiting, "p1"); err != nil {
+		t.Fatal(err)
+	}
+	registry := nodes.New(p.db, p.home)
+	registry.Self = "main"
+	ports := &taskMovePorts{p: p, reg: registry, placer: moveTestPlacer{}}
+	ports.policy = testMovePolicy(p.db)
+	mover := taskmove.Mover{DB: p.db, Ports: ports, Go: func(run func()) { run() }}
+	action, err := mover.Start(taskmove.Request{Task: waiting, Person: "p1", To: "other", RequestID: "move-waiting"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := actions.Get(p.db, action.ID)
+	if err != nil || result.State != actions.Done {
+		t.Fatalf("action %+v: %v", result, err)
+	}
+	if got, _, err := db.CurrentTask(p.db, agent); err != nil || got != current {
+		t.Fatalf("original agent current %d: %v", got, err)
+	}
+	task, err := db.GetTask(p.db, waiting)
+	if err != nil || task.Acting == agent || task.Device.String != "other" || task.DeviceBy.String != "p1" {
+		t.Fatalf("waiting task %+v: %v", task, err)
+	}
+	released, err := db.NewTask(p.db, "released work", agent, "p1", 0, db.DefaultPriority, "report", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SetTaskQueued(p.db, released, "p1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetTaskDevice(p.db, released, "runner"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := workrefs.Current(p.db, released); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.NoteReported(p.db, released, 0, "runner", agent, "folder", "newer"); err != nil {
+		t.Fatal(err)
+	}
+	action, err = mover.Start(taskmove.Request{Task: released, Person: "p1", From: "runner", To: "other", RequestID: "move-unreachable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err = actions.Get(p.db, action.ID)
+	if err != nil || result.State != actions.Failed {
+		t.Fatalf("unreachable action %+v: %v", result, err)
+	}
+	task, err = db.GetTask(p.db, released)
+	if err != nil || task.Acting != agent || task.Device.String != "runner" || task.Claim != 0 {
+		t.Fatalf("failed task changed %+v: %v", task, err)
 	}
 }
 

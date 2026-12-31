@@ -208,7 +208,7 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 	if why != "" {
 		return fmt.Sprintf("%s: not started - %s", addr.Ref(agent), why), nil
 	}
-	if w := m.Launch.WorkspaceWait(m.Q, agent); w != nil {
+	if w := m.Launch.WorkspaceWait(m.Q, agent); w != nil && !must(db.PersonMovedUnstarted(m.Q, agent)) {
 		return fmt.Sprintf("%s: not started - %s", addr.Ref(agent), DescribeWakeWait(w)), nil
 	}
 	// With no room `hl launch` would refuse in the new terminal, and the refusal would count against the agent though it is the accounts
@@ -576,7 +576,7 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	if o.MovedTo == "" && !force && !m.waitingFor(agent) {
 		return false, NothingWaiting
 	}
-	if w := m.Launch.WorkspaceWait(m.Q, agent); w != nil {
+	if w := m.Launch.WorkspaceWait(m.Q, agent); w != nil && !must(db.PersonMovedUnstarted(m.Q, agent)) {
 		return false, m.Launch.DescribeWakeWait(w) // before any move: no account frees a workspace's own cap
 	}
 	if w := m.runnerWait(agent); w != "" {

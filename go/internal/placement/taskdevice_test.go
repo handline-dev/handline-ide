@@ -36,6 +36,13 @@ func sharing(t *testing.T) (*Placer, func(loggedIn bool)) {
 	return p, hear
 }
 
+func privateMachines(node string) (nodes.Share, error) {
+	if node == "r1" {
+		return nodes.Share{Mode: config.ShareOff, Person: "p2"}, nil
+	}
+	return nodes.Share{Mode: config.ShareOff, Person: "p1"}, nil
+}
+
 // A new task starts on a machine shared with its assigner, not on the workspace's. While no login of the assigner's is there yet the
 // agent waits with the reason that the login clears, read from the machine's report, and the task keeps no machine; once it starts, the
 // machine is kept on the task.
@@ -87,6 +94,80 @@ func TestPickForUsesTheTakersSharedMachinesWithoutMakingASeat(t *testing.T) {
 	_, seat, err := team.FindSeat(p.DB, key, "p2")
 	if err != nil || seat != "" {
 		t.Fatalf("created a seat of %q: %q %v", before, seat, err)
+	}
+}
+
+func TestPickForWaitingPassesCPUButKeepsHardAvailability(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	limit(t, p, "r1", 25)
+	p.reserved = map[string]int{"r1": 1}
+	working(t, p, "r1")
+	if node, err := p.PickFor("bob", "p2"); err != nil || node != "" {
+		t.Fatalf("automatic pick: %q %v", node, err)
+	}
+	node, err := p.PickForWaiting("bob", "p2", func(node string) bool { return node == "r1" })
+	if err != nil || node != "r1" {
+		t.Fatalf("person's pick: %q %v", node, err)
+	}
+	node, err = p.PickForWaiting("bob", "p2", func(string) bool { return false })
+	if err != nil || node != "" {
+		t.Fatalf("unavailable pick: %q %v", node, err)
+	}
+}
+
+func TestRoomForWaitingTaskUsesItsMachineInsteadOfTheCurrentTask(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'm0' WHERE id = 1")
+	storetest.Exec(t, p.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(2, 'waiting', 'a1', 'p2', 1, 'r1')")
+	limit(t, p, "m0", 25)
+	p.reserved = map[string]int{"m0": 1}
+	working(t, p, "m0")
+	node, why, _, err := p.RoomForTask("bob", 2)
+	if err != nil || node != "r1" || why != "" {
+		t.Fatalf("waiting task room: %q %q %v", node, why, err)
+	}
+	node, why, _, err = p.RoomForNewTask("bob", "r1")
+	if err != nil || node != "r1" || why != "" {
+		t.Fatalf("new task room: %q %q %v", node, why, err)
+	}
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'm0' WHERE id = 2")
+	node, why, _, err = p.RoomForTask("bob", 2)
+	if err != nil || node != "m0" || why == "" {
+		t.Fatalf("busy machine room: %q %q %v", node, why, err)
+	}
+}
+
+func TestRoomForWaitingTaskUsesThePersonItRunsFor(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	p.Copies = copied{}
+	storetest.Exec(t, p.DB, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Member', 'member', 1)")
+	storetest.Exec(t, p.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'waiting', 'a1', 'p2', 1)")
+	p.Reg.ShareOf = privateMachines
+	if node, why, _, err := p.RoomForTask("bob", 2); err != nil || why != "" || node != "m0" {
+		t.Fatalf("agent owner's device, not opener's: %q %q %v", node, why, err)
+	}
+	if node, why, _, err := p.RoomForNewTask("bob", ""); err != nil || why != "" || node != "m0" {
+		t.Fatalf("new work uses agent owner's device: %q %q %v", node, why, err)
+	}
+	storetest.Exec(t, p.DB, "UPDATE tasks SET run_as='p2' WHERE id=2")
+	if node, why, _, err := p.RoomForTask("bob", 2); err != nil || why != "" || node != "r1" {
+		t.Fatalf("run-as person's device: %q %q %v", node, why, err)
+	}
+}
+
+func TestHelperRoomCountsTheOriginalAgentsReservation(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	p.Copies = copied{}
+	storetest.Exec(t, p.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'waiting', 'a1', 'p1', 1)")
+	storetest.Exec(t, p.DB, "UPDATE nodes SET own_tasks='first', cpu_limit_pct=25 WHERE id='m0'")
+	p.reserved = map[string]int{"m0": 1}
+	p.picked = map[string]string{"a1": "m0"}
+	if node, why, _, err := p.RoomForTask("bob", 2); err != nil || why != "" || node != "r1" {
+		t.Fatalf("the helper should use the free shared device: %q %q %v", node, why, err)
 	}
 }
 

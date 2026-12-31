@@ -8,7 +8,6 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -48,7 +47,7 @@ func (e *Env) SweepTaskQueue(now int64) (err error) {
 		if len(must(db.WaitingTasks(q, agent))) == 0 {
 			continue
 		}
-		if e.seatsBusy(q, agent) {
+		if e.seatsBusyWaiting(q, agent) {
 			e.hireTemps(q, agent, now)
 		}
 		key := "taskqueue:" + agent
@@ -75,6 +74,9 @@ func (e *Env) moveOffWaiting(q db.Q, agent string, now int64) {
 	tid, ok := ok2(db.CurrentTask(q, agent))
 	cur := must(db.GetTask(q, tid))
 	if !ok || cur == nil || cur.Ended() {
+		return
+	}
+	if personChoseCurrent(q, agent) {
 		return
 	}
 	if row := stateOf(q, agent); row == nil || (row.State != states.Idle && row.State != states.Queued) {
@@ -118,7 +120,7 @@ func (e *Env) hireTemps(q db.Q, agent string, now int64) {
 	if e.Temps == nil {
 		return
 	}
-	if !e.AtWork(agent) && !e.seatsBusy(q, agent) {
+	if !e.AtWork(agent) && !e.seatsBusyWaiting(q, agent) && !personChoseCurrent(q, agent) {
 		return
 	}
 	key := "temps:hire:" + agent
@@ -131,11 +133,7 @@ func (e *Env) hireTemps(q db.Q, agent string, now int64) {
 		if t.ID == cur || ownTask(t, agent) {
 			continue
 		}
-		note := fmt.Sprintf("You are a temp of %s, given this while it is busy: you have its role, lessons and memory, not its conversation. "+
-			"You report to %s only: what you write on this task (a comment, a turn) goes to it alone, a say reaches it alone, "+
-			"and it answers you or asks the owner for you. When the owner asked for the task, hand it to %s with the result, and it reports; "+
-			"else your done is the report. You may still hand a branch to land, or work, to another agent. You go idle once the task is over.",
-			addr.Ref(agent), addr.Ref(agent), addr.Ref(agent))
+		note := team.TempInstructions(agent)
 		if brief := briefOf(q, t); brief != t.Title {
 			note += "\n\n" + brief
 		}
@@ -147,6 +145,16 @@ func (e *Env) hireTemps(q db.Q, agent string, now int64) {
 		e.log("  %s: busy, so T%d went to its seat %s", agent, t.ID, temp)
 		return
 	}
+}
+
+// personChoseCurrent keeps an unblocked task on the machine its person chose.
+func personChoseCurrent(q db.Q, agent string) bool {
+	tid, held := ok2(db.CurrentTask(q, agent))
+	if !held {
+		return false
+	}
+	task := must(db.GetTask(q, tid))
+	return task != nil && !task.Ended() && task.DeviceBy.String != "" && !must(db.TaskWaits(q, tid))
 }
 
 // landsFor is whether agent is one of the land_by agents of its workspace.
@@ -170,10 +178,19 @@ func ownTask(t *db.Task, agent string) bool {
 
 // seatsBusy is whether a seat of agent holds an open task and another could start (Ports.Temps.Placement): then agent only coordinates, and
 // takes no new task itself but its own (ownTask). Never for a land_by agent, which takes every task itself (hireTemps).
-func (e *Env) seatsBusy(q db.Q, agent string) bool {
+func (e *Env) seatsBusyFor(q db.Q, agent string, task int64) bool {
 	if e.Temps == nil || landsFor(q, agent) {
 		return false
 	}
-	p := e.Temps.Placement(agent)
+	p := e.Temps.PlacementFor(agent, task)
 	return p.Auto && p.Seated && p.Room
+}
+
+func (e *Env) seatsBusyWaiting(q db.Q, agent string) bool {
+	for _, waiting := range must(db.WaitingTasks(q, agent)) {
+		if !ownTask(waiting.Task, agent) && e.seatsBusyFor(q, agent, waiting.Task.ID) {
+			return true
+		}
+	}
+	return false
 }

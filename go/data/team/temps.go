@@ -10,8 +10,18 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/sqltext"
 )
+
+// TempInstructions tells a helper how it reports to the agent it stands in for.
+func TempInstructions(agent string) string {
+	return fmt.Sprintf("You are a temp of %s, given this while it is busy: you have its role, lessons and memory, not its conversation. "+
+		"You report to %s only: what you write on this task (a comment, a turn) goes to it alone, a say reaches it alone, "+
+		"and it answers you or asks the owner for you. When the owner asked for the task, hand it to %s with the result, and it reports; "+
+		"else your done is the report. You may still hand a branch to land, or work, to another agent. You go idle once the task is over.",
+		addr.Ref(agent), addr.Ref(agent), addr.Ref(agent))
+}
 
 // Temps (go/internal/temps): the rows of a temp, a seat of an agent that takes a task that came to it while busy. A seat stays once its task
 // is over, idle (agents.hired_for unset), for the agent's next hire.
@@ -163,6 +173,6 @@ func agentKeys(q db.Q, query sqltext.SQL, args ...any) ([]string, error) {
 // Placement is where a new task for an agent can go now: Auto, the agent is no temp itself; Seated, a temp of it at work holds a task;
 // Room, one more temp of it could start, else NoRoom is why not.
 type Placement struct {
-	Auto, Seated, Room bool
-	NoRoom             string
+	Auto, Seated, Room, Full bool
+	NoRoom                   string
 }

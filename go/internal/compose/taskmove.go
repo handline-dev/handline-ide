@@ -60,7 +60,7 @@ func (p *Parts) startTaskMove(cfg Config) sessionrpc.StartTaskMove {
 			return
 		}
 		ports := &taskMovePorts{p: p, cfg: cfg, reg: reg, placer: placer}
-		ports.policy = taskmove.Policy{DB: p.db, Self: reg.Self, PickFor: placer.PickFor, Offline: reg.Offline, Known: knownMachine(p.db, reg.Self), ShareOf: reg.ShareOf, Takes: reg.Takes}
+		ports.policy = taskmove.Policy{DB: p.db, Self: reg.Self, PickFor: placer.PickFor, PickWaiting: ports.pickWaiting, Offline: reg.Offline, Known: knownMachine(p.db, reg.Self), ShareOf: reg.ShareOf, Takes: reg.Takes, RunWhy: ports.runWhy}
 		p.taskMoves = &taskmove.Mover{DB: p.db, Ports: ports, Now: cfg.Now}
 	})
 	if p.taskMoves == nil {
@@ -72,7 +72,7 @@ func (p *Parts) startTaskMove(cfg Config) sessionrpc.StartTaskMove {
 func (p *taskMovePorts) Prepare(in taskmove.Request) (taskmove.Plan, error) {
 	plan, err := p.policy.Prepare(in)
 	if err == nil {
-		if !plan.SourceOffline && plan.Move.From != p.reg.Self {
+		if !plan.Waiting && !plan.SourceOffline && plan.Move.From != p.reg.Self {
 			if why := p.reg.WireWhy(plan.Move.From, runner.WireStoppedWork, "move a running task"); why != "" {
 				return plan, rpc.Refused(why, "state", "")
 			}
@@ -112,6 +112,9 @@ func (p *taskMovePorts) Places(task int64, person string) (taskmove.Places, erro
 }
 
 func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func() error) (func(), error) {
+	if plan.Waiting {
+		return p.drainWaiting(plan, pin)
+	}
 	held, ok := p.p.HeldPorts()
 	if !ok || p.p.LC == nil {
 		return nil, fmt.Errorf("the daemon is still starting; try the move again")
@@ -164,9 +167,32 @@ func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func() error) (func(), err
 	}, err
 }
 
+func (p *taskMovePorts) drainWaiting(plan taskmove.Plan, pin func() error) (func(), error) {
+	if plan.Move.WaitingCurrent {
+		if !p.placer.HoldAgent(plan.Agent, "the task is moving") {
+			return nil, fmt.Errorf("the task or its workspace is moving already")
+		}
+		if p.placer.Picking(plan.Agent) || team.HasTerminal(p.p.db, plan.Agent) {
+			p.placer.Unhold(plan.Agent)
+			return nil, fmt.Errorf("the helper is starting; try again")
+		}
+	}
+	unlock := workcopy.LockTask(plan.Move.Task)
+	release := func() {
+		unlock()
+		if plan.Move.WaitingCurrent {
+			p.placer.Unhold(plan.Agent)
+		}
+	}
+	return release, pin()
+}
+
 func (p *taskMovePorts) Pin(plan taskmove.Plan) (string, error) {
 	if _, _, _, _, err := workrefs.Current(p.p.db, plan.Move.Task); err != nil {
 		return "", err
+	}
+	if plan.Waiting {
+		return p.pinWaiting(plan)
 	}
 	started, err := p.startedSource(plan)
 	if err != nil {
@@ -178,6 +204,33 @@ func (p *taskMovePorts) Pin(plan taskmove.Plan) (string, error) {
 		}
 	}
 	return fmt.Sprintf("Moved from %s to %s to run on %s. Uncommitted edits stay on %s.", p.reg.NodeName(plan.Move.From), p.reg.NodeName(plan.Move.To), plan.Move.Person, p.reg.NodeName(plan.Move.From)), nil
+}
+
+func (p *taskMovePorts) pinWaiting(plan taskmove.Plan) (string, error) {
+	row, err := workrefs.CurrentRow(p.p.db, plan.Move.Task)
+	if err != nil {
+		return "", err
+	}
+	if !plan.SourceOffline && row.ReportedSHA != "" && row.ReportedSHA != row.SHA {
+		if plan.Move.From == p.reg.Self {
+			return "", fmt.Errorf("the reported commit has not been copied yet")
+		}
+		row, err = p.remoteSource(plan)
+		if err != nil {
+			return "", err
+		}
+		if why := p.reg.WireWhy(plan.Move.From, runner.WireExactWork, "copy the task's reported commit"); why != "" {
+			return "", fmt.Errorf("%s", why)
+		}
+		if err := p.p.workPull(p.cfg).PullExactLocked(row); err != nil {
+			return "", err
+		}
+	}
+	unstarted, err := workrefs.Unstarted(p.p.db, plan.Move.Task, plan.Move.Claim)
+	if err != nil || unstarted && row.SHA == "" && row.ReportedSHA == "" {
+		return "", err
+	}
+	return fmt.Sprintf("Moved from %s to %s. Uncommitted edits stay on %s.", p.reg.NodeName(plan.Move.From), p.reg.NodeName(plan.Move.To), p.reg.NodeName(plan.Move.From)), nil
 }
 
 func (p *taskMovePorts) startedSource(plan taskmove.Plan) (bool, error) {
@@ -246,7 +299,7 @@ func (p *taskMovePorts) remoteSource(plan taskmove.Plan) (workrefs.Row, error) {
 	if err != nil {
 		return workrefs.Row{}, err
 	}
-	if row.ReportedDir == "" || row.ReportedNode != plan.Move.From || row.ReportedAgent != plan.Agent {
+	if row.ReportedDir == "" || row.ReportedNode != plan.Move.From || row.ReportedAgent == "" || (!plan.Waiting && row.ReportedAgent != plan.Agent) {
 		return workrefs.Row{}, fmt.Errorf("the source has not reported its worktree yet; try the move again")
 	}
 	return row, nil
@@ -254,12 +307,18 @@ func (p *taskMovePorts) remoteSource(plan taskmove.Plan) (workrefs.Row, error) {
 
 func (p *taskMovePorts) Teller() taskwrites.Teller { return p.p.LC.Env }
 func (p *taskMovePorts) Committed(plan taskmove.Plan) {
+	if plan.Waiting {
+		return
+	}
 	if !plan.SourceOffline && plan.Move.From != p.reg.Self {
 		_, _ = p.reg.Call(plan.Move.From, "runner.work.release", map[string]any{"agent": plan.Agent})
 	}
 	p.reg.CompleteTaskMove(plan.Move.From, plan.Agent)
 }
 func (p *taskMovePorts) Aborted(plan taskmove.Plan, err error) {
+	if plan.Waiting && !plan.Move.WaitingCurrent {
+		return
+	}
 	if !errors.Is(err, taskmove.ErrStray) {
 		p.p.ActNow(plan.Agent)
 	}

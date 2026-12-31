@@ -56,19 +56,20 @@ type Placer struct {
 // need is what an agent's session needs: its machine, its workspace (key) and its vendor's CLI.
 type need struct {
 	agent     string // its key
+	helper    bool   // a prospective helper does not own the agent's existing reservation
 	machine   string
 	workspace string
 	cli       string
-	anyLogin  bool   // which accounts are logged in there holds nothing (HeldByMachine)
-	task      int64  // the open task its session is for, 0 for none
-	assigner  string // who gave that task, while it has no machine of its own (taskAt)
-	placed    bool   // its machine was picked for its task, and is kept when its session is asked for
-	moves     bool   // the pick also takes an open session there (Relocates)
+	anyLogin  bool        // which accounts are logged in there holds nothing (HeldByMachine)
+	task      int64       // the open task its session is for, 0 for none
+	assigner  string      // who gave that task, while it has no machine of its own (taskAt)
+	placed    bool        // its machine was picked for its task, and is kept when its session is asked for
+	moves     bool        // the pick also takes an open session there (Relocates)
 	wait      hold.Reason // why no device can take its task, whichever machine is named
-	home      string // the machine of its workspace's checkout, the one machine that holds a copy for now (holdsCopy)
-	wsName    string // its workspace's name, for the words of a hold
-	wsID      int64  // its workspace's id, 0 for none
-	gone      string // the folder it works in when this machine no longer has it (FolderGone)
+	home      string      // the machine of its workspace's checkout, the one machine that holds a copy for now (holdsCopy)
+	wsName    string      // its workspace's name, for the words of a hold
+	wsID      int64       // its workspace's id, 0 for none
+	gone      string      // the folder it works in when this machine no longer has it (FolderGone)
 }
 
 // Where is the runner agent's session opens on, "" for this machine (term.Machines.Where), or held: why it opens nowhere now, as its

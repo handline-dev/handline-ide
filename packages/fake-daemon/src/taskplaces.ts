@@ -31,6 +31,7 @@ export function taskPlaces(call: MoveCall, accounts: FakeAccounts): Methods['tas
     })
     .map((node) => ({
       node,
+      unavailable_reason: null,
       shared: !admin.shares.off(node) && admin.shares.allows(node, person),
       logged_in:
         isAgent &&
@@ -40,5 +41,5 @@ export function taskPlaces(call: MoveCall, accounts: FakeAccounts): Methods['tas
             (account) => (account.person?.key ?? OWNER) === person && account.vendor === vendor && account.machines.includes(node),
           ),
     }));
-  return { can_move: canMove, shared: isAgent ? sharedPick(call) || null : null, places };
+  return { can_move: canMove, wait_reason: null, shared: isAgent ? sharedPick(call) || null : null, places };
 }

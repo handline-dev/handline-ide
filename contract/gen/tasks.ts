@@ -120,7 +120,7 @@ export type Task = {
 
 /** Why a task waits (Task.waiting). */
 export type TaskWaiting = {
-  /** The cause, one word of an open set (a client shows text for a word it does not know): task (behind its open blockers, tasks names them), founder (a question open to the founder on the task: their turn on top, or a decision raised for them; a task they only hold asks them nothing), later (such a question the reader has put off: every For you item of the task is, as RequestRow.later says; later says until when, and it reads founder again once that ends), full (nothing may start for the owner: its workspace is at its agent_cap or its account is paused), wall (the owner's account is at a usage limit), owner (the owner is busy: mid-turn, a dialog, closed, another task ahead), host (reserved: the host is full; not sent until the host cap exists). */
+  /** The cause, one word of an open set (a client shows text for a word it does not know): task (behind its open blockers, tasks names them), founder (a question open to the founder on the task: their turn on top, or a decision raised for them; a task they only hold asks them nothing), later (such a question the reader has put off: every For you item of the task is, as RequestRow.later says; later says until when, and it reads founder again once that ends), full (nothing may start for the owner, or a busy owner's task has no room for a helper due to CPU limit, agent cap or pace), wall (the owner's account is at a usage limit), owner (the owner is busy: mid-turn, a dialog, closed, another task ahead), host (reserved: the host is full; not sent until the host cap exists). */
   on: string;
   /** The line every view shows for it: `blocked by T<n>`, `needs you`, `later`, else the daemon's own reason. */
   text: string;
@@ -1396,9 +1396,11 @@ export interface TasksMethods {
 }; result: {
     /** The caller may move it now (task.move), whatever the machine; false while a move of it runs. */
     can_move: boolean;
+    /** Why the task waits for its agent or a helper, or null when it is not waiting to start. */
+    wait_reason: string | null;
     /** The node id of the shared machine task.move with to shared would take now, the least busy that can run it; null when none can. */
     shared: string | null;
-    /** The machines the caller may run it on that take work now, and the one it is on. Another person's machine that is not shared with the caller is not one, unless the task is on it. */
+    /** The caller's machine, machines shared with the caller, and the one the task is on. A machine that cannot run the task has an unavailable reason. Another person's machine that is not shared with the caller is not listed unless the task is on it. */
     places: {
       /** The machine's node id. */
       node: string;
@@ -1406,11 +1408,13 @@ export interface TasksMethods {
       shared: boolean;
       /** An account of the caller's for the agent's tool is logged in there. */
       logged_in: boolean;
+      /** A short menu reason this machine cannot take the move, such as Offline, Not logged in, or At its usage limit until 18:00; null when it can. A running task can move to a machine without a login and wait for one there. */
+      unavailable_reason: string | null;
     }[];
   } };
   "task.move": { params: {
   task: number;
-  /** The task's current machine as shown when the person chose Move. */
+  /** The task's current machine as shown when the person chose Move, or an empty string when it has not been placed. */
   from: string;
   /** A permitted machine's node id, shared for the least busy shared machine, or this for the caller's own machine. */
   to: string;

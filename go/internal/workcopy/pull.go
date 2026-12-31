@@ -200,7 +200,7 @@ func (p *Puller) Pull(w workrefs.Row) error {
 func (p *Puller) PullRescue(w workrefs.Row) error {
 	release := LockTask(w.Task)
 	defer release()
-	return p.pull(w, w.ReportedSHA, workrefs.NoteRescued)
+	return p.pull(w, w.ReportedSHA, "", workrefs.NoteRescued)
 }
 
 // PullLocked copies a claim while its LockTask is held.
@@ -212,10 +212,22 @@ func (p *Puller) PullLocked(w workrefs.Row) error {
 	if task == nil || task.Ended() || task.Claim != w.Claim {
 		return fmt.Errorf("the task claim has closed")
 	}
-	return p.pull(w, "", workrefs.NoteCopied)
+	return p.pull(w, "", "", workrefs.NoteCopied)
 }
 
-func (p *Puller) pull(w workrefs.Row, rescued string, note func(db.Q, int64, int64, string, string, int64) error) error {
+// PullExactLocked copies the claim's reported commit, never the session's later HEAD.
+func (p *Puller) PullExactLocked(w workrefs.Row) error {
+	task, err := db.GetTask(p.DB, w.Task)
+	if err != nil {
+		return err
+	}
+	if task == nil || task.Ended() || task.Claim != w.Claim || !workbundle.ObjectName(w.ReportedSHA) {
+		return fmt.Errorf("the task claim or reported commit is no longer available")
+	}
+	return p.pull(w, "", w.ReportedSHA, workrefs.NoteCopied)
+}
+
+func (p *Puller) pull(w workrefs.Row, rescued, exact string, note func(db.Q, int64, int64, string, string, int64) error) error {
 	ws, err := team.WorkspaceOfAgent(p.DB, w.ReportedAgent)
 	if err != nil {
 		return err
@@ -243,7 +255,7 @@ func (p *Puller) pull(w workrefs.Row, rescued string, note func(db.Q, int64, int
 	old := gitrun.RunTimeout(repo, workbundle.Limit, "rev-parse", "--verify", "--quiet", w.Ref)
 	have := p.have(repo, strings.TrimSpace(old.Stdout))
 	rcv, sha, err := workbundle.Receive(p.Dir, w.Ref, func(offset int64) (workbundle.Answer, error) {
-		got, err := p.Call(w.ReportedNode, "runner.work.pull", map[string]any{"agent": w.ReportedAgent, "have": have, "offset": offset, "rescue": rescued})
+		got, err := p.Call(w.ReportedNode, "runner.work.pull", map[string]any{"agent": w.ReportedAgent, "have": have, "offset": offset, "rescue": rescued, "exact": exact, "task": w.Task, "claim": w.Claim})
 		if err != nil {
 			return workbundle.Answer{}, err
 		}
@@ -253,9 +265,14 @@ func (p *Puller) pull(w workrefs.Row, rescued string, note func(db.Q, int64, int
 		return err
 	}
 	defer rcv.Close()
+	if exact != "" && sha != exact {
+		return fmt.Errorf("the source returned a different commit")
+	}
 	rev := "HEAD"
 	if rescued != "" {
 		rev = sha
+	} else if exact != "" {
+		rev = workbundle.ExportRef(w.Task, w.Claim)
 	}
 	if err := rcv.TakeCAS(repo, w.Ref, rev, sha, strings.TrimSpace(old.Stdout)); err != nil {
 		return err

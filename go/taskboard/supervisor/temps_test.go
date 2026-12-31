@@ -11,20 +11,27 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
 // fakeTemps puts a task on a seat as go/internal/temps does (the lowest idle seat or a new one, marked at work, then the handoff) and gives
 // it a session, or takes none with noRoom.
 type fakeTemps struct {
-	r      *rig
-	noRoom bool   // no further seat could start
-	why    string // why not, with noRoom; "" is the usage policy's pace
-	hired  []string
+	r          *rig
+	noRoom     bool   // no further seat could start
+	full       bool   // a load-spreading limit holds the helper
+	why        string // why not, with noRoom; "" is the usage policy's pace
+	hired      []string
+	roomByTask map[int64]bool
+	roomForNew bool
 }
 
 func (f *fakeTemps) Hire(agent string, tid int64, note string) string {
-	if f.noRoom {
+	if _, person, err := paths.PersonSeat(f.r.DB, agent); err != nil || person != "" {
+		return ""
+	}
+	if f.noRoom && !f.roomByTask[tid] {
 		return ""
 	}
 	seat := f.r.seat(agent, tid)
@@ -60,9 +67,13 @@ func (f *fakeTemps) Waiting(string) bool { return false }
 
 // Placement is as go/internal/temps reads it: a seat of agent at work still holds an open task; Room unless noRoom.
 func (f *fakeTemps) Placement(agent string) team.Placement {
+	if _, person, err := paths.PersonSeat(f.r.DB, agent); err != nil || person != "" {
+		return team.Placement{}
+	}
 	p := team.Placement{Auto: true, Room: !f.noRoom}
 	if f.noRoom {
 		p.NoRoom = cmp.Or(f.why, usage.OverPaceAll)
+		p.Full = f.full || usage.IsOverPace(p.NoRoom)
 	}
 	seats, err := team.TempsOf(f.r.DB, agent)
 	f.r.must(err)
@@ -74,6 +85,22 @@ func (f *fakeTemps) Placement(agent string) team.Placement {
 		if at != 0 && held {
 			p.Seated = true
 		}
+	}
+	return p
+}
+
+func (f *fakeTemps) PlacementFor(agent string, task int64) team.Placement {
+	p := f.Placement(agent)
+	if f.roomByTask[task] {
+		p.Room, p.Full, p.NoRoom = true, false, ""
+	}
+	return p
+}
+
+func (f *fakeTemps) PlacementForNew(agent, device string) team.Placement {
+	p := f.Placement(agent)
+	if device == "free" || f.roomForNew {
+		p.Room, p.Full, p.NoRoom = true, false, ""
 	}
 	return p
 }
@@ -90,6 +117,65 @@ func tempRig(t *testing.T, noRoom bool) (r *rig, temps *fakeTemps, first, second
 	r.must(db.SetAgentState(r.DB, r.k("alice"), states.Running, 0, ""))
 	second = r.newTask("alice", "carol", "a typo on the settings page")
 	return r, temps, first, second
+}
+
+func TestPersonChosenTaskStaysWhileWaitingWorkGoesToAHelper(t *testing.T) {
+	for _, noRoom := range []bool{false, true} {
+		t.Run(fmt.Sprintf("noRoom=%v", noRoom), func(t *testing.T) {
+			r, temps, first, _ := tempRig(t, noRoom)
+			r.must(db.SetAgentState(r.DB, r.k("alice"), states.Idle, 0, ""))
+			r.must(db.SetTaskDeviceBy(r.DB, first, "machine", "p1"))
+			r.overrun(first)
+			r.must(r.SweepTaskQueue(r.clock))
+			if current, _, err := db.CurrentTask(r.DB, r.k("alice")); err != nil || current != first {
+				t.Fatalf("current = %d, err = %v", current, err)
+			}
+			if got := len(temps.hired); got != map[bool]int{false: 1, true: 0}[noRoom] {
+				t.Fatalf("hired %d", got)
+			}
+		})
+	}
+}
+
+func TestPersonsSeatKeepsItsChosenTaskAndWaitingWorkSaysOwner(t *testing.T) {
+	r := newRig(t)
+	r.bigTeam()
+	_, err := r.DB.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Member', 'member', 1)")
+	r.must(err)
+	seat, err := team.SeatFor(r.DB, r.k("alice"), "p2", r.clock)
+	r.must(err)
+	r.agentUp(seat)
+	temps := &fakeTemps{r: r, noRoom: true}
+	r.Temps = temps
+	first := r.newTask(seat, "p2", "current")
+	r.beginOnTop(first)
+	r.must(db.SetTaskDeviceBy(r.DB, first, "machine", "p2"))
+	r.must(db.SetAgentState(r.DB, seat, states.Idle, 0, ""))
+	r.overrun(first)
+	waiting := r.newTask(seat, "p2", "waiting")
+	r.must(r.SweepTaskQueue(r.clock))
+	r.must(r.SweepHolds(r.clock))
+	if current, _, err := db.CurrentTask(r.DB, seat); err != nil || current != first || len(temps.hired) != 0 {
+		t.Fatalf("current %d, helpers %v: %v", current, temps.hired, err)
+	}
+	if rec := readHold(r.DB, waiting); rec == nil || rec.On != "owner" {
+		t.Fatalf("waiting reason: %+v", rec)
+	}
+}
+
+func TestAutomaticDeviceDoesNotKeepAnIdleTask(t *testing.T) {
+	const noRoom = false
+	r, temps, first, second := tempRig(t, noRoom)
+	r.must(db.SetAgentState(r.DB, r.k("alice"), states.Idle, 0, ""))
+	r.must(db.SetTaskDevice(r.DB, first, "machine"))
+	r.overrun(first)
+	r.must(r.SweepTaskQueue(r.clock))
+	if len(temps.hired) != 0 {
+		t.Fatalf("hired %v", temps.hired)
+	}
+	if current, _, err := db.CurrentTask(r.DB, r.k("alice")); err != nil || current != second {
+		t.Fatalf("current = %d, err = %v", current, err)
+	}
 }
 
 func (r *rig) told(agent string, tid int64) bool {
@@ -156,8 +242,20 @@ func TestATaskWithNoSeatOverPaceSaysSoInItsWait(t *testing.T) {
 	r.must(r.SweepTaskQueue(r.clock))
 	r.must(r.SweepHolds(r.clock))
 	want := addr.Ref(r.k("alice")) + " is busy · accounts over pace"
-	if rec := readHold(r.DB, second); rec == nil || rec.Why != want || rec.On != "owner" {
+	if rec := readHold(r.DB, second); rec == nil || rec.Why != want || rec.On != "full" {
 		t.Fatalf("hold %+v, want %q", rec, want)
+	}
+}
+
+func TestWaitingTaskNamesHelperCapacityAsFull(t *testing.T) {
+	for _, reason := range []string{"machine is busy", "workspace has no slot"} {
+		const noRoom = true
+		r, temps, _, second := tempRig(t, noRoom)
+		temps.why, temps.full = reason, true
+		r.must(r.SweepHolds(r.clock))
+		if rec := readHold(r.DB, second); rec == nil || rec.On != "full" || !strings.Contains(rec.Why, reason) {
+			t.Fatalf("hold %+v for %q", rec, reason)
+		}
 	}
 }
 
@@ -366,7 +464,7 @@ func TestTheLandByAgentGetsNoTemp(t *testing.T) {
 			keys = append(keys, r.k(n))
 		}
 		r.must(team.SetRule(r.DB, ws, team.RuleLandBy, strings.Join(keys, ","), "p1", 1))
-		hold, _ := r.ForTemps(r.DB, r.k("carol"), r.k("alice"))
+		hold, _ := r.ForTemps(r.DB, r.k("carol"), r.k("alice"), "")
 		r.must(r.SweepTaskQueue(r.clock))
 		if landBy == "bob" {
 			if !hold || len(temps.hired) != 1 {

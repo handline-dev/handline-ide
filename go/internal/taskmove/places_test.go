@@ -25,7 +25,7 @@ func TestPlacesUsesMovePolicyAndDoesNotShowOtherPeoplesPrivateMachines(t *testin
 	if err := db.SetCurrentTask(q, "a1", 1, start); err != nil {
 		t.Fatal(err)
 	}
-	for _, node := range []string{"old", "own", "shared", "private", "off"} {
+	for _, node := range []string{"old", "own", "shared", "private", "offline"} {
 		storetest.Exec(t, q, "INSERT INTO nodes(id, joined_at) VALUES(?, 1)", node)
 	}
 	offline := false
@@ -35,13 +35,13 @@ func TestPlacesUsesMovePolicyAndDoesNotShowOtherPeoplesPrivateMachines(t *testin
 			switch node {
 			case "own", "self":
 				return nodes.Share{Mode: config.ShareOff, Person: "p2"}, nil
-			case "shared", "off":
+			case "shared", "offline":
 				return nodes.Share{Mode: config.ShareTeam, Person: "p1"}, nil
 			default:
 				return nodes.Share{Mode: config.ShareOff, Person: "p1"}, nil
 			}
 		}, Takes: func(node string) hold.Reason {
-			if node == "off" {
+			if node == "offline" {
 				return hold.Reason{Kind: hold.DeviceOffline}
 			}
 			return hold.Reason{}
@@ -58,13 +58,19 @@ func TestPlacesUsesMovePolicyAndDoesNotShowOtherPeoplesPrivateMachines(t *testin
 	for _, place := range out.Places {
 		seen[place.Node] = place
 	}
-	if len(seen) != 4 || seen["self"].Node != "self" || seen["old"].Shared || !seen["own"].LoggedIn || seen["own"].Shared || !seen["shared"].Shared {
+	if len(seen) != 5 || seen["self"].Node != "self" || seen["old"].Shared || !seen["own"].LoggedIn || seen["own"].Shared || !seen["shared"].Shared || seen["offline"].UnavailableReason == nil || *seen["offline"].UnavailableReason != "Offline" {
 		t.Fatalf("places: %+v", seen)
 	}
 	offline = true
+	p.RunWhy = func(_, _, _ string) (string, error) { return "Not logged in", nil }
 	out, err = p.ListPlaces(1, "p2", login)
 	if err != nil || !out.CanMove {
 		t.Fatalf("offline source: %+v %v", out, err)
+	}
+	for _, place := range out.Places {
+		if place.Node == "shared" && place.UnavailableReason != nil {
+			t.Fatalf("a running move should retain its existing login wait: %+v", place)
+		}
 	}
 	if _, _, err := actions.Begin(q, actions.KindTaskMove, "t1", "move", "wait", nil, 1); err != nil {
 		t.Fatal(err)

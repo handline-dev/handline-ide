@@ -149,8 +149,10 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 		return addr.Ref(agent) + " is not registered - nothing will take it", "owner", false, true
 	}
 	holds := must(db.HoldsCurrent(q, t))
-	if !holds && e.overPaceForTemps(q, t, agent) {
-		return addr.Ref(agent) + " is busy · accounts over pace", "owner", false, true
+	if !holds {
+		if why := e.noRoomForTemps(q, t, agent); why != "" {
+			return addr.Ref(agent) + " is busy · " + why, "full", false, true
+		}
 	}
 	if !holds || (req == nil && must(db.CurrentTaskStillAsking(q, agent))) {
 		why := must(db.ChildWait(q, agent))
@@ -196,7 +198,7 @@ func (e *Env) pickerSkips(q db.Q, agent string, t *db.Task) string {
 	if _, waiting := ok2(db.Waiting(q, agent, t)); !waiting {
 		return fmt.Sprintf("%s was sent it and answered without finishing it: it goes on when %s starts it", addr.Ref(agent), addr.Ref(agent))
 	}
-	if !ownTask(t, agent) && e.seatsBusy(q, agent) {
+	if !ownTask(t, agent) && e.seatsBusyFor(q, agent, t.ID) {
 		return addr.Ref(agent) + " has a helper at work; a helper takes it next"
 	}
 	return ""
@@ -204,12 +206,21 @@ func (e *Env) pickerSkips(q db.Q, agent string, t *db.Task) string {
 
 // overPaceForTemps is whether task t waits for agent, at work on another, only because no temp of it can start (hireTemps): every account
 // it may run on is over its pace.
-func (e *Env) overPaceForTemps(q db.Q, t *db.Task, agent string) bool {
-	if e.Temps == nil || ownTask(t, agent) || !e.AtWork(agent) || !must(db.CurrentTaskStillAsking(q, agent)) || landsFor(q, agent) {
-		return false
+func (e *Env) noRoomForTemps(q db.Q, t *db.Task, agent string) string {
+	if e.Temps == nil || ownTask(t, agent) || (!e.AtWork(agent) && !personChoseCurrent(q, agent)) || !must(db.CurrentTaskStillAsking(q, agent)) || landsFor(q, agent) {
+		return ""
 	}
-	p := e.Temps.Placement(agent)
-	return p.Auto && usage.IsOverPace(p.NoRoom)
+	p := e.Temps.PlacementFor(agent, t.ID)
+	if !p.Auto {
+		return ""
+	}
+	if usage.IsOverPace(p.NoRoom) {
+		return "accounts over pace"
+	}
+	if p.Full {
+		return p.NoRoom
+	}
+	return ""
 }
 
 // ownerWait is the owner's own part of a task's wait, for the task's request req (nil when the task is queued with none): the daemon's

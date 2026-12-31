@@ -263,7 +263,11 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 			}
 		}
 		if in.Device != "" {
-			if err := db.SetTaskDevice(tx, tid, in.Device); err != nil {
+			person := ""
+			if actor.IsPerson(me) {
+				person = me
+			}
+			if err := db.SetTaskDeviceBy(tx, tid, in.Device, person); err != nil {
 				return err
 			}
 		}
@@ -392,7 +396,7 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 		return 0, nil, fmt.Errorf("task.new needs the supervisor to route its ask")
 	}
 	if in.ForTemps && me != owner && len(in.Blockers) == 0 && !actor.IsPerson(owner) {
-		if hold, where := tell.ForTemps(tx, me, owner); hold {
+		if hold, where := tell.ForTemps(tx, me, owner, in.Device); hold {
 			// The brief is kept as a draft's is, and the task queued and unsent: a temp of the owner takes it (hireTemps), or the owner
 			// when it is free and none can start (AdvanceCurrentTask).
 			unsent = true

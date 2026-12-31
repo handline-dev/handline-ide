@@ -95,11 +95,18 @@ func (p *Placer) choose(n need) need {
 // freeShared is the device shared with n's person that a move to "shared" goes to, "" when none has room; one with their account logged in
 // goes before one without.
 func (p *Placer) freeShared(n need) string {
+	const ignoreLoad = false
+	return p.freeSharedFor(n, nil, ignoreLoad)
+}
+
+func (p *Placer) freeSharedFor(n need, accepts func(string) bool, ignoreLoad bool) string {
 	if p.Reg.ShareOf == nil || n.assigner == "" {
 		return ""
 	}
 	list, _ := p.candidates(n)
-	list = slices.DeleteFunc(list, func(c candidate) bool { return c.step != stepShared || c.blocked || c.full })
+	list = slices.DeleteFunc(list, func(c candidate) bool {
+		return c.step != stepShared || c.blocked || c.full && !ignoreLoad || accepts != nil && !accepts(c.node)
+	})
 	if len(list) == 0 {
 		return ""
 	}
@@ -162,7 +169,7 @@ func (p *Placer) look(n need, c candidate) candidate {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.picked[n.agent] == c.node { // its own pick, whose terminal is not open yet, does not count against it
+	if !n.helper && p.picked[n.agent] == c.node { // its own pick, whose terminal is not open yet, does not count against it
 		p.reserved[c.node]--
 		defer func() { p.reserved[c.node]++ }()
 	}

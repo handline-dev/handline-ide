@@ -1,6 +1,7 @@
 package placement
 
 import (
+	"fmt"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -17,6 +18,17 @@ type taskAt struct {
 
 // PickFor selects a shared machine for a person without changing the task or creating an agent seat.
 func (p *Placer) PickFor(agent, person string) (string, error) {
+	const ignoreLoad = false
+	return p.pickFor(agent, person, nil, ignoreLoad)
+}
+
+// PickForWaiting lets a person's explicit send pass CPU load while checking each candidate.
+func (p *Placer) PickForWaiting(agent, person string, accepts func(string) bool) (string, error) {
+	const ignoreLoad = true
+	return p.pickFor(agent, person, accepts, ignoreLoad)
+}
+
+func (p *Placer) pickFor(agent, person string, accepts func(string) bool, ignoreLoad bool) (string, error) {
 	_, seat, err := team.FindSeat(p.DB, agent, person)
 	if err != nil {
 		return "", err
@@ -29,7 +41,58 @@ func (p *Placer) PickFor(agent, person string) (string, error) {
 		return "", err
 	}
 	n.assigner = person
-	return p.freeShared(n), nil
+	n.helper = ignoreLoad
+	return p.freeSharedFor(n, accepts, ignoreLoad), nil
+}
+
+// RoomForTask selects the machine a waiting task would use and checks its load.
+func (p *Placer) RoomForTask(agent string, taskID int64) (string, string, bool, error) {
+	task, err := db.GetTask(p.DB, taskID)
+	if err != nil {
+		return "", "", false, err
+	}
+	if task == nil {
+		return "", "", false, fmt.Errorf("task no longer exists")
+	}
+	return p.roomForChoice(agent, task.RunAs.String, task.Device.String)
+}
+
+// RoomForNewTask asks the same question before a task has been written.
+func (p *Placer) RoomForNewTask(agent, device string) (string, string, bool, error) {
+	return p.roomForChoice(agent, "", device)
+}
+
+func (p *Placer) roomForChoice(agent, person, device string) (string, string, bool, error) {
+	n, err := p.needWith(agent, withoutTerminal)
+	if err != nil {
+		return "", "", false, err
+	}
+	n.task, n.machine, n.wait = 0, n.home, hold.Reason{}
+	n.moves, n.placed = false, false
+	n.helper = true
+	if n.machine == "" {
+		n.machine = p.Reg.Self
+	}
+	if device != "" {
+		n.machine = device
+	} else if n, err = p.waitingTaskMachine(n, person); err != nil {
+		return "", "", false, err
+	}
+	if !n.wait.None() {
+		return n.machine, n.wait.Text(), n.wait.Kind == hold.DevicesBusy, nil
+	}
+	p.mu.Lock()
+	why := p.full(n.machine)
+	p.mu.Unlock()
+	return n.machine, why, why == atLimit, nil
+}
+
+func (p *Placer) waitingTaskMachine(n need, person string) (need, error) {
+	var err error
+	if n.assigner, err = p.taskPerson(n.agent, person); err != nil {
+		return n, err
+	}
+	return p.choose(n), nil
 }
 
 // taskShare holds an assigned task when its person's access to the machine was removed.
@@ -48,12 +111,9 @@ func (p *Placer) taskShare(n need, node string) hold.Reason {
 	if err != nil || task == nil {
 		return p.on(hold.DeviceUnfit, node, "the task could not be checked")
 	}
-	person := task.RunAs.String
-	if person == "" {
-		person, err = addr.OwnerOf(p.DB, n.agent)
-		if err != nil {
-			return p.on(hold.DeviceUnfit, node, "its person could not be checked")
-		}
+	person, err := p.taskPerson(n.agent, task.RunAs.String)
+	if err != nil {
+		return p.on(hold.DeviceUnfit, node, "its person could not be checked")
 	}
 	if !share.Allows(person) {
 		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: p.Reg.NodeName(node) + " is not shared with " + p.personName(person)}
@@ -69,13 +129,20 @@ func (p *Placer) taskOf(agent string) (taskAt, error) {
 	}
 	out := taskAt{id: t.Task, device: t.Device}
 	if t.Device == "" {
-		if out.assigner = t.RunAs; out.assigner == "" { // whoever took it over is the person it is placed for
-			if out.assigner, err = addr.OwnerOf(p.DB, agent); err != nil {
-				return taskAt{}, err
-			}
+		out.assigner, err = p.taskPerson(agent, t.RunAs)
+		if err != nil {
+			return taskAt{}, err
 		}
 	}
 	return out, nil
+}
+
+// taskPerson is the person whose accounts and devices the task's session uses.
+func (p *Placer) taskPerson(agent, runAs string) (string, error) {
+	if runAs != "" {
+		return runAs, nil
+	}
+	return addr.OwnerOf(p.DB, agent)
 }
 
 // Relocates is whether agent's open session, running here or on another machine, is where its task may not start: the task has no

@@ -2,6 +2,7 @@ package runner
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/workbundle"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -36,7 +38,24 @@ func (r *Runner) workPull(p map[string]any) (any, error) {
 	if !ok || s.Folder == "" {
 		return nil, rpc.Refused(agent+" has no session here", "agent", "")
 	}
+	if sha, _ := p["exact"].(string); sha != "" {
+		return r.serveExactWork(p, agent, s.Folder, sha)
+	}
 	return r.serveWork(p, agent, s.Folder, "HEAD")
+}
+
+func (r *Runner) serveExactWork(p map[string]any, agent, folder, sha string) (any, error) {
+	task, taskOK := rpc.AsInt(p["task"])
+	claim, claimOK := rpc.AsInt(p["claim"])
+	if !workbundle.ObjectName(sha) || !taskOK || task <= 0 || !claimOK || claim < 0 {
+		return nil, rpc.BadParam("an exact commit needs its task and claim", "exact")
+	}
+	ref := workbundle.ExportRef(task, claim)
+	if out := gitrun.RunTimeout(folder, workbundle.Limit, "update-ref", ref, sha); out.RC != 0 {
+		return nil, fmt.Errorf("the reported commit is not available")
+	}
+	defer gitrun.RunTimeout(folder, workbundle.Limit, "update-ref", "-d", ref, sha)
+	return r.serveWork(p, agent, folder, ref)
 }
 
 // serveWork is one piece of the git bundle of rev in folder, less the commits the main computer says it has.

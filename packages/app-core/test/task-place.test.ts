@@ -15,12 +15,13 @@ const nodes = [
 ];
 const places: Methods['task.places']['result'] = {
   can_move: true,
+  wait_reason: null,
   shared: 'mini',
   places: [
-    { node: 'mini', shared: true, logged_in: true },
-    { node: 'studio', shared: true, logged_in: false },
-    { node: 'book', shared: false, logged_in: true },
-    { node: 'air', shared: false, logged_in: true },
+    { node: 'mini', shared: true, logged_in: true, unavailable_reason: null },
+    { node: 'studio', shared: true, logged_in: false, unavailable_reason: null },
+    { node: 'book', shared: false, logged_in: true, unavailable_reason: null },
+    { node: 'air', shared: false, logged_in: true, unavailable_reason: null },
   ],
 };
 type Task = Pick<TaskDetail, 'state' | 'device' | 'last_action'>;

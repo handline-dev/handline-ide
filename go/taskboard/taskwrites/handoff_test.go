@@ -13,7 +13,7 @@ func TestHandoffMovesTheTaskToItsNewOwnerWithOneRequestAndRetiresTheOldOnes(t *t
 	t.Parallel()
 	db, mk := discardEnv(t)
 	exec(t, db,
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(1, 'build', 'worker', 'manager', 1, 1), (2, 'wait', 'other', 'manager', 1, NULL)",
+		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at, run_as) VALUES(1, 'build', 'worker', 'manager', 1, 1, 'p1'), (2, 'wait', 'other', 'manager', 1, NULL, NULL)",
 		"INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'build', 'queued', 'task', 10, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('worker', 'IDLE', 1, 1)",
@@ -45,14 +45,14 @@ func TestHandoffMovesTheTaskToItsNewOwnerWithOneRequestAndRetiresTheOldOnes(t *t
 		t.Fatalf("%+v", h)
 	}
 	for q, want := range map[sqltext.SQL]int{
-		"SELECT COUNT(*) FROM tasks WHERE id = 1 AND owner = 'other' AND edited_by = 'worker' AND sent_at IS NOT NULL":   1,
-		"SELECT COUNT(*) FROM requests WHERE id = 10 AND state <> 'queued' AND queue_order IS NULL":                      1,
-		"SELECT COUNT(*) FROM task_requests WHERE task_id = 1 AND request_id = 11":                                       1,
-		"SELECT COUNT(*) FROM requests WHERE id = 11 AND send_now IS NOT NULL":                                           1,
-		"SELECT COUNT(*) FROM agent_state WHERE agent = 'worker' AND current_task IS NULL":                               1,
-		"SELECT COUNT(*) FROM agent_state WHERE agent = 'other' AND current_task = 1":                                    1,
-		"SELECT COUNT(*) FROM task_blocks WHERE task_id = 2 AND blocks_on = 1":                                           1,
-		"SELECT COUNT(*) FROM events WHERE kind = 'task_handoff' AND json_extract(payload, '$.note') = 'built; test it'": 1,
+		"SELECT COUNT(*) FROM tasks WHERE id = 1 AND owner = 'other' AND edited_by = 'worker' AND sent_at IS NOT NULL AND run_as IS NULL": 1,
+		"SELECT COUNT(*) FROM requests WHERE id = 10 AND state <> 'queued' AND queue_order IS NULL":                                       1,
+		"SELECT COUNT(*) FROM task_requests WHERE task_id = 1 AND request_id = 11":                                                        1,
+		"SELECT COUNT(*) FROM requests WHERE id = 11 AND send_now IS NOT NULL":                                                            1,
+		"SELECT COUNT(*) FROM agent_state WHERE agent = 'worker' AND current_task IS NULL":                                                1,
+		"SELECT COUNT(*) FROM agent_state WHERE agent = 'other' AND current_task = 1":                                                     1,
+		"SELECT COUNT(*) FROM task_blocks WHERE task_id = 2 AND blocks_on = 1":                                                            1,
+		"SELECT COUNT(*) FROM events WHERE kind = 'task_handoff' AND json_extract(payload, '$.note') = 'built; test it'":                  1,
 	} {
 		if got := count(t, db, q); got != want {
 			t.Errorf("%s: %d, want %d", q, got, want)

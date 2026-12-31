@@ -319,7 +319,13 @@ func (m *Manager) loadHeld(agent string) (why string, done func()) {
 	held := m.LoadHeld(agent)
 	why = held.Text()
 	head := m.personHead(agent)
-	if head == nil || held.HoldsAll() {
+	if held.HoldsAll() {
+		return why, func() {}
+	}
+	if head == nil {
+		if must(db.PersonMovedUnstarted(m.Q, agent)) {
+			return "", m.passLoad(agent)
+		}
 		return why, func() {}
 	}
 	done = m.passLoad(agent)
