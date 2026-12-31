@@ -155,6 +155,8 @@ type DevicesPort interface {
 	// Accounts is, by board account, the config dir of each logged in on node, in this machine's home's terms; nil while that
 	// is not known, node not heard from since this daemon started.
 	Accounts(node string) map[string]string
+	// Models is, by board account, every model that account can run on node; one whose list is not known there is left out.
+	Models(node string) map[string][]string
 	// GitHub is each person connected to GitHub on node, as its heartbeat names them.
 	GitHub(node string) map[string]github.Who
 }
@@ -210,6 +212,7 @@ type machine struct {
 	node   string
 	dirs   map[string]string
 	logins map[string]bool
+	models map[string][]string
 }
 
 // machineOf is the machine agent's session runs on or opens on next.
@@ -225,7 +228,7 @@ func (l *Launcher) machineAt(node string) machine {
 	if node == "" || l.Ports.Devices == nil {
 		return machine{node: node}
 	}
-	return machine{node: node, dirs: l.Ports.Devices.Accounts(node)}
+	return machine{node: node, dirs: l.Ports.Devices.Accounts(node), models: l.Ports.Devices.Models(node)}
 }
 
 // Placing takes placeMu; the returned func lets it go.
@@ -288,6 +291,8 @@ func (l *Launcher) pinCause(m machine, agent, pin string) string {
 		return team.OffNoCredits
 	case allowed != nil && !slices.Contains(allowed, pin):
 		return team.OffRule
+	case l.missingModel(m, agent, "", pin) != "":
+		return team.OffNoModel
 	case !slices.Contains(l.mayStartOn(m, agent), pin):
 		return ""
 	}
@@ -313,6 +318,8 @@ func (l *Launcher) nearest(m machine, agent, vendor string) (off team.AccountOff
 			rank, cause, out = 2, team.OffRule, "Not in the workspace's accounts rule"
 		case isRefused(refused, a):
 			rank, cause, out = 1, team.OffNoCredits, "No usage credits for the model"
+		case l.missingModel(m, agent, "", a) != "":
+			rank, cause, out = 1, team.OffNoModel, l.missingModel(m, agent, "", a)+" is not available there"
 		}
 		if rank < best {
 			best, off = rank, team.AccountOff{Cause: cause, Why: out + ": " + l.Ports.Usage.Label(a), Account: a}
@@ -345,11 +352,35 @@ func (l *Launcher) mayStartOnAs(m machine, agent, model string) []string {
 	others := l.othersAccounts(agent)
 	var out []string
 	for _, a := range paths.ListAccounts(l.Home) {
-		if l.loggedInOn(m, a) && (allowed == nil || slices.Contains(allowed, a)) && !isRefused(refused, a) && !others[a] {
+		if l.loggedInOn(m, a) && (allowed == nil || slices.Contains(allowed, a)) && !isRefused(refused, a) && !others[a] &&
+			l.missingModel(m, agent, model, a) == "" {
 			out = append(out, a)
 		}
 	}
 	return out
+}
+
+// missingModel is agent's model (model, "" for its own) when m's list of account acct is known and does not hold it, "" otherwise: a
+// list not read says nothing. Only an account of the model's own tool is judged.
+func (l *Launcher) missingModel(m machine, agent, model, acct string) string {
+	held := m.models[acct]
+	if m.node == "" {
+		held = team.HeldModels(l.Home, acct)
+	}
+	if len(held) == 0 || l.Ports.Vendors.AccountVendor(acct) != l.vendorAs(agent, model) {
+		return ""
+	}
+	if model == "" {
+		var err error
+		if model, err = l.Roster.Model(agent); err != nil {
+			l.warn(agent, "its model was not read: %v", err)
+		}
+	}
+	id, _, _ := strings.Cut(strings.TrimSpace(model), "[")
+	if id == "" || slices.Contains(held, id) {
+		return ""
+	}
+	return id
 }
 
 // UsableTools is the tools (vendors) agent may move to: each with an account it could run on whatever its tool and model, logged in and
@@ -598,6 +629,8 @@ func (l *Launcher) usableWhyAs(m machine, agent, model, acct string) string {
 	switch out := l.leftOutAs(agent, model, acct); {
 	case out != "":
 		return out
+	case l.loggedInOn(m, acct) && l.missingModel(m, agent, model, acct) != "":
+		return "does not have " + l.missingModel(m, agent, model, acct)
 	case !slices.Contains(l.mayStartOnAs(m, agent, model), acct):
 		return "is not logged in or may not start"
 	case l.Ports.Usage.Read(acct).Paused:

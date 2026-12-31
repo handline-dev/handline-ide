@@ -37,6 +37,12 @@ type ModelFetcher interface {
 	FetchModels(configDir string) error
 }
 
+// ModelHolder is an Account whose CLI keeps a list of every model its login can run, those its picker hides too: ok is false when
+// configDir holds no such list that reads.
+type ModelHolder interface {
+	HeldModels(configDir string) (ids []string, ok bool)
+}
+
 // MarkShort sets Short on the newest version of each family among the models top says the picker shows at its top level.
 func MarkShort(ms []Model, top func(Model) bool) {
 	best := map[string]int{}

@@ -11,4 +11,5 @@ const (
 	OffOtherPerson  = "other_person"
 	OffRule         = "rule" // its workspace's accounts rule
 	OffNoCredits    = "no_credits"
+	OffNoModel      = "no_model" // the machine's model list of the account lacks the agent's model
 )

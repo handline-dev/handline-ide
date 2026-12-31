@@ -442,9 +442,10 @@
           "pinned_paused",
           "other_person",
           "rule",
-          "no_credits"
+          "no_credits",
+          "no_model"
          ],
-         "description": "What keeps the agents off `account`, which the app picks the row's link by: paused; pinned_paused, the agents are pinned to it and it is paused; other_person, another person's; rule, left out by the accounts rule of `workspace`; no_credits, no usage credits for their model. On an account row only, left out for any other cause."
+         "description": "What keeps the agents off `account`, which the app picks the row's link by: paused; pinned_paused, the agents are pinned to it and it is paused; other_person, another person's; rule, left out by the accounts rule of `workspace`; no_credits, no usage credits for their model; no_model, the account's model list on that machine lacks their model. On an account row only, left out for any other cause."
         },
         "workspace": {
          "type": "string",

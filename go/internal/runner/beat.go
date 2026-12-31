@@ -502,6 +502,7 @@ func (r *Runner) accounts() []BeatAccount {
 	out := LoggedInAccounts(r.cfg.AccountsHome)
 	for i := range out {
 		out[i].Reading, out[i].LoginFailed = r.reading(out[i].Name, out[i].Email)
+		out[i].Models = team.HeldModels(r.cfg.AccountsHome, out[i].Name)
 	}
 	return out
 }

@@ -192,6 +192,7 @@ type githubDevices struct {
 	gh map[string]map[string]github.Who
 }
 
+func (d githubDevices) Models(string) map[string][]string        { return nil }
 func (d githubDevices) GitHub(node string) map[string]github.Who { return d.gh[node] }
 
 // A member's agent on a runner of another person's runs as the member's GitHub connected there, as its heartbeat names it, in the

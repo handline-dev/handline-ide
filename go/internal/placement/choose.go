@@ -156,7 +156,9 @@ func (p *Placer) look(n need, c candidate) candidate {
 	if c.blocked {
 		return c
 	}
-	if c.node != p.Reg.Self {
+	if c.node == p.Reg.Self {
+		c.loggedOut = p.ownModelWhy(n).Kind != ""
+	} else {
 		b, _, heard := p.Reg.Heard(c.node)
 		switch why := p.lacking(c.node, n, b, heard); why.Kind {
 		case "":

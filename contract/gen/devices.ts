@@ -116,8 +116,8 @@ export type Node = {
     vendor?: string;
     /** The account `detail` is about (accounts.list name): the agents' pinned one, else the one nearest to starting there. On an account row only, left out when none of theirs is known there. */
     account?: AccountRef;
-    /** What keeps the agents off `account`, which the app picks the row's link by: paused; pinned_paused, the agents are pinned to it and it is paused; other_person, another person's; rule, left out by the accounts rule of `workspace`; no_credits, no usage credits for their model. On an account row only, left out for any other cause. */
-    cause?: "paused" | "pinned_paused" | "other_person" | "rule" | "no_credits";
+    /** What keeps the agents off `account`, which the app picks the row's link by: paused; pinned_paused, the agents are pinned to it and it is paused; other_person, another person's; rule, left out by the accounts rule of `workspace`; no_credits, no usage credits for their model; no_model, the account's model list on that machine lacks their model. On an account row only, left out for any other cause. */
+    cause?: "paused" | "pinned_paused" | "other_person" | "rule" | "no_credits" | "no_model";
     /** The key of the workspace whose accounts rule leaves `account` out; on an account row with cause rule only. */
     workspace?: WorkspaceRef;
     /** The keys of the agents it stops; empty for copy, which stops none. */

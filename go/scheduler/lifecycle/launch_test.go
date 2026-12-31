@@ -1407,6 +1407,7 @@ func (d fakeDevices) DeviceOf(agent string) string {
 func (d fakeDevices) Accounts(node string) map[string]string { return d[node] }
 
 func (d fakeDevices) GitHub(string) map[string]github.Who { return nil }
+func (d fakeDevices) Models(string) map[string][]string   { return nil }
 
 // An agent on a runner starts on an account logged in there, chosen by the same pick, and waits as on one machine when none is: one
 // logged in only elsewhere is never its choice.

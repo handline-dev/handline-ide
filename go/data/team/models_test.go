@@ -148,7 +148,7 @@ func TestALoggedInCodexAccountWithNoModelListGetsOne(t *testing.T) {
 		t.Fatal("codex offered models before any list was held")
 	}
 	var failed []string
-	FetchModelLists(home, nil, func(f string, args ...any) { failed = append(failed, f) })
+	FetchModelLists(home, LoggedInNames(home), nil, func(f string, args ...any) { failed = append(failed, f) })
 	if got := ToolModels(home)["codex"]; len(failed) != 0 || len(got) != 1 || got[0].ID != "gpt-6-luna" {
 		t.Fatalf("codex models %+v, failures %q", got, failed)
 	}

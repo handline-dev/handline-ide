@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/kit/paths"
@@ -137,24 +138,72 @@ func FetchModelList(home, acct string) error {
 	return f.FetchModels(dir)
 }
 
-// FetchModelLists fetches the model list of each logged-in account that holds none (FetchModelList), telling log one line for each
-// that fails; it stops between accounts once stop is closed.
-func FetchModelLists(home string, stop <-chan struct{}, log func(format string, args ...any)) {
+// ModelListEvery is how often a machine fetches its accounts' model lists again, so a list follows an updated CLI or a changed plan.
+const ModelListEvery = time.Hour
+
+// LoggedInNames is each account of home's board that holds a login. A runner has no board: it names its account folders itself.
+func LoggedInNames(home string) []string {
 	accts := Accounts{Home: home}
-	for _, acct := range paths.ListAccounts(home) {
+	return slices.DeleteFunc(paths.ListAccounts(home), func(acct string) bool {
+		in, known := accts.LoginState(acct)
+		return !in || !known
+	})
+}
+
+// FetchModelLists fetches the model list of each of the logged-in accounts whose CLI can (agent.ModelFetcher), telling log one line
+// for each that fails; it stops between accounts once stop is closed.
+func FetchModelLists(home string, accounts []string, stop <-chan struct{}, log func(format string, args ...any)) {
+	for _, acct := range accounts {
 		select {
 		case <-stop:
 			return
 		default:
 		}
-		if _, ok := facts(AccountVendor(home, acct)).(agent.ModelFetcher); !ok {
+		f, ok := facts(AccountVendor(home, acct)).(agent.ModelFetcher)
+		if !ok {
 			continue
 		}
-		if in, known := accts.LoginState(acct); !in || !known {
-			continue
+		dir, err := AccountConfigDir(home, acct)
+		if err == nil {
+			err = f.FetchModels(dir)
 		}
-		if err := FetchModelList(home, acct); err != nil {
+		if err != nil {
 			log("  models: %s: %v", acct, err)
 		}
 	}
+}
+
+// KeepModelLists is FetchModelLists of accounts' answer now and every ModelListEvery, until stop is closed.
+func KeepModelLists(home string, accounts func() []string, stop <-chan struct{}, log func(format string, args ...any)) {
+	t := time.NewTicker(ModelListEvery)
+	defer t.Stop()
+	for {
+		FetchModelLists(home, accounts(), stop, log)
+		select {
+		case <-stop:
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// ListsModels is whether vendor's CLI keeps a list of every model a login can run (agent.ModelHolder).
+func ListsModels(vendor string) bool {
+	_, ok := facts(vendor).(agent.ModelHolder)
+	return ok
+}
+
+// HeldModels is every model account acct of home can run, as its CLI's list has it; nil when its CLI keeps no such list or it was
+// not read.
+func HeldModels(home, acct string) []string {
+	h, ok := facts(AccountVendor(home, acct)).(agent.ModelHolder)
+	if !ok {
+		return nil
+	}
+	dir, err := AccountConfigDir(home, acct)
+	if err != nil {
+		return nil
+	}
+	ids, _ := h.HeldModels(dir)
+	return ids
 }

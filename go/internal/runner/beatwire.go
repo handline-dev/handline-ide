@@ -155,6 +155,8 @@ type BeatAccount struct {
 	LoginFailed bool         `json:"login_failed,omitempty"`
 	// MasterLogin is whether a login the master started made the folder (team.MasterLoginMark), for the account it is named after.
 	MasterLogin bool `json:"master_login,omitempty"`
+	// Models is every model the account can run there (team.HeldModels), left out when not read or by an older runner.
+	Models []string `json:"models,omitempty"`
 }
 
 // BeatReading is a usage reading (usage.Reading): how long ago it was read and, where the vendor's CLI keeps its figures in its own

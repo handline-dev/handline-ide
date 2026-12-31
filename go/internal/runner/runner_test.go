@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -441,5 +442,28 @@ func TestLeaveKeepsTheHomesOwnSignIn(t *testing.T) {
 	}
 	if _, ok := accountsrv.Load(home); !ok {
 		t.Fatal("the home's own sign-in went")
+	}
+}
+
+// A runner has no board: the account folders it logs in are the ones whose model lists it fetches.
+func TestARunnerFetchesTheModelListsOfItsAccountFolders(t *testing.T) {
+	bin, err := filepath.Abs("../../data/team/testdata/codexbin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	home := t.TempDir()
+	dir := filepath.Join(paths.AccountsDir(home), "cx")
+	if err := os.MkdirAll(filepath.Join(dir, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for file, body := range map[string]string{"vendor": "codex", filepath.Join(".codex", "auth.json"): "{}"} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	team.FetchModelLists(home, loggedIn(home), nil, t.Logf)
+	if got := team.HeldModels(home, "cx"); !slices.Equal(got, []string{"gpt-6-luna"}) {
+		t.Fatalf("held %q", got)
 	}
 }

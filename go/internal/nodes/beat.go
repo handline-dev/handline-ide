@@ -342,6 +342,25 @@ func (r *Registry) Accounts(node string) map[string]string {
 	return out
 }
 
+// Models is, by board account, every model that account can run on node, as its newest heartbeat names them; an account whose list
+// it did not read is left out.
+func (r *Registry) Models(node string) map[string][]string {
+	r.mu.Lock()
+	h := r.beats[node]
+	r.mu.Unlock()
+	if h.accounts == nil {
+		return nil
+	}
+	accounts := h.live(r.accountKeys())
+	out := map[string][]string{}
+	for _, a := range h.beat.Accounts {
+		if board := accounts[a.Name]; board != "" && !a.LoginFailed && out[board] == nil {
+			out[board] = a.Models
+		}
+	}
+	return out
+}
+
 // loginsMoved tells LoginMoved each board account logged in on a runner in only one of before and now (Accounts).
 func (r *Registry) loginsMoved(before, now map[string]string) {
 	if r.LoginMoved == nil {

@@ -427,9 +427,9 @@ func (d *Daemon) runLoops() {
 		defer d.wg.Done()
 		taskwrites.FillRecordedChanges(d.db, cfg.Home, cfg.Log)
 	}()
-	// A logged-in account whose CLI has not run yet holds no model list, and the model menu offers its tool nothing. Out of d.wg: a
-	// quit does not wait on the CLI's run.
-	go team.FetchModelLists(cfg.Home, d.stop, cfg.Log)
+	// A logged-in account whose CLI has not run yet holds no model list, and the model menu offers its tool nothing; placement
+	// reads the lists too. Out of d.wg: a quit does not wait on the CLI's run.
+	go team.KeepModelLists(cfg.Home, func() []string { return team.LoggedInNames(cfg.Home) }, d.stop, cfg.Log)
 	if cfg.MacAsks && runtime.GOOS == "darwin" {
 		d.wg.Add(1)
 		go d.macAsks()

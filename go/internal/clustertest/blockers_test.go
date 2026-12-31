@@ -67,8 +67,8 @@ func put(t *testing.T, path, body string, mode os.FileMode) {
 	}
 }
 
-// codexLogin has account cx of Codex logged in on n, in the folder a login of it there makes.
-func codexLogin(t *testing.T, c *cluster.Cluster, n *cluster.Node) {
+// codexLogin has account cx of Codex logged in on n, in the folder a login of it there makes, which it returns.
+func codexLogin(t *testing.T, c *cluster.Cluster, n *cluster.Node) string {
 	t.Helper()
 	if _, err := c.Master.Call("account.add", map[string]any{"account": "cx", "vendor": "codex", "request_id": "bl-add"}); err != nil {
 		t.Fatal(err)
@@ -78,6 +78,7 @@ func codexLogin(t *testing.T, c *cluster.Cluster, n *cluster.Node) {
 		t.Fatalf("no login folder for cx: %q %v", folder, err)
 	}
 	login(t, n, folder, "codex")
+	return folder
 }
 
 // board is the master's board, which its daemon writes too.

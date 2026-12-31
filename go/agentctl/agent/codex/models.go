@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent"
@@ -71,6 +72,43 @@ func (Account) Models(configDir string) (agent.Catalog, bool) {
 	agent.MarkShort(ms, func(agent.Model) bool { return true }) // codex's picker lists every listed model at its top level
 	return agent.Catalog{Fetched: c.FetchedAt, Models: ms}, true
 }
+
+// HeldModels is every model of the account's catalog. codex refuses a turn on a model that is not in it.
+// Every placement and heartbeat asks, and the file is hundreds of kilobytes: it is parsed again only once it changed.
+func (Account) HeldModels(configDir string) ([]string, bool) {
+	path := filepath.Join(configDir, "models_cache.json")
+	fi, err := os.Stat(path)
+	if err != nil {
+		return nil, false
+	}
+	if was, ok := heldRead.Load(path); ok {
+		if h := was.(heldList); h.size == fi.Size() && h.mod.Equal(fi.ModTime()) {
+			return h.ids, len(h.ids) > 0
+		}
+	}
+	b, err := os.ReadFile(path)
+	var c modelsCache
+	if err != nil || json.Unmarshal(b, &c) != nil {
+		return nil, false // not kept: a half-written file is read again
+	}
+	var ids []string
+	for _, m := range c.Models {
+		if m.Slug != "" {
+			ids = append(ids, m.Slug)
+		}
+	}
+	heldRead.Store(path, heldList{fi.Size(), fi.ModTime(), ids})
+	return ids, len(ids) > 0
+}
+
+// heldList is a model list as HeldModels last read it, by path in heldRead.
+type heldList struct {
+	size int64
+	mod  time.Time
+	ids  []string
+}
+
+var heldRead sync.Map
 
 // FetchModels runs `codex debug models` under the account's CODEX_HOME: it fetches the account's own model catalog into
 // models_cache.json with no model call and leaves auth.json as it was. Its printed list is not read; the file is.
