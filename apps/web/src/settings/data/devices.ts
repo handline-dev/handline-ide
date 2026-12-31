@@ -60,7 +60,7 @@ export type DeviceRow = {
   appReady: string;
 };
 
-/** A machine other than the master with no workspace on it: no agent starts there. */
+/** A machine other than the master with no workspace on it. */
 export const isSpare = (r: DeviceRow): boolean => !r.master && r.node?.workspaces === 0;
 
 /** Whether a write that names a device (its update, its name) can name this one: not a master whose device the caller does not see. */

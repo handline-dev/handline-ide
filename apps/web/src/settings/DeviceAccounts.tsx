@@ -72,7 +72,9 @@ export function DeviceAccounts({ row }: { row: DeviceRow }) {
   const mine = useMyAccounts();
   const here = useAgentsHere(row.node);
   const node = row.node;
-  if (!node || isSpare(row) || !accounts) return null;
+  // Their own Mac, or one whose Share is in force: a login there is what lets their tasks start on it.
+  const mayLogIn = row.mine || !!node?.shared;
+  if (!node || (isSpare(row) && !mayLogIn) || !accounts) return null;
   const running = (a: Account) => loggingInOn(a, node);
   const shown = accounts.filter((a) => loggedInOn(a, node) || running(a));
   return (
@@ -80,7 +82,7 @@ export function DeviceAccounts({ row }: { row: DeviceRow }) {
       title="Logged in here"
       icon={<KeyRound size={16} />}
       action={
-        row.mine && (
+        mayLogIn && (
           <span className="ml-auto">
             <LogInHere
               accounts={mine.filter((a) => !shown.includes(a))}
@@ -93,7 +95,13 @@ export function DeviceAccounts({ row }: { row: DeviceRow }) {
     >
       {shown.length === 0 && <p className="px-4 py-2.5 text-sm text-muted">None</p>}
       {shown.map((a) => (
-        <AccountLine key={a.name} account={a} agents={a.agents.filter((k) => here.has(k)).length} row={row} running={running(a)} />
+        <AccountLine
+          key={a.name}
+          account={a}
+          agents={a.agents.filter((k) => here.has(k)).length}
+          own={mine.includes(a)}
+          running={running(a)}
+        />
       ))}
     </Block>
   );
@@ -142,7 +150,7 @@ function LogInHere({ accounts, machine, offline }: { accounts: Account[]; machin
   );
 }
 
-function AccountLine({ account: a, agents, row, running }: { account: Account; agents: number; row: DeviceRow; running: boolean }) {
+function AccountLine({ account: a, agents, own, running }: { account: Account; agents: number; own: boolean; running: boolean }) {
   const line = (
     <>
       <ToolLogo tool={a.vendor} size={14} brand />
@@ -162,7 +170,7 @@ function AccountLine({ account: a, agents, row, running }: { account: Account; a
         <span className="flex items-center gap-2 text-sm text-muted">
           <Spinner />
           Logging in
-          {row.mine && <CancelLogin account={a} />}
+          {own && <CancelLogin account={a} />}
         </span>
       </div>
     );
