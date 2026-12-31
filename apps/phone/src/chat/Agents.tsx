@@ -11,8 +11,8 @@ import {
   splitPinned,
   previewText,
   queuedBehind,
-  restOfAgent,
   type Activity,
+  type Directory,
 } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNav } from '@handline/app-data';
 import { useNow, useRest } from '@handline/app-react';
@@ -31,7 +31,6 @@ export function Agents() {
   const nav = useNavigation();
   const read = useAgents();
   const dir = useDirectory();
-  const now = useNow();
   const [find, setFind] = useState('');
   const order = useChatOrder();
   const { nav: prefs, change, togglePin, movePin } = useNav();
@@ -107,7 +106,7 @@ export function Agents() {
       />
     );
   }
-  const all = [...shown].sort(later(now));
+  const all = [...shown].sort(later);
   const slots = all.length ? [{ key: '', title: pinned.length ? 'All' : '', unread: 0, items: all }] : [];
   return (
     <ReorderList<AgentView, (typeof slots)[number]>
@@ -123,13 +122,9 @@ export function Agents() {
   );
 }
 
-/** When an agent's row says it last spoke: what it said to the person, else since when it has been as it is. */
-function lastAt(a: AgentView, now: number): string {
-  const act = restOfAgent(activityOf(a), a.cache_until, now);
-  const said = a.last_to_founder;
-  return (act === 'resting' || act === 'asleep') && said ? said.at : a.state_since;
-}
-const later = (now: number) => (x: AgentView, y: AgentView) => Date.parse(lastAt(y, now)) - Date.parse(lastAt(x, now));
+/** When an agent last wrote to the person; one that never did stands last. */
+const saidAt = (a: AgentView) => (a.last_to_founder ? Date.parse(a.last_to_founder.at) : 0);
+const later = (x: AgentView, y: AgentView) => saidAt(y) - saidAt(x);
 
 const PINNED = 'pinned';
 
@@ -186,6 +181,16 @@ export function useActivity(a: AgentView | undefined): Activity {
   return useRest(a ? activityOf(a) : 'asleep', a?.cache_until);
 }
 
+/** A row's one line: what stops the agent or what it needs of the person, else the last thing it wrote to them. */
+function lineOf(a: AgentView, act: Activity, dir: Directory): { text: string; tone?: 'wait' | 'block' } {
+  // The daemon's own card is a stop, as the chat's bar draws it.
+  if (act === 'you') return { text: a.needs_you?.title || ACTIVITY_WORD.you, tone: a.needs_you?.source === 'daemon' ? 'block' : 'wait' };
+  if (act === 'error') return { text: [ACTIVITY_WORD.error, a.status?.text].filter(Boolean).join(' · '), tone: 'block' };
+  const said = a.last_to_founder?.text;
+  const mention = `<@${dir.me}>`; // the person's own, which a comment to them opens with
+  return { text: previewText(dir, said?.startsWith(mention) ? said.slice(mention.length) : said) };
+}
+
 function Row({
   a,
   team,
@@ -205,10 +210,7 @@ function Row({
   const now = useNow();
   const act = useActivity(a);
   const said = a.last_to_founder;
-  const resting = act === 'resting' || act === 'asleep';
-  const doing = act === 'working' ? a.doing?.text : null;
-  const line = resting && said ? previewText(dir, said.text) : [ACTIVITY_WORD[act], doing].filter(Boolean).join(' · ');
-  const at = resting && said ? said.at : a.state_since;
+  const line = lineOf(a, act, dir);
   const unread = !!a.founder_unread;
   const waiting = queuedBehind(a) ?? 0;
   return (
@@ -217,7 +219,8 @@ function Row({
         accessibilityRole="button"
         accessibilityLabel={[
           a.name,
-          line,
+          act !== 'error' && line.text !== ACTIVITY_WORD[act] && ACTIVITY_WORD[act], // an error's line opens with its word
+          line.text,
           unread && `${a.founder_unread} unread`,
           waiting > 0 && `${waiting} ${waiting === 1 ? 'task' : 'tasks'} waiting`,
         ]
@@ -225,7 +228,12 @@ function Row({
           .join(', ')}
         onPress={() => nav.navigate('Chat', { agent: a.key })}
         {...grip}
-        style={({ pressed }) => [agentLayout.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
+        style={({ pressed }) => [
+          agentLayout.row,
+          { borderColor: theme.line },
+          unread && { backgroundColor: theme.accentWash },
+          pressed && { backgroundColor: theme.press },
+        ]}
       >
         <Face who={a.key} size={40} />
         <View style={agentLayout.words}>
@@ -233,16 +241,18 @@ function Row({
             {a.name}
             {!!team && <Txt kind="sub" tone="muted" bold={false}>{`  ${dir.workspaces.find((w) => w.key === team)?.name ?? ''}`}</Txt>}
           </Txt>
-          <View style={s.line}>
-            <Txt kind="sub" tone={unread ? 'ink' : 'muted'} numberOfLines={1} style={s.shrink}>
-              {line}
+          {!!line.text && (
+            <Txt kind="sub" tone={line.tone ?? (unread ? 'ink' : 'muted')} numberOfLines={1}>
+              {line.text}
             </Txt>
-          </View>
+          )}
         </View>
         <View style={s.end}>
-          <Txt kind="meta" tone="muted">
-            {agoOrDate(at, now)}
-          </Txt>
+          {said && (
+            <Txt kind="meta" tone="muted">
+              {agoOrDate(said.at, now)}
+            </Txt>
+          )}
           {(waiting > 0 || unread) && (
             <View style={s.badges}>
               {waiting > 0 && (
@@ -270,7 +280,6 @@ function Row({
 
 const s = StyleSheet.create({
   none: { textAlign: 'center', paddingVertical: 48 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1 },
   end: { alignItems: 'flex-end', gap: 4 },
   badges: { flexDirection: 'row', alignItems: 'center', gap: 8 },
