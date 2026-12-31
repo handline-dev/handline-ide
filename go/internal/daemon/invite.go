@@ -241,7 +241,7 @@ func (d *Daemon) registerJoin(s *rpc.Server) {
 }
 
 func notInvited() error {
-	return rpc.Refused("This device has no invite to this cluster: open the invite link again", "invite", "")
+	return rpc.Refused("This device has no invite to this team: open the invite link again", "invite", "")
 }
 
 // invited is the relay device peer as the account server lists it, bound to a person by their invite, whose key the device proved;

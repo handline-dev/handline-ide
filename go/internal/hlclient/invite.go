@@ -87,10 +87,10 @@ func signInOnce(home string, in Invite, s SignIn, kind string, known []string) (
 	}
 	if k, ok := accountsrv.Load(home); ok {
 		if k.Owner {
-			return accountsrv.Kept{}, errors.New("signed in to a cluster of its own already: open the invite in the Handline app, which joins it beside that one")
+			return accountsrv.Kept{}, errors.New("signed in to a team of its own already: open the invite in the Handline app, which joins it beside that one")
 		}
 		if _, ok := joined.Of(home); ok {
-			return accountsrv.Kept{}, errors.New("joined a cluster already")
+			return accountsrv.Kept{}, errors.New("joined a team already")
 		}
 		return k, nil
 	}
@@ -124,7 +124,7 @@ func joinWith(ctx context.Context, home string, k accountsrv.Kept, j Joining, sh
 	server := k.Server
 	ds, err := accountsrv.New(server).Devices(k.Key)
 	if err != nil {
-		return joined.Master{}, "", fmt.Errorf("signed in, but the cluster's owner machines were not read: %w", err)
+		return joined.Master{}, "", fmt.Errorf("signed in, but the team's owner machines were not read: %w", err)
 	}
 	var keys []string
 	for _, dv := range ds {
@@ -133,7 +133,7 @@ func joinWith(ctx context.Context, home string, k accountsrv.Kept, j Joining, sh
 		}
 	}
 	if len(keys) == 0 {
-		return joined.Master{}, "", fmt.Errorf("the cluster has no owner machine on the relay: %w", ErrMainOffline)
+		return joined.Master{}, "", fmt.Errorf("the team has no owner machine on the relay: %w", ErrMainOffline)
 	}
 	return joinAsInvited(ctx, home, k, keys, j, show)
 }

@@ -14,7 +14,7 @@ export function inviteFacts(link: string): InviteFacts {
   const q = new URLSearchParams(link.split('#')[1] ?? '');
   const role = q.get('role');
   return {
-    cluster: q.get('cluster') || 'the cluster',
+    cluster: q.get('cluster') || 'the team',
     from: q.get('from') || 'the owner',
     role: role === 'owner' ? 'Owner' : role === 'member' ? 'Member' : null,
   };

@@ -235,7 +235,7 @@ func joinRefusals(t *testing.T, d *Daemon, home string, in hlclient.Invite) {
 		t.Fatal("a device joined a second time")
 	}
 	if _, _, err := hlclient.JoinInvite(d.cfg.Home, in, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, hlclient.Joining{Name: "x", DeviceName: "x", Kind: "mac"}); err == nil ||
-		!strings.Contains(err.Error(), "cluster of its own") {
+		!strings.Contains(err.Error(), "team of its own") {
 		t.Fatalf("a machine signed in to its own cluster joined another: %v", err)
 	}
 	k, _ := accountsrv.Load(home)

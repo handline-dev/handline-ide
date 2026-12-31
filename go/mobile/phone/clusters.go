@@ -238,7 +238,7 @@ func sameCluster(id string, m joined.Master) bool {
 		slices.ContainsFunc(m.Addrs, func(a string) bool { return slices.Contains(was.Addrs, a) }) && was.Fingerprint == m.Fingerprint
 }
 
-var errNotJoined = errors.New("this phone did not join that cluster")
+var errNotJoined = errors.New("this phone did not join that team")
 
 // Pick shows the cluster id: the connection to the one shown before ends.
 func (c *Client) Pick(id string) error {

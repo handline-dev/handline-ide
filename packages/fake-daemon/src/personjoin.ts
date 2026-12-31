@@ -9,7 +9,7 @@ export function joinPerson(daemon: CoreHost, connection: Conn, params: Record<st
   const registration = connection.registration;
   const person = connection.network && connection.door === 'relay' && registration && daemon.people.invitedPerson(registration.person);
   if (!registration || !person)
-    throw refused({ gate: 'invite', reason: 'This device has no invite to this cluster: open the invite link again' });
+    throw refused({ gate: 'invite', reason: 'This device has no invite to this team: open the invite link again' });
 
   const name = typeof params.device_name === 'string' ? params.device_name.trim() : '';
   if (!name) throw invalidParams('device_name is how this device is listed', 'device_name');

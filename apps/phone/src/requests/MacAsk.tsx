@@ -57,7 +57,7 @@ export function MacItem({ row }: { row: string }) {
   const [settled, setSettled] = useState<Settled | null>(null);
   const decide = useWrite('device.ask_decide');
   const { list } = useSyncExternalStore(clusters.subscribe, clusters.snapshot);
-  const cluster = list?.find((c) => c.picked)?.name || 'this cluster';
+  const cluster = list?.find((c) => c.picked)?.name || 'this team';
   useLayoutEffect(() => {
     nav.setOptions({ headerTitle: '' });
   }, [nav]);
@@ -85,7 +85,7 @@ export function MacItem({ row }: { row: string }) {
         </Txt>
         {shown && <CodeBoxes code={shown} dim={state !== 'waiting'} />}
         <Txt tone="muted" style={s.center}>
-          {`${kept.name} asks to join your cluster `}
+          {`${kept.name} asks to join your team `}
           <Txt bold>{cluster}</Txt>
           {`, signed in as ${kept.email}`}
         </Txt>

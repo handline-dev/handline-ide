@@ -52,11 +52,11 @@ func (c *Client) Connect(id string) (*Connection, error) {
 		return nil, errors.New("the Keychain cannot be read")
 	}
 	if now != id {
-		return nil, errors.New("another cluster is shown")
+		return nil, errors.New("another team is shown")
 	}
 	m, ok := joined.Of(id)
 	if !ok {
-		return nil, errors.New("the cluster's entries cannot be read")
+		return nil, errors.New("the team's entries cannot be read")
 	}
 	stop := make(chan struct{})
 	c.mu.Lock()
@@ -189,7 +189,7 @@ func (c *Client) dialOnce(id string, m joined.Master, head time.Duration, change
 
 func dialDirect(m joined.Master) (*websocket.Conn, error) {
 	if len(m.Addrs) == 0 {
-		return nil, errors.New("the cluster was joined over the relay alone")
+		return nil, errors.New("the team was joined over the relay alone")
 	}
 	return hlclient.DialAnyWithin(directWait, m.Addrs, m.Fingerprint, m.Signer, "/rpc", nil)
 }

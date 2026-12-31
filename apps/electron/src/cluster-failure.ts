@@ -22,10 +22,10 @@ const reasons: Partial<Record<string, string>> = {
   'Not signed in': 'Not signed in',
   'Sign-in timed out': clusterMessages.signInTimeout,
   'This Mac is already in that team': clusterMessages.alreadyJoined,
-  "This Mac is being made that cluster's main computer": 'Transfer in progress',
-  "This Mac is that cluster's main computer already": 'Already the main computer',
-  "This Mac is that cluster's main computer: make another of its devices main first": 'Make another device main first',
-  'This device has no invite to this cluster: open the invite link again': 'Open the invite link again',
+  "This Mac is being made that team's main computer": 'Transfer in progress',
+  "This Mac is that team's main computer already": 'Already the main computer',
+  "This Mac is that team's main computer: make another of its devices main first": 'Make another device main first',
+  'This device has no invite to this team: open the invite link again': 'Open the invite link again',
   'This account already has a device here. Approve this one from it, or add it with a pairing code from it.': 'Approve from another device',
   'not an invite link': 'Invalid invite link',
   'the account server did not answer: try again': 'Account server unavailable',
@@ -55,7 +55,7 @@ export function clusterFailure(error: unknown, fallback: string): string {
   if (/^not a (?:pairing|invite) link|^(?:the|this) pairing link /.test(line)) return clusterMessages.notALink;
   if (
     lines.includes('join refused: the main computer does not answer') ||
-    /^(?:cannot reach the main computer|the cluster has no owner machine on the relay:)/.test(line)
+    /^(?:cannot reach the main computer|the team has no owner machine on the relay:)/.test(line)
   )
     return clusterMessages.unreachable;
   return fallback;

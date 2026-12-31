@@ -231,8 +231,8 @@ export class Clusters {
     }
     const l = this.live.get(id);
     if (!l) throw new Error('this Mac has not joined that team');
-    if (l.joined.led) throw new Error("This Mac is that cluster's main computer: make another of its devices main first");
-    if (l.promoting) throw new Error("This Mac is being made that cluster's main computer");
+    if (l.joined.led) throw new Error("This Mac is that team's main computer: make another of its devices main first");
+    if (l.promoting) throw new Error("This Mac is being made that team's main computer");
     const name = this.list().find((c) => c.id === id)?.name || l.joined.master.host;
     const invited = this.kept().some((k) => k.id === id && k.invited);
     this.live.delete(id); // a second Leave meanwhile finds nothing to leave
@@ -311,8 +311,8 @@ export class Clusters {
   async promote(id: string): Promise<{ number: number; handed_over: boolean }> {
     const l = this.live.get(id);
     if (!l) throw new Error('this Mac has not joined that team');
-    if (l.joined.led) throw new Error("This Mac is that cluster's main computer already");
-    if (l.promoting) throw new Error("This Mac is being made that cluster's main computer");
+    if (l.joined.led) throw new Error("This Mac is that team's main computer already");
+    if (l.promoting) throw new Error("This Mac is being made that team's main computer");
     l.promoting = true;
     try {
       return await this.d.promote(l.home);
