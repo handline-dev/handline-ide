@@ -899,7 +899,7 @@
         "oneOf": [
          {
           "type": "object",
-          "description": "The person whose account runs the task and its assigned machine.",
+          "description": "The person whose account runs the task and its kept machine, or the machine its current session runs on.",
           "properties": {
            "person": {"type": "string"},
            "device": {"type": "string"}
@@ -913,7 +913,7 @@
         "oneOf": [
          {
           "type": "string",
-          "description": "The node id of the machine the task's session starts on (a shared machine its assigner may use, or the one they gave it from), kept once; null until placed."
+          "description": "The node id of the kept machine, or the machine its current session runs on when none is kept; null when neither is known."
          },
          {
           "type": "null"

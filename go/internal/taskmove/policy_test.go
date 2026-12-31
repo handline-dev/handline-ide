@@ -15,6 +15,66 @@ import (
 
 const taskCurrent = true
 
+func TestRunningTaskUsesItsSessionDeviceWithoutPinning(t *testing.T) {
+	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "board.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { q.Close() })
+	seedAgent(t, q)
+	if _, err := q.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Member', 'member', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'work', 'a1', 'p1', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetCurrentTask(q, "a1", 1, taskCurrent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec("UPDATE agent_state SET terminal = 'pane' WHERE agent = 'a1'"); err != nil {
+		t.Fatal(err)
+	}
+	p := Policy{DB: q, Self: "main", PickFor: func(string, string) (string, error) { return "", nil },
+		Offline: func(string) (string, bool) { return "", false }, Known: func(string) (bool, error) { return true, nil },
+		ShareOf: func(string) (nodes.Share, error) { return nodes.Share{Mode: config.ShareOff, Person: "p1"}, nil },
+		Takes:   func(string) hold.Reason { return hold.Reason{} }}
+	request := Request{Task: 1, Person: "p1", From: "main", To: "other"}
+	plan, err := p.Prepare(request)
+	if err != nil || !plan.Move.FromSession {
+		t.Fatalf("session move %+v: %v", plan, err)
+	}
+	places, err := p.ListPlaces(1, "p1", nil)
+	if err != nil || !places.CanMove {
+		t.Fatalf("places %+v: %v", places, err)
+	}
+	request.Person = "p2"
+	if _, err := p.Prepare(request); err == nil {
+		t.Fatal("another person moved an online task")
+	}
+	request.Person = "p1"
+	p.WorkspaceWhy = func(string, string) (string, error) { return "workspace has no remote", nil }
+	if _, err := p.Prepare(request); err == nil || !strings.Contains(err.Error(), "no remote") {
+		t.Fatalf("uncopyable workspace: %v", err)
+	}
+	places, err = p.ListPlaces(1, "p1", nil)
+	if err != nil || len(places.Places) != 1 || places.Places[0].UnavailableReason == nil || *places.Places[0].UnavailableReason != "workspace has no remote" {
+		t.Fatalf("uncopyable places %+v: %v", places, err)
+	}
+	p.WorkspaceWhy = nil
+	p.PickMove = func(string, string) (string, error) { return "other", nil }
+	request.To = "shared"
+	if plan, err := p.Prepare(request); err != nil || plan.Move.To != "other" {
+		t.Fatalf("shared move %+v: %v", plan, err)
+	}
+	request.To = "other"
+	if _, err := q.Exec("UPDATE agent_state SET node = 'changed' WHERE agent = 'a1'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Prepare(request); err == nil {
+		t.Fatal("stale session device was accepted")
+	}
+}
+
 func TestPolicyUsesTheCurrentHolderAndTheTakersMachineAccess(t *testing.T) {
 	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "board.db"))
 	if err != nil {

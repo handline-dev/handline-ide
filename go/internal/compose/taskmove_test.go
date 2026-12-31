@@ -31,10 +31,12 @@ func testMovePolicy(q db.Q) taskmove.Policy {
 		Takes:   func(string) hold.Reason { return hold.Reason{} }}
 }
 
-func (moveTestPlacer) PickFor(string, string) (string, error) { return "other", nil }
-func (moveTestPlacer) HoldAgent(string, string) bool          { return true }
-func (moveTestPlacer) Unhold(string)                          {}
-func (moveTestPlacer) Picking(string) bool                    { return false }
+func (moveTestPlacer) PickFor(string, string) (string, error)          { return "other", nil }
+func (moveTestPlacer) PickForMove(string, string) (string, error)      { return "other", nil }
+func (moveTestPlacer) WorkspaceMoveWhy(string, string) (string, error) { return "", nil }
+func (moveTestPlacer) HoldAgent(string, string) bool                   { return true }
+func (moveTestPlacer) Unhold(string)                                   {}
+func (moveTestPlacer) Picking(string) bool                             { return false }
 
 func TestMoveReadsStartAfterTheMoveWasPrepared(t *testing.T) {
 	const setCurrent = true

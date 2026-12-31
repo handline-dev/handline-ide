@@ -2,6 +2,38 @@ package db
 
 import "testing"
 
+func TestTaskDeviceFallsBackToTheOpenCurrentSession(t *testing.T) {
+	q := open(t)
+	task := seedTask(t, q, "a", "x")
+	if device, err := EffectiveTaskDevice(q, task, "main"); err != nil || device != "" {
+		t.Fatalf("unplaced task device %q: %v", device, err)
+	}
+	const current = true
+	ok(t, SetCurrentTask(q, "a", task, current))
+	_, err := q.Exec("UPDATE agent_state SET terminal = 'pane', node = 'remote' WHERE agent = 'a'")
+	ok(t, err)
+	if device, err := EffectiveTaskDevice(q, task, "main"); err != nil || device != "remote" {
+		t.Fatalf("session device %q: %v", device, err)
+	}
+	_, err = q.Exec("UPDATE agent_state SET node = NULL WHERE agent = 'a'")
+	ok(t, err)
+	if device, err := EffectiveTaskDevice(q, task, "main"); err != nil || device != "main" {
+		t.Fatalf("local session device %q: %v", device, err)
+	}
+	if TaskDevice(q, task) != "" {
+		t.Fatal("reading the session pinned the task")
+	}
+	if moved, err := MoveTaskFromSession(q, task, "a", "remote", "target", "main", 0, "", "p1"); err != nil || moved {
+		t.Fatalf("stale session moved: %v %v", moved, err)
+	}
+	if moved, err := MoveTaskFromSession(q, task, "a", "main", "target", "main", 0, "", "p1"); err != nil || !moved {
+		t.Fatalf("current session did not move: %v %v", moved, err)
+	}
+	if device, err := EffectiveTaskDevice(q, task, "main"); err != nil || device != "target" {
+		t.Fatalf("kept device %q: %v", device, err)
+	}
+}
+
 func TestMoveTaskRequiresTheCurrentDeviceAndClaim(t *testing.T) {
 	q := open(t)
 	task := seedTask(t, q, "a", "x")

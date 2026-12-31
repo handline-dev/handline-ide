@@ -28,6 +28,12 @@ func (p *Placer) PickForWaiting(agent, person string, accepts func(string) bool)
 	return p.pickFor(agent, person, accepts, ignoreLoad)
 }
 
+// PickForMove lets an explicit running-task move pass the CPU limit.
+func (p *Placer) PickForMove(agent, person string) (string, error) {
+	const ignoreLoad = true
+	return p.pickFor(agent, person, nil, ignoreLoad)
+}
+
 func (p *Placer) pickFor(agent, person string, accepts func(string) bool, ignoreLoad bool) (string, error) {
 	_, seat, err := team.FindSeat(p.DB, agent, person)
 	if err != nil {
@@ -171,6 +177,18 @@ type Copies interface {
 	Copyable(ws int64) string
 	// Wait is why node holds no copy of ws yet, in words that name both.
 	Wait(ws int64, node string) string
+}
+
+// WorkspaceMoveWhy refuses a move only when its workspace cannot reach the target.
+func (p *Placer) WorkspaceMoveWhy(agent, node string) (string, error) {
+	n, err := p.needOf(agent)
+	if err != nil || n.wsID == 0 || p.hasCopy(n, node) {
+		return "", err
+	}
+	if p.Copies == nil {
+		return p.copyWait(n, node), nil
+	}
+	return p.Copies.Copyable(n.wsID), nil
 }
 
 // hasCopy is whether node holds the workspace n's task is of: its own machine, or one with a copy of it.

@@ -20,6 +20,8 @@ type DeviceMove struct {
 	FromName               string
 	SourceOffline          bool
 	WaitingCurrent         bool
+	FromSession            bool
+	Self                   string
 	At                     int64
 }
 
@@ -82,7 +84,12 @@ func CommitDeviceMove(tx *sql.Tx, tell Teller, dropSession func(*sql.Tx, string,
 		}
 	}
 	in.Note = moveCopyNote(in, heldCopy.SHA, heldCopy.CopiedAt)
-	moved, err := db.MoveTask(tx, in.Task, in.From, in.To, in.Claim, runAs, in.Person)
+	var moved bool
+	if in.FromSession {
+		moved, err = db.MoveTaskFromSession(tx, in.Task, in.Holder, in.From, in.To, in.Self, in.Claim, runAs, in.Person)
+	} else {
+		moved, err = db.MoveTask(tx, in.Task, in.From, in.To, in.Claim, runAs, in.Person)
+	}
 	if err != nil {
 		return DeviceMoved{}, err
 	}
@@ -124,7 +131,7 @@ func CommitDeviceMove(tx *sql.Tx, tell Teller, dropSession func(*sql.Tx, string,
 	if err != nil {
 		return out, err
 	}
-	err = addEvent(tx, in.Person, "task_device_moved", kv{"task_id", in.Task}, kv{"from", in.From}, kv{"to", in.To}, kv{"at", float64(time.Now().UnixNano()) / 1e9})
+	err = addEvent(tx, in.Person, "task_device_moved", kv{"task_id", in.Task}, kv{"from", in.From}, kv{"to", in.To}, kv{"claim", in.Claim + 1}, kv{"at", float64(time.Now().UnixNano()) / 1e9})
 	return out, err
 }
 

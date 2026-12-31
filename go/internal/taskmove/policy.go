@@ -18,13 +18,15 @@ type Policy struct {
 	DB          db.Q
 	Self        string
 	PickFor     func(agent, person string) (string, error)
+	PickMove    func(agent, person string) (string, error)
 	PickWaiting func(agent, person string) (string, error)
 	Offline     func(agent string) (node string, offline bool)
 	// Known is whether node is still a machine of the cluster.
-	Known   func(node string) (bool, error)
-	ShareOf func(node string) (nodes.Share, error)
-	Takes   func(node string) hold.Reason
-	RunWhy  func(agent, person, node string) (string, error)
+	Known        func(node string) (bool, error)
+	ShareOf      func(node string) (nodes.Share, error)
+	Takes        func(node string) hold.Reason
+	RunWhy       func(agent, person, node string) (string, error)
+	WorkspaceWhy func(agent, node string) (string, error)
 }
 
 // Prepare checks that the source is current, the person may move it and the target permits them.
@@ -39,6 +41,9 @@ func (p Policy) Prepare(in Request) (Plan, error) {
 		to = in.CallerNode
 	case "shared":
 		picker := p.PickFor
+		if !plan.Waiting && p.PickMove != nil {
+			picker = p.PickMove
+		}
 		if plan.Waiting && p.PickWaiting != nil {
 			picker = p.PickWaiting
 		}
@@ -111,7 +116,11 @@ func (p Policy) Source(in Request) (Plan, error) {
 			return Plan{}, err
 		}
 	}
-	if task.Device.String != in.From || (!waiting && in.From == "") {
+	device, err := db.EffectiveTaskDevice(p.DB, in.Task, p.Self)
+	if err != nil {
+		return Plan{}, err
+	}
+	if device != in.From || (!waiting && in.From == "") {
 		return Plan{}, rpc.Refused("The task moved already.", "state", "")
 	}
 	known := true
@@ -130,7 +139,7 @@ func (p Policy) Source(in Request) (Plan, error) {
 		return Plan{}, rpc.Refused("Take over is for a task whose device is offline.", "state", "")
 	}
 	plan := Plan{Agent: task.Acting, SourceOffline: offline, Waiting: waiting, Move: taskwrites.DeviceMove{
-		Task: in.Task, Claim: task.Claim, From: in.From, Person: in.Person, Holder: task.Acting, SourceOffline: offline, WaitingCurrent: waiting && held && current == in.Task,
+		Task: in.Task, Claim: task.Claim, From: in.From, Person: in.Person, Holder: task.Acting, SourceOffline: offline, WaitingCurrent: waiting && held && current == in.Task, FromSession: !waiting && task.Device.String == "", Self: p.Self,
 	}}
 	return plan, nil
 }
@@ -181,6 +190,15 @@ func (p Policy) CheckTarget(plan Plan) error {
 	}
 	if why := p.Takes(plan.Move.To); !why.None() {
 		return rpc.Refused(why.Clause(), "device", "")
+	}
+	if p.WorkspaceWhy != nil {
+		why, err := p.WorkspaceWhy(plan.Agent, plan.Move.To)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			return rpc.Refused(why, "device", "")
+		}
 	}
 	if plan.Waiting && p.RunWhy != nil {
 		why, err := p.RunWhy(plan.Agent, plan.Move.Person, plan.Move.To)

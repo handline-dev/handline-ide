@@ -41,7 +41,11 @@ func (p Policy) ListPlaces(taskID int64, person string, loggedIn func(agent, per
 	if task == nil {
 		return out, rpc.NotFoundError("The task does not exist.")
 	}
-	plan, err := p.Source(Request{Task: taskID, Person: person, From: task.Device.String})
+	device, err := db.EffectiveTaskDevice(p.DB, taskID, p.Self)
+	if err != nil {
+		return out, err
+	}
+	plan, err := p.Source(Request{Task: taskID, Person: person, From: device})
 	if err != nil {
 		var refusal *rpc.Error
 		if !errors.As(err, &refusal) {
@@ -75,6 +79,9 @@ func (p Policy) ListPlaces(taskID int64, person string, loggedIn func(agent, per
 	}
 	if actor.KindOf(task.Acting) == actor.Agent {
 		picker := p.PickFor
+		if !plan.Waiting && p.PickMove != nil {
+			picker = p.PickMove
+		}
 		if plan.Waiting && p.PickWaiting != nil {
 			picker = p.PickWaiting
 		}
@@ -92,7 +99,7 @@ func (p Policy) ListPlaces(taskID int64, person string, loggedIn func(agent, per
 	}
 	foundSource, foundSelf := false, false
 	for _, node := range nodes {
-		if node == task.Device.String {
+		if node == device {
 			foundSource = true
 		}
 		if node == p.Self {
@@ -101,17 +108,20 @@ func (p Policy) ListPlaces(taskID int64, person string, loggedIn func(agent, per
 	}
 	if !foundSelf && p.Self != "" {
 		nodes = append(nodes, p.Self)
+		if device == p.Self {
+			foundSource = true
+		}
 	}
-	if !foundSource && task.Device.String != "" {
-		nodes = append(nodes, task.Device.String)
+	if !foundSource && device != "" {
+		nodes = append(nodes, device)
 	}
 	for _, node := range nodes {
 		share, err := p.ShareOf(node)
 		if err != nil {
-			if node != task.Device.String {
+			if node != device {
 				continue
 			}
-		} else if node != task.Device.String && !share.Allows(person) {
+		} else if node != device && !share.Allows(person) {
 			continue
 		}
 		shared := err == nil && share.Mode != config.ShareOff && share.Allows(person)
@@ -138,6 +148,15 @@ func (p Policy) unavailable(agent, person, node string, loggedIn, waiting bool) 
 			label = "Offline"
 		}
 		return &label, nil
+	}
+	if p.WorkspaceWhy != nil {
+		why, err := p.WorkspaceWhy(agent, node)
+		if err != nil {
+			return nil, err
+		}
+		if why != "" {
+			return &why, nil
+		}
 	}
 	if !waiting {
 		return nil, nil

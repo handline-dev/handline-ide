@@ -1,5 +1,43 @@
 package db
 
+import "github.com/handline/handline/go/kit/sqltext"
+
+// EffectiveTaskDevice is the kept device, or the current holder's open session device.
+func EffectiveTaskDevice(q Q, task int64, self string) (string, error) {
+	devices, err := EffectiveTaskDevices(q, []int64{task}, self)
+	return devices[task], err
+}
+
+// EffectiveTaskDeviceSQL is the same rule for a task row t; its parameter is the main computer's node.
+func EffectiveTaskDeviceSQL() sqltext.SQL {
+	return "COALESCE(NULLIF(t.device, ''), CASE WHEN t.done_evidence IS NULL AND t.discarded_by IS NULL THEN " +
+		"(SELECT COALESCE(NULLIF(s.node, ''), ?) FROM agent_state s WHERE s.agent = " + ActingSQL("t") +
+		" AND s.current_task = t.id AND COALESCE(s.terminal, '') <> '' AND COALESCE(s.closed_at, 0) = 0) END, '')"
+}
+
+// EffectiveTaskDevices reads the current devices of several tasks in one query.
+func EffectiveTaskDevices(q Q, tasks []int64, self string) (map[int64]string, error) {
+	devices := make(map[int64]string, len(tasks))
+	if len(tasks) == 0 {
+		return devices, nil
+	}
+	args := append([]any{self}, Args(tasks)...)
+	rows, err := q.Query(string("SELECT t.id, "+EffectiveTaskDeviceSQL()+" FROM tasks t WHERE t.id IN ("+sqltext.Marks(len(tasks))+")"), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var task int64
+		var device string
+		if err := rows.Scan(&task, &device); err != nil {
+			return nil, err
+		}
+		devices[task] = device
+	}
+	return devices, rows.Err()
+}
+
 // PersonMovedUnstarted reports an explicit device move still awaiting its first start.
 func PersonMovedUnstarted(q Q, agent string) (bool, error) {
 	var yes bool
@@ -26,6 +64,16 @@ func SetTaskDeviceBy(q Q, task int64, node, person string) error {
 // Call it in the transaction that transfers the task and removes the old session.
 func MoveTask(q Q, task int64, from, to string, claim int64, runAs, person string) (bool, error) {
 	result, err := q.Exec("UPDATE tasks SET device = ?, device_by = NULLIF(?, ''), claim = claim + 1, run_as = NULLIF(?, '') WHERE id = ? AND COALESCE(device, '') = ? AND claim = ? AND done_evidence IS NULL AND discarded_by IS NULL", to, person, runAs, task, from, claim)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count == 1, err
+}
+
+// MoveTaskFromSession checks the former session's machine when the task kept no device.
+func MoveTaskFromSession(q Q, task int64, agent, from, to, self string, claim int64, runAs, person string) (bool, error) {
+	result, err := q.Exec("UPDATE tasks SET device = ?, device_by = NULLIF(?, ''), claim = claim + 1, run_as = NULLIF(?, '') WHERE id = ? AND device IS NULL AND claim = ? AND done_evidence IS NULL AND discarded_by IS NULL AND EXISTS (SELECT 1 FROM agent_state WHERE agent = ? AND current_task = ? AND COALESCE(NULLIF(node, ''), ?) = ?)", to, person, runAs, task, claim, agent, task, self, from)
 	if err != nil {
 		return false, err
 	}

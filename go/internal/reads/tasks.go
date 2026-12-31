@@ -689,7 +689,7 @@ func (e *Env) taskOf(t row, state string, b *board, f *taskFacts) (map[string]an
 }
 
 func (e *Env) runsOn(t row, f *taskFacts) (any, error) {
-	device := t.str("device")
+	device := f.devices[t.i("id")]
 	if device == "" {
 		return nil, nil
 	}
@@ -1098,7 +1098,12 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	task["merged_into"], task["parent_title"] = t.intOrNil("merged_into"), nil
-	task["device"] = t.strOrNil("device")
+	device := f.devices[*tid]
+	if device == "" {
+		task["device"] = nil
+	} else {
+		task["device"] = device
+	}
 	if t.set("parent_task") {
 		if p, err := queryOne(e.DB, "SELECT title FROM tasks WHERE id = ?", t.i("parent_task")); err != nil {
 			return nil, err

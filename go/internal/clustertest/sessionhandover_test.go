@@ -131,6 +131,14 @@ func TestFormerMainKeepsAnOpenSessionsWorkAfterHandover(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer newBoard.Close()
+	// The test devices share this filesystem, so the promoted machine already has this workspace.
+	folders, err := json.Marshal(map[string]string{repo: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newBoard.Exec("INSERT INTO workspace_copies(workspace, node, folders, copied_at) VALUES(91, ?, ?, 1)", nextID, string(folders)); err != nil {
+		t.Fatal(err)
+	}
 	waitFor(t, "the existing commit reported", func() bool {
 		var reported string
 		return newBoard.QueryRow("SELECT reported_sha FROM task_refs WHERE task=91 AND claim=0").Scan(&reported) == nil && reported == base

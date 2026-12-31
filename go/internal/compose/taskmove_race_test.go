@@ -22,6 +22,7 @@ import (
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/worktreepool"
+	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
 type heldMovePlacer struct {
@@ -29,7 +30,9 @@ type heldMovePlacer struct {
 	onHold chan struct{}
 }
 
-func (*heldMovePlacer) PickFor(string, string) (string, error) { return "other", nil }
+func (*heldMovePlacer) PickFor(string, string) (string, error)          { return "other", nil }
+func (*heldMovePlacer) PickForMove(string, string) (string, error)      { return "other", nil }
+func (*heldMovePlacer) WorkspaceMoveWhy(string, string) (string, error) { return "", nil }
 func (p *heldMovePlacer) HoldAgent(string, string) bool {
 	p.held.Store(true)
 	close(p.onHold)
@@ -57,6 +60,44 @@ type blockedMoveDesk struct {
 	entered, proceed chan struct{}
 	node             string
 	pinned           chan worktreepool.PinAt
+}
+
+func TestMoveDoesNotCloseAgentAfterTaskChangesHands(t *testing.T) {
+	p, _, _, _ := wired(t)
+	agent := teamtest.Key(t, p.home, "alice")
+	task := heldTask(t, p.db, agent, "p1")
+	const current = true
+	if err := db.SetCurrentTask(p.db, agent, task, current); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.db.Exec("UPDATE tasks SET device = 'main' WHERE id = ?", task); err != nil {
+		t.Fatal(err)
+	}
+	placer := &heldMovePlacer{onHold: make(chan struct{})}
+	registry := nodes.New(p.db, p.home)
+	registry.Self = "main"
+	ports := &taskMovePorts{p: p, reg: registry, placer: placer}
+	closed := false
+	idleCalls := 0
+	held := proposalwrites.HeldPorts{Alive: func(string) bool { return true }, Idle: func(string) bool {
+		idleCalls++
+		if idleCalls == 1 {
+			if _, err := p.db.Exec("UPDATE tasks SET owner = 'a999' WHERE id = ?", task); err != nil {
+				t.Fatal(err)
+			}
+			return false
+		}
+		return true
+	}, Close: func(string) (bool, string) { closed = true; return true, "" }}
+	p.held.Store(&held)
+	plan := taskmove.Plan{Agent: agent, Move: taskwrites.DeviceMove{Task: task, Holder: agent, From: "main"}}
+	release, err := ports.Drain(plan, func() error { return nil })
+	if release != nil {
+		release()
+	}
+	if err == nil || closed || placer.held.Load() {
+		t.Fatalf("stale move: err %v, closed %v, held %v", err, closed, placer.held.Load())
+	}
 }
 
 func (d *blockedMoveDesk) TakeAt(_, repo string, pin worktreepool.PinAt) (worktreepool.Taken, string, error) {

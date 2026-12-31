@@ -26,6 +26,8 @@ import (
 
 type taskMovePlacer interface {
 	PickFor(string, string) (string, error)
+	PickForMove(string, string) (string, error)
+	WorkspaceMoveWhy(string, string) (string, error)
 	HoldAgent(string, string) bool
 	Unhold(string)
 	Picking(string) bool
@@ -60,7 +62,7 @@ func (p *Parts) startTaskMove(cfg Config) sessionrpc.StartTaskMove {
 			return
 		}
 		ports := &taskMovePorts{p: p, cfg: cfg, reg: reg, placer: placer}
-		ports.policy = taskmove.Policy{DB: p.db, Self: reg.Self, PickFor: placer.PickFor, PickWaiting: ports.pickWaiting, Offline: reg.Offline, Known: knownMachine(p.db, reg.Self), ShareOf: reg.ShareOf, Takes: reg.Takes, RunWhy: ports.runWhy}
+		ports.policy = taskmove.Policy{DB: p.db, Self: reg.Self, PickFor: placer.PickFor, PickMove: placer.PickForMove, PickWaiting: ports.pickWaiting, Offline: reg.Offline, Known: knownMachine(p.db, reg.Self), ShareOf: reg.ShareOf, Takes: reg.Takes, RunWhy: ports.runWhy, WorkspaceWhy: placer.WorkspaceMoveWhy}
 		p.taskMoves = &taskmove.Mover{DB: p.db, Ports: ports, Now: cfg.Now}
 	})
 	if p.taskMoves == nil {
@@ -127,6 +129,26 @@ func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func() error) (func(), err
 		Picking: p.placer.Picking, TakeTerminal: p.p.LC.Manager.Typing.TakeTerminal,
 		Alive: held.Alive, Idle: held.Idle, Close: held.Close, Fence: p.reg.Fence,
 		BeforeClose: func(plan taskmove.Plan) error {
+			task, err := db.GetTask(p.p.db, plan.Move.Task)
+			if err != nil {
+				return err
+			}
+			current, held, err := db.CurrentTask(p.p.db, plan.Agent)
+			if err != nil {
+				return err
+			}
+			if task == nil || task.Ended() || task.Acting != plan.Agent || task.Claim != plan.Move.Claim || !held || current != plan.Move.Task {
+				return fmt.Errorf("the task moved already")
+			}
+			if plan.Move.FromSession {
+				device, err := db.EffectiveTaskDevice(p.p.db, plan.Move.Task, p.reg.Self)
+				if err != nil {
+					return err
+				}
+				if device != plan.Move.From {
+					return fmt.Errorf("the task moved already")
+				}
+			}
 			started, err := p.startedSource(plan)
 			if err != nil {
 				return err

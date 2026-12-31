@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -33,6 +34,7 @@ type taskFacts struct {
 	reaches     map[string]string        // paths.Reaches, read on first use per opener
 	runOwners   map[string]string        // holder's person, read on first use
 	moveActions map[string]actions.Row   // latest visible move by task subject
+	devices     map[int64]string         // kept device or current session device
 }
 
 // factsOf reads the facts of tasks ts; withUnread reads the person's unread comments too.
@@ -52,6 +54,9 @@ func (e *Env) factsOf(ts []row, withUnread bool) (*taskFacts, error) {
 		}
 	}
 	var err error
+	if f.devices, err = db.EffectiveTaskDevices(e.DB, ids, joined.NodeIDOf(e.Home)); err != nil {
+		return nil, err
+	}
 	subjects := make([]string, len(ids))
 	for index, id := range ids {
 		subjects[index] = "t" + strconv.FormatInt(id, 10)

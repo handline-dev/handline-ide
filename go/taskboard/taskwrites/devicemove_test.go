@@ -14,6 +14,46 @@ import (
 
 const taskCurrent = true
 
+func TestDeviceMoveFromUnpinnedSessionCarriesTheClaim(t *testing.T) {
+	home := t.TempDir()
+	q := teamtest.Seed(t, home, "gp", "gp/worker")
+	worker := teamtest.Key(t, home, "gp/worker")
+	if _, err := q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'work', ?, 'p1', 1)", worker); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetCurrentTask(q, worker, 1, taskCurrent); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := workrefs.Current(q, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.NoteCopied(q, 1, 0, "copied", "folder", 1); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := q.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = CommitDeviceMove(tx, &fakeTeller{db: q}, dropForMove, DeviceMove{Task: 1, From: "main", To: "other", Self: "main", FromSession: true, Person: "p1", Holder: worker, At: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	task, err := db.GetTask(q, 1)
+	if err != nil || task.Device.String != "other" || task.DeviceBy.String != "p1" {
+		t.Fatalf("moved task %+v: %v", task, err)
+	}
+	if moved, err := db.PersonMovedUnstarted(q, worker); err != nil || !moved {
+		t.Fatalf("the moved task cannot pass the start limit: %v %v", moved, err)
+	}
+	_, _, sha, _, err := workrefs.Current(q, 1)
+	if err != nil || sha != "copied" {
+		t.Fatalf("copied claim %q: %v", sha, err)
+	}
+}
+
 func TestDeviceMoveKeepsPreviousPinWhenTheSourceHasNotStartedTheTask(t *testing.T) {
 	home := t.TempDir()
 	q := teamtest.Seed(t, home, "gp", "gp/worker")

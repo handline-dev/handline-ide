@@ -106,6 +106,9 @@ func TestPickForWaitingPassesCPUButKeepsHardAvailability(t *testing.T) {
 	if node, err := p.PickFor("bob", "p2"); err != nil || node != "" {
 		t.Fatalf("automatic pick: %q %v", node, err)
 	}
+	if node, err := p.PickForMove("bob", "p2"); err != nil || node != "r1" {
+		t.Fatalf("running move: %q %v", node, err)
+	}
 	node, err := p.PickForWaiting("bob", "p2", func(node string) bool { return node == "r1" })
 	if err != nil || node != "r1" {
 		t.Fatalf("person's pick: %q %v", node, err)
@@ -136,6 +139,18 @@ func TestRoomForWaitingTaskUsesItsMachineInsteadOfTheCurrentTask(t *testing.T) {
 	node, why, _, err = p.RoomForTask("bob", 2)
 	if err != nil || node != "m0" || why == "" {
 		t.Fatalf("busy machine room: %q %q %v", node, why, err)
+	}
+}
+
+func TestWorkspaceMoveRequiresAReachableCopy(t *testing.T) {
+	p, _ := sharing(t)
+	p.Copies = fakeCopies{holds: map[string]bool{"m0": true}, copyable: false}
+	if why, err := p.WorkspaceMoveWhy("bob", "r1"); err != nil || why != "shop has no remote to copy" {
+		t.Fatalf("uncopyable workspace: %q %v", why, err)
+	}
+	p.Copies = fakeCopies{holds: map[string]bool{"m0": true}, copyable: true}
+	if why, err := p.WorkspaceMoveWhy("bob", "r1"); err != nil || why != "" {
+		t.Fatalf("copyable workspace: %q %v", why, err)
 	}
 }
 

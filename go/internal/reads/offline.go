@@ -3,6 +3,9 @@ package reads
 import (
 	"context"
 	"database/sql"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // OfflineNode is a device's last recorded heartbeat and its display name.
@@ -32,7 +35,7 @@ func OfflineNodes(q *sql.DB) ([]OfflineNode, error) {
 
 // OfflineTasks returns open tasks assigned to the node.
 func OfflineTasks(q *sql.DB, node string) ([]int64, error) {
-	rows, err := q.QueryContext(context.Background(), "SELECT id FROM tasks WHERE device = ? AND done_evidence IS NULL AND discarded_by IS NULL", node)
+	rows, err := q.QueryContext(context.Background(), string(sqltext.SQL("SELECT t.id FROM tasks t WHERE ")+db.EffectiveTaskDeviceSQL()+" = ? AND t.done_evidence IS NULL AND t.discarded_by IS NULL"), "", node)
 	if err != nil {
 		return nil, err
 	}
