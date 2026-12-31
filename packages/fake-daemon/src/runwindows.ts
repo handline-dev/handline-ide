@@ -10,9 +10,17 @@ export const runEvidence = (id: number): string => id.toString(16).padStart(8, '
 
 /** A chat block's run as its window carries it: the end time from its seconds, and no proposal. */
 export function windowRun(r: CommandRun): TerminalRun {
-  const { block, state, exit, started_at, seconds } = r;
+  const { block, state, exit, started_at, seconds, removed_device } = r;
   const ended = state !== 'running' && new Date(Date.parse(started_at) + (seconds ?? 0) * 1000).toISOString();
-  return { block, state, ...(exit !== undefined && { exit }), started_at, ...(ended && { ended_at: ended }), proposal: null };
+  return {
+    block,
+    state,
+    ...(exit !== undefined && { exit }),
+    ...(removed_device !== undefined && { removed_device }),
+    started_at,
+    ...(ended && { ended_at: ended }),
+    proposal: null,
+  };
 }
 
 /** The window's run changed: kept, and told to each bytes attach. */
@@ -39,6 +47,7 @@ export function proposalRun(p: Proposal, at: string): TerminalRun | null {
     block: `p${p.id}:0`,
     state: r.state as TerminalRun['state'],
     ...(r.exit !== undefined && { exit: r.exit }),
+    ...(r.removed_device !== undefined && { removed_device: r.removed_device }),
     started_at: r.started ?? at,
     ...(r.state !== 'running' && { ended_at: r.ended ?? at }),
     proposal: p.id,

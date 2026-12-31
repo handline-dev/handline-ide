@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toBase64, type ByteEvent } from '@handline/client';
+import type { CommandRun, Proposal } from '@handline/contract';
 import { setup, until } from '#src/helpers.ts';
+import { proposalRun, windowRun } from '#src/runwindows.ts';
 import { applySeeds } from '#src/seeds.ts';
 
 test('the seeded run windows attach in bytes with their run: running, done, failed and stopped, each with its proposal', async () => {
@@ -25,6 +27,23 @@ test('the seeded run windows attach in bytes with their run: running, done, fail
     ],
   );
   client.close();
+});
+
+test('a run window carries the removed device, an unnamed one as an empty string, and no field otherwise', () => {
+  const at = '2027-01-01T00:00:00.000Z';
+  const block = { block: 'b', state: 'stopped', started_at: at } as CommandRun;
+  const run = { command: 'pnpm dev', cwd: '/work', risks: [], secrets: [], state: 'stopped' };
+  for (const removed_device of ['Mac mini', '', undefined]) {
+    const stopped = removed_device === undefined ? {} : { removed_device };
+    const converted = [
+      windowRun({ ...block, ...stopped }),
+      proposalRun({ id: 1, run: { ...run, ...stopped } } as unknown as Proposal, at)!,
+    ];
+    for (const window of converted) {
+      assert.equal('removed_device' in window, removed_device !== undefined);
+      assert.equal(window.removed_device, removed_device);
+    }
+  }
 });
 
 test('a run pane streams styled rows to its holders, also after reconnect, and detaches when the last leaves', async (t) => {
