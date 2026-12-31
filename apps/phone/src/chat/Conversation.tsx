@@ -1,15 +1,7 @@
 import { useIsFocused, useNavigation, type StaticScreenProps } from '@react-navigation/native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  Keyboard,
-  StyleSheet,
-  View,
-  type TextInputInstance,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet, View, type TextInputInstance } from 'react-native';
 import { footShownOf } from '@handline/app-core/agents';
 import { drawsNothing, VERBS, type ChatRow } from '@handline/app-core/chat';
 import { previewText } from '@handline/app-core/shared';
@@ -43,7 +35,9 @@ import type { Replies } from '#src/chat/Said.tsx';
 import { LatestPill } from '#src/chat/LatestPill.tsx';
 import { chatLayout, ChatShape } from '#src/chat/Shapes.tsx';
 import { LiveLine } from '#src/chat/Steps.tsx';
+import { FoldsOf } from '#src/chat/Unfold.tsx';
 import { UnreadLine } from '#src/chat/UnreadLine.tsx';
+import { useFollowEnd } from '#src/chat/useFollowEnd.ts';
 import { ServerRow } from '#src/page/ServerRow.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
 import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
@@ -58,8 +52,6 @@ import { Txt } from '#src/ui/Txt.tsx';
 const shown = (r: ChatRow) => 'events' in r || r.kind === 'record' || !drawsNothing(r);
 /** The answers of an agent that asks nothing. */
 const NONE: Prompt = { id: '', agent: '', kind: 'permission', tool: null, command: null, reason: null, lines: [], options: [], since: '' };
-/** How far from the newest line, in points, still counts as reading it. */
-const NEAR = 120;
 
 export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
   const { agent } = route.params;
@@ -134,39 +126,33 @@ function Talk({
   useChatReadMarks(agent, chat, { focused: useIsFocused() });
   const unread = useUnreadStart(agent, chat);
   const list = useRef<FlashListRef<ChatRow>>(null);
-  const near = useRef(true);
-  // The list follows new content only while the person is at its end: its own autoscroll is off once they have scrolled up by hand.
-  const [following, setFollowing] = useState(true);
-  const toEnd = () => void list.current?.scrollToEnd({ animated: true });
-  const down = () => {
-    near.current = true;
-    setFollowing(true);
-    toEnd();
-  };
-  // Only the person's own scrolling moves their place: the keyboard makes the list shorter, and one read at its end stays there.
-  const byHand = useRef(false);
-  useEffect(() => {
-    const on = [
-      Keyboard.addListener('keyboardWillShow', () => (byHand.current = false)),
-      Keyboard.addListener('keyboardDidShow', () => near.current && toEnd()),
-    ];
-    return () => on.forEach((x) => x.remove());
-  }, []);
   const [opened, setOpened] = useState(false);
   const rows = (lines.earlier && !opened ? lines.rows.slice(lines.earlier.from) : lines.rows).filter(shown);
   const live = chat.working.turn_running ? chat.working : undefined;
   const last = rows.at(-1);
+  const end = useFollowEnd(list, { newest: last && rowKey(last), hold: chat.holdPlace });
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const folds = {
+    open: unfolded,
+    toggle: (id: string) => {
+      const next = new Set(unfolded);
+      if (!next.delete(id)) {
+        next.add(id);
+        end.unfolding();
+      }
+      setUnfolded(next);
+    },
+  };
   const liveRow = live && last && 'kind' in last && last.kind === 'record' ? last : null;
   const showLive = live && !liveRow && !foot && !barUp;
   // A chat with unread messages opens on its line, at the top of the view.
   const unreadAt = unread === null ? -1 : rows.findIndex((r) => !('events' in r) && r.kind === 'message' && r.id === unread);
   const landed = useRef<string | null>(null);
-  const [above, setAbove] = useState(false);
   useEffect(() => {
     if (unreadAt < 0 || landed.current === agent) return;
     landed.current = agent;
-    requestAnimationFrame(() => void list.current?.scrollToIndex({ index: unreadAt, viewPosition: 0, animated: false }));
-  }, [unreadAt, agent]);
+    end.toLine(unreadAt, { viewPosition: 0, animated: false });
+  }, [unreadAt, agent, end]);
   const typed = new Set(
     lines.rows.flatMap((r) => ('events' in r || r.kind !== 'message' || !r.message.answers ? [] : [r.message.answers])),
   );
@@ -174,16 +160,7 @@ function Talk({
   const post = (text: string, attachments: string[], makeFrom?: MarkedFiles) => {
     send(text, { attachments, makeFrom, ...replyFields(reply, text) });
     setReply(null);
-    near.current = true;
-    setFollowing(true);
-    requestAnimationFrame(toEnd);
-  };
-  const scrolled = ({ nativeEvent: e }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    setAbove(e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height >= NEAR);
-    if (!byHand.current) return;
-    near.current = e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height < NEAR;
-    setFollowing(near.current);
-    chat.holdPlace(!near.current);
+    requestAnimationFrame(end.toEnd);
   };
   const replies: Replies = {
     answer: (to) => {
@@ -193,11 +170,7 @@ function Talk({
     jump: (to) => {
       const index = rowOf(rows, to);
       if (index < 0) return;
-      // The person reads up there now: new lines must not pull the list back to its end.
-      near.current = false;
-      setFollowing(false);
-      chat.holdPlace(true);
-      void list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+      end.toLine(index, { viewPosition: 0.5, animated: true });
     },
   };
   const box = (
@@ -236,69 +209,72 @@ function Talk({
           <FilesOf.Provider value={files}>
             <ServerRow agent={agent} />
             {chat.status === 'ready' ? (
-              <FlashList
-                // A tap at the top of the screen is not a wish to leave the newest lines.
-                scrollsToTop={false}
-                ref={list}
-                style={s.list}
-                data={rows}
-                extraData={live}
-                contentContainerStyle={chatLayout.content}
-                keyboardDismissMode="interactive"
-                keyboardShouldPersistTaps="handled"
-                maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: following ? 0.2 : -1 }}
-                keyExtractor={rowKey}
-                getItemType={(r) => ('events' in r ? 'card' : r.kind)}
-                renderItem={({ item, index }) => (
-                  <>
-                    {index === unreadAt && <UnreadLine />}
-                    <View style={chatLayout.row}>
-                      <Row
-                        r={item}
-                        lines={lines}
-                        live={item === liveRow ? live : undefined}
-                        resend={{ retry, discard, sendNow, cancel }}
-                        replies={replies}
-                        typed={typed}
-                        agent={agent}
-                      />
-                    </View>
-                  </>
-                )}
-                onStartReached={() => chat.hasOlder && !chat.olderFailed && chat.loadOlder()}
-                onScrollBeginDrag={() => (byHand.current = true)}
-                scrollEventThrottle={64}
-                onScroll={scrolled}
-                ListHeaderComponent={
-                  <>
-                    {chat.loadingOlder && <ActivityIndicator style={s.older} />}
-                    {lines.earlier && <EarlierTasks n={lines.earlier.count} open={opened} toggle={() => setOpened((o) => !o)} />}
-                  </>
-                }
-                ListEmptyComponent={
-                  !live && !foot ? (
-                    <Txt tone="muted" style={s.none}>
-                      No messages yet
-                    </Txt>
-                  ) : null
-                }
-                ListFooterComponent={
-                  <>
-                    {showLive && (
+              <FoldsOf.Provider value={folds}>
+                <FlashList
+                  // A tap at the top of the screen is not a wish to leave the newest lines.
+                  scrollsToTop={false}
+                  ref={list}
+                  style={s.list}
+                  data={rows}
+                  extraData={live}
+                  contentContainerStyle={chatLayout.content}
+                  keyboardDismissMode="interactive"
+                  keyboardShouldPersistTaps="handled"
+                  maintainVisibleContentPosition={{ startRenderingFromBottom: true }}
+                  // Without it the list goes to its last line once more just after it is drawn, over the jump to the unread one.
+                  initialScrollIndex={unreadAt < 0 ? undefined : unreadAt}
+                  keyExtractor={rowKey}
+                  getItemType={(r) => ('events' in r ? 'card' : r.kind)}
+                  renderItem={({ item, index }) => (
+                    <>
+                      {index === unreadAt && <UnreadLine />}
                       <View style={chatLayout.row}>
-                        <LiveLine live={live} />
+                        <Row
+                          r={item}
+                          lines={lines}
+                          live={item === liveRow ? live : undefined}
+                          resend={{ retry, discard, sendNow, cancel }}
+                          replies={replies}
+                          typed={typed}
+                          agent={agent}
+                        />
                       </View>
-                    )}
-                    {foot}
-                  </>
-                }
-              />
+                    </>
+                  )}
+                  onStartReached={() => chat.hasOlder && !chat.olderFailed && chat.loadOlder()}
+                  scrollEventThrottle={64}
+                  {...end.listProps}
+                  ListHeaderComponent={
+                    <>
+                      {chat.loadingOlder && <ActivityIndicator style={s.older} />}
+                      {lines.earlier && <EarlierTasks n={lines.earlier.count} open={opened} toggle={() => setOpened((o) => !o)} />}
+                    </>
+                  }
+                  ListEmptyComponent={
+                    !live && !foot ? (
+                      <Txt tone="muted" style={s.none}>
+                        No messages yet
+                      </Txt>
+                    ) : null
+                  }
+                  ListFooterComponent={
+                    <>
+                      {showLive && (
+                        <View style={chatLayout.row}>
+                          <LiveLine live={live} />
+                        </View>
+                      )}
+                      {foot}
+                    </>
+                  }
+                />
+              </FoldsOf.Provider>
             ) : (
               <Waiting failed={chat.status === 'error'} retry={chat.refetch}>
                 <ChatShape />
               </Waiting>
             )}
-            {chat.status === 'ready' && above && <LatestPill onPress={down} />}
+            {chat.status === 'ready' && end.far && <LatestPill onPress={end.toEnd} />}
           </FilesOf.Provider>
         </SendBox.Provider>
       </Screen>

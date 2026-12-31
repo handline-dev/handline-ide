@@ -1,6 +1,5 @@
 // A message or a reply in a chat: the person's on the right in a bubble, the agent's as plain text.
 import { AlertCircle, ArrowRight, CalendarClock, CornerDownRight, RotateCw, Trash2 } from 'lucide-react-native';
-import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SCHEDULE_SENDER, scheduledText } from '@handline/app-core/chat';
 import { maybeRanNote, previewText, tickLevel } from '@handline/app-core/shared';
@@ -12,6 +11,7 @@ import { MessageMenu } from '#src/chat/MessageMenu.tsx';
 import type { Reply } from '#src/chat/reply.ts';
 import { chatLayout } from '#src/chat/Shapes.tsx';
 import { Ticks } from '#src/chat/Ticks.tsx';
+import { Unfold, useFold } from '#src/chat/Unfold.tsx';
 import { FileLinks } from '#src/ui/FileLinks.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Thumbs } from '#src/ui/Pictures.tsx';
@@ -187,19 +187,13 @@ export function Aside({ m }: { m: ChatMessage }) {
   const theme = useTheme();
   const dir = useDirectory();
   const nameOf = useNameOf();
-  const [open, setOpen] = useState(false);
+  const { open, toggle } = useFold(`aside:${m.id}`);
   const scheduled = m.from === SCHEDULE_SENDER;
   const text = scheduled ? scheduledText(m.body) : m.body;
   const Icon = scheduled ? CalendarClock : ArrowRight;
   return (
-    <View style={s.aside}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        hitSlop={8}
-        onPress={() => setOpen(!open)}
-        style={s.answers}
-      >
+    <View>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={8} onPress={toggle} style={s.answers}>
         <Icon size={15} color={theme.muted} />
         <Txt kind="sub" tone="muted" numberOfLines={1} style={s.shrink}>
           <Txt kind="sub" tone="muted" bold>
@@ -208,7 +202,11 @@ export function Aside({ m }: { m: ChatMessage }) {
           {!open && `  ${previewText(dir, text)}`}
         </Txt>
       </Pressable>
-      {open && <Markdown text={text} />}
+      <Unfold open={open}>
+        <View style={s.opened}>
+          <Markdown text={text} />
+        </View>
+      </Unfold>
     </View>
   );
 }
@@ -231,7 +229,7 @@ const s = StyleSheet.create({
   resend: { flexDirection: 'row', gap: 8 },
   small: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, borderRadius: 17, paddingHorizontal: 12 },
   answers: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  aside: { gap: 8 },
+  opened: { paddingTop: 8 },
   output: { borderRadius: 10, padding: 12, alignSelf: 'stretch' },
   mono: { fontFamily: 'Menlo' },
 });

@@ -45,11 +45,11 @@ interface Props {
 
 export function Row({ r, lines, live, resend, replies, typed, agent }: Props) {
   if ('events' in r) return <Tasks card={r} tasks={lines.tasks} />;
-  if (r.kind === 'record') return <Steps r={r} live={live} />;
+  if (r.kind === 'record') return <Steps key={r.id} r={r} live={live} />;
   if (r.kind === 'proposal') return <Asked p={r.proposal} />;
   if (r.kind === 'item') return <Item i={r.item} typed={typed.has(r.item.id)} agent={agent} replies={replies} />;
   const mine = isPerson(r.message.from, lines.me);
-  if (!mine && !isPerson(r.message.to, lines.me)) return <Aside m={r.message} />;
+  if (!mine && !isPerson(r.message.to, lines.me)) return <Aside key={r.id} m={r.message} />;
   return <Message m={r.message} mine={mine} resend={resend} replies={replies} ran={lines.bash.get(r.message.id)} />;
 }
 

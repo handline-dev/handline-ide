@@ -1,11 +1,11 @@
 // What an agent did between two things it said: one folded line, its steps under it once opened.
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
-import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { recordLine, runningWords, stepLine, stepsLine, toolVerb } from '@handline/app-core/chat';
 import { turnMinutes, type TurnRecord } from '@handline/app-core/shared';
 import { useNow } from '@handline/app-react';
 import type { TranscriptItem, Working } from '@handline/client';
+import { Unfold, useFold } from '#src/chat/Unfold.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -20,7 +20,7 @@ const folded = (items: TranscriptItem[]) => {
 /** `live`: the turn still runs. */
 export function Steps({ r, live }: { r: TurnRecord; live?: Working }) {
   const theme = useTheme();
-  const [open, setOpen] = useState(false);
+  const { open, toggle } = useFold(`steps:${r.id}`);
   // A permission still open is drawn at the chat's foot.
   const items = r.items.filter((i) => !(i.kind === 'prompt' && i.open));
   if (!items.length) return live ? <LiveLine live={live} /> : null;
@@ -28,26 +28,20 @@ export function Steps({ r, live }: { r: TurnRecord; live?: Working }) {
   const Mark = open ? ChevronDown : ChevronRight;
   return (
     <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        hitSlop={8}
-        onPress={() => setOpen(!open)}
-        style={s.line}
-      >
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={8} onPress={toggle} style={s.line}>
         {live ? <ActivityIndicator size="small" /> : <Mark size={16} color={theme.muted} />}
         <Txt kind="sub" tone="muted" numberOfLines={1} style={s.shrink}>
           {live ? runningWords(what) : what}
         </Txt>
         {live && <Minutes live={live} />}
       </Pressable>
-      {open && (
+      <Unfold open={open}>
         <View style={[s.steps, { borderColor: theme.lineStrong }]}>
           {items.map((i) => (
             <Step key={i.id} i={i} />
           ))}
         </View>
-      )}
+      </Unfold>
     </View>
   );
 }
@@ -75,20 +69,22 @@ function Minutes({ live }: { live: Working }) {
 }
 
 function Step({ i }: { i: TranscriptItem }) {
-  const [shown, show] = useState(false);
+  const { open, toggle } = useFold(`step:${i.id}`);
   if (i.kind === 'reply') return <Markdown text={i.text ?? ''} />;
   const asked = i.kind === 'prompt';
   const words = asked ? `Asked to ${toolVerb(i.prompt?.tool)}${i.answer ? ` · ${i.answer.label}` : ''}` : stepLine(i);
   const hl = i.tool === 'Bash' && !!i.text;
   return (
-    <Pressable disabled={!hl} onPress={() => show(!shown)}>
+    <Pressable disabled={!hl} onPress={toggle}>
       <Txt kind="meta" tone="muted" numberOfLines={3}>
         {i.kind === 'thinking' ? 'Thought' : words}
       </Txt>
-      {hl && shown && (
-        <Txt kind="meta" style={s.mono}>
-          {i.text}
-        </Txt>
+      {hl && (
+        <Unfold open={open}>
+          <Txt kind="meta" style={s.mono}>
+            {i.text}
+          </Txt>
+        </Unfold>
       )}
       {asked && i.prompt?.command && (
         <Txt kind="meta" style={s.mono} numberOfLines={3}>
