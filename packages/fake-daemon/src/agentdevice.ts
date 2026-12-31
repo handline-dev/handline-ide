@@ -18,6 +18,9 @@ const agentOf = (call: MoveCall) => {
 
 type Agent = ReturnType<typeof agentOf>;
 
+/** Where edits not committed are: an open session with a worktree. */
+const openInFolder = (session: Agent['session']): boolean => session.open && !!session.fx.worktree;
+
 function currentOf({ tasks }: MoveCall, { key, session, task }: Agent): string {
   const kept = task ? tasks.deviceOn(task) : undefined;
   const running = session.open ? session.node : undefined;
@@ -42,7 +45,7 @@ export function agentPlaces(call: MoveCall): Methods['agent.places']['result'] {
     chosen: (picked === current && !(task && moves.auto.has(task.id))) || (!!task && moves.chosen.has(task.id)),
     automatic: started ? current : sharedPick(call) || MASTER_NODE,
     can_move: caller.key === person && last?.state !== 'running',
-    edits_may_stay: session.open,
+    edits_may_stay: task ? task.state !== 'queued' && !!session.fx.worktree : openInFolder(session),
     places: placeNodes(call, current).map((node) => ({
       node,
       shared: !admin.shares.off(node) && admin.shares.allows(node, person),
@@ -76,7 +79,7 @@ export function agentDeviceMove(call: MoveCall): { accepted: boolean; action: La
     else moves.picks.set(key, to);
   };
   // Automatic off a lost device moves only work that is there; with none the next start is placed anew.
-  const work = task ? task.state !== 'queued' : session.open;
+  const work = task ? task.state !== 'queued' : openInFolder(session);
   if (to === 'automatic' && offline(call, current) && !work) {
     keep();
     moves.chosen.delete(task?.id ?? 0);

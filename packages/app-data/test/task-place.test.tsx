@@ -140,3 +140,33 @@ it('names on the chip the device Automatic means, for work that has not started,
   await until(() => automatic.get() && picked.get(), 'both chips');
   expect([automatic.get(), picked.get()]).toEqual(['mac', 'Mac mini']);
 });
+
+it('says Automatic off a lost device is moving only when edits may stay there', async () => {
+  const c = stubClient((m, p) => {
+    if (m === 'node.status') return { nodes: [node('main', 'mac'), { ...node('mini', 'Mac mini'), online: false }] };
+    if (m === 'people.list') return { people: [] };
+    if (m === 'agents.list') return { agents: [], cursor: 1 };
+    if (m === 'agent.places') {
+      const edits = (p as { agent: string }).agent === 'edited';
+      return { current: 'mini', automatic: 'main', chosen: true, can_move: true, edits_may_stay: edits, places: [] };
+    }
+    if (m === 'agent.device.move') return new Promise(() => {});
+    return {};
+  });
+  const idle = probe(() => useAgentDevicePick('idle'));
+  const edited = probe(() => useAgentDevicePick('edited'));
+  await mount(
+    openStore(c),
+    <>
+      {idle.node}
+      {edited.node}
+    </>,
+  );
+  await until(() => idle.get() && edited.get(), 'both picks');
+  await act(async () => {
+    idle.get()?.move('automatic');
+    edited.get()?.move('automatic');
+  });
+  await until(() => idle.get()?.retrying && edited.get()?.retrying, 'the presses');
+  expect([idle.get()?.deviceMove, edited.get()?.deviceMove?.kind]).toEqual([null, 'moving']);
+});

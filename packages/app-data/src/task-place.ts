@@ -109,7 +109,8 @@ export function useAgentDevicePick(agent: string) {
   const lost = current !== '' && !nodes.find((n) => n.id === current)?.online;
   const nameOf = (id: string | undefined) => nodes.find((n) => n.id === id)?.name ?? 'another device';
   // A press that moves nothing shows its check at once; one that moves says so until the daemon answers.
-  const stays = !!sent && (sent.to === current || (sent.to === 'automatic' && !lost));
+  // Off a lost device it moves work that is there, which edits that may stay tell of.
+  const stays = !!sent && (sent.to === current || (sent.to === 'automatic' && !(lost && places.edits_may_stay)));
   const chosen = stays ? sent.to !== 'automatic' : places.chosen;
   const last = places.last_action;
   let deviceMove: BarContext['deviceMove'] = null;
