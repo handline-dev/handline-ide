@@ -165,7 +165,7 @@ export function devices(definitions, stateFile, invoke, bin, base, board) {
       const repo = path.join(userHome, name);
       const source = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
       const env = { HOME: userHome, PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
-      execFileSync('git', ['clone', '--quiet', '--depth', '1', '--single-branch', '--branch', 'main', pathToFileURL(source).href, repo], { env, stdio: 'ignore' });
+      execFileSync('git', ['clone', '--quiet', '--depth', '1', '--single-branch', '--no-tags', '--branch', 'main', pathToFileURL(source).href, repo], { env, stdio: 'ignore' });
       execFileSync('git', ['-C', repo, 'remote', 'remove', 'origin'], { env, stdio: 'ignore' });
       completeScratchRepo(repo, source, env);
       return repo;
