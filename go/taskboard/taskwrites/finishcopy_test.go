@@ -328,3 +328,22 @@ func TestConcurrentRunnerFinishesKeepTheSuccessfulBranch(t *testing.T) {
 		t.Fatalf("second change %+v: %v", recorded, err)
 	}
 }
+
+func TestARefusedRunnerFinishSaysWhatToDo(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	execArgs(t, e.d, "INSERT INTO nodes(id, joined_at) VALUES('runner', 1), ('other', 1)")
+	says := func(kept, want string) {
+		t.Helper()
+		if err := elsewhereRefusal(e.d, 1, kept, "runner"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("kept on %q: %v, want %q", kept, err, want)
+		}
+	}
+	says("", "hl task start T"+"1")
+	execArgs(t, e.d, "UPDATE tasks SET device = 'other' WHERE id = 1")
+	says("other", "try again")
+	execArgs(t, e.d, "UPDATE tasks SET device_by = 'p1' WHERE id = 1")
+	says("other", "a person keeps")
+	execArgs(t, e.d, "UPDATE tasks SET claim = 1 WHERE id = 1")
+	says("other", "end your turn")
+}

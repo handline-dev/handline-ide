@@ -71,11 +71,23 @@ func (r *Registry) noteWork(c *rpc.Conn, node string, s runner.BeatSession) {
 		err = nodesessions.SetClaim(tx, s.Session, node, s.Agent, task, claim)
 	}
 	if err == nil {
+		err = keepTaskHere(tx, s.Agent, task, node)
+	}
+	if err == nil {
 		err = tx.Commit()
 	}
 	if err != nil {
 		r.log("nodes: the work %s reported was not kept: %v", s.Agent, err)
 	}
+}
+
+// keepTaskHere keeps a task this session was given on its node, where the finish reads it.
+func keepTaskHere(q db.Q, agent string, task int64, node string) error {
+	given, err := db.GivenInSession(q, agent, task)
+	if err != nil || !given {
+		return err
+	}
+	return db.KeepTaskOnWork(q, task, node)
 }
 
 // Rescue is the work of a session taken back that node holds on a local branch: the claim it belongs to, as the main computer last knew

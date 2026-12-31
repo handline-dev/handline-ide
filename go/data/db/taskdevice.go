@@ -65,6 +65,27 @@ func SetTaskDeviceBy(q Q, task int64, node, person string) error {
 	return err
 }
 
+// KeepTaskOnWork keeps task on node, where its holder's session reports work from, whatever it was kept on before. A device a
+// person chose stays. The caller has checked that the task's current claim began and was given in that session.
+func KeepTaskOnWork(q Q, task int64, node string) error {
+	result, err := q.Exec("UPDATE tasks SET device = ? WHERE id = ? AND COALESCE(device, '') <> ? AND device_by IS NULL", node, task, node)
+	if err != nil {
+		return err
+	}
+	_, err = deviceChanged(q, task, result)
+	return err
+}
+
+// GivenInSession is whether agent was given task, or started it, in the session it has open on a runner now. One it holds from an
+// earlier session is not work of this one: placement may yet end this session and open it elsewhere.
+func GivenInSession(q Q, agent string, task int64) (bool, error) {
+	var given bool
+	err := q.QueryRow(string("SELECT EXISTS(SELECT 1 FROM node_sessions s WHERE s.agent = ?1 AND ("+
+		"EXISTS(SELECT 1 FROM task_requests l JOIN requests r ON r.id = l.request_id WHERE l.task_id = ?2 AND r.target = ?1 AND r.kind = 'task' AND r.delivered_at >= s.opened_at) "+
+		"OR EXISTS(SELECT 1 FROM events WHERE agent = ?1 AND kind IN ('task_start', 'task_begin') AND ts >= s.opened_at AND "+eventTask+" = ?2)))"), agent, task).Scan(&given)
+	return given, err
+}
+
 // MoveTask changes the device only if the caller's view of its current claim is still current.
 // Call it in the transaction that transfers the task and removes the old session.
 func MoveTask(q Q, task int64, from, to string, claim int64, runAs, person string) (bool, error) {

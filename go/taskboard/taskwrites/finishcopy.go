@@ -1,6 +1,7 @@
 package taskwrites
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -94,15 +95,11 @@ func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string) (*finis
 		return nil, err
 	}
 	if node != work.Node {
-		return nil, refusal("this device does not hold the task claim")
+		return nil, elsewhereRefusal(c.Server().DB, tid, node, work.Node)
 	}
 	sha, repo := heldWork.SHA, heldWork.Folder
 	if work.SHA == "" || sha != work.SHA || repo == "" || strings.TrimSpace(gitrun.Run(repo, "rev-parse", "--verify", "--quiet", heldWork.Ref+"^{commit}").Stdout) != sha {
-		name, _ := db.NodeName(c.Server().DB, node, node)
-		if name == "" {
-			name = node
-		}
-		return nil, refusal(fmt.Sprintf("%s: its commits are not copied yet (no direct link)", name))
+		return nil, refusal(fmt.Sprintf("%s: its commits are not copied yet (no direct link)", nodeName(c.Server().DB, node)))
 	}
 	branch := named
 	if branch == "" {
@@ -117,6 +114,32 @@ func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string) (*finis
 		}
 	}
 	return copy, nil
+}
+
+// elsewhereRefusal says what an agent on here does about a task kept on kept. Only a device a person chose needs a person: any other
+// follows the session's next report of its work.
+func elsewhereRefusal(q db.Q, tid int64, kept, here string) error {
+	unstarted, err := workrefs.NeedsStart(q, tid)
+	if err != nil {
+		return err
+	}
+	task, err := db.GetTask(q, tid)
+	if err != nil {
+		return err
+	}
+	next := fmt.Sprintf("T%d is not recorded on %s yet: run `hl task start T%d`, then try again in a minute", tid, nodeName(q, here), tid)
+	switch {
+	case unstarted:
+		next = fmt.Sprintf("T%d moved and has not started in a new session: end your turn, then finish it from that session", tid)
+	case task != nil && task.DeviceBy.String != "":
+		next = fmt.Sprintf("a person keeps T%d on %s and you run on %s: ask on the task for a person to move it here from its device menu", tid, nodeName(q, kept), nodeName(q, here))
+	}
+	return refusal("this device does not hold the task claim - " + next)
+}
+
+func nodeName(q db.Q, node string) string {
+	name, _ := db.NodeName(q, node, node)
+	return cmp.Or(name, node)
 }
 
 func (copy *finishCopy) branchRefusal() error {

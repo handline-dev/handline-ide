@@ -138,3 +138,18 @@ func TestLeavingADeviceDropsTheKeptWaitReason(t *testing.T) {
 	leaves("another's clear", func() error { return ClearTaskDevice(q, task, "other") }, keeps)
 	leaves("clear", func() error { return ClearTaskDevice(q, task, "third") }, drops)
 }
+
+func TestWorkMovesATaskKeptElsewhereButNotOneAPersonPlaced(t *testing.T) {
+	q := open(t)
+	task := seedTask(t, q, "a", "x")
+	ok(t, SetTaskDevice(q, task, "former"))
+	ok(t, KeepTaskOnWork(q, task, "runner"))
+	if device := TaskDevice(q, task); device != "runner" {
+		t.Fatalf("device %q", device)
+	}
+	ok(t, KeepTaskDeviceBy(q, task, "chosen", "p1"))
+	ok(t, KeepTaskOnWork(q, task, "runner"))
+	if device := TaskDevice(q, task); device != "chosen" {
+		t.Fatalf("a person's choice moved to %q", device)
+	}
+}
