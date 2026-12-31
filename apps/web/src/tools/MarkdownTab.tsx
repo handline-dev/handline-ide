@@ -20,7 +20,7 @@ import {
   Strikethrough,
   Undo2,
 } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode, type SubmitEvent, type ChangeEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent, type ChangeEvent } from 'react';
 import { insertCodeBlock, toggleLinePrefix, toggleWrap } from '#src/editor/commands.ts';
 import {
   MarkdownEditor,
@@ -35,6 +35,7 @@ import { Input } from '#src/ui/Field.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useShortcut } from '#src/ui/shortcut.ts';
 import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { FileNotice } from '#src/viewer/CodeView.tsx';
 import { badPath, splitPath } from '#src/viewer/fileTarget.ts';
@@ -73,6 +74,9 @@ export function MarkdownTab({
   const list = useId();
   const address = useRef<HTMLInputElement>(null);
   const editor = useRef<EditorHandle>(null);
+  // Closes the one Not saved toast: it goes before the next, once a save works, and with the tab.
+  const closeUnsaved = useRef<() => void>(undefined);
+  useEffect(() => () => closeUnsaved.current?.(), []);
   const files = useRead(
     'files.list',
     { agent: agent ?? '', query: typed.endsWith('.md') ? typed : `${typed}.md`, limit: 20 },
@@ -168,8 +172,12 @@ export function MarkdownTab({
       if (s.unread) {
         setUnread(s.unread);
         setAbsent(!wasRead.current && target.current === start && classify(s.unread).kind === 'not_found');
+      } else if (s.unsent) {
+        closeUnsaved.current?.();
+        closeUnsaved.current = toastFailed('Not saved', s.failed);
       } else toast(s.failed, { tone: 'warning' });
     } else if (s !== 'loading') wasRead.current = true;
+    if (s === 'saved') closeUnsaved.current?.();
     setStatus(s);
   };
   return (
@@ -265,8 +273,10 @@ function Unread({ error, name, retry }: { error: unknown; name: string; retry: (
   );
 }
 
-const statusText = (s: SyncStatus): ReactNode =>
-  typeof s === 'object' ? '' : { loading: 'Loading', saved: 'Saved', editing: '', saving: 'Saving' }[s];
+const statusText = (s: SyncStatus): ReactNode => {
+  if (typeof s === 'object') return s.unread ? '' : 'Not saved';
+  return { loading: 'Loading', saved: 'Saved', editing: '', saving: 'Saving' }[s];
+};
 
 /** A toolbar button that leaves the editor's focus and selection where they are. */
 function Tool({ label, icon, onClick }: { label: string; icon: ReactNode; onClick: () => void }) {

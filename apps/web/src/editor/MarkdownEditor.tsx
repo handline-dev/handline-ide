@@ -1,18 +1,14 @@
 // A Markdown file a person and agents edit at once: one CodeMirror editor, edits sent a moment after typing stops, others' edits laid
 // over unsent ones (@codemirror/collab: the daemon's doc.* orders, this side rebases; without doc.*, the file itself with its etag).
 // Undo walks only the person's own edits.
-import { collab, getClientID, getSyncedVersion, receiveUpdates, sendableUpdates, type Update } from '@codemirror/collab';
+import { getClientID, getSyncedVersion, receiveUpdates, sendableUpdates, type Update } from '@codemirror/collab';
 import type { ChangeSet as WireChangeSet } from '@handline/client';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { searchKeymap } from '@codemirror/search';
-import { ChangeSet, EditorState, StateEffect, StateField, type Extension } from '@codemirror/state';
-import { Decoration, EditorView, keymap, placeholder, type DecorationSet } from '@codemirror/view';
+import { ChangeSet, EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { toggleWrap } from '#src/editor/commands.ts';
 import { diffChanges } from '#src/editor/diff.ts';
-import { find } from '#src/editor/find.ts';
-import { livePreview, setRich } from '#src/editor/livePreview.ts';
+import { editorExtensions, flash, unflash } from '#src/editor/extensions.ts';
+import { setRich } from '#src/editor/livePreview.ts';
 import { keptScroll } from '#src/ui/keptScroll.ts';
 import { uuid } from '#src/ui/uuid.ts';
 
@@ -48,7 +44,13 @@ export type SyncStatus =
   | 'saved'
   | 'editing'
   | 'saving'
-  | { failed: string; /** The file could not be opened, so there is no editor: why. */ unread?: unknown };
+  | {
+      failed: string;
+      /** The file could not be opened, so there is no editor: why. */
+      unread?: unknown;
+      /** Nothing sends the text again until the next edit or ⌘S. */
+      unsent?: true;
+    };
 
 const FAR = 'far';
 /** Lit updates fade after this long. */
@@ -56,24 +58,6 @@ const FADE_MS = 1600;
 /** How long typing rests before the edit is written, and how often the file is read again while the tab shows. */
 const SETTLE_MS = 700;
 const POLL_MS = 2000;
-
-// What came in from elsewhere is lit for a moment where it landed.
-const flash = StateEffect.define<{ from: number; to: number }[]>();
-const TYPED = ['input', 'delete', 'undo', 'redo', 'move'];
-const unflash = StateEffect.define<null>();
-const lit = Decoration.mark({ class: 'cm-md-incoming' });
-const flashes = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(v, tr) {
-    let d = v.map(tr.changes);
-    for (const e of tr.effects) {
-      if (e.is(flash)) d = d.update({ add: e.value.filter((r) => r.to > r.from).map((r) => lit.range(r.from, r.to)) });
-      if (e.is(unflash)) d = Decoration.none;
-    }
-    return d;
-  },
-  provide: (f) => EditorView.decorations.from(f),
-});
 
 export type EditorHandle = { view: EditorView | null };
 
@@ -176,8 +160,9 @@ export function MarkdownEditor({
         // The document now is the agreed text with every unsent edit on it, which is exactly what goes out.
         const text = v.state.doc.toString();
         const version = getSyncedVersion(v.state);
+        const sent = etag;
         try {
-          const r = await source.write(text, etag);
+          const r = await source.write(text, sent);
           if (gone) return;
           const now = view.current!;
           // Our own updates coming back confirm them (collab knows them by client id).
@@ -193,7 +178,9 @@ export function MarkdownEditor({
             // Changed elsewhere since: take it in, then go again with ours laid over it.
             busy = false;
             await pull();
-            return void send();
+            if (etag !== sent) return void send();
+            // Nothing newer came: the same write would be refused again, so the next edit or ⌘S tries.
+            return void say({ failed: e instanceof Error ? e.message : String(e), unsent: true });
           }
           say({ failed: e instanceof Error ? e.message : String(e) });
         } finally {
@@ -263,64 +250,6 @@ export function MarkdownEditor({
   return <div ref={host} className="md-editor min-h-0 flex-1 overflow-hidden" />;
 }
 
-/** The editor's parts: collab from `version` as `me`, its own undo, Markdown with the live preview, find (⌘F), and the keys. */
-function editorExtensions({
-  hint,
-  version,
-  me,
-  onEdit,
-  onSave,
-}: {
-  hint: string;
-  version: number;
-  me: string;
-  onEdit: () => void;
-  onSave: () => void;
-}): Extension[] {
-  return [
-    collab({ startVersion: version, clientID: me }),
-    history(),
-    markdown({ base: markdownLanguage }),
-    livePreview(),
-    flashes,
-    placeholder(hint),
-    EditorView.lineWrapping,
-    find,
-    keymap.of([
-      {
-        key: 'Mod-b',
-        run: (v) => {
-          toggleWrap(v, '**');
-          return true;
-        },
-      },
-      {
-        key: 'Mod-i',
-        run: (v) => {
-          toggleWrap(v, '*');
-          return true;
-        },
-      },
-      // Saving is automatic; ⌘S sends at once instead of waiting.
-      {
-        key: 'Mod-s',
-        run: () => {
-          onSave();
-          return true;
-        },
-        preventDefault: true,
-      },
-      ...searchKeymap,
-      ...historyKeymap,
-      ...defaultKeymap,
-      indentWithTab,
-    ]),
-    EditorView.updateListener.of((u) => {
-      if (u.docChanged && u.transactions.some((t) => TYPED.some((kind) => t.isUserEvent(kind)))) onEdit();
-    }),
-  ];
-}
-
 /** Keeps the editor on the daemon's shared doc: opens it, pushes local updates a moment after typing rests, takes in what others
  * pushed or wrote (lit where it lands), and opens again when the doc was let go. Returns what stops it. */
 function shared({
@@ -378,10 +307,11 @@ function shared({
     busy = true;
     say('saving');
     const me = getClientID(v.state);
+    const pushed = getSyncedVersion(v.state);
     try {
       await source.push(
         doc,
-        getSyncedVersion(v.state),
+        pushed,
         out.map((u) => ({ client: me, changes: u.changes.toJSON() })),
       );
       // What was taken comes back in order (a pull, or the notice): pulling now settles it.
@@ -389,7 +319,15 @@ function shared({
     } catch (e) {
       const why = source.refusal(e);
       busy = false;
-      if (why === 'behind') return void pull().then(send, () => schedule());
+      // Behind: go again only on a newer version, or the same push would be refused again; the next edit or ⌘S tries.
+      const failed = () => say({ failed: e instanceof Error ? e.message : String(e), unsent: true });
+      if (why === 'behind')
+        return void pull().then(() => {
+          // Closed or opened again meanwhile: nothing of this editor is left to send.
+          if (current() !== v) return;
+          if (getSyncedVersion(v.state) > pushed) return void send();
+          failed();
+        }, failed);
       if (why === 'reopen') return void reopen();
       say({ failed: e instanceof Error ? e.message : String(e) });
       return;
