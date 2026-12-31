@@ -74,7 +74,7 @@ func (e *Env) Health() (Health, error) {
 			if _, waits := accountWait[view.Status.Reason]; waits {
 				in.waiting = append(in.waiting, view.Status.Reason)
 			}
-			if cause := hold.BusyCause(view.Status.Text); view.Status.Reason == status.Load && cause != "" {
+			if cause := hold.BusyCause(view.Status.Text); (view.Status.Reason == status.Load || view.Status.Reason == status.DevicesBusy) && cause != "" {
 				in.held = append(in.held, machineWait{cause, e.agentMachine(n)})
 			}
 		}

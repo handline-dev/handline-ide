@@ -366,6 +366,23 @@ func TestACPULimitHoldsOnlyWhileAnAgentWorksThereAndAPersonPassesIt(t *testing.T
 	}
 }
 
+// A machine its person set no limit for is busy at 90 %, and a limit they kept stays.
+func TestAMachineWithNoLimitSetIsBusyAtNinety(t *testing.T) {
+	p, here, _ := rig(t)
+	working(t, p, "m0")
+	for _, at := range []struct {
+		limit any
+		cpu   float64
+		busy  bool
+	}{{nil, 89, false}, {nil, 90, true}, {75, 74, false}, {75, 75, true}} {
+		limit(t, p, "m0", at.limit)
+		here.CPU = at.cpu
+		if held := p.Held("bob"); held.First().IsBusy() != at.busy {
+			t.Errorf("limit %v at %v%% CPU: held %q, want busy %v", at.limit, at.cpu, held.Text(), at.busy)
+		}
+	}
+}
+
 // A runner none of an agent's accounts can start on holds its start, but is no machine that cannot take it: HeldByMachine leaves the logins out.
 func TestAMachineWithNoLoginOfTheAgentsIsNotHeldByTheMachine(t *testing.T) {
 	p, _, _ := rig(t)

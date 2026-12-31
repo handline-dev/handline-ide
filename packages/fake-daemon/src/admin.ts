@@ -153,6 +153,7 @@ export class FakeAdmin {
           device: d.id,
           cpu_limit_pct: this.limits.cpuOf(d.id),
           cellular_limit: this.limits.cellularOf(d.id),
+          own_tasks: this.limits.ownOf(d.id),
           relayed: false,
           metered: null,
           cpu_hour_pct: ({ Studio: 91 } as Record<string, number>)[d.name] ?? 12,
@@ -283,7 +284,7 @@ export class FakeAdmin {
     }
   }
 
-  /** setting.set of a machine's cpu_limit_pct or cellular_limit, by its node id ('' or m-fake the master's own); null (a reset) is no CPU limit or the cellular limit on.
+  /** setting.set of a machine's cpu_limit_pct, cellular_limit or own_tasks, by its node id ('' or m-fake the master's own); null (a reset) is the default CPU limit or the cellular limit on.
    * Answers the device it is lent by. */
   setNode({ node, key, value }: { node: string; key: string; value: unknown }, accepted: Accepted): { id: string; reply: unknown } {
     const id = this.deviceOfNode(node);

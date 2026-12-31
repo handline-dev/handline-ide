@@ -1,10 +1,12 @@
 package reads
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 
 	"github.com/handline/handline/go/data/actions"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
@@ -93,7 +95,7 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 		return nil, err
 	}
 	rs, err := e.DB.QueryContext(context.Background(), `SELECT n.id, n.person, d.name, n.joined_at, n.last_seen, n.master_number, n.device,
-		n.cpu_limit_pct, n.cellular_limit, n.door, COALESCE(n.door_fp, '') FROM nodes n LEFT JOIN devices d ON d.id = n.device ORDER BY n.id != ?, n.joined_at, n.id`, self)
+		n.cpu_limit_pct, n.cellular_limit, n.own_tasks, n.door, COALESCE(n.door_fp, '') FROM nodes n LEFT JOIN devices d ON d.id = n.device ORDER BY n.id != ?, n.joined_at, n.id`, self)
 	if err != nil {
 		return nil, err
 	}
@@ -105,10 +107,10 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 		var name sql.NullString
 		var cellular bool
 		var person, seen, cpuLimit sql.NullInt64
-		var device, door sql.NullString
+		var device, door, ownTasks sql.NullString
 		var fp string
 		var joined, master int64
-		if err := rs.Scan(&id, &person, &name, &joined, &seen, &master, &device, &cpuLimit, &cellular, &door, &fp); err != nil {
+		if err := rs.Scan(&id, &person, &name, &joined, &seen, &master, &device, &cpuLimit, &cellular, &ownTasks, &door, &fp); err != nil {
 			return nil, err
 		}
 		if !name.Valid { // the master's own row before it has a device, as db.NodeName names it
@@ -126,7 +128,8 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 		}
 		row := map[string]any{"id": id, "person": who, "name": name.String, "joined_at": ts(joined), "last_seen": last,
 			"master_number": master, "master": id == self, "self": id == self, "online": id == self, "on": true, "blockers": []any{},
-			"workspaces": held[id], "device": nil, "cpu_limit_pct": nil, "cellular_limit": cellular, "door": nil}
+			"workspaces": held[id], "device": nil, "cpu_limit_pct": cmp.Or(cpuLimit.Int64, config.DefaultCPULimit), "cellular_limit": cellular,
+			"own_tasks": cmp.Or(ownTasks.String, config.OwnTasksWhenFull), "door": nil}
 		var f NodeFacts
 		if e.Node != nil {
 			f = e.Node(id)
@@ -141,9 +144,6 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 		}
 		if device.Valid {
 			row["device"] = device.String
-		}
-		if cpuLimit.Valid {
-			row["cpu_limit_pct"] = cpuLimit.Int64
 		}
 		if id != self && e.NodeCopy != nil {
 			row["copy"] = e.NodeCopy(id)

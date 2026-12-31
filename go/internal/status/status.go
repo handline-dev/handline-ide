@@ -34,6 +34,10 @@ const (
 	Clock      = "clock"
 	Move       = "move"
 	Load       = "load"
+	// Why a task with no device of its own yet waits for one.
+	DevicesBusy   = "devices_busy"
+	DevicesPicked = "devices_picked"
+	DevicesClosed = "devices_closed"
 	Paused     = "paused"
 	Wall       = "wall"
 	Full       = "full"
@@ -46,6 +50,7 @@ const (
 var (
 	States  = []string{Preparing, Starting, Running, Waiting, Stopped, Idle, Off, Done}
 	Reasons = []string{Work, Restart, Retry, Launch, Turn, Watch, Handoff, Background, You, Later, Opener, Task, Owner, Clock, Move, Load,
+		DevicesBusy, DevicesPicked, DevicesClosed,
 		Paused, Wall, Full, Stalled, None, Done, Discarded}
 )
 

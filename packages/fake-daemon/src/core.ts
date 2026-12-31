@@ -118,6 +118,7 @@ function nodeStatus(d: CoreHost) {
     device: 'd-master',
     cpu_limit_pct: d.admin.limits.cpuOf('d-master'),
     cellular_limit: d.admin.limits.cellularOf('d-master'),
+    own_tasks: d.admin.limits.ownOf('d-master'),
     relayed: false,
     metered: null,
     cpu_hour_pct: 34,

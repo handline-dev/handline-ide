@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
@@ -74,12 +75,17 @@ func (e *Env) nodeWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) 
 		set.CellularLimit = &limit
 		said = node + "'s limit on cellular data is " + map[bool]string{true: "on", false: "off"}[limit]
 	case "cpu_limit_pct":
-		pct, _ := rpc.AsInt(value) // nil: 0, no limit
+		pct, _ := rpc.AsInt(value) // nil: 0, the default
 		set.CPULimit = &pct
 		said = fmt.Sprintf("%s's CPU limit is %d%%", node, pct)
 		if pct == 0 {
-			said = node + " has no CPU limit"
+			said = fmt.Sprintf("%s's CPU limit is %d%%, the default", node, config.DefaultCPULimit)
 		}
+	case settingsreg.OwnTasksKey:
+		choice, _ := value.(string) // nil: "", the default
+		set.OwnTasks = &choice
+		said = node + " takes its person's tasks " + map[string]string{"": "after shared devices, the default", config.OwnTasksFirst: "before shared devices",
+			config.OwnTasksWhenFull: "after shared devices", config.OwnTasksPicked: "only when picked"}[choice]
 	case settingsreg.ShareKey:
 		share, _ := value.(string) // nil: "", its person's default
 		set.Share = &share

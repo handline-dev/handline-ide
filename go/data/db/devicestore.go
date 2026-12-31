@@ -239,11 +239,17 @@ func (s DeviceStore) SetClient(id, client string) error {
 
 // SetNode changes the device's node row while the device is person's; false when it is not, or has none.
 func (s DeviceStore) SetNode(id, person string, n devices.NodeSet) (bool, error) {
-	var cpuSet, cpu, shareSet, share any = 0, nil, 0, nil
+	var cpuSet, cpu, shareSet, share, ownSet, own any = 0, nil, 0, nil, 0, nil
 	if n.Share != nil {
 		shareSet = 1
 		if *n.Share != "" {
 			share = *n.Share
+		}
+	}
+	if n.OwnTasks != nil {
+		ownSet = 1
+		if *n.OwnTasks != "" {
+			own = *n.OwnTasks
 		}
 	}
 	if n.CPULimit != nil {
@@ -253,8 +259,9 @@ func (s DeviceStore) SetNode(id, person string, n devices.NodeSet) (bool, error)
 		}
 	}
 	r, err := s.DB.ExecContext(context.Background(), `UPDATE nodes SET cellular_limit = COALESCE(?, cellular_limit), cpu_limit_pct = CASE WHEN ? THEN ? ELSE cpu_limit_pct END,
-		share = CASE WHEN ? THEN ? ELSE share END
-		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, n.CellularLimit, cpuSet, cpu, shareSet, share, id, person)
+		share = CASE WHEN ? THEN ? ELSE share END,
+		own_tasks = CASE WHEN ? THEN ? ELSE own_tasks END
+		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, n.CellularLimit, cpuSet, cpu, shareSet, share, ownSet, own, id, person)
 	if err != nil {
 		return false, err
 	}

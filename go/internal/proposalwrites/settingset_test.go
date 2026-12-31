@@ -614,8 +614,8 @@ func TestSettingSetSetsAMachinesLimits(t *testing.T) {
 		t.Errorf("a limit it does not take: %v", d)
 	}
 	accepted(t, r.settingSet("", `"key":"cpu_limit_pct","device":"n2","reset":true`, "f1"))
-	if it := r.item("cpu_limit_pct", settingsreg.Device, "n2"); it.Value != nil || it.Differs || len(got) != 3 || *got[2].pct != 0 {
-		t.Fatalf("no limit: %+v %+v", it, got)
+	if it := r.item("cpu_limit_pct", settingsreg.Device, "n2"); !settingsreg.Same(it.Value, int64(90)) || it.Differs || len(got) != 3 || *got[2].pct != 0 {
+		t.Fatalf("a reset is the default: %+v %+v", it, got)
 	}
 	member := &rpc.Conn{Caller: rpc.Caller{Role: "member", Kind: "device", Person: "p2"}}
 	_, err := r.e.settingSetMethod(member, map[string]any{"key": "icon", "workspace": "alice", "value": "rocket"})

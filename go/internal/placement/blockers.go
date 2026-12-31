@@ -77,6 +77,9 @@ func (p *Placer) Blockers(node string, team []string) []Blocker {
 			p.log("placement: %s: %v - it is left out of what stops %s", a, err, node)
 			continue
 		}
+		if n.wait.HoldsAll() { // no device takes its task: none is what stops it
+			continue
+		}
 		needs = append(needs, n)
 		if n.machine != node || open[n.agent] {
 			continue
@@ -139,7 +142,7 @@ func (p *Placer) loadHeld() map[string]bool {
 		p.log("placement: which agents the CPU limit holds could not be read: %v", err)
 	}
 	for agent, st := range statuses {
-		if st.Reason == status.Load {
+		if st.Reason == status.Load || st.Reason == status.DevicesBusy {
 			out[agent] = true
 		}
 	}

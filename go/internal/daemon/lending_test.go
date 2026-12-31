@@ -227,7 +227,7 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 		return c.ask(`{"jsonrpc":"2.0","id":7,"method":"setting.set","params":{"key":"cpu_limit_pct","device":"n-box",` + value +
 			`,"request_id":"cpu-` + v + `"}}`)
 	}
-	if r := row("n-box"); r["device"] != dev || r["cpu_limit_pct"] != nil || r["cores"] != nil || r["battery"] != nil {
+	if r := row("n-box"); r["device"] != dev || r["cpu_limit_pct"] != float64(90) || r["cores"] != nil || r["battery"] != nil {
 		t.Fatalf("the lent machine's row: %v", r)
 	}
 	if r := row(joined.NodeIDOf(d.cfg.Home)); r["device"] != nil {
@@ -240,11 +240,14 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 	if r := setCPU("50"); r["result"] == nil || row("n-box")["cpu_limit_pct"] != float64(50) {
 		t.Fatalf("cpu_limit_pct 50: %v %v", r, row("n-box"))
 	}
+	if r := c.ask(`{"jsonrpc":"2.0","id":8,"method":"setting.set","params":{"key":"own_tasks","device":"n-box","value":"picked","request_id":"own-1"}}`); r["result"] == nil || row("n-box")["own_tasks"] != "picked" {
+		t.Fatalf("own_tasks picked: %v %v", r, row("n-box"))
+	}
 	if r := setCPU("60"); r["error"] == nil {
 		t.Fatalf("a limit of 60%% was taken: %v", r)
 	}
-	if r := setCPU("null"); r["result"] == nil || row("n-box")["cpu_limit_pct"] != nil {
-		t.Fatalf("null did not take the limit off: %v %v", r, row("n-box"))
+	if r := setCPU("null"); r["result"] == nil || row("n-box")["cpu_limit_pct"] != float64(90) {
+		t.Fatalf("null, an older app's No limit, is the default: %v %v", r, row("n-box"))
 	}
 }
 

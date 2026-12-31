@@ -223,10 +223,11 @@ var Defs = []Def{
 	{Key: "icon", Label: "Icon", Group: "Workspace", Scopes: ws, Kind: Text, Default: "", store: storeWS},
 	{Key: "tint", Label: "Tint", Group: "Workspace", Scopes: ws, Kind: Int, Max: team.WorkspaceTints - 1, store: storeWS},
 	// Devices: a machine's node row
-	Def{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, Allowed: placement.CPULimits, store: storeNode},
-	Def{Key: "cellular_limit", Label: "Limit on cellular data", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
+	{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, Default: int64(config.DefaultCPULimit), Allowed: placement.CPULimits, store: storeNode},
+	{Key: "cellular_limit", Label: "Limit on cellular data", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
+	{Key: OwnTasksKey, Label: "Start my tasks here", Group: "Devices", Scopes: mac, Kind: Choice, Choices: OwnTasksChoices, Default: config.OwnTasksWhenFull, store: storeNode},
 	// Sharing: a machine shared
-	Def{Key: ShareKey, Label: "Share", Group: "Sharing", Scopes: mac, Kind: Choice, Choices: ShareChoices, store: storeNode},
+	{Key: ShareKey, Label: "Share", Group: "Sharing", Scopes: mac, Kind: Choice, Choices: ShareChoices, store: storeNode},
 	// Account: one account's row
 	account("label", "Alias", Text, ""),
 	account("recover", "Usage recovery", Bool, recoverOn),
@@ -247,6 +248,12 @@ var Defs = []Def{
 // AccountSplitKey is how the agents on a person's accounts are placed (team.AccountSplitOf), kept on their people row and set by that
 // person alone; with no value of their own it is manual.
 const AccountSplitKey = "account_split"
+
+// OwnTasksKey is where a device that is not shared comes for its own person's tasks, kept on its node row and set by that person.
+const OwnTasksKey = "own_tasks"
+
+// OwnTasksChoices are its values.
+var OwnTasksChoices = []string{config.OwnTasksFirst, config.OwnTasksWhenFull, config.OwnTasksPicked}
 
 // ShareKey is whether a machine takes other people's work (a new task started there), kept on its node row and set by its own person; with no value of its own it is ShareOff on every machine.
 const ShareKey = "share"
@@ -361,7 +368,11 @@ func (d Def) bad(v any) string {
 		}
 	case "cpu_limit_pct":
 		if n, _ := asInt(v); !slices.Contains(d.Allowed, n) {
-			return "cpu_limit_pct is 25, 50, 75 or 90; reset it for no limit"
+			return fmt.Sprintf("cpu_limit_pct is 25, 50, 75 or 90; reset it for the default, %d", config.DefaultCPULimit)
+		}
+	case OwnTasksKey:
+		if s, _ := v.(string); !slices.Contains(d.Choices, s) {
+			return "own_tasks is " + orList(d.Choices) + "; reset it for the default, " + config.OwnTasksWhenFull
 		}
 	case ShareKey:
 		if s, _ := v.(string); !slices.Contains(d.Choices, s) {

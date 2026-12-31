@@ -687,12 +687,14 @@ func (m *Manager) RevokeAllOf(person string) error {
 	return errors.Join(errs...)
 }
 
-// NodeSet is a change to a machine's node row: CPULimit its CPU limit in percent (nil keeps it, 0 is none), CellularLimit its limit on cellular data (nil keeps it),
-// Share whether it takes other people's work (nil keeps it, "" is its person's default).
+// NodeSet is a change to a machine's node row: CPULimit its CPU limit in percent (nil keeps it, 0 is the default), CellularLimit its limit on cellular data (nil keeps it),
+// Share whether it takes other people's work (nil keeps it, "" is its person's default), OwnTasks where it comes for its own person's
+// tasks (nil keeps it, "" is the default).
 type NodeSet struct {
 	CPULimit      *int64
 	CellularLimit *bool
 	Share         *string
+	OwnTasks      *string
 }
 
 // SetNode changes a machine's node row, the master's own included, for its own person and their agents only.
@@ -751,6 +753,9 @@ func (m *Manager) SetMachine(node string, a Asker, n NodeSet, actor map[string]a
 	}
 	if n.Share != nil {
 		what = append(what, "sharing changed")
+	}
+	if n.OwnTasks != nil {
+		what = append(what, "where its person's tasks start changed")
 	}
 	if emit != nil {
 		emit("device.changed", m.Row(d), actor, d.Name+" "+strings.Join(what, ", "))

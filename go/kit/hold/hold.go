@@ -31,6 +31,12 @@ const (
 	NoAccount Kind = "no_account"
 	// CPULimit: its device is at its CPU limit; a person's force start passes this one.
 	CPULimit Kind = "cpu_limit"
+	// DevicesBusy: every device that would take the task is at its CPU limit; a person's force start passes this one.
+	DevicesBusy Kind = "devices_busy"
+	// DevicesPicked: every device of the person's takes their tasks only when picked, and none is shared with them.
+	DevicesPicked Kind = "devices_picked"
+	// DevicesClosed: no device is open to the person the task runs for.
+	DevicesClosed Kind = "devices_closed"
 	// UsageWall: the account its wake would land on is at a usage window (Account, Until, when the window rolls over).
 	UsageWall Kind = "usage_wall"
 	// SlotFull: no usage wall, but nothing may start: the account is paused or the workspace is at its agent cap.
@@ -89,7 +95,7 @@ func (r Reason) Text() string {
 			return pausedText + ". It starts when new work is resumed."
 		}
 		return pausedText + " until " + timefmt.Stamp(r.Until, timefmt.Clock) + ". It starts by itself then, or when new work is resumed."
-	case CPULimit:
+	case CPULimit, DevicesBusy:
 		return HeldPrefix + r.Clause() + "." + busyEnd
 	case NotLoggedIn, NoAccount:
 		return HeldPrefix + r.Clause() + "." + accountEnd
@@ -108,7 +114,7 @@ func (r Reason) Starts() bool { return !r.None() && r.Kind != BlockedBy }
 // OnMachine is whether r is a condition of the device the session would open on: it is moving, offline, unfit, or has no login or no account to start on.
 func (r Reason) OnMachine() bool {
 	switch r.Kind {
-	case WorkspaceMoving, DeviceOffline, DeviceUnfit, ToolMissing, NotLoggedIn, NoAccount:
+	case WorkspaceMoving, DeviceOffline, DeviceUnfit, ToolMissing, NotLoggedIn, NoAccount, DevicesPicked, DevicesClosed:
 		return true
 	}
 	return false
@@ -121,8 +127,8 @@ func (r Reason) HoldsAll() bool { return r.OnMachine() }
 // IsPause is whether r is the founder's pause.
 func (r Reason) IsPause() bool { return r.Kind == Paused }
 
-// IsBusy is whether r is a device at its CPU limit.
-func (r Reason) IsBusy() bool { return r.Kind == CPULimit }
+// IsBusy is whether r is a CPU limit, of one device or of every one that would take the task.
+func (r Reason) IsBusy() bool { return r.Kind == CPULimit || r.Kind == DevicesBusy }
 
 // List is every reason that holds an agent now, in the order of the kinds above.
 type List []Reason
@@ -187,7 +193,7 @@ func WaitingOnDevice(why string) bool {
 // IsWaitText is whether why is any hold's words (the pause's too), told from a failure.
 func IsWaitText(why string) bool { return strings.HasPrefix(why, HeldPrefix) }
 
-// BusyCause is the device's own words in a CPULimit reason's text ("Mac mini is at its CPU limit"), "" for any other text.
+// BusyCause is the device's own words in a busy reason's text ("Mac mini is at its CPU limit"), "" for any other text.
 func BusyCause(why string) string {
 	if !strings.HasPrefix(why, HeldPrefix) || !strings.HasSuffix(why, busyEnd) {
 		return ""

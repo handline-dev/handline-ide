@@ -43,6 +43,12 @@ func (e *Env) status(holdsOf func(string, *db.AgentState) hold.List, wait *Limit
 	held := func(why hold.List) status.Status {
 		first := why.First()
 		switch {
+		case first.Kind == hold.DevicesPicked:
+			return at(status.Waiting, status.DevicesPicked, first.Text())
+		case first.Kind == hold.DevicesClosed:
+			return at(status.Waiting, status.DevicesClosed, first.Text())
+		case first.Kind == hold.DevicesBusy:
+			return at(status.Waiting, status.DevicesBusy, first.Text())
 		case first.HoldsAll():
 			return at(status.Waiting, status.Paused, first.Text())
 		case !first.IsPause():

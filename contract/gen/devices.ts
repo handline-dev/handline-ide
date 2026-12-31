@@ -129,8 +129,10 @@ export type Node = {
   workspaces: number;
   /** The paired device (devices.list id) it is; null before it has one. */
   device?: string | null;
-  /** The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit. */
+  /** The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. A machine its person set no limit for reads 90, the default; null only from an older daemon. */
   cpu_limit_pct?: (25 | 50 | 75 | 90) | null;
+  /** Where the device comes for its own person's tasks while it is not shared (the own_tasks setting): before the shared devices, after them (the default), or only when picked. Kept while the device is shared, where it counts for nothing. Absent from an older daemon. */
+  own_tasks?: "first" | "when_full" | "picked";
   /** Its link to the main computer is the relay now: the board's copy, the commits of tasks and live screens do not cross it, whatever its settings. false for the master's own row and while offline. */
   relayed?: boolean;
   /** The mark on its network now, by the system's own word: cellular (a phone's hotspot or tether) or low_data (Low Data Mode, on a network not marked cellular); null for neither, while offline, and for the master's own row, which nothing limits. */

@@ -27,8 +27,9 @@ test('settings.list answers each scope as the live daemon does: its rows, the cl
   assert.deepEqual(
     device.settings.map((i) => [i.key, i.value, i.default]),
     [
-      ['cpu_limit_pct', null, null],
+      ['cpu_limit_pct', 90, 90],
       ['cellular_limit', true, true],
+      ['own_tasks', 'when_full', 'when_full'],
       ['share', 'off', 'off'],
     ],
   );

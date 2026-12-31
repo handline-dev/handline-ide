@@ -3,6 +3,7 @@
 package placement
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
@@ -58,7 +60,9 @@ type need struct {
 	anyLogin  bool   // which accounts are logged in there holds nothing (HeldByMachine)
 	task      int64  // the open task its session is for, 0 for none
 	assigner  string // who gave that task, while it has no machine of its own (taskAt)
-	placed    bool   // its machine was picked among the shared ones, and is kept when its session is asked for
+	placed    bool   // its machine was picked for its task, and is kept when its session is asked for
+	moves     bool   // the pick also takes an open session there (Relocates)
+	wait      hold.Reason // why no device can take its task, whichever machine is named
 	home      string // the machine of its workspace's checkout, the one machine that holds a copy for now (holdsCopy)
 	wsName    string // its workspace's name, for the words of a hold
 	wsID      int64  // its workspace's id, 0 for none
@@ -214,6 +218,9 @@ func (p *Placer) lacks(n need) hold.Reason {
 	if why := p.holds[n.workspace]; why != "" && n.workspace != "" {
 		return moving(why)
 	}
+	if !n.wait.None() {
+		return n.wait
+	}
 	node := p.Reg.Self
 	if n.machine != "" {
 		node = n.machine
@@ -303,9 +310,6 @@ func (p *Placer) lacking(node string, n need, b runner.Beat, heard bool) nodes.W
 // a start, so a program of the person's own never stalls the agents alone.
 func (p *Placer) full(node string) string {
 	cpu := p.cpuLimit(node)
-	if cpu == 0 {
-		return ""
-	}
 	working, _ := db.MidTurnOn(p.DB, node, node == p.Reg.Self) // a read that fails counts none working, which holds nothing
 	if !working && p.reserved[node] == 0 {
 		return ""
@@ -326,13 +330,13 @@ const atLimit = "it is at its CPU limit"
 // CPULimits are the CPU limits a machine takes (the cpu_limit_pct setting), in percent of the whole machine.
 var CPULimits = []int64{25, 50, 75, 90}
 
-// cpuLimit is node's CPU limit in percent of the whole machine (the cpu_limit_pct setting), 0 for none.
+// cpuLimit is node's CPU limit in percent of the whole machine: its cpu_limit_pct setting, else the default.
 func (p *Placer) cpuLimit(node string) int {
 	var pct sql.NullInt64
 	if err := p.DB.QueryRowContext(context.Background(), "SELECT cpu_limit_pct FROM nodes WHERE id = ?", node).Scan(&pct); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		p.log("placement: the CPU limit of %s could not be read: %v", node, err)
 	}
-	return int(pct.Int64)
+	return int(cmp.Or(pct.Int64, config.DefaultCPULimit))
 }
 
 // room is node's load now, from its heartbeat, with the sessions picked for it or opened there since each counted as using what its open
@@ -426,7 +430,7 @@ func (p *Placer) needWith(agent string, fresh startKind) (need, error) {
 	return p.taskMachine(n, fresh)
 }
 
-// taskMachine is n with the machine of its task: the one the task keeps, else one shared with its assigner (pick), else the workspace's.
+// taskMachine is n with the machine of its task: the one the task keeps, else the one picked for the person it runs for (choose).
 func (p *Placer) taskMachine(n need, fresh startKind) (need, error) {
 	t, err := p.taskOf(n.agent)
 	if err != nil {
@@ -440,9 +444,7 @@ func (p *Placer) taskMachine(n need, fresh startKind) (need, error) {
 		n.machine = t.device // a machine without a copy of the workspace holds it (lacks)
 	default:
 		n.assigner = t.assigner
-		if node := p.pick(n); node != "" {
-			n.machine, n.placed = node, true
-		}
+		n = p.choose(n)
 	}
 	return n, nil
 }

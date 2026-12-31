@@ -102,9 +102,10 @@ main computer.
    the folders whole and each worktree as git keeps it plus its uncommitted changes (git-ignored files of a worktree stay behind)
    to the same paths on the target, and sets `machine`; the agents' next sessions start there from their handoffs. A path already
    there, or a copy that fails, leaves the project where it was. The old folders are removed once the first session there started.
-8. **How much it gives:** a CPU limit per device, the main computer's own included: 25, 50, 75 or 90 % of the whole machine, or no
-   limit (the default), set by its person (the `cpu_limit_pct` setting; an agent's change takes the founder's OK). Nothing
-   new starts on a machine at or over it (section 7).
+8. **How much it gives:** a CPU limit per device, the main computer's own included: 25, 50, 75 or 90 % of the whole machine, 90 for
+   a device with none set, set by its person (the `cpu_limit_pct` setting; an agent's change takes the founder's OK). Nothing
+   new starts on a machine at or over it (section 7). A device that is not shared also says where it comes for its own
+   person's tasks (the `own_tasks` setting, section 7).
 
 ## 2. Agents and sessions
 
@@ -198,7 +199,7 @@ person has their own devices. A turn that waits on a person names that person.
 ## 6. What the app reads
 
 `node.status` and the `nodes` topic (the main computer, each runner with its person, online or offline, load, accounts,
-sessions, its copy's lag); each machine's On · Off, what stops it taking work and its CPU limit (`cpu_limit_pct`);
+sessions, its copy's lag); what stops each machine taking work, its CPU limit (`cpu_limit_pct`) and where it comes for its person's tasks (`own_tasks`);
 each machine's CPU busy (`load.cpu_pct`: every process's CPU over its cores, the figure the status
 bar's load list shows for This Mac and the one its limit is checked against); why starts are held (`daemon.status`
 `starts_held`); under a runner, each agent of its workspaces that cannot start there now and why (`lacks`); each
@@ -208,12 +209,22 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
 
 - **One machine:** a session starts on the machine of the task it is for (`tasks.device`), kept once. A task opened on This
   device (`task.new` `this_device`) names the machine it was given from; any other is placed when its session is first
-  asked for, on a machine shared with the person who gave it (Share this Mac, `Share.Allows`), one where their account is
-  logged in before one where it is not, then the least busy. It waits on a machine with no login of theirs with the one
-  reason "no login there", which every agent waiting on that machine shares and a login there clears: the start gate reads
-  the machine's reported logins each time, so a login made while the daemon was down releases them. With no machine shared
-  with the assigner, or no task, a session starts on its workspace's machine, and a workspace that names none is on the
-  main computer's own.
+  asked for, for the person the session runs for (who took the task over, else the agent's owner), on the first device
+  of one list that can start it:
+  1. their own devices that are not shared and that they put first (`own_tasks` `first`);
+  2. the devices shared with them (`Share.Allows`);
+  3. their other devices that are not shared (`when_full`, the default), the workspace's own first.
+
+  Another person's device that is not shared is never on the list, the workspace's machine included, and neither is a
+  device that is not shared and set to `picked`. A shared device's `own_tasks` counts for nothing. Within a step, one
+  holding the workspace goes first, then the least busy; a device can start it while it is online, has the CLI and their
+  account's login, holds the workspace or can get a copy, and is under its CPU limit. When none can, the task waits and
+  keeps no device, and the first that can takes it: `devices_busy` when one is stopped only by its CPU limit (a person's
+  message or force start passes it), `devices_picked` when their devices take tasks only when picked,
+  `devices_closed` when no device is open to them, else the reason of the first on the list, naming it (a login there
+  clears "no login there": the start gate reads the reported logins each time). The workspace's own machine, taken at the
+  third step when the list holds no other, is not kept on the task, so the task goes where the workspace goes. An agent with no
+  task starts on its workspace's machine, and a workspace that names none is on the main computer's own.
 - **A copy of the workspace on each machine its tasks run on:** a task placed on a machine other than its workspace's has the workspace's
   folders cloned there from their remotes (`go/internal/wscopy`, rows in `workspace_copies`), each into a folder of its own name
   per machine, so desks of two machines never share a path. It is a level trigger: every pass clones what an open task's machine

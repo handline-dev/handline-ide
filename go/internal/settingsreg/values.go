@@ -449,13 +449,13 @@ func (a *at) workspaceValue(it *Item) error {
 	return nil
 }
 
-// nodeValue is the machine's CPU limit, limit on cellular data, or share, from its node row; a machine with no row has no limit and
+// nodeValue is the machine's CPU limit, limit on cellular data, place for its person's tasks, or share, from its node row; a machine with no row has the defaults and
 // shares as the owner's.
 func (a *at) nodeValue(it *Item) error {
 	cellular := true
 	var pct, person sql.NullInt64
-	var share sql.NullString
-	err := a.s.DB.QueryRowContext(context.Background(), "SELECT cpu_limit_pct, cellular_limit, share, person FROM nodes WHERE id = ?", it.Target).Scan(&pct, &cellular, &share, &person)
+	var share, ownTasks sql.NullString
+	err := a.s.DB.QueryRowContext(context.Background(), "SELECT cpu_limit_pct, cellular_limit, share, person, own_tasks FROM nodes WHERE id = ?", it.Target).Scan(&pct, &cellular, &share, &person, &ownTasks)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -464,9 +464,12 @@ func (a *at) nodeValue(it *Item) error {
 	case "cellular_limit":
 		it.Value = cellular
 	case "cpu_limit_pct":
+		it.Value = it.Default
 		if pct.Valid && pct.Int64 > 0 {
 			it.Value = pct.Int64
 		}
+	case OwnTasksKey:
+		it.Value = cmp.Or(ownTasks.String, config.OwnTasksWhenFull)
 	case ShareKey:
 		it.Default = ShareOff
 		it.Value = it.Default

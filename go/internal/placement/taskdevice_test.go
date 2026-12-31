@@ -36,8 +36,9 @@ func sharing(t *testing.T) (*Placer, func(loggedIn bool)) {
 	return p, hear
 }
 
-// A new task starts on a machine shared with its assigner, not on the workspace's; the machine is kept on the task once, and where no
-// login of the assigner's is yet the agent waits there with the one reason that the login clears, read from the machine's report.
+// A new task starts on a machine shared with its assigner, not on the workspace's. While no login of the assigner's is there yet the
+// agent waits with the reason that the login clears, read from the machine's report, and the task keeps no machine; once it starts, the
+// machine is kept on the task.
 func TestATaskStartsOnASharedMachineAndWaitsThereForALogin(t *testing.T) {
 	p, hear := sharing(t)
 	node, why := p.Where("bob")
@@ -45,8 +46,8 @@ func TestATaskStartsOnASharedMachineAndWaitsThereForALogin(t *testing.T) {
 		t.Fatalf("the shop is on r1: bob goes to %q, held by %+v", node, why)
 	}
 	var device string
-	if err := p.DB.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "r1" {
-		t.Fatalf("the task keeps its machine: %q %v", device, err)
+	if err := p.DB.QueryRow("SELECT COALESCE(device, '') FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "" {
+		t.Fatalf("a task that waits keeps no machine: %q %v", device, err)
 	}
 	if held := p.Held("bob"); len(held) != 1 || held[0].Kind != hold.NotLoggedIn {
 		t.Fatalf("held: %v", held)
@@ -54,6 +55,9 @@ func TestATaskStartsOnASharedMachineAndWaitsThereForALogin(t *testing.T) {
 	hear(true) // a login there, with no event for the daemon to miss
 	if node, why := p.Where("bob"); node != "r1" || !why.None() {
 		t.Fatalf("after the login: %q %+v", node, why)
+	}
+	if err := p.DB.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "r1" {
+		t.Fatalf("the task keeps its machine: %q %v", device, err)
 	}
 }
 

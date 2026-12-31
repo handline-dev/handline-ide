@@ -503,7 +503,16 @@
         "type": "null"
        }
       ],
-      "description": "The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit."
+      "description": "The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. A machine its person set no limit for reads 90, the default; null only from an older daemon."
+     },
+     "own_tasks": {
+      "type": "string",
+      "enum": [
+       "first",
+       "when_full",
+       "picked"
+      ],
+      "description": "Where the device comes for its own person's tasks while it is not shared (the own_tasks setting): before the shared devices, after them (the default), or only when picked. Kept while the device is shared, where it counts for nothing. Absent from an older daemon."
      },
      "relayed": {
       "type": "boolean",
