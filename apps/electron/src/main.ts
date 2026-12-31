@@ -26,13 +26,13 @@ import { keepPlace, savedFrame, savedRoute } from '#src/window-place.ts';
 import { keepWindowLook, relaunchedLook, showings } from '#src/relaunch-window.ts';
 import { createWindow } from '#src/app-window.ts';
 import type { Follower } from '#src/follow.ts';
-import { SettingsFile, type Link } from '#src/mode.ts';
+import { SettingsFile } from '#src/mode.ts';
 import { Doors, serveOwnDaemon, trustFingerprints } from '#src/masters.ts';
 import { serveClusters } from '#src/clusters-app.ts';
 import { serveAppState } from '#src/app-state.ts';
 import { ownDaemon, readFounderKey, type Own } from '#src/own.ts';
 import { quitQuietly } from '#src/ask.ts';
-import { askBeforeQuit, countWorking, loginLaunch, saveOpenAtLogin, trayFollow, trayUpdate } from '#src/app-life.ts';
+import { askBeforeQuit, followDaemon, loginLaunch, saveOpenAtLogin, trayFollow, trayUpdate } from '#src/app-life.ts';
 import { addressesChosen, addressNow, advertised, listenAddress, onTailnet, windowDaemon } from '#src/tailnet.ts';
 import { Cli, Connection, Settings, Update, CHANNELS } from '#src/bridge.ts';
 import { OpenLinks } from '#src/open-link.ts';
@@ -240,12 +240,6 @@ const loginPath = async () => {
   const r = await askLogin();
   return { path: r.env.PATH, timedOut: r.timedOut };
 };
-
-/** On every connect, a daemon restarted by an update included, the tray learns which build it now is. */
-function watchVersion(client: DaemonClient, link: Link): void {
-  link.setVersion(client.hello?.daemon);
-  client.onState((st) => st === 'open' && link.setVersion(client.hello?.daemon));
-}
 
 /** Builds a checkout's go/handlined, the daemon this app starts. */
 const buildDaemon = (): Promise<void> =>
@@ -466,9 +460,8 @@ if (!app.requestSingleInstanceLock({ background })) {
       ports: deskPorts({ own, background, open: (nav) => void openTo(openWindow, live, nav) }),
       masters: () => clusters.masters(),
       notices: { origin, settings, tell: (v) => tellEvery(live(), CHANNELS.notices, v) },
-      up: () => watchVersion(client, own.link),
+      up: followDaemon(client, own, openClient),
       joins: (sync) => (joinedChanged = sync),
     });
-    countWorking(client, own);
   });
 }

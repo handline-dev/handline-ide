@@ -2,12 +2,13 @@
 import { app, powerMonitor } from 'electron';
 import type { DaemonClient } from '@handline/client';
 import { askQuit, guardQuit, quietNext, quitQuietly } from '#src/ask.ts';
-import { applyOpenAtLogin, openedAtLogin, workingOf } from '#src/login.ts';
+import { applyOpenAtLogin, openedAtLogin } from '#src/login.ts';
 import type { Follower } from '#src/follow.ts';
 import type { Settings, SettingsFile } from '#src/mode.ts';
 import type { TrayFollow, TrayUpdate } from '#src/tray.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 import { electronAsk, type Own } from '#src/own.ts';
+import { countWorking } from '#src/working.ts';
 import type { Kept } from '#src/relaunch-look.ts';
 
 /** Hands Open at login to the system, and says whether this run was opened at login, or relaunched from one still in the tray: then it
@@ -48,16 +49,17 @@ export function askBeforeQuit(own: Own, settings: SettingsFile): void {
   process.on('SIGTERM', () => quitQuietly(app));
 }
 
-/** How many agents are mid-turn, every ten seconds, for the tray's first line and the two questions. */
-export function countWorking(client: DaemonClient, own: Own): void {
-  const look = () =>
-    void client
-      .call('agents.list', {})
-      .then((r) => own.setWorking(workingOf(r as { agents?: { state?: string }[] })))
-      .catch(() => own.setWorking(null));
-  const every = setInterval(look, 10_000);
-  app.on('quit', () => clearInterval(every));
+/** On every connect, a daemon restarted by an update included, the tray learns which build it now is. */
+function watchVersion(client: DaemonClient, link: Own['link']): void {
+  link.setVersion(client.hello?.daemon);
+  client.onState((st) => st === 'open' && link.setVersion(client.hello?.daemon));
 }
+
+/** What starts once the daemon answers: the watch on its version, and the count of agents mid-turn for the tray and the questions. */
+export const followDaemon = (client: DaemonClient, own: Own, connect: () => DaemonClient) => (): void => {
+  watchVersion(client, own.link);
+  countWorking(connect(), own.setWorking);
+};
 
 /** The tray's Open at login: kept in the settings and handed to the system. */
 export const saveOpenAtLogin =

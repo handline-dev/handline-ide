@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyOpenAtLogin, openedAtLogin, workingOf, type LoginItems } from '#src/login.ts';
+import { applyOpenAtLogin, openedAtLogin, type LoginItems } from '#src/login.ts';
 
 const items = (got: { openAtLogin: boolean; wasOpenedAtLogin?: boolean }) => {
   const set: boolean[] = [];
@@ -29,9 +29,4 @@ test('a launch the system made at login keeps to the tray; one the person made o
   assert.equal(openedAtLogin(items({ openAtLogin: true, wasOpenedAtLogin: true }).app, { packaged: true }), true);
   assert.equal(openedAtLogin(items({ openAtLogin: true, wasOpenedAtLogin: false }).app, { packaged: true }), false);
   assert.equal(openedAtLogin(items({ openAtLogin: true, wasOpenedAtLogin: true }).app, { packaged: false }), false);
-});
-
-test('the working count is the agents mid-turn', () => {
-  assert.equal(workingOf({ agents: [{ state: 'running' }, { state: 'idle' }, { state: 'running' }, {}] }), 2);
-  assert.equal(workingOf({}), 0);
 });

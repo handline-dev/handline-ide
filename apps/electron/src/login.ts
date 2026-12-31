@@ -15,8 +15,3 @@ export function applyOpenAtLogin(app: LoginItems, { packaged, on }: { packaged: 
 export function openedAtLogin(app: LoginItems, { packaged }: { packaged: boolean }): boolean {
   return packaged && app.getLoginItemSettings().wasOpenedAtLogin === true;
 }
-
-/** The working count the tray and the questions show: the agents mid-turn in an agents.list answer. */
-export function workingOf(list: { agents?: { state?: string }[] }): number {
-  return (list.agents ?? []).filter((a) => a.state === 'running').length;
-}
