@@ -74,7 +74,12 @@ export function fileSync(source: FileSource, { make, current, status }: Screen):
     try {
       const r = await source.read();
       // Dropped when the text moved on while the read was out: it may be older than what is here.
-      if (!gone && copy.etag() === known && writes === begun && r.etag !== known) copy.incoming(r);
+      if (gone || copy.etag() !== known || writes !== begun || r.etag === known) return;
+      if (!copy.incoming(r)) return;
+      // A save whose reply was lost had landed: what failed is over.
+      retry = SETTLE_MS;
+      say(unsent() ? 'editing' : 'saved');
+      if (unsent()) schedule();
     } catch {
       /* a missed read is retried on the next round */
     }

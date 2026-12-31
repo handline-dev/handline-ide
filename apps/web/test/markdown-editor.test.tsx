@@ -146,3 +146,52 @@ it('spaces out the retries of a failing save, and saves without an edit once wri
   expect(f.disk.text).toBe('ab');
   expect(last()).toBe('saved');
 });
+
+/** The next write reaches the disk and its reply is lost. */
+function loseReply(f: ReturnType<typeof file>) {
+  const write = f.write.getMockImplementation()!;
+  f.write.mockImplementationOnce(async (text, etag) => {
+    await write(text, etag);
+    throw new Error('dropped');
+  });
+}
+
+it('writes the text once when a save lands and its reply is lost', async () => {
+  const f = file();
+  const { view, type, last } = await open(f.source);
+  loseReply(f);
+  await type('b');
+  await wait(10_000);
+  expect(view.state.doc.toString()).toBe('ab');
+  expect(f.disk.text).toBe('ab');
+  expect(last()).toBe('saved');
+});
+
+it('writes the text once when the save after a lost reply fails before the disk', async () => {
+  const f = file();
+  const { view, type, last } = await open(f.source);
+  f.read.mockRejectedValue(new Error('offline'));
+  loseReply(f);
+  await type('b');
+  await wait(700);
+  f.write.mockRejectedValueOnce(new Error('offline'));
+  await type('c');
+  await wait(700);
+  f.read.mockImplementation(async () => ({ ...f.disk }));
+  await wait(20_000);
+  expect(view.state.doc.toString()).toBe('abc');
+  expect(f.disk.text).toBe('abc');
+  expect(last()).toBe('saved');
+});
+
+it("keeps both edits when a save never landed and someone else's is read", async () => {
+  const f = file();
+  const { view, type } = await open(f.source);
+  f.write.mockRejectedValueOnce(new Error('offline'));
+  await type('b');
+  await wait(700);
+  Object.assign(f.disk, { text: 'za', etag: '2' });
+  await wait(20_000);
+  expect(view.state.doc.toString()).toBe('zab');
+  expect(f.disk.text).toBe('zab');
+});
