@@ -128,11 +128,28 @@ export type TaskWaiting = {
   on: string;
   /** The line every view shows for it: `blocked by T<n>`, `needs you`, `later`, else the daemon's own reason. */
   text: string;
+  /** The specific condition when known for a queued task; absent for other waits. For begun work, task.places.wait_cause gives it. */
+  cause?: TaskWaitCause;
   /** For on later: when the task comes back to the reader. */
   later?: Later;
   /** The tasks it waits on, for on task (by id, also one outside the caller's scope); empty otherwise. */
   tasks: number[];
   since: Timestamp;
+};
+
+/** A specific condition holding a task. Unknown kinds are shown using the wait text. For a waiting task, task.move can pass cpu_limit (CPU or memory pressure), devices_busy, accounts_over_pace and behind_task, subject to the target's other checks. It cannot use an offline target or pass a usage wall; another device or account may be available. A task blocked by another task, a personal seat or a landing agent may not be sent past that wait. */
+export type TaskWaitCause = {
+  kind: "cpu_limit" | "devices_busy" | "device_offline" | "usage_wall" | "accounts_over_pace" | "behind_task";
+  /** The node at fault for cpu_limit or device_offline. */
+  device?: string;
+  /** The account at a usage wall. */
+  account?: string;
+  /** When the usage window ends, if known. */
+  until?: Timestamp;
+  /** When the device went offline, if known. */
+  since?: Timestamp;
+  /** The task ahead of this one. */
+  task?: number;
 };
 
 /** The fields of Task a client reads to draw a listed task's state. */
@@ -1398,6 +1415,8 @@ export interface TasksMethods {
     can_move: boolean;
     /** Why the task waits for its agent or a helper, or null when it is not waiting to start. */
     wait_reason: string | null;
+    /** The specific condition holding the task when known; absent for other waits. For a begun task it can be present while wait_reason is null. */
+    wait_cause?: TaskWaitCause;
     /** The node id of the shared machine task.move with to shared would take now, the least busy that can run it; null when none can. */
     shared: string | null;
     /** A person chose the device the task is on, in this menu or as its agent's pick: the check is on that device, else on Automatic. False once automatic was chosen on this task, whatever the agent's pick. */

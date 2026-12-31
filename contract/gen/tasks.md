@@ -36,7 +36,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.wait` | agent | yes | `task`, `watch`, `then?`, `time_box?`, `request_id` | `Accepted & {gate}` | `refused`, `not_found`, `bad_request` |  | not from the app |
 | `task.discard` | agent | yes | `task?`, `tasks?`, `reason?`, `reasons?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | authored: discard |
 | `task.board` | agent |  | `everyone?` | `{mine}` |  |  | `board`, fed by tasks |
-| `task.places` | member |  | `task` | `{can_move, wait_reason, shared, chosen, automatic, edits_may_stay, places}` | `not_found`, `bad_request` |  | `task-places` by task, fed by tasks |
+| `task.places` | member |  | `task` | `{can_move, wait_reason, wait_cause, shared, chosen, automatic, edits_may_stay, places}` | `not_found`, `bad_request` |  | `task-places` by task, fed by tasks |
 | `task.move` | member (only member, owner) | yes | `task`, `from`, `to`, `request_id` | `{accepted, action}` | `refused`, `not_found`, `bad_request` | role, state, device | decided: move task |
 | `task.edit` | agent | yes | `task`, `owner?`, `reporter?`, `title?`, `body?`, `evidence?`, `time_box?`, `priority?`, `estimate?`, `blocked_by?`, `unblock?`, `parent?`, `no_parent?`, `request?`, `no_request?`, `add_tags?`, `remove_tags?`, `request_id`, `pr?`, `pr_repo?`, `lines?`, `covers?` | `Accepted` | `refused`, `not_found` |  | authored: edit |
 | `task.ok` | agent | yes | `task`, `comment?`, `note?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | settled | decided: Approve |

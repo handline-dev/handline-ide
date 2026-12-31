@@ -563,6 +563,7 @@
       "type": "string",
       "description": "The line every view shows for it: `blocked by T<n>`, `needs you`, `later`, else the daemon's own reason."
      },
+     "cause": {"$ref": "#/components/schemas/TaskWaitCause", "description": "The specific condition when known for a queued task; absent for other waits. For begun work, task.places.wait_cause gives it."},
      "later": {
       "$ref": "#/components/schemas/Later",
       "description": "For on later: when the task comes back to the reader."
@@ -585,6 +586,19 @@
      "since"
     ],
     "description": "Why a task waits (Task.waiting)."
+   },
+   "TaskWaitCause": {
+    "type": "object",
+    "description": "A specific condition holding a task. Unknown kinds are shown using the wait text. For a waiting task, task.move can pass cpu_limit (CPU or memory pressure), devices_busy, accounts_over_pace and behind_task, subject to the target's other checks. It cannot use an offline target or pass a usage wall; another device or account may be available. A task blocked by another task, a personal seat or a landing agent may not be sent past that wait.",
+    "properties": {
+     "kind": {"type": "string", "enum": ["cpu_limit", "devices_busy", "device_offline", "usage_wall", "accounts_over_pace", "behind_task"]},
+     "device": {"type": "string", "description": "The node at fault for cpu_limit or device_offline."},
+     "account": {"type": "string", "description": "The account at a usage wall."},
+     "until": {"$ref": "#/components/schemas/Timestamp", "description": "When the usage window ends, if known."},
+     "since": {"$ref": "#/components/schemas/Timestamp", "description": "When the device went offline, if known."},
+     "task": {"type": "integer", "description": "The task ahead of this one."}
+    },
+    "required": ["kind"]
    },
    "TaskLook": {
     "type": "object",
@@ -6191,6 +6205,7 @@
      "properties": {
       "can_move": {"type": "boolean", "description": "The caller may move it now (task.move), whatever the machine; false while a move of it runs."},
       "wait_reason": {"oneOf": [{"type": "string"}, {"type": "null"}], "description": "Why the task waits for its agent or a helper, or null when it is not waiting to start."},
+      "wait_cause": {"$ref": "#/components/schemas/TaskWaitCause", "description": "The specific condition holding the task when known; absent for other waits. For a begun task it can be present while wait_reason is null."},
       "shared": {
        "oneOf": [{"type": "string"}, {"type": "null"}],
        "description": "The node id of the shared machine task.move with to shared would take now, the least busy that can run it; null when none can."
