@@ -181,8 +181,11 @@ function waitOf(a: AgentView, c: BarContext): AgentBar | null {
       actions: ['run_one', 'resume_all'],
     });
   }
-  if (a.status?.reason === 'load')
-    return bar('wait', 'load', `${c.device ?? 'Device'} is at its CPU limit`, { reason: `${c.name} waits`, actions: ['start_now'] });
+  if (a.status?.reason === 'load') {
+    // One reason for both holds: only the daemon's words say which.
+    const why = a.status.text.includes('under memory pressure') ? 'under memory pressure' : 'at its CPU limit';
+    return bar('wait', 'load', `${c.device ?? 'Device'} is ${why}`, { reason: `${c.name} waits`, actions: ['start_now'] });
+  }
   if (a.seat_wait === 'machine_off')
     return bar('wait', 'seat_machine', `${c.device ?? 'Device'} unavailable`, { reason: `${c.name} starts when it is back` });
   if (a.seat_wait === 'not_allowed')

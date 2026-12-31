@@ -127,7 +127,7 @@ export function DeviceResources({
           </div>
         )}
         <Unfold open={!!held} className="border-t border-border">
-          {held && <CpuWait agents={held.agents ?? []} />}
+          {held && <CpuWait why={held.text} agents={held.agents ?? []} />}
         </Unfold>
       </div>
     </Block>

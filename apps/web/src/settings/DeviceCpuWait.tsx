@@ -1,4 +1,4 @@
-// A device at its CPU limit, on its page: new sessions wait, and the agents that cannot start unfold under their workspaces.
+// A device too busy (its CPU limit or memory pressure), on its page: new sessions wait, and the agents that cannot start unfold under their workspaces.
 import { useDirectory, useOwnerOf } from '@handline/app-data';
 import { ChevronRight, Clock } from 'lucide-react';
 import { useState } from 'react';
@@ -18,7 +18,8 @@ function useByWorkspace(keys: string[]) {
   });
 }
 
-export function CpuWait({ agents: keys }: { agents: string[] }) {
+/** `why`: the daemon's words for which of the two it is. */
+export function CpuWait({ why, agents: keys }: { why: string; agents: string[] }) {
   const [open, setOpen] = useState(false);
   const keep = useKeepPlace(open);
   const groups = useByWorkspace(keys);
@@ -28,7 +29,7 @@ export function CpuWait({ agents: keys }: { agents: string[] }) {
       <div className="flex min-h-11 items-center gap-3 px-4">
         <Clock size={14} className="shrink-0 text-muted" />
         <span className="min-w-0 flex-1">
-          At its CPU limit <span className="text-muted">· New sessions wait</span>
+          {why} <span className="text-muted">· New sessions wait</span>
         </span>
         {total > 0 && (
           <button

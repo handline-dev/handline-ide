@@ -150,3 +150,8 @@ test('a start held for the CPU limit is a wait bar with Start now', () => {
   const bar = agentBarOf(a, { ...ctx, device: 'mini' });
   assert.deepEqual([bar?.tone, bar?.subject, bar?.reason, bar?.actions], ['wait', 'mini is at its CPU limit', 'lead waits', ['start_now']]);
 });
+
+test('a start held for memory pressure says so', () => {
+  const a = view({ status: { reason: 'load', text: 'Waiting: mini is under memory pressure.' } as AgentView['status'] });
+  assert.equal(agentBarOf(a, { ...ctx, device: 'mini' })?.subject, 'mini is under memory pressure');
+});
