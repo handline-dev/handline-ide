@@ -1459,8 +1459,15 @@ func (r *Runner) setupSharedLaunch(out map[string]any, env []string, agent, cwd,
 			continue
 		}
 		warnings := homefiles.Strings(out["warnings"])
-		if err := team.LinkSharedInstructions(r.cfg.Home, dir, vendor); err != nil {
-			warnings = append(warnings, fmt.Sprintf("warning: shared instructions could not be linked (%v)", err))
+		// Every shared item for an account of this runner's own home, not only the instructions: a folder made before the shared settings
+		// existed has no hooks until its next launch links them. A login lent from another home gets the instructions only, as its hooks are
+		// the engine's to prepare. The account's own real file is never replaced.
+		link := team.LinkSharedInstructions
+		if r.cfg.AccountsHome == r.cfg.Home {
+			link = team.LinkAccountConfig
+		}
+		if err := link(r.cfg.Home, dir, vendor); err != nil {
+			warnings = append(warnings, fmt.Sprintf("warning: shared settings could not be linked (%v)", err))
 		}
 		argv := homefiles.Strings(out["argv"])
 		if vendor == "codex" && codex.HasLaunchProfiles(argv) {

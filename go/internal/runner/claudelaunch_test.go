@@ -156,3 +156,71 @@ func writeClaudeLaunchFixture(t *testing.T, path, value string) {
 	t.Helper()
 	testfiles.Write(t, filepath.Dir(path), map[string]string{filepath.Base(path): value})
 }
+
+// A launch with the runner's own account links every shared item the account folder lacks, the settings with the hooks among them, and
+// leaves an account's own real file alone.
+func TestClaudeLaunchWithItsOwnAccountLinksTheSharedSettings(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	home := t.TempDir()
+	testfiles.Write(t, filepath.Join(home, "shared", ".claude"), map[string]string{"settings.json": `{"hooks":{}}`, "CLAUDE.md": "rules"})
+	account := filepath.Join(home, "accounts", "test", ".claude")
+	testfiles.Write(t, account, map[string]string{"CLAUDE.md": "its own rules"})
+	runner, err := Start(Config{Home: home, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runner.Close()
+	if _, err := runner.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": home, "command": "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	m := &launchMaster{answers: make(chan []byte, 1), launch: map[string]any{
+		"files": []any{}, "agent_dir": "agents/example", "argv": []string{"/bin/claude", "--", "prompt"},
+		"env": []string{"CLAUDE_CONFIG_DIR=" + account}, "trust": true,
+	}}
+	link := rpc.NewLink(m, nil)
+	go func() { _ = link.Run(time.Minute) }()
+	defer close(m.answers)
+	if _, err := runner.launch(link, "bob", nil); err != nil {
+		t.Fatal(err)
+	}
+	if target, err := os.Readlink(filepath.Join(account, "settings.json")); err != nil || target != filepath.Join(home, "shared", ".claude", "settings.json") {
+		t.Fatalf("the account folder has no link to the shared settings: %q %v", target, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(account, "CLAUDE.md")); string(b) != "its own rules" {
+		t.Fatalf("the account's own file was replaced: %q", b)
+	}
+}
+
+// A Codex launch on a login lent from another home links the shared instructions into that account and nothing else: its hooks are the
+// engine's to prepare.
+func TestCodexLaunchWithALentAccountLinksOnlyTheInstructions(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	home, lender := t.TempDir(), t.TempDir()
+	testfiles.Write(t, filepath.Join(home, "shared", ".codex"), map[string]string{"AGENTS.md": "rules", "hooks.json": "{}"})
+	account := filepath.Join(lender, "accounts", "test", ".codex")
+	testfiles.Write(t, account, map[string]string{"config.toml": ""})
+	runner, err := Start(Config{Home: home, AccountsHome: lender, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runner.Close()
+	if _, err := runner.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": home, "command": "codex"}); err != nil {
+		t.Fatal(err)
+	}
+	m := &launchMaster{answers: make(chan []byte, 1), launch: map[string]any{
+		"files": []any{}, "agent_dir": "agents/example", "argv": []string{"/bin/codex", "prompt"},
+		"env": []string{"CODEX_HOME=" + account}, "codex_mcp": "",
+	}}
+	link := rpc.NewLink(m, nil)
+	go func() { _ = link.Run(time.Minute) }()
+	defer close(m.answers)
+	if _, err := runner.launch(link, "bob", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(account, "AGENTS.md")); err != nil {
+		t.Fatalf("the instructions were not linked: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(account, "hooks.json")); err == nil {
+		t.Fatal("the shared hooks were linked into a lent account")
+	}
+}
