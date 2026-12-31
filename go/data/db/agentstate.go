@@ -199,6 +199,12 @@ func SetStateUnlessRunning(q Q, agent, state, detail string) (bool, error) {
 	return n > 0, nil
 }
 
+// EndTurn turns a RUNNING row IDLE with detail, for a turn whose session is gone; any other row is left as it is.
+func EndTurn(q Q, agent, detail string) error {
+	_, err := q.Exec("UPDATE agent_state SET state = 'IDLE', detail = ?, updated = ? WHERE agent = ? AND state = 'RUNNING'", nullStr(detail), Now(), agent)
+	return err
+}
+
 // SetTerminal records where an agent lives (its terminal and worktree); a new agent is IDLE.
 func SetTerminal(q Q, agent, terminal, worktree string) error {
 	_, err := q.Exec("INSERT INTO agent_state(agent, state, updated, terminal, worktree) VALUES(?,?,?,?,?) ON CONFLICT(agent) DO UPDATE SET terminal=excluded.terminal, worktree=excluded.worktree, updated=excluded.updated",

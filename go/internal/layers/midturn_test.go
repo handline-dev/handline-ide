@@ -28,7 +28,7 @@ var runningReaders = map[string]struct {
 	"scheduler/tick/login.go":              {2, "which rows a login stall holds"},
 	"accounts/usage/load.go":               {2, "counts over every agent in one statement"},
 	"accounts/usage/working.go":            {1, "which accounts are being spent, over every agent"},
-	"data/db/agentstate.go":                {2, "a guarded write, and a count over every agent in one statement"},
+	"data/db/agentstate.go":                {3, "two guarded writes, and a count over every agent in one statement"},
 	"data/db/opensessions.go":              {3, "which sessions are in a turn, counted over a machine in one statement"},
 }
 

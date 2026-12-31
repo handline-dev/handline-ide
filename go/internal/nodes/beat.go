@@ -1164,15 +1164,15 @@ func DropTaskSession(tx *sql.Tx, agent, node string) error {
 	if _, err := tx.ExecContext(context.Background(), "DELETE FROM node_sessions WHERE agent = ? AND node = ?", agent, node); err != nil {
 		return err
 	}
-	// The runner's terminal handle goes with the session.
+	// The runner's terminal handle goes with the session, and so does the turn it was in.
 	handle, err := db.Terminal(tx, agent)
-	if err != nil {
+	if err != nil || !strings.HasPrefix(handle, term.RunnerHandle(node, "")) {
 		return err
 	}
-	if strings.HasPrefix(handle, term.RunnerHandle(node, "")) {
-		return db.SetTerminalHandle(tx, agent, "")
+	if err := db.SetTerminalHandle(tx, agent, ""); err != nil {
+		return err
 	}
-	return nil
+	return db.EndTurn(tx, agent, "its session was taken off its machine")
 }
 
 func (r *Registry) nodeName(node string) string {

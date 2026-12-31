@@ -831,3 +831,21 @@ func TestDropTaskSessionClearsTheRunnerTerminalInTheTransaction(t *testing.T) {
 		t.Fatalf("terminal after rollback: %q %v", handle, err)
 	}
 }
+
+// A session dropped from its runner takes its turn with it: no row stays RUNNING with no session.
+func TestDropTaskSessionEndsTheTurn(t *testing.T) {
+	r := registry(t)
+	storetest.Exec(t, r.DB, "UPDATE agent_state SET terminal = ?, state = 'RUNNING' WHERE agent = 'bob'", term.RunnerHandle("n1", "%1"))
+	tx, err := r.DB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := DropTaskSession(tx, "bob", "n1"); err != nil {
+		t.Fatal(err)
+	}
+	row, err := db.GetAgentState(tx, "bob")
+	if err != nil || row.State != "IDLE" {
+		t.Fatalf("after the drop: %+v %v", row, err)
+	}
+}
