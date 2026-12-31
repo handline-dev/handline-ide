@@ -16,11 +16,16 @@ test('scratch history can be bundled into an empty mirror', () => {
   const env = { HOME: root, PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
   const git = (...args) => execFileSync('git', args, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   try {
+    // An identity of the test's own: without one the function asks GitHub, which needs a login.
+    const identity = path.join(root, 'identity');
+    git('init', '--quiet', identity);
+    git('-C', identity, 'config', 'user.name', 'scratch');
+    git('-C', identity, 'config', 'user.email', 'user@example.com');
     git('init', '--quiet', '--bare', '--initial-branch=scratch', seed);
     git('-C', seed, 'fetch', '--quiet', '--depth', '1', pathToFileURL(source).href, 'HEAD:refs/heads/scratch');
     git('clone', '--quiet', '--depth', '1', '--single-branch', pathToFileURL(seed).href, repo);
     const tree = git('-C', repo, 'rev-parse', 'HEAD^{tree}');
-    completeScratchRepo(repo, source, env);
+    completeScratchRepo(repo, identity, env);
     assert.equal(git('-C', repo, 'rev-parse', 'HEAD^{tree}'), tree);
     assert.equal(git('-C', repo, 'rev-list', '--count', 'HEAD'), '1');
     assert.equal(git('-C', repo, 'rev-parse', '--is-shallow-repository'), 'false');

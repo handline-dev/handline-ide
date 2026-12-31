@@ -2,6 +2,7 @@ package clustertest
 
 import (
 	"fmt"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -77,8 +78,16 @@ func TestACodexModelADeviceLacks(t *testing.T) {
 	gitIn(t, folder, "init", "-q", "-b", "main")
 	gitIn(t, folder, "commit", "-q", "--allow-empty", "-m", "first")
 	waitFor(t, "the session's start", func() bool {
-		_, err := c.Master.Call("session.start", map[string]any{"agent": "bob92", "repo": folder, "request_id": fmt.Sprint("model-", time.Now().UnixNano())})
+		started, err := c.Master.Call("session.start", map[string]any{"agent": "bob92", "repo": folder, "request_id": fmt.Sprint("model-", time.Now().UnixNano())})
+		t.Log("PROBE start:", started, err)
 		return err == nil
+	})
+	t.Cleanup(func() {
+		events, err := exec.Command("sqlite3", paths.DBFile(c.Master.Home), "SELECT ts, kind, substr(payload, 1, 300) FROM events WHERE agent = 'a92' ORDER BY id; SELECT state, detail, stop_kind, terminal FROM agent_state WHERE agent = 'a92'").CombinedOutput()
+		t.Log("PROBE events:", string(events), err)
+		out, err := exec.Command("sh", "-c", "for s in $(find "+filepath.Dir(current.Home)+" -type s -name 'default' 2>/dev/null); do tmux -S $s list-panes -a -F '#{session_name} #{pane_dead} #{pane_start_command}'; tmux -S $s capture-pane -p -t 0; done; find "+current.Home+" -name 'rollout-*'").CombinedOutput()
+		t.Log("PROBE panes:", string(out), err)
+		t.Log("PROBE agent row:", row(c.Master, currentID))
 	})
 	var state, detail string
 	waitFor(t, "the refused turn to stop the agent", func() bool {
