@@ -25,6 +25,10 @@ test('land.handoff names the handoff_check only for a handoff to the lander, by 
   assert.equal(await named(worker, WORKER, { to: LANDER }), '', 'no check set');
   rule('handoff_check', 'tools/handoff-check.sh');
   assert.equal(await named(worker, WORKER, { to: LANDER }), 'tools/handoff-check.sh');
+  for (const word of ['auditor', 'handline/auditor']) {
+    assert.equal(await named(worker, WORKER, { to: word }), 'tools/handoff-check.sh', `the lander as ${word}`);
+  }
+  assert.equal(await named(worker, WORKER, { to: 'architect' }), '', 'another agent by name');
   await assert.rejects(named(worker, WORKER, { to: ' ' }), (e: { code?: string }) => e.code === 'bad_request');
   assert.equal(await named(worker, WORKER, { to: WORKER }), '', 'to another agent');
   assert.equal(await named(lander, LANDER, { to: LANDER }), '', 'by the lander');
