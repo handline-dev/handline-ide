@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"maps"
 	"path/filepath"
 	"strings"
 
@@ -21,6 +22,9 @@ func (r *Runner) workFetch(p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, handoff := p["handoff_task"]; handoff {
+		return r.workFetchBranch(p, repo)
+	}
 	ref, _ := p["ref"].(string)
 	sha, _ := p["sha"].(string)
 	_, _, edits := workrefs.ParseEditsRef(ref)
@@ -38,36 +42,16 @@ func (r *Runner) workFetch(p map[string]any) (any, error) {
 			return map[string]any{"have": true}, nil
 		}
 	}
-	l, relayed := r.linkedHow()
-	if l == nil || relayed || r.held() {
-		return nil, rpc.Refused("there is no direct link to the main computer", "link", "")
-	}
 	have := []string{} // what the repository holds already, which the bundle leaves out
 	if base, _ := p["base"].(string); edits && workbundle.ObjectName(base) && holds(repo, base) {
 		have = append(have, base)
 	}
-	tips := gitrun.RunTimeout(repo, workbundle.Limit, "for-each-ref", "--format=%(objectname)", "--count=64", "--sort=-committerdate", "refs/heads", "refs/remotes")
-	for _, line := range strings.Fields(tips.Stdout) {
-		if workbundle.ObjectName(line) {
-			have = append(have, line)
-		}
-	}
-	rcv, got, err := workbundle.Receive(WorkDir(r.cfg.Home), "fetch "+ref, func(offset int64) (workbundle.Answer, error) {
-		answer, err := l.Call("node.work.mirror", map[string]any{"ref": ref, "have": have, "offset": offset}, hlclient.Quick)
-		if err != nil {
-			return workbundle.Answer{}, err
-		}
-		return workbundle.AnswerOf(answer)
-	})
+	got, err := r.takeBundle(repo, ref, ref, "fetch "+ref, map[string]any{"ref": ref}, have)
 	if err != nil {
-		return nil, rpc.Refused(err.Error(), "fetch", "")
+		return nil, err
 	}
-	defer rcv.Close()
 	if edits {
 		defer gitrun.RunTimeout(repo, workbundle.Limit, "update-ref", "-d", ref, got)
-	}
-	if err := rcv.Take(repo, ref, ref, got); err != nil {
-		return nil, rpc.Refused(err.Error(), "fetch", "")
 	}
 	if !holds(repo, sha) { // the ref has moved on and its bundle no longer reaches the commit
 		return nil, rpc.Refused("the main computer's copy does not reach "+sha, "fetch", "")
@@ -78,4 +62,36 @@ func (r *Runner) workFetch(p map[string]any) (any, error) {
 // holds is whether the repository at repo has the commit sha.
 func holds(repo, sha string) bool {
 	return filepath.IsAbs(repo) && gitrun.RunTimeout(repo, workbundle.Limit, "cat-file", "-e", sha+"^{commit}").RC == 0
+}
+
+// takeBundle reads the bundle of a ref of the main computer's, which ask names, over a direct link only, into repo under into: the commits
+// the repository holds already (its tips, and have) are left out. It is the sha the bundle brought, and a refusal that says why not.
+func (r *Runner) takeBundle(repo, into, rev, name string, ask map[string]any, have []string) (string, error) {
+	l, relayed := r.linkedHow()
+	if l == nil || relayed || r.held() {
+		return "", rpc.Refused("there is no direct link to the main computer", "link", "")
+	}
+	tips := gitrun.RunTimeout(repo, workbundle.Limit, "for-each-ref", "--format=%(objectname)", "--count=64", "--sort=-committerdate", "refs/heads", "refs/remotes")
+	for _, line := range strings.Fields(tips.Stdout) {
+		if workbundle.ObjectName(line) {
+			have = append(have, line)
+		}
+	}
+	rcv, got, err := workbundle.Receive(WorkDir(r.cfg.Home), name, func(offset int64) (workbundle.Answer, error) {
+		params := map[string]any{"have": have, "offset": offset}
+		maps.Copy(params, ask)
+		answer, err := l.Call("node.work.mirror", params, hlclient.Quick)
+		if err != nil {
+			return workbundle.Answer{}, err
+		}
+		return workbundle.AnswerOf(answer)
+	})
+	if err != nil {
+		return "", rpc.Refused(err.Error(), "fetch", "")
+	}
+	defer rcv.Close()
+	if err := rcv.Take(repo, into, rev, got); err != nil {
+		return "", rpc.Refused(err.Error(), "fetch", "")
+	}
+	return got, nil
 }

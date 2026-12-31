@@ -91,6 +91,10 @@ func ExportRef(task, claim int64) string {
 	return fmt.Sprintf("refs/handline/exports/%d-%d", task, claim)
 }
 
+// HandoffRef names the short-lived ref the main computer bundles a task's handed-off branch tip from, so a branch amended meanwhile cannot
+// change what is sent.
+func HandoffRef(task int64) string { return fmt.Sprintf("refs/handline/exports/handoff-%d", task) }
+
 func makeBundle(dir, file, folder, rev, sha string, have []string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err

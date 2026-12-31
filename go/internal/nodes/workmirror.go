@@ -20,6 +20,15 @@ func (r *Registry) workMirror(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, rpc.Refused("node.work.mirror is a runner's own call, on its link", "node", "")
 	}
 	ref, _ := p["ref"].(string)
+	if _, handoff := p["handoff_task"]; handoff {
+		if c.Door == rpc.RelayDoor {
+			return nil, rpc.Refused("the commits of tasks are not sent over the relay", "relay", "")
+		}
+		if b, held := r.Held(node); held {
+			return nil, rpc.Refused("the commits of tasks are not sent "+b.Where(), "cellular", "")
+		}
+		return r.workBranch(node, p)
+	}
 	// the list, and any ref for a machine that mirrors the board's copy; a machine that does not may read the one ref of a task whose claim
 	// is placed on it, to start at the commit that task moved with
 	refused, err := r.mirrorRefused(node)

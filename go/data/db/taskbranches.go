@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/sqltext"
@@ -151,4 +152,14 @@ func MarkTaskBranchRemoved(q Q, b TaskBranch, removedTip string, gone bool, at i
 func ClearTaskBranchRemoved(q Q, b TaskBranch) error {
 	_, err := q.Exec("UPDATE task_branches SET removed_tip = '', removed_at = NULL WHERE task_id = ? AND repo = ? AND branch = ?", b.Task, b.Repo, b.Branch)
 	return err
+}
+
+// LiveTaskBranch is the newest live branch recorded for an open task, the one a handoff carries to its next agent; false when it has none.
+func LiveTaskBranch(q Q, task int64) (TaskBranch, bool, error) {
+	b := TaskBranch{Task: task}
+	err := q.QueryRow("SELECT repo, branch, tip FROM task_branches WHERE task_id = ? AND removed_tip = '' AND removed_at IS NULL ORDER BY at DESC, rowid DESC LIMIT 1", task).Scan(&b.Repo, &b.Branch, &b.Tip)
+	if errors.Is(err, sql.ErrNoRows) {
+		return b, false, nil
+	}
+	return b, err == nil, err
 }
