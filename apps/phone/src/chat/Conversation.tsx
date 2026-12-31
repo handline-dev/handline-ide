@@ -47,6 +47,7 @@ import { UnreadLine } from '#src/chat/UnreadLine.tsx';
 import { ServerRow } from '#src/page/ServerRow.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
 import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
+import type { MarkedFiles } from '#src/marks/Baker.tsx';
 import { SendBox } from '#src/marks/held.ts';
 import { FilesOf } from '#src/ui/Markdown.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
@@ -170,8 +171,8 @@ function Talk({
     lines.rows.flatMap((r) => ('events' in r || r.kind !== 'message' || !r.message.answers ? [] : [r.message.answers])),
   );
   const files = useMemo(() => ({ agent }), [agent]);
-  const post = (text: string, attachments: string[]) => {
-    send(text, { attachments, ...replyFields(reply, text) });
+  const post = (text: string, attachments: string[], makeFrom?: MarkedFiles) => {
+    send(text, { attachments, makeFrom, ...replyFields(reply, text) });
     setReply(null);
     near.current = true;
     setFollowing(true);
@@ -215,7 +216,8 @@ function Talk({
       // A reply is a message the agent gets, not the answer to its question.
       placeholder={(!reply && placeholder) || (named ? `Message ${name === nameOf(agent) ? name : `helper ${name}`}` : 'Message')}
       stop={live && (() => run(VERBS.interrupt))}
-      onSend={post}
+      onSend={(text, pictures) => post(text, pictures)}
+      onSendMarked={post}
     />
   );
   return (

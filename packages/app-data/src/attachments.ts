@@ -173,9 +173,9 @@ export async function uploadFolder({
   return folder;
 }
 
-/** `uploadImage` through the write door: the chunks are `attachment.put` writes. */
-export function useUploadImage() {
-  const put = useWrite('attachment.put');
+/** `uploadImage` through the write door: the chunks are `attachment.put` writes. `inline`: the one who asked says a refusal itself. */
+export function useUploadImage(opts: { inline?: boolean } = {}) {
+  const put = useWrite('attachment.put', undefined, opts);
   return (upload: Omit<Upload, 'call' | 'into'>) => uploadImage({ ...upload, call: (_m, p) => put.mutateAsync(p as never) });
 }
 

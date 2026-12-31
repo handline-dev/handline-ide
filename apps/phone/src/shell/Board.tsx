@@ -9,6 +9,7 @@ import { Link } from '#link';
 import { answersOf, connect } from '#src/shell/session.ts';
 import type { Cluster } from '#src/clusters.ts';
 import { KeptAnswers, type AnswerStore, type KeptAnswer } from '#src/keptAnswers.ts';
+import { Baker } from '#src/marks/Baker.tsx';
 import { phonePort } from '#src/port.ts';
 import { ClusterId } from '#src/shell/clusterId.ts';
 import { TellsView } from '#src/shell/PhoneView.tsx';
@@ -93,7 +94,10 @@ export function Board({ cluster, children }: { cluster: Cluster; children: React
         <WithNetworkBar cluster={cluster.id} retry={() => store.client.retryNow()}>
           <ClusterId.Provider value={cluster.id}>
             <WithToast>
-              <TellsView>{children}</TellsView>
+              <TellsView>
+                {children}
+                <Baker cluster={cluster.id} />
+              </TellsView>
             </WithToast>
           </ClusterId.Provider>
         </WithNetworkBar>

@@ -58,6 +58,14 @@ describe('an answer kept until the daemon answered it', () => {
     expect(store.read()).toEqual([]);
   });
 
+  it('is kept as it went when its params changed since its press', async () => {
+    const store = storage();
+    const kept = new KeptAnswers(store, newId);
+    const p = kept.pressed('chat.send', { agent: 'a', body: 'look', attachments: ['plain'], request_id: 'm' });
+    await kept.call(failing(lost), 'chat.send', { ...p, attachments: ['drawn'] }).catch(() => {});
+    expect(store.read().map((x) => x.params.attachments)).toEqual([['drawn']]);
+  });
+
   it('is kept when the daemon is of another version', async () => {
     const store = storage();
     const old = new RpcError('protocol', 'newer');

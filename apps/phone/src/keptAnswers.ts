@@ -47,13 +47,16 @@ export class KeptAnswers {
     this.drop(id);
   }
 
-  /** Keeps an answer from its press on, also while it waits behind another write; returns it with the operation id it goes with. */
+  /** Keeps an answer from its press on, also while it waits behind another write; returns it with the operation id it goes with. One
+   *  that goes out with other params than it was pressed with (its pictures drawn since) is kept as it went. */
   pressed<M extends MethodName>(method: M, params: CallParams<M>): CallParams<M> {
     if (!ANSWERS.has(method)) return params;
     const id = (params as { request_id?: string }).request_id ?? this.newId();
     const kept = { ...params, request_id: id };
     const list = this.store.read();
-    if (!list.some((x) => x.params.request_id === id)) this.store.write([...list, { method, params: kept }]);
+    const answer = { method, params: kept };
+    const known = list.some((x) => x.params.request_id === id);
+    this.store.write(known ? list.map((x) => (x.params.request_id === id ? answer : x)) : [...list, answer]);
     return kept;
   }
 

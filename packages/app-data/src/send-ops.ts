@@ -1,6 +1,6 @@
 // The operation id of a message belongs to the message, not its text: each send makes one, and a retry of a failed row sends the
 // row's own, which a refusal made anew (chat-writes). Two messages with the same text are two operations.
-import type { ChatMessage, Receipt } from '@handline/client';
+import type { Attachment, ChatMessage, Receipt } from '@handline/client';
 import type { DraftKey } from '#src/kept-files.ts';
 
 export const newOperationId = () => `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -10,6 +10,23 @@ export type Delivery = 'now' | 'queue';
 /** A message that opens a task for the agent: the message is its brief. */
 export type SendTask = { title: string };
 
+/** Makes the files a message goes with, when they are not ready as it is sent (a picture whose marks are still to be drawn in). `from` is
+ * the app's own: plain data, so a message that did not go keeps it over a restart. */
+export type FileMaker = (from: unknown) => Promise<Attachment[]>;
+const makers = new Map<string, FileMaker>();
+/** The files of a daemon's messages are made and uploaded by its own maker, while it has one; returns the way to take it off. */
+export function setFileMaker(daemon: string, maker: FileMaker): () => void {
+  makers.set(daemon, maker);
+  return () => {
+    if (makers.get(daemon) === maker) makers.delete(daemon);
+  };
+}
+export const makeFiles = async (daemon: string, from: unknown): Promise<Attachment[]> => {
+  const maker = makers.get(daemon);
+  if (!maker) throw new Error('The picture was not sent');
+  return maker(from);
+};
+
 /** A send's operation: a retry repeats its params, delivery included; `message` is the row it shows, failed once it did not go. */
 export interface Operation {
   daemon: string;
@@ -18,6 +35,8 @@ export interface Operation {
   delivery?: Delivery;
   task?: SendTask;
   attachmentDrafts?: DraftKey[];
+  /** What its files are made from, until they are. */
+  makeFrom?: unknown;
 }
 const draftTransfers = new Map<string, DraftKey[]>();
 export function transferDrafts(op: string, drafts: DraftKey[]) {
@@ -27,6 +46,16 @@ export function takeDraftTransfer(op: string) {
   const drafts = draftTransfers.get(op);
   draftTransfers.delete(op);
   return drafts;
+}
+const filesToMake = new Map<string, unknown>();
+/** Leaves what a message's files are made from for the send of its operation, which takes it once. */
+export function leaveMakeFrom(op: string, from: unknown) {
+  if (from !== undefined) filesToMake.set(op, from);
+}
+export function takeMakeFrom(op: string) {
+  const from = filesToMake.get(op);
+  filesToMake.delete(op);
+  return from;
 }
 /** The operation of each row a send put in the cache, by the row's provisional id. */
 const ops = new Map<number, Operation>();
@@ -49,6 +78,7 @@ export const failedTo = (daemon: string, agent: string): ChatMessage[] =>
     .filter((o) => o.daemon === daemon && o.message.to === agent && o.message.state === 'failed' && !discardingRows.has(o.message.id))
     .map((o) => o.message);
 export const operationOf = (row: number) => ops.get(row);
+export const operationNamed = (op: string) => [...ops.values()].find((o) => o.op === op);
 export const forgetOperation = (op: string) => {
   for (const [row, x] of ops) if (x.op === op) forgetRow(row);
 };

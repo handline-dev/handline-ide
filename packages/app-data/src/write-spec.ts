@@ -18,6 +18,9 @@ export interface Patch {
   patch?: (c: WriteCtx, p: never) => void;
   /** The params as they go out, once the writes before it on the same target are answered: what those changed is in them. */
   send?: (c: Ctx, p: never) => object;
+  /** What must be made before the call goes, while the entry already shows the write: resolves with the params to send, and a failure is
+   *  the write's own. */
+  ready?: (c: Ctx, p: never) => Promise<object>;
   /** After the daemon accepted: swap what the cache guessed for what the daemon said. */
   reconcile?: (c: WriteCtx, p: never, result: never) => void;
   /** Read again once the daemon accepted, before the write ends: its pending mark stays until these entries show what it did. */

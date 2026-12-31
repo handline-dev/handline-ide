@@ -24,6 +24,7 @@ import {
   discardingRows,
   failedTo,
   forgetRow,
+  leaveMakeFrom,
   newOperationId,
   operationOf,
   transferDrafts,
@@ -210,6 +211,7 @@ export function useChatActions(agent: string) {
     parentItem,
     quote,
     task,
+    makeFrom,
   }: {
     to: string;
     body: string;
@@ -220,7 +222,9 @@ export function useChatActions(agent: string) {
     parentItem?: number;
     quote?: string;
     task?: SendTask;
+    makeFrom?: unknown;
   }) => {
+    leaveMakeFrom(op, makeFrom);
     transferDrafts(op, takeUploadedDrafts(daemon, attachments));
     send.mutate({
       agent: to,
@@ -247,6 +251,8 @@ export function useChatActions(agent: string) {
         attachments?: string[];
         /** The message opens a task for the agent: it is the brief, and `title` the task's name. */
         task?: SendTask;
+        /** The files are still to be made: the message shows `attachments` at once and goes with what the app's maker makes from this. */
+        makeFrom?: unknown;
       },
     ) =>
       post({
@@ -259,6 +265,7 @@ export function useChatActions(agent: string) {
         parentItem: opts?.parent_item,
         quote: opts?.quote,
         task: opts?.task,
+        makeFrom: opts?.makeFrom,
       }),
     retry: (id: number) => {
       if (discardingRows.has(id)) return;
@@ -278,6 +285,7 @@ export function useChatActions(agent: string) {
         parentItem: m.parent_item?.id,
         quote: m.quote,
         task: was?.task,
+        makeFrom: was?.makeFrom,
       });
     },
     discard: (id: number) => {

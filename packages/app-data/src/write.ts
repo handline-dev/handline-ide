@@ -53,7 +53,16 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string, opts
     scope: target && !AT_ONCE.has(method) ? { id: `${daemon}:${target}` } : undefined,
     mutationFn: async (p) => {
       refuseStructured({ qc, daemon, method, agent: (p as { agent?: string }).agent ?? target });
-      return store.client.call(method, spec.send ? (spec.send(ctx(), p as never) as CallParams<M>) : p);
+      const made = spec.ready
+        ? ((await spec.ready(ctx(), p as never).catch((e: unknown) => {
+            // Its retry is a new operation, so what a client keeps of this one for a later start must not go too. After any other failure
+            // it does go then, as it was pressed: the client may not have the message otherwise.
+            const { request_id: op } = p as { request_id?: string };
+            if (op && isRefused(e)) store.client.abandon?.(op);
+            throw e;
+          })) as CallParams<M>)
+        : p;
+      return store.client.call(method, spec.send ? (spec.send(ctx(), made as never) as CallParams<M>) : made);
     },
     onMutate: async (p) => {
       if (spec.kind !== 'authored') return { snapshot: [] };

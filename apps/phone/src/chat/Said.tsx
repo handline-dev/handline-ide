@@ -77,7 +77,7 @@ export function Message({ m, mine, resend, replies, ran }: Props) {
           ]}
         >
           {!!text && <Markdown text={text} selectable={false} />}
-          <Thumbs ids={pictures} width={120} />
+          <Thumbs ids={pictures} width={120} going={mine && !failed && level === 0} />
         </View>
       )}
       <FileLinks files={files.map((f) => ({ ...f, size: f.bytes }))} />

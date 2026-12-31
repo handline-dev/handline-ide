@@ -1,12 +1,13 @@
-import { bytesText, keptMarks, markStarts } from '@handline/app-core/shared';
+import { bytesText, keptMarks, markedText, markStarts } from '@handline/app-core/shared';
 import { ArrowUp, File, Plus, RotateCw, Square, X } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
-import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { useContext, useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { useDraft } from '@handline/app-data';
+import { makeFiles, rememberAttachment, useDraft } from '@handline/app-data';
 import { tellTooMany, usePictures } from '#src/chat/pictures.ts';
-import { useBakeMarked } from '#src/marks/Baker.tsx';
+import type { MarkedFiles } from '#src/marks/Baker.tsx';
+import { ClusterId } from '#src/shell/clusterId.ts';
 import { clearMarked, dropMarked, giveBackMarked, useMarked, type Marked } from '#src/marks/held.ts';
 import { notice } from '#src/ui/toasts.ts';
 import { Thumb } from '#src/ui/Pictures.tsx';
@@ -23,6 +24,9 @@ interface Props {
   /** One that may not go (an Undo, a refusal) answers whether it went: with false the words, the pictures and their notes are in the box again.
    *  It calls `letGo` once it is on its way: from then the phone keeps no copy of the pictures for a restart, which would send them twice. */
   onSend: (text: string, pictures: string[], letGo: () => void) => void | Promise<boolean>;
+  /** Takes a message with marked pictures at once, not after their marks are drawn in: `pictures` as they are, and `from`, what
+   *  the message's own are made from. */
+  onSendMarked?: (text: string, pictures: string[], from: MarkedFiles) => void;
   /** Shows Stop in place of Send while nothing is written. */
   stop?: () => void;
   above?: ReactNode;
@@ -46,6 +50,7 @@ export function Composer(p: Props) {
     placeholder,
     initial,
     onSend,
+    onSendMarked,
     stop,
     above,
     sendAs,
@@ -64,7 +69,7 @@ export function Composer(p: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const marked = useMarked(box);
-  const { bake, node: baker } = useBakeMarked();
+  const cluster = useContext(ClusterId);
   const [baking, setBaking] = useState(false);
   // One marked up goes out as its marked copy: the picture itself waits behind the chip, back in its place when the marks are taken off.
   const isMarked = (id?: string) => marked.some((m) => m.id === id);
@@ -73,24 +78,32 @@ export function Composer(p: Props) {
   const disabled = (empty && !mayBeEmpty) || pictures.busy || baking;
   const send = async () => {
     if (pictures.over) return tellTooMany();
-    let words = text.trim();
+    const words = markedText(
+      text.trim(),
+      marked.map((m) => m.marks),
+    );
     let ids = pictures.ids.filter((id) => !isMarked(id));
-    if (marked.length) {
+    let from: MarkedFiles | undefined;
+    if (marked.length && onSendMarked) {
+      from = { marked, plain: plain.flatMap((d) => d.attachment ?? []) };
+      ids = [...marked.map((m) => m.id), ...ids];
+      // One marked in the chat was not uploaded here: the message shows it by its id.
+      for (const { id } of marked)
+        if (!pictures.ids.includes(id)) rememberAttachment({ id, name: 'marked.png', mime: 'image/png', bytes: 0 });
+    } else if (marked.length) {
       setBaking(true);
       try {
-        const baked = await bake(words, marked);
-        words = baked.text;
-        ids = [...baked.ids, ...ids];
+        ids = [...(await makeFiles(cluster, { marked, plain: [] } satisfies MarkedFiles)).map((a) => a.id), ...ids];
       } catch (e) {
         notice(e instanceof Error ? e.message : String(e));
         return;
       } finally {
         setBaking(false);
       }
-      clearMarked(box);
     }
+    if (marked.length) clearMarked(box);
     const out = pictures.takeOut();
-    const went = onSend(words, ids, out.gone);
+    const went = from ? onSendMarked?.(words, ids, from) : onSend(words, ids, out.gone);
     setText('');
     if (!went) return out.gone();
     if (await went) return;
@@ -144,7 +157,6 @@ export function Composer(p: Props) {
   return (
     <View style={[s.bar, { borderColor: theme.line, backgroundColor: theme.bg }, flush && s.flush]}>
       {above}
-      {baker}
       {sendAs ? (
         <>
           {strip}

@@ -1,7 +1,8 @@
 import { useNavigation } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { useContext, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useThumbnailUri } from '@handline/app-data';
 import { SendBox } from '#src/marks/held.ts';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
@@ -26,8 +27,19 @@ export function Thumb({ id, fit = 'cover' }: { id: string; fit?: 'cover' | 'cont
   );
 }
 
-/** Pictures in a row of small copies; each opens whole, and from it the others. `show` cuts the row to that many. */
-export function Thumbs({ ids, show = ids.length, width = 72 }: { ids: string[]; show?: number; width?: number }) {
+/** Pictures in a row of small copies; each opens whole, and from it the others. `show` cuts the row to that many;
+ * `going` marks them as on their way, once that takes a moment. */
+export function Thumbs({
+  ids,
+  show = ids.length,
+  width = 72,
+  going = false,
+}: {
+  ids: string[];
+  show?: number;
+  width?: number;
+  going?: boolean;
+}) {
   const nav = useNavigation();
   const theme = useTheme();
   const box = useContext(SendBox) ?? undefined;
@@ -43,6 +55,11 @@ export function Thumbs({ ids, show = ids.length, width = 72 }: { ids: string[]; 
           style={[s.thumb, { width, height: width * 0.72, borderColor: theme.lineStrong }]}
         >
           <Thumb id={id} />
+          {going && (
+            <Animated.View entering={FadeIn.delay(300)} style={s.going} pointerEvents="none">
+              <ActivityIndicator color="#ffffff" />
+            </Animated.View>
+          )}
         </Pressable>
       ))}
     </View>
@@ -96,6 +113,7 @@ const s = StyleSheet.create({
   whole: { width: '100%', height: '100%' },
   middle: { alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  going: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#00000066' },
   thumb: { borderRadius: 8, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
   pager: { borderRadius: 12, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
   count: { position: 'absolute', right: 10, bottom: 10, backgroundColor: '#000000a6', borderRadius: 10, paddingHorizontal: 8, height: 20 },

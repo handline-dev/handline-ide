@@ -9,10 +9,14 @@ import { qk } from '#src/reads.ts';
 import {
   forgetOperation,
   laterReceipt,
+  leaveMakeFrom,
+  makeFiles,
   newOperationId,
+  operationNamed,
   operationOf,
   rememberOperation,
   takeDraftTransfer,
+  takeMakeFrom,
   transferDrafts,
   type SendTask,
 } from '#src/send-ops.ts';
@@ -121,9 +125,30 @@ export const chatWrites: Record<string, Patch> = {
         quote,
       });
       if (request_id)
-        rememberOperation({ daemon: c.d, op: request_id, message: row, delivery, task, attachmentDrafts: takeDraftTransfer(request_id) });
+        rememberOperation({
+          daemon: c.d,
+          op: request_id,
+          message: row,
+          delivery,
+          task,
+          attachmentDrafts: takeDraftTransfer(request_id),
+          makeFrom: takeMakeFrom(request_id),
+        });
       // Only the chat of the agent it is said to: another agent's chat must not show it.
       editChat(c, agent, (d) => mapChat(d, (page, i) => (i === 0 ? { ...page, messages: [...page.messages, row] } : page)));
+    },
+    // The row takes the files once they are made, so a retry after that sends them as they are.
+    ready: async (c, p) => {
+      const { agent, request_id } = sendParams(p);
+      const from = request_id ? operationNamed(request_id)?.makeFrom : undefined;
+      if (from === undefined) return p;
+      const attachments = await makeFiles(c.d, from);
+      const was = operationNamed(request_id!);
+      if (was) {
+        rememberOperation({ ...was, makeFrom: undefined, message: { ...was.message, attachments } });
+        editChat(c, agent, (d) => patchMessage(d, was.message.id, { attachments }));
+      }
+      return { ...sendParams(p), attachments: attachments.map((a) => a.id) };
     },
     // Its row says it, with Retry and Discard; with no row (its chat was not read) the error line does.
     asks: (_, c) => c.qc.getQueriesData<ChatPages>({ queryKey: qk.resource(c.d, 'chat.page') }).some(([, d]) => d && findRow(d, c.row)),
@@ -147,6 +172,7 @@ export const chatWrites: Record<string, Patch> = {
       if (!was) return null;
       was.message.attachments?.forEach(rememberAttachment);
       transferDrafts(was.op, was.attachmentDrafts ?? []);
+      leaveMakeFrom(was.op, was.makeFrom);
       editChat(c, sendParams(p).agent, (d) => mapChat(d, (page) => ({ ...page, messages: page.messages.filter((m) => m.id !== c.row) })));
       return { ...sendParams(p), request_id: was.op };
     },

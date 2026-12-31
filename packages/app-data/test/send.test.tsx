@@ -5,7 +5,7 @@ import { RpcError } from '@handline/client';
 import { Store } from '@handline/app-core/shared';
 import { rememberAttachment } from '#src/attachments.ts';
 import { keepData, makeQueryClient, restoreKept, useChat, useChatActions, useImageDrafts } from '#src/index.ts';
-import { forgetRow } from '#src/send-ops.ts';
+import { forgetRow, operationOf, setFileMaker } from '#src/send-ops.ts';
 import { DAEMON, mount, probe, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
@@ -147,6 +147,35 @@ describe('send as one operation with a receipt', () => {
       act(() => v.get().act.retry(id));
       await until(() => rows('look').length === 1 && rows('look')[0].id !== id, 'its new row');
     }
+  });
+
+  it('a message whose files are still being made shows at once, and goes with them once they are', async () => {
+    const { store, v, rows } = await connected();
+    const spy = vi.spyOn(store.client, 'call');
+    const sent = () => spy.mock.calls.filter((c) => c[0] === 'chat.send').map((c) => c[1] as { attachments?: string[] });
+    const file = (id: string) => ({ id, name: `${id}.png`, mime: 'image/png', bytes: 3 });
+    const ids = () => rows('marked')[0]?.attachments?.map((a) => a.id);
+    rememberAttachment(file('plain'));
+    let made: (ok: boolean) => void = () => {};
+    const make = () =>
+      new Promise<ReturnType<typeof file>[]>((ok, no) => (made = (x) => (x ? ok([file('drawn')]) : no(new Error('unread')))));
+    const off = setFileMaker(DAEMON, make);
+    act(() => v.get().act.send('marked', { attachments: ['plain'], makeFrom: { marks: 1 } }));
+    await until(() => rows('marked').length === 1, 'the row before its files');
+    expect(rows('marked')[0].id).toBeLessThan(0);
+    expect(ids()).toEqual(['plain']);
+    expect(sent()).toEqual([]);
+    act(() => made(false));
+    await until(() => rows('marked')[0].state === 'failed', 'the failed row');
+    expect(operationOf(rows('marked')[0].id)?.makeFrom).toEqual({ marks: 1 });
+    act(() => v.get().act.retry(rows('marked')[0].id));
+    await until(() => rows('marked')[0]?.state === 'queued', 'the row again');
+    expect(ids()).toEqual(['plain']);
+    act(() => made(true));
+    await until(() => ids()?.[0] === 'drawn', 'the made file on the row');
+    await until(() => sent().length === 1, 'the send');
+    expect(sent()[0].attachments).toEqual(['drawn']);
+    off();
   });
 
   it('keeps a draft through a failed send and retry, then gives it back on Discard', async () => {
