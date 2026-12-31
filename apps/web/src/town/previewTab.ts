@@ -72,9 +72,11 @@ export function throughPreview(w: Windows, a: WindowAction, p: Preview): { act: 
   // A link followed in it opens in a tab of its own there, as one followed in the floating window does.
   if (t?.type === 'navigate' && t.pane === p.pane)
     return { act: tree({ type: 'open', opens: t.opens, from: t.from, title: t.title, to: { pane: p.pane } }), shut: true };
-  // Its page moved on (another of the page's own tabs, a row chosen) makes it a tab that stays, there.
-  if (t?.type === 'choose' && t.tab === id && t.opens !== p.tab.opens)
-    return { act: tree({ type: 'open', opens: t.opens, title: t.title, id, to: { pane: p.pane } }), shut: true };
+  // Its page moved on (another of the page's own tabs, a row chosen) makes it a tab that stays, there, the page it was on behind it.
+  if (t?.type === 'choose' && t.tab === id && t.opens !== p.tab.opens) {
+    const past = t.replace ? undefined : [{ id, title: p.tab.title, opens: p.tab.opens }];
+    return { act: tree({ type: 'open', opens: t.opens, title: t.title, id, past, to: { pane: p.pane } }), shut: true };
+  }
   if (a.type === 'closeTabs' && a.tabs.includes(id)) return { act: { ...a, tabs: a.tabs.filter((x) => x !== id) }, shut: true };
   // A tab closed under it leaves it on top.
   if (t?.type === 'closeTab' || t?.type === 'closePane' || t?.type === 'drop' || a.type === 'closeTabs') return { act: a, shut: false };

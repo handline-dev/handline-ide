@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { panes, type Action, type Node } from '#src/layout/tree.ts';
+import { panes, walkOf, type Action, type Node } from '#src/layout/tree.ts';
 import { previewOf, throughPreview, withPreview } from '#src/town/previewTab.ts';
 import { NONE, reduceWindows, type WindowAction, type Windows } from '#src/town/windows.ts';
 
@@ -79,5 +79,14 @@ describe('the nearby window as a preview tab', () => {
     expect([throughPreview(w, same, board).shut, run(w, throughPreview(w, same, board).act!)]).toEqual([false, w]);
     const other = tree({ type: 'choose', pane, tab: was, opens: 'tasks', title: 'tasks' });
     expect(throughPreview(w, other, board)).toEqual({ act: other, shut: false });
+  });
+
+  it('goes Back from a row chosen in it to the list it was on', () => {
+    const desk = previewOf({ id: 'desk:x', opens: 'requests', title: 'Your desk' }, pane);
+    const chosen = tree({ type: 'choose', pane, tab: desk.tab.id, opens: 'requests/task:1', title: 'Requests' });
+    const after = first(run(w, throughPreview(w, chosen, desk).act!).right!.root);
+    const back = first(run(w, throughPreview(w, chosen, desk).act!, tree(walkOf(after, -1)!)).right!.root);
+    expect(back.tabs.at(-1)).toMatchObject({ id: desk.tab.id, opens: 'requests' });
+    expect(back.active).toBe(desk.tab.id);
   });
 });

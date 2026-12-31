@@ -2,6 +2,7 @@
  * function here, so the view only dispatches and renders, and the rules are tested without a DOM. */
 
 import { uuid } from '#src/ui/uuid.ts';
+import { placeOf } from '#src/layout/address.ts';
 import { askedOf, isTab, type Asked, type From } from '#src/layout/webFrom.ts';
 
 export type Tab = From & {
@@ -29,8 +30,8 @@ export type Target = { pane: string; index?: number; edge?: never } | { pane: st
 
 export type Action =
   | { type: 'select'; pane: string; tab: string }
-  /** `id`: the tab's id when it is made already (a Web tab an agent asked for, its page laid before). */
-  | ({ type: 'open'; title: string; to: Target; id?: string } & Asked)
+  /** `id`: the tab's id when it is made already (a Web tab an agent asked for, its page laid before). `past`: the pages behind it. */
+  | ({ type: 'open'; title: string; to: Target; id?: string; past?: Tab[] } & Asked)
   /** Brings up the tab that opens this, wherever it is; else opens it in the first pane. `id`: the tab as the other layout (the IDE,
    *  the town) has it, the one page both show: it comes up first, on what that layout has it on now, and a new one takes its id. */
   | ({ type: 'show'; title: string; id?: string } & Asked)
@@ -100,8 +101,13 @@ export const emptyTab = (): Tab => ({ id: newId(), title: 'New tab' });
 export const emptyPane = () => pane([emptyTab()]);
 /** A layout's first pane: on `opens` when given, else an Empty tab. */
 export const initial = (opens?: string, title = ''): Node => (opens ? paneOn({ opens }, title) : emptyPane());
+/** A tab opened straight on a request has its list behind it, so Back goes there. */
+function overList(t: Tab): Tab {
+  const list = placeOf(t.opens ?? '');
+  return list === t.opens || !/(^|\/)requests$/.test(list) ? t : { ...t, past: [{ id: t.id, title: t.title, opens: list }] };
+}
 /** A pane of one new tab on what is asked. */
-export const paneOn = (asked: Asked, title: string, id?: string): Pane => pane([newTab(asked, title, id)]);
+export const paneOn = (asked: Asked, title: string, id?: string): Pane => pane([overList(newTab(asked, title, id))]);
 
 const split = (axis: 'x' | 'y', a: Node, b: Node): Split => ({ kind: 'split', id: newId(), axis, ratio: 0.5, a, b });
 const unit = (r: number) => Math.min(1, Math.max(0, r));
@@ -275,7 +281,7 @@ function change(root: Node, action: Action): Node {
     case 'select':
       return onPane(root, action.pane, (p) => ({ ...p, active: action.tab }));
     case 'open': {
-      const tab = newTab(action, action.title, action.id);
+      const tab = { ...newTab(action, action.title, action.id), ...(action.past ? { past: action.past } : {}) };
       const to = action.to;
       return onPane(root, to.pane, (p) =>
         to.edge ? attach(p, to.edge, pane([tab])) : { ...insert({ p, tab, index: to.index }), back: p.active },
