@@ -1,6 +1,6 @@
 // One device in a menu that picks where work runs: its name, then small marks for what sets it apart.
 import type { RunOn } from '@handline/app-data';
-import { KeyRound, Users } from 'lucide-react';
+import { CloudOff, KeyRound, Users } from 'lucide-react';
 
 /** An unavailable one says why nothing can go there: its name and marks dim, the reason does not. */
 export function DeviceChoice({ choice, here }: { choice: RunOn['shared'][number]; here: boolean }) {
@@ -19,6 +19,7 @@ export function DeviceChoice({ choice, here }: { choice: RunOn['shared'][number]
       {here && <span className={`shrink-0 text-xs text-muted ${dim}`}>this Mac</span>}
       {unavailable ? (
         <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
+          {choice.offline && <CloudOff size={12} aria-hidden />}
           {choice.loginMissing && <KeyRound size={12} aria-hidden />}
           {unavailable}
         </span>

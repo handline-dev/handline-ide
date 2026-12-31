@@ -49,6 +49,8 @@ export type RunOnChoice = {
   current: boolean;
   /** Why it cannot be picked; null when it can. */
   unavailable: string | null;
+  /** That is because it is offline. */
+  offline: boolean;
 };
 
 const STAGE: Record<string, string> = { draining: 'waiting for its turn to end', reading: 'checking its branch' };
@@ -162,7 +164,7 @@ export function choicesOf(o: { at: string; asks: readonly Places[]; nodes: reado
     if (!node || all.length < asks.length) return [];
     const unavailable = p.node === at ? null : refusalOf(node, all);
     const loginMissing = !unavailable && all.some((x) => !x.logged_in);
-    return [{ ...p, name: node.name, mine: node.person === me, unavailable, loginMissing }];
+    return [{ ...p, name: node.name, mine: node.person === me, unavailable, offline: unavailable === 'Offline', loginMissing }];
   });
   const shares = asks.every((a) => a.shared) ? first.shared : null;
   // The mark is on the choice that would leave the task where it is.
@@ -175,6 +177,7 @@ export function choicesOf(o: { at: string; asks: readonly Places[]; nodes: reado
     loginMissing: r.loginMissing,
     current: r.node === at && !(r.shared && onLeast),
     unavailable: r.unavailable,
+    offline: r.offline,
   });
   const shared = rows.filter((r) => r.shared).map(choice);
   const least = shares ? nodes.find((n) => n.id === shares)?.name : undefined;
@@ -188,6 +191,7 @@ export function choicesOf(o: { at: string; asks: readonly Places[]; nodes: reado
           loginMissing: false,
           current: onLeast,
           unavailable: null,
+          offline: false,
         },
       ]
     : [];
@@ -212,6 +216,7 @@ export function startChoicesOf(o: { places: Places; nodes: readonly Node[]; me: 
       loginMissing: p.unavailable_reason === 'Not logged in',
       current: false,
       unavailable: p.unavailable_reason,
+      offline: p.unavailable_reason === 'Offline',
     };
     return [choice];
   });
@@ -226,6 +231,7 @@ export function startChoicesOf(o: { places: Places; nodes: readonly Node[]; me: 
           loginMissing: false,
           current: false,
           unavailable: null,
+          offline: false,
         },
       ]
     : [];
