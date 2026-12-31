@@ -255,7 +255,7 @@ test('a machine that can get no copy of the workspace is not a place to move to'
   daemon.admin.shares.set({ key: 'share', node: to }, 'team', daemon.admin.personOfNode(to)!);
   daemon.spaces.moves.copied.clear(); // no other machine holds it, and one of its folders has no remote
   const places = await client.call('task.places', { task: TASK });
-  assert.match(places.places.find((p) => p.node === to)!.unavailable_reason!, /has no remote to copy$/);
+  assert.equal(places.places.find((p) => p.node === to)!.unavailable_reason, 'No copy of the workspace');
   assert.equal(places.places.find((p) => p.node === 'm-fake')!.unavailable_reason, null);
   assert.notEqual(places.shared, to);
   await assert.rejects(move(to, 'r1'), (e: RpcError) => e.gate === 'device' && /has no remote to copy$/.test(e.message));

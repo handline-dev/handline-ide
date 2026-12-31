@@ -71,8 +71,7 @@ export function unavailableReason(call: MoveCall, node: string, { agent, waiting
   const side = call.admin.moveSide(node);
   if (!side || side.down) return 'Offline';
   if (side.runs) return 'Too old for new tasks';
-  const why = call.uncopyable(agent, node);
-  if (why) return why;
+  if (call.uncopyable(agent, node)) return 'No copy of the workspace';
   return waiting && !loggedIn(call, agent, node) ? 'Not logged in' : null;
 }
 
