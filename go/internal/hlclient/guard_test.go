@@ -50,7 +50,7 @@ func TestAnotherCheckoutIsRefusedTheLiveHome(t *testing.T) {
 
 func TestTheInstalledCheckoutReachesTheLiveHome(t *testing.T) {
 	live := liveEnv(t)
-	here, _ := checkouts()
+	here, _ := checkouts(live)
 	t.Setenv("HANDLINE_BIN", filepath.Join(here, "bin", "hl"))
 	if why := LiveRefusal(live); why != "" {
 		t.Fatalf("installed: %q", why)
@@ -78,5 +78,41 @@ func TestTheRealHomeComesFromTheUserDatabaseNotHOME(t *testing.T) {
 	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	if why := LiveRefusal(filepath.Join(u.HomeDir, ".handline")); !strings.HasPrefix(why, "a test reached the real home") {
 		t.Fatalf("a test with HOME moved still reaches the real home: %q", why)
+	}
+}
+
+// keptSession is a joined Mac's session: HANDLINE_BIN is the home's kept build, and the hl on PATH is the installed app's, at <app>/bin/hl.
+func keptSession(t *testing.T, live string) (app string) {
+	t.Helper()
+	app = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(app, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(app, "bin", "hl"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", filepath.Join(app, "bin"))
+	t.Setenv("HANDLINE_BIN", filepath.Join(live, "build", "hl"))
+	old := executable
+	t.Cleanup(func() { executable = old })
+	return app
+}
+
+func TestTheInstalledHlRunsInASessionCarryingTheKeptBuild(t *testing.T) {
+	live := liveEnv(t)
+	appHl := filepath.Join(keptSession(t, live), "bin", "hl")
+	executable = func() (string, error) { return appHl, nil }
+	if why := LiveRefusal(live); why != "" {
+		t.Fatalf("the app's hl: %q", why)
+	}
+}
+
+func TestAStrayCheckoutIsRefusedInASessionCarryingTheKeptBuild(t *testing.T) {
+	live := liveEnv(t)
+	keptSession(t, live)
+	stray := filepath.Join(t.TempDir(), "clone", "go", "hl")
+	executable = func() (string, error) { return stray, nil }
+	if why := LiveRefusal(live); !strings.Contains(why, "not the checkout the installed hl runs") {
+		t.Fatalf("a stray checkout: %q", why)
 	}
 }
