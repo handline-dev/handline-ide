@@ -10,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { createInterface } from 'node:readline/promises';
 import { devices } from './bench/devices.mjs';
 import { expectations } from './bench/expect.mjs';
-import { beginRun, ownerIsRunning, preflight, saveRun } from './bench/run-state.mjs';
+import { beginRun, ownerIsRunning, preflight, saveRun, serverEnv } from './bench/run-state.mjs';
 import { isMissing } from './bench/results.mjs';
 import { finishRun } from './bench/cleanup.mjs';
 import { LEASE, readLease, touch } from './app-lease.mjs';
@@ -53,7 +53,7 @@ async function localServer(sha, onStart) {
   run('pnpm', ['install', '--ignore-workspace', '--frozen-lockfile'], { cwd: path.join(source, 'apps/site') });
   const log = path.join(scratch, 'server.log');
   const out = fs.openSync(log, 'w');
-  const child = spawn(path.join(source, 'scripts/bench-local.sh'), [], { cwd: source, stdio: ['ignore', out, out], detached: true });
+  const child = spawn(path.join(source, 'scripts/bench-local.sh'), [], { cwd: source, env: serverEnv(scratch), stdio: ['ignore', out, out], detached: true });
   onStart(child, source);
   fs.closeSync(out);
   let failure;

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { beginRun, ownerIsRunning, saveRun } from './run-state.mjs';
+import { beginRun, ownerIsRunning, saveRun, serverEnv } from './run-state.mjs';
 import { isMissing, Leak, Missing } from './results.mjs';
 
 test('the manifest excludes another run and records its owner', (context) => {
@@ -24,4 +24,12 @@ test('only a missing feature is reported as not built', () => {
   assert.equal(isMissing(new Missing('absent')), true);
   assert.equal(isMissing(new Leak('private data exposed')), false);
   assert.equal(isMissing(new Error('connection failed')), false);
+});
+
+test('two local servers never share a Worker registry', (context) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-env-'));
+  context.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const [first, second] = [serverEnv(dir), serverEnv(dir)];
+  assert.notEqual(first.WRANGLER_REGISTRY_PATH, second.WRANGLER_REGISTRY_PATH);
+  assert.equal(first.PATH, process.env.PATH);
 });

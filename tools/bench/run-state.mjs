@@ -10,6 +10,12 @@ export function preflight(stateDir, worktree) {
   }
 }
 
+// wrangler dev binds a service by Worker name through a registry all of a user's servers share: beside another bench server,
+// this one's relay asks that one's account Worker for its key and refuses every token. Each server gets a registry of its own.
+export function serverEnv(dir) {
+  return { ...process.env, WRANGLER_REGISTRY_PATH: fs.mkdtempSync(path.join(dir, 'registry-')) };
+}
+
 export function beginRun(file) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const state = { owner: process.pid, status: 'running', devices: [] };
