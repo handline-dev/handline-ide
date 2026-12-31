@@ -78,5 +78,5 @@ export function usePan({
       // Pressed, the picked piece is let go as before.
       if (what === 'down') inner(what, at, piece);
     };
-  return { hold, press };
+  return { hold, setHold, press };
 }

@@ -21,7 +21,8 @@ import { Globes } from '#src/town/Globes.tsx';
 import { stageLooks, useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
 import { useErrands } from '#src/town/errands.ts';
 import { useWithOthers } from '#src/town/others.ts';
-import { fitAround, roomFit } from '#src/town/pan.ts';
+import { roomFit } from '#src/town/pan.ts';
+import { useOfficeLook } from '#src/town/fitView.ts';
 import { wholePixels } from '#src/town/gl.ts';
 import { Followed } from '#src/town/Followed.tsx';
 import { useTownKeys } from '#src/town/camera.tsx';
@@ -35,7 +36,7 @@ import { NearWindow } from '#src/town/NearWindow.tsx';
 import { facingTo, nearOf, pushesInto, squareOf, thingsOf } from '#src/town/near.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
-import { FloorCursor, useFloorCursor, useCovers, useOfficeZoom, useScreenRatio, ZoomPill } from '#src/town/officeView.tsx';
+import { FloorCursor, useFloorCursor, useOfficeZoom, useScreenRatio, ZoomPill } from '#src/town/officeView.tsx';
 import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { useTourView } from '#src/town/tourView.ts';
 import { Spotlight } from '#src/town/Spotlight.tsx';
@@ -57,8 +58,6 @@ import { useNarrow } from '#src/ui/narrow.ts';
 import type { Office as KeptOffice } from '@handline/client';
 import { useHello } from '@handline/app-react';
 import { pressOf, useArrange, useArrangeKeys, type Held } from '#src/town/useArrange.ts';
-import { usePan } from '#src/town/arrangePan.ts';
-import { useFollowView, useLookAround } from '#src/town/lookAround.ts';
 import { useSize } from '#src/ui/useSize.ts';
 
 /** No piece off from where it is drawn. */
@@ -251,8 +250,7 @@ function InRoom({
   const screen = useScreenRatio();
   const within = (s: number) => wholePixels(s, screen, 'within');
   const shownAt = (z: number) => (room ? within(fit * z) : wholePixels(fit * z, screen, 'nearest'));
-  const { shown, step, to, toggle, can } = useOfficeZoom(pane, shownAt);
-  const covers = useCovers();
+  const { zoom, shown, step, to, can } = useOfficeZoom(pane, shownAt);
   const cursor = useFloorCursor(() => office.shown()?.ground ?? drawn.ground);
   // The door, open into the room as the founder comes in, shuts once it is through; walking down into it pushes it open out, toward the
   // viewer, and then goes back out to the city. One of the people (`crowd`) coming or going holds it open while in the doorway.
@@ -272,34 +270,27 @@ function InRoom({
     const [[x, z], [, dz], [ex, ez]] = [at, dir, drawn.ground.entry];
     if (!swing && dz > 0 && Math.abs(x - ex) < 0.35 && z >= ez - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
   });
-  useTownKeys(null, { find: openPalette, toggle: () => spot === undefined && toggle(), step: (dir) => spot === undefined && step(dir) });
+  useTownKeys(null, {
+    find: openPalette,
+    toggle: () => spot === undefined && whole.toggle(),
+    step: (dir) => spot === undefined && step(dir),
+  });
   // In an example office what is lit is brought up close, and the tour's camera eases from stop to stop (tourView.ts).
   const { scale, ...view } = useTourView({ drawn, spot, shown, still: room && { fit, mid: room.mid, pane: [pw, ph], within } }, demo);
-  // Arranged, the founder does not walk: a drag on the bare floor moves the view.
-  const { hold, press } = usePan({
-    pane,
-    on: open,
-    start: () => founder.get()?.at ?? drawn.ground.entry,
-    ground: drawn.ground,
-    size: [drawn.plan.frame.w, drawn.plan.frame.d],
-    scale,
-    free: () => !arranging.carried,
-  });
-  // Outside Arrange, a drag looks round the office till the founder moves.
-  const look = useLookAround({
-    pane,
+  const { hold, press, look, covers, whole } = useOfficeLook({
+    element: pane,
     founder,
+    crowd,
+    drawn,
     on: !editing && !demo,
-    view: () => ({ ground: drawn.ground, scale, size: [drawn.plan.frame.w, drawn.plan.frame.d] }),
+    arranged: open,
+    free: () => !arranging.carried,
+    pane: [pw, ph],
+    scale,
+    usual: fit,
+    within,
+    zoom: { zoom, to },
   });
-  // A person followed (following.ts): the view eases after it, walking or at its seat, till the founder moves or drags the view.
-  useFollowView(look, crowd);
-  // Fit: the whole room in the pane round what the view holds, the founder or, arranged, the floor point it was moved to.
-  const fitAll = () => {
-    const at = hold ?? look.hold() ?? founder.get()?.at ?? drawn.ground.entry;
-    const all = fitAround(drawn.shape, drawn.ground.toPixel(at[0], 0, at[1]), [pw, ph]);
-    if (pw > 0) to(within(all) / fit);
-  };
   // Come in by the door, the founder faces into the room, the view on the founder from the start (Followed); once the room is on screen it
   // walks in through the doorway and the door shuts behind it.
   useEffect(() => {
@@ -439,7 +430,7 @@ function InRoom({
           )}
         </Followed>
         {!house.hq && <OfficeMove ws={house.key} />}
-        {spot === undefined && <ZoomPill can={can} step={step} percent={(scale / shownAt(1)) * 100} onFit={fitAll} />}
+        {spot === undefined && <ZoomPill can={can} step={step} percent={(scale / shownAt(1)) * 100} onFit={whole.fit} />}
         {!demo && !open && <NearWindow founder={founder} things={things} looks={stageLooks(drawn.stage)} again={hanging.again} />}
         {here.asked && <HangHere key={here.asked.id} here={here} asked={here.asked} pane={[pw, ph]} />}
         {held && history && (

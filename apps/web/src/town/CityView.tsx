@@ -32,6 +32,7 @@ import { leanBy } from '#src/town/pan.ts';
 import { ZoomPill } from '#src/town/officeView.tsx';
 import { useSize } from '#src/ui/useSize.ts';
 import { useLookAround } from '#src/town/lookAround.ts';
+import { cityFit } from '#src/town/fitView.ts';
 import type { Spot } from '#src/town/walk.ts';
 
 export type { Sign };
@@ -250,7 +251,8 @@ export function CityView({
   const aimed = useSyncExternalStore(camera.subscribe, () => stepOf(camera.eye(), town.room.w));
   if (aimed !== null && aimed !== eye) setEye(aimed);
   useWheelZoom(pane, camera);
-  useTownKeys(pane, { find: openPalette, toggle: () => can && camera.toggle(), step: (dir) => can && camera.step(dir) });
+  const whole = cityFit({ camera, look: away, shape: drawn.shape, toFloor: walk.toFloor });
+  useTownKeys(pane, { find: openPalette, toggle: () => can && whole.toggle(), step: (dir) => can && camera.step(dir) });
   const swung = drawn.doors.find((d) => d.key === swing?.key);
   const near = useFounder(founder, (me) => !me || !swung || atDoor(swung, me.at));
   // Out of the doorway the founder came out of.
@@ -380,7 +382,7 @@ export function CityView({
       )}
       {arranging && up && <CityPlan city={city} signs={signs} onPlace={onPlace} up={up} />}
       {can && !arranging && (
-        <ZoomPill can={{ in: level < 1, out: level > 0 }} step={camera.step} percent={(scale / CLOSE) * 100} onFit={camera.fit} />
+        <ZoomPill can={{ in: level < 1, out: level > 0 }} step={camera.step} percent={(scale / CLOSE) * 100} onFit={whole.fit} />
       )}
     </div>
   );

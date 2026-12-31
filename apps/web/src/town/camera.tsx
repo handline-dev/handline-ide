@@ -82,6 +82,8 @@ function cameraOf() {
     toggle: () => ease(aim() === 0 ? 1 : 0),
     /** All the way out. */
     fit: () => ease(0),
+    /** All the way out, or going there. */
+    out: () => aim() === 0,
     /** The view is going away: an easing ends where it was going, so that is what is kept. */
     leave: () => still(true),
   };

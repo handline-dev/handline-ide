@@ -1,5 +1,6 @@
 // Looking round the town by a drag on its picture: the view holds a floor point the drag moves instead of the founder, stays there once
-// let go, and glides back to the founder as soon as it moves. A press that does not get past DRAG_SLOP is still a click.
+// let go, and glides back to the founder as soon as it moves. A press that does not get past DRAG_SLOP is still a click. Fit holds the
+// middle of the place the same way.
 import { useEffect, useEffectEvent, useState, type RefObject } from 'react';
 import { pannedTo } from '#src/town/arrangePan.ts';
 import { notMine, type Founder } from '#src/town/founder.tsx';
@@ -17,6 +18,10 @@ export type Look = {
   subscribe: (l: () => void) => () => void;
   /** The view follows the floor point `at` gives, easing after it, till the founder moves or drags the view; null stops it. */
   follow: (at: (() => Pair | null) | null, over?: () => void) => void;
+  /** The view glides to floor point `at` and holds it till the founder moves. */
+  show: (at: Pair) => void;
+  /** The view glides back to the founder. */
+  back: () => void;
 };
 
 /** How long the view takes to come most of the way back to the founder, in seconds. */
@@ -85,20 +90,44 @@ function lookOf(me: () => Pair | null) {
     put(next);
     if (next) s.frame = requestFrame(tick);
   };
+  const back = () => {
+    if (!s.hold) return;
+    s.from = null;
+    s.last = performance.now();
+    s.frame = requestFrame(tick);
+  };
   const look: Look = {
     hold: () => s.hold,
+    show: (at) => {
+      still();
+      // Moved off from where it stands now, the founder takes the view back.
+      s.from = me();
+      s.last = performance.now();
+      const ease = (now: number) => {
+        const from = s.hold ?? me() ?? at;
+        const dt = Math.max(0, (now - s.last) / 1000);
+        const next = backStep(from, at, Math.min(0.1, dt));
+        s.last = now;
+        s.frame = next ? requestFrame(ease) : 0;
+        put(next ?? at);
+        // A step taken while it glided was not acted on: the view goes back for it now.
+        const stands = me();
+        if (!next && s.from && stands && (stands[0] !== s.from[0] || stands[1] !== s.from[1])) back();
+      };
+      s.frame = requestFrame(ease);
+    },
+    back: () => {
+      still();
+      back();
+    },
     follow: (at, over) => {
+      // Told to stop while following nobody (Fit or a drag already ended it): the view stays where that put it.
+      if (!at && !s.goal) return;
       if (at) s.over = null;
       still();
       s.over = over ?? null;
       s.from = null;
-      if (!at) {
-        if (s.hold) {
-          s.last = performance.now();
-          s.frame = requestFrame(tick);
-        }
-        return;
-      }
+      if (!at) return back();
       s.goal = at;
       s.left = me();
       s.last = performance.now();

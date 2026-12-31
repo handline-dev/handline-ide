@@ -34,12 +34,8 @@ export function pressed(z: number, dir: 1 | -1, shownAt: (zoom: number) => numbe
   }
 }
 
-/** All the way out from zoom `z`, or, shown (`shownAt`) that far already, back to the default. */
-export const overview = (z: number, shownAt: (zoom: number) => number) => (shownAt(held(z)) === shownAt(ZOOM.min) ? START : ZOOM.min);
-
 /** The office's zoom: the wheel or a pinch over `pane` zooms it as far as it turns, shown at the scale `shownAt` gives; `shown` is the scale drawn, `step` is a press
- *  of + (1) or − (-1), `to` sets it, `toggle` goes all the way out, or from there back to the default, `can` says which presses
- *  still change what is shown. */
+ *  of + (1) or − (-1), `to` sets it, `can` says which presses still change what is shown. */
 export function useOfficeZoom(pane: RefObject<HTMLElement | null>, shownAt: (zoom: number) => number) {
   const [zoom, setZoom] = usePersisted<number>('town-office-near', START, held);
   // A press of + or − sets its zoom at once and eases the scale shown to it as the city's does (glide.ts), through scales that are not
@@ -74,10 +70,6 @@ export function useOfficeZoom(pane: RefObject<HTMLElement | null>, shownAt: (zoo
   }, [pane, setZoom, glide]);
   useEffect(() => () => glide.still(false), [glide]);
   const changes = (dir: 1 | -1) => shownAt(pressed(now, dir, shownAt)) !== shownAt(now);
-  const toggle = () => {
-    cut();
-    setZoom((z) => overview(z, shownAt));
-  };
   return {
     zoom: now,
     shown,
@@ -86,7 +78,6 @@ export function useOfficeZoom(pane: RefObject<HTMLElement | null>, shownAt: (zoo
       cut();
       setZoom(held(z));
     },
-    toggle,
     can: { in: changes(1), out: changes(-1) },
   };
 }

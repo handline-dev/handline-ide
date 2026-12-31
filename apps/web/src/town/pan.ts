@@ -22,19 +22,10 @@ function placeOf(at: { spot: Pair | null; size: Pair; pane: Pair; scale: number;
 /** How much of the pane an example office's room takes, its grounds going on past the edges. */
 const ROOM_SHARE = 0.9;
 
-/** The scale at which the room (`shape`, its grounds left out) fills the pane to ROOM_SHARE, and the room's middle in picture pixels. */
-export function roomFit(shape: Shape, [pw, ph]: Pair): { scale: number; mid: Pair } {
+/** The scale at which the room (`shape`, its grounds left out) fills the pane to `share`, and the room's middle in picture pixels. */
+export function roomFit(shape: Shape, [pw, ph]: Pair, share = ROOM_SHARE): { scale: number; mid: Pair } {
   const r = roomBox(shape);
-  return { scale: ROOM_SHARE * Math.min(pw / r.w, ph / r.h), mid: [r.x + r.w / 2, r.y + r.h / 2] };
-}
-
-/** The scale at which the whole room (`shape`) is in the pane with picture pixel `at` in its middle, as the view follows the founder: the
- *  room's farthest edge from it on each side reaches to most of the pane's half. */
-export function fitAround(shape: Shape, at: Pair, [pw, ph]: Pair): number {
-  const r = roomBox(shape);
-  const across = Math.max(at[0] - r.x, r.x + r.w - at[0]);
-  const down = Math.max(at[1] - r.y, r.y + r.h - at[1]);
-  return ROOM_SHARE * Math.min(pw / 2 / across, ph / 2 / down);
+  return { scale: share * Math.min(pw / r.w, ph / r.h), mid: [r.x + r.w / 2, r.y + r.h / 2] };
 }
 
 /** How much closer than the room's fit a lit thing of an example office is shown, and the screen pixels kept between it and the view's edge. */

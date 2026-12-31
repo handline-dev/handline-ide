@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { coversToShow, fitAround, followedOf, followOf, leaned, litFrame, placementOf, roomFit } from '#src/town/pan.ts';
+import { coversToShow, followedOf, followOf, leaned, litFrame, placementOf, roomFit } from '#src/town/pan.ts';
 import { aimOf, xAt } from '#src/town/aim.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { fittedRoom } from '#src/town/fit.ts';
 import { viewOf } from '#src/town/view.ts';
 import { highestOn, roomShape } from '#src/town/officeShape.ts';
 import type { Shape } from '#src/town/zoom.ts';
-import { leantOf, overview, pressed, zoomBy } from '#src/town/officeView.tsx';
+import { leantOf, pressed, zoomBy } from '#src/town/officeView.tsx';
 
 describe('followOf', () => {
   it('always puts the founder in the middle, at a room edge too, and the room in the middle before the founder is in it', () => {
@@ -27,15 +27,6 @@ describe('roomFit', () => {
     expect(wide.scale).toBeCloseTo(0.9);
     expect(wide.mid).toEqual([300, 200]);
     expect(roomFit(shape, [400, 3000]).scale).toBeCloseTo(0.9);
-  });
-});
-
-describe('fitAround', () => {
-  it('shows the whole room with the founder held in the middle: its farthest edge on each side in most of the half pane', () => {
-    const shape: Shape = { top: 50, bottom: 350, side: (y) => (y < 200 ? [200, 400] : [100, 500]) };
-    // In the room's middle the room is 400 wide and 300 high round it; at its front door, all 300 rows are above.
-    expect(fitAround(shape, [300, 200], [800, 600])).toBeCloseTo(1.8);
-    expect(fitAround(shape, [300, 350], [800, 600])).toBeCloseTo(0.9);
   });
 });
 
@@ -98,16 +89,6 @@ describe('zoomBy', () => {
     expect(zoomBy(1.8, 2)).toBe(2);
     expect(zoomBy(0.4, 0.5)).toBe(0.3);
     expect(zoomBy(Number.NaN, 1)).toBe(1);
-  });
-});
-
-describe('overview', () => {
-  const steps = (z: number) => Math.max(1, Math.round(z * 2)) / 2;
-  it('goes all the way out, and from what is shown as that back to the default', () => {
-    expect(overview(1, steps)).toBe(0.3);
-    expect(overview(2, steps)).toBe(0.3);
-    expect(overview(0.3, steps)).toBe(1);
-    expect(overview(0.6, steps)).toBe(1);
   });
 });
 
