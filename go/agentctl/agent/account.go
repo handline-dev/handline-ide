@@ -84,8 +84,16 @@ func Names() []string {
 	return out
 }
 
-// Tool is a vendor's CLI as the install check reads it: the command looked up on PATH and the shell command that installs it.
-type Tool struct{ Vendor, Command, Fix string }
+// Tool is a vendor's CLI as the install check and an update read it: the command looked up on PATH, the shell command that installs it, the
+// npm package it is published as, the folders under the user's home its own installer puts the command in (InstallDirs) or keeps the
+// files the command links to (DataDirs), and the arguments of its own command for updating itself. Nothing else about how it was installed is the vendor's to say: the way is read from where its binary is.
+type Tool struct {
+	Vendor, Command, Fix string
+	NpmPackage           string
+	InstallDirs          []string
+	DataDirs             []string
+	Update               []string
+}
 
 var tools = map[string]Tool{} // under accountsMu
 

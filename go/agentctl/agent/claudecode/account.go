@@ -15,7 +15,7 @@ import (
 func init() {
 	agent.Register(Driver{})
 	agent.RegisterAgent("claude", func(h agent.Host) agent.Agent { return Driver{h} })
-	agent.RegisterTool(agent.Tool{Vendor: "claude", Command: "claude", Fix: "curl -fsSL https://claude.ai/install.sh | bash"}) // the native installer
+	agent.RegisterTool(agent.Tool{Vendor: "claude", Command: "claude", Fix: "curl -fsSL https://claude.ai/install.sh | bash", NpmPackage: "@anthropic-ai/claude-code", InstallDirs: []string{".claude/local"}, DataDirs: []string{".local/share/claude"}, Update: []string{"update"}}) // the native installer
 }
 
 func (Driver) ConfigDirName() string { return ".claude" }

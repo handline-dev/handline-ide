@@ -16,7 +16,7 @@ type Account struct{}
 
 func init() {
 	agent.Register(Account{})
-	agent.RegisterTool(agent.Tool{Vendor: Vendor, Command: "codex", Fix: "npm install -g @openai/codex"})
+	agent.RegisterTool(agent.Tool{Vendor: Vendor, Command: "codex", Fix: "npm install -g @openai/codex", NpmPackage: "@openai/codex", InstallDirs: []string{".local/bin", ".codex/packages"}, Update: []string{"update"}})
 }
 
 func (Account) Name() string          { return Vendor }

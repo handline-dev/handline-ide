@@ -92,6 +92,7 @@ var layer = map[string]int{
 	// L0 leaf: no internal imports
 	"boardcopy":              0,
 	"claudetrust":            0,
+	"cliupdate":              0,
 	"contracttest":           0,
 	"data/config":            0,
 	"data/nodesessions":      0,
