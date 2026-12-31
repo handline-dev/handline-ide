@@ -395,6 +395,41 @@ func TestAnIdleSessionRelocatesOnlyWhereItsTaskMayStartElsewhere(t *testing.T) {
 	}
 }
 
+// The move closes the session before it commits: a pick kept in between would make it refuse the task as moved already.
+func TestATaskBeingMovedKeepsNoPickedMachine(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
+	shares := map[string]nodes.Share{"m0": {Mode: config.ShareOff, Person: "p1"}, "r1": {Mode: config.ShareTeam, Person: "p1"}}
+	p.Reg.ShareOf = func(node string) (nodes.Share, error) { return shares[node], nil }
+	p.Copies = fakeCopies{holds: map[string]bool{"m0": true, "r1": true}, copyable: true}
+	key, err := paths.AgentKeyIn(p.DB, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.HoldAgent(key, "T1 is moving") {
+		t.Fatal("the move did not hold the agent")
+	}
+	device := func() (device string) {
+		t.Helper()
+		if err := p.DB.QueryRow("SELECT COALESCE(device, '') FROM tasks WHERE id = 1").Scan(&device); err != nil {
+			t.Fatal(err)
+		}
+		return device
+	}
+	p.Held("bob")
+	p.Refuses("bob")
+	p.Where("bob")
+	if got := device(); got != "" {
+		t.Fatalf("kept during the move: %q", got)
+	}
+	p.Unhold(key)
+	p.Held("bob")
+	if got := device(); got != "r1" {
+		t.Fatalf("kept after the move let go: %q", got)
+	}
+}
+
 // The main computer's own machine holds a session for a person its Share does not allow, as a runner does.
 func TestTheMainComputerHoldsASessionForAPersonItDoesNotShareWith(t *testing.T) {
 	p, _ := sharing(t)

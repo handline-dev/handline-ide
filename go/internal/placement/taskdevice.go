@@ -219,9 +219,13 @@ func (p *Placer) copyable(n need) bool {
 	return p.Copies != nil && n.wsID != 0 && p.Copies.Copyable(n.wsID) == ""
 }
 
-// keepPlaced keeps the machine of n when it is a task placed on one.
+// keepPlaced keeps the machine of n when it is a task placed on one. A task being moved keeps only what the move writes: a pick
+// kept after the move closed the session would make the move refuse the task as moved already.
 func (p *Placer) keepPlaced(n need, err error) {
-	if err == nil && n.placed {
+	p.mu.Lock()
+	_, moving := p.movingAgents[n.agent]
+	p.mu.Unlock()
+	if err == nil && n.placed && !moving {
 		p.keepDevice(n.task, n.machine)
 	}
 }
