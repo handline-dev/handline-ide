@@ -12,7 +12,9 @@ import (
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -39,18 +41,25 @@ func (f *remoteLogins) State(_, id string) (weblogin.Login, error) {
 	return weblogin.Login{ID: id, State: weblogin.Waiting}, nil
 }
 
-// A member adds an account of their own, which is kept for them, and logs it in where their seats run: the master, the owner's machine
-// a workspace runs on, a machine of their own. A machine that is none of those, or the owner's account or login, is refused. The
+// A member adds an account of their own, which is kept for them, and logs it in where their work may start: the master, a machine
+// shared with them, a machine of their own. A machine that is none of those (the owner's, unshared though a workspace runs on it, or
+// its Share not yet approved), or the owner's account or login, is refused. The
 // handlers run outside a served call here, so a reply's record fails after the work it answers: the account row and the login are
 // what count.
-func TestAMemberLogsInTheirOwnAccountWhereTheirSeatsRun(t *testing.T) {
+func TestAMemberLogsInTheirOwnAccountWhereTheirWorkMayStart(t *testing.T) {
 	r := loginRig(t)
 	remote := &remoteLogins{}
 	r.e.Logins.Self, r.e.Logins.Remote = "n-master", remote
 	if _, err := r.e.DB.Exec(`INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0);
-		INSERT INTO nodes(id, person, joined_at) VALUES('n-master', 1, 0), ('n-studio', 1, 0), ('n-spare', 1, 0), ('n-kim', 2, 0);
+		INSERT INTO nodes(id, person, joined_at, share) VALUES('n-master', 1, 0, NULL), ('n-studio', 1, 0, NULL), ('n-lent', 1, 0, 'team'),
+			('n-asked', 1, 0, 'team'), ('n-kim', 2, 0, NULL);
 		INSERT INTO workspaces(name, folder, created_at, machine) VALUES('studio', '/w', 0, 'n-studio')`); err != nil {
 		t.Fatal(err)
+	}
+	for node, state := range map[string]string{"n-lent": owners.ShareApproved, "n-asked": owners.ShareWaiting} {
+		if _, err := owners.KeepShare(protected.New(r.e.Home), node, owners.ShareRecord{Person: "p1", State: state, By: "p1", At: 1}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	kim := &rpc.Conn{Caller: rpc.Caller{Role: "member", Kind: "device", Key: "p2", Person: "p2"}}
 	if _, err := r.e.accountAdd(kim, map[string]any{"account": "kims", "request_id": "a1"}); refusalGate(err) != "" {
@@ -60,8 +69,10 @@ func TestAMemberLogsInTheirOwnAccountWhereTheirSeatsRun(t *testing.T) {
 	if err := r.e.DB.QueryRow("SELECT owner FROM accounts WHERE name = 'kims'").Scan(&owner); err != nil || owner != "p2" {
 		t.Fatalf("Kim's new account is kept for %q (%v)", owner, err)
 	}
-	if _, err := r.e.accountLogin(kim, map[string]any{"account": "kims", "machine": "n-spare", "request_id": "l0"}); refusalGate(err) != "role" {
-		t.Fatalf("Kim logged in on a machine of the owner's no workspace runs on: %v", err)
+	for i, node := range []string{"n-studio", "n-asked"} {
+		if _, err := r.e.accountLogin(kim, map[string]any{"account": "kims", "machine": node, "request_id": fmt.Sprint("n", i)}); refusalGate(err) != "role" {
+			t.Fatalf("Kim logged in on %s, not shared with her: %v", node, err)
+		}
 	}
 	if _, err := r.e.accountLogin(kim, map[string]any{"account": "main", "request_id": "l1"}); refusalGate(err) != "role" {
 		t.Fatalf("Kim logged in the owner's account: %v", err)
@@ -75,7 +86,7 @@ func TestAMemberLogsInTheirOwnAccountWhereTheirSeatsRun(t *testing.T) {
 	if err := r.e.Logins.Cancel(r.e.Logins.Of("kims").ID); err != nil {
 		t.Fatal(err)
 	}
-	for i, node := range []string{"n-studio", "n-kim"} {
+	for i, node := range []string{"n-lent", "n-kim"} {
 		if _, err := r.e.accountLogin(kim, map[string]any{"account": "kims", "machine": node, "request_id": fmt.Sprint("m", i)}); refusalGate(err) != "" {
 			t.Fatalf("Kim was refused a login on %s: %v", node, err)
 		}
@@ -83,7 +94,7 @@ func TestAMemberLogsInTheirOwnAccountWhereTheirSeatsRun(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if want := []string{"n-studio kims", "n-kim kims"}; !slices.Equal(remote.started, want) {
+	if want := []string{"n-lent kims", "n-kim kims"}; !slices.Equal(remote.started, want) {
 		t.Fatalf("logins started elsewhere: %v", remote.started)
 	}
 	owners := r.result(r.one("account.login", `{"account":"main","request_id":"l4"}`))

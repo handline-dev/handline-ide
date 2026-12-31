@@ -7,12 +7,13 @@ import (
 	"slices"
 
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // A member adds and logs in an AI account of their own: the account is kept for them, so only their agents use it, on whichever machine
-// it is logged in. They log it in where their seats run: a machine of their own, the master, or the machine of any workspace. An owner
+// it is logged in. They log it in where their work may start: the master, a machine of their own, or one shared with them. An owner
 // adds and logs in on any machine.
 
 // member is the person calling when they are a member, "" for an owner, whom nothing here limits; a caller who is neither an owner nor
@@ -30,18 +31,19 @@ func member(c *rpc.Conn) string {
 // none is the member a caller with no person is: no key a machine or an account is kept for.
 const none = "-"
 
-// mayLogInOn refuses a member a login on node ("" is this machine) unless it is this machine, one of theirs or a workspace's.
+// mayLogInOn refuses a member a login on node ("" is this machine) unless it is this machine or node's Share allows them, as
+// placement asks before it starts their work there.
 func (e *Env) mayLogInOn(c *rpc.Conn, node string) error {
 	me := member(c)
 	if me == "" || node == "" || e.Logins != nil && node == e.Logins.Self {
 		return nil
 	}
-	may, err := team.MayLogInOn(e.DB, me, node)
+	share, err := settingsreg.ShareOf(e.Home, e.DB, node)
 	if err != nil {
 		return err
 	}
-	if !may {
-		return refused("you can log in an account only on a machine of your own or one a workspace runs on", "role")
+	if !share.Allows(me) {
+		return refused("You can log in only on a Mac of your own or one that is shared with you.", "role")
 	}
 	return nil
 }

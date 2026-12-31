@@ -2097,7 +2097,7 @@
      "schema": {
       "type": "string"
      },
-     "description": "The node id of the machine to connect on; this one when absent. Refused (gate `role`) on a machine neither the caller's nor one a workspace runs on."
+     "description": "The node id of the machine to connect on; this one when absent. A member is refused (gate `role`) on a machine that is neither this one, their own nor shared with them."
     },
     {
      "name": "request_id",

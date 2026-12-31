@@ -12,6 +12,8 @@ import (
 	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/kit/owners"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -107,7 +109,7 @@ func (b boxRemote) Drop(node, person string) error {
 	return b.no
 }
 
-// A person connects GitHub on a runner a workspace runs on, not on another person's machine nothing runs on, and the list names each
+// A person connects GitHub on a runner shared with them, not on another person's unshared machine, and the list names each
 // connection with the machine it is on, a runner's as its heartbeat names it.
 func TestAPersonConnectsGitHubOnARunner(t *testing.T) {
 	r := loginRig(t)
@@ -118,11 +120,13 @@ func TestAPersonConnectsGitHubOnARunner(t *testing.T) {
 	}
 	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0)",
 		"INSERT INTO people(id, display_name, role, created_at) VALUES(3, 'Lee', 'member', 0)",
-		"INSERT INTO nodes(id, joined_at, person) VALUES('n-box', 1, 1), ('n-lees', 1, 3)",
-		"UPDATE workspaces SET machine = 'n-box'"} {
+		"INSERT INTO nodes(id, joined_at, person, share) VALUES('n-box', 1, 1, 'team'), ('n-lees', 1, 3, NULL)"} {
 		if _, err := r.e.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := owners.KeepShare(protected.New(r.e.Home), "n-box", owners.ShareRecord{Person: "p1", State: owners.ShareApproved, By: "p1", At: 1}); err != nil {
+		t.Fatal(err)
 	}
 	kim := &rpc.Conn{Caller: rpc.Caller{Role: "member", Kind: "device", Key: "p2", Person: "p2"}}
 	if _, err := r.e.githubConnect(kim, map[string]any{"request_id": "g0", "machine": "n-lees"}); refusalGate(err) != "role" {
