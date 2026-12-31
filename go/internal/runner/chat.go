@@ -77,7 +77,10 @@ func (r *Runner) chatRead(p map[string]any, notify func(string, map[string]any) 
 	if id == "" || sock == "" {
 		return nil, rpc.BadRequestError("stream and holder name a holder here", "holder", rpc.InvalidParams)
 	}
-	rd, err := holder.Open(context.Background(), sock, from)
+	rd, err := holder.Attach(context.Background(), sock, from)
+	if err != nil { // a holder from before Attach tells its instance with its records only
+		rd, err = holder.Open(context.Background(), sock, from)
+	}
 	if err != nil {
 		return nil, rpc.NotFoundError("no holder " + name + " here: " + err.Error())
 	}
@@ -87,6 +90,7 @@ func (r *Runner) chatRead(p map[string]any, notify func(string, map[string]any) 
 	}
 	r.chat.readers[id] = rd
 	r.chat.mu.Unlock()
+	instance := rd.Instance() // before the goroutine below reads: Next sets it
 	go func() {
 		defer func() { // a stream of a newer link may have its id now: only this one goes
 			r.chat.mu.Lock()
@@ -105,7 +109,7 @@ func (r *Runner) chatRead(p map[string]any, notify func(string, map[string]any) 
 			b, _ := json.Marshal(rec)
 			params := map[string]any{"stream": id, "method": "record", "record": string(b)}
 			if !rpc.FitsMessage(params) { // one more than a message holds would end the link, and be read again on the next one: a gap instead
-				b, _ = json.Marshal(holder.Record{Seq: rec.Seq, Holder: "gap", Lost: 1})
+				b, _ = json.Marshal(holder.Record{Seq: rec.Seq, ID: rec.ID, Holder: "gap", Lost: 1})
 				params["record"] = string(b)
 				r.cfg.Log("runner: a chat record of %d bytes is more than the link carries, sent as a gap", len(rec.Line))
 			}
@@ -116,7 +120,7 @@ func (r *Runner) chatRead(p map[string]any, notify func(string, map[string]any) 
 	}()
 	b, _ := os.ReadFile(holder.PidFile(sock))
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(b))) // which holder this is: a new one at the name starts its records over
-	return map[string]any{"accepted": true, "pid": pid}, nil
+	return map[string]any{"accepted": true, "pid": pid, "instance": instance}, nil
 }
 
 func (r *Runner) chatAck(p map[string]any) (any, error) {
@@ -164,7 +168,15 @@ func (r *Runner) chatWrite(p map[string]any) (any, error) {
 	if sock == "" || line == "" {
 		return nil, rpc.BadRequestError("holder names a holder here and line is a line", "holder", rpc.InvalidParams)
 	}
-	sum := sha256.Sum256([]byte(line))
+	if err := r.writeOnce(sock, line, func() error { return holder.Write(sock, []byte(line)) }); err != nil {
+		return nil, rpc.Refused("could not write to "+name+": "+err.Error(), "holder", "")
+	}
+	return map[string]any{"accepted": true}, nil
+}
+
+// writeOnce runs write unless key was written to the holder at sock before; a write that failed is not remembered.
+func (r *Runner) writeOnce(sock, key string, write func() error) error {
+	sum := sha256.Sum256([]byte(key))
 	h := string(sum[:])
 	r.chat.mu.Lock()
 	if r.chat.writing == nil {
@@ -182,10 +194,10 @@ func (r *Runner) chatWrite(p map[string]any) (any, error) {
 	seen := slices.Contains(r.chat.written[sock], h)
 	r.chat.mu.Unlock()
 	if seen {
-		return map[string]any{"accepted": true}, nil
+		return nil
 	}
-	if err := holder.Write(sock, []byte(line)); err != nil {
-		return nil, rpc.Refused("could not write to "+name+": "+err.Error(), "holder", "")
+	if err := write(); err != nil {
+		return err
 	}
 	r.chat.mu.Lock()
 	defer r.chat.mu.Unlock()
@@ -197,7 +209,7 @@ func (r *Runner) chatWrite(p map[string]any) (any, error) {
 		w = w[len(w)-chatWrites:]
 	}
 	r.chat.written[sock] = w
-	return map[string]any{"accepted": true}, nil
+	return nil
 }
 
 func (r *Runner) chatClose(p map[string]any) (any, error) {

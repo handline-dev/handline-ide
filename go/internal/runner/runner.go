@@ -1074,6 +1074,12 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return r.chatAck(p)
 	case "runner.chat.write":
 		return r.chatWrite(p)
+	case "runner.chat.write_bound":
+		return r.chatWriteBound(p)
+	case "runner.chat.identify":
+		return r.chatIdentify(p)
+	case "runner.chat.serves":
+		return r.chatServes(p)
 	case "runner.chat.close":
 		return r.chatClose(p)
 	case "runner.home":

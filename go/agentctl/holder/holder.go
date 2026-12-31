@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -50,17 +51,31 @@ type Record struct {
 }
 
 // Request is the first line a client sends: Read (from the record after this seq, then acks on the same connection), Write (one
-// line to the CLI's stdin), or Close (end the CLI's stdin).
+// line to the CLI's stdin), or Close (end the CLI's stdin). Identify, Attach (Read, told the instance first) and Bound (Write to one
+// instance) are of instance.go.
 type Request struct {
-	Read  *int64  `json:"read,omitempty"`
-	Ack   int64   `json:"ack,omitempty"`
-	Write *string `json:"write,omitempty"`
-	Close bool    `json:"close,omitempty"`
+	Read     *int64      `json:"read,omitempty"`
+	Ack      int64       `json:"ack,omitempty"`
+	Write    *string     `json:"write,omitempty"`
+	Close    bool        `json:"close,omitempty"`
+	Identify bool        `json:"identify,omitempty"`
+	Attach   *int64      `json:"attach,omitempty"`
+	Bound    *BoundWrite `json:"bound,omitempty"`
 }
 
-// Reply answers a Write or a Close.
+// BoundWrite is a line for one holder instance only. It is its own request, not a field beside Write, so that a holder that does not
+// know it takes nothing.
+type BoundWrite struct {
+	Instance string `json:"instance"`
+	Line     string `json:"line"`
+}
+
+// Reply answers every request but a read. Replaced and Unsettled say what Err means for a line: see ErrReplaced and ErrUnsettled.
 type Reply struct {
-	Err string `json:"err,omitempty"`
+	Err       string `json:"err,omitempty"`
+	ID        string `json:"id,omitempty"`
+	Replaced  bool   `json:"replaced,omitempty"`
+	Unsettled bool   `json:"unsettled,omitempty"`
 }
 
 type holder struct {
@@ -79,6 +94,7 @@ type holder struct {
 	reader  net.Conn
 	secret  bool // the secret line was dropped already
 	writeMu sync.Mutex
+	bound   [][sha256.Size]byte // the last bound lines written, oldest first; under writeMu
 }
 
 // Run starts the CLI and holds it until it has exited and a reader has taken every record (or Linger has run). It returns the CLI's
@@ -286,6 +302,20 @@ func (h *holder) client(c net.Conn) {
 		h.read(c, br, *req.Read)
 	case req.Write != nil:
 		h.answer(c, h.write([]byte(*req.Write)))
+	case req.Identify:
+		h.answer(c, nil)
+	case req.Attach != nil:
+		if _, err := c.Write(Hello(h.id)); err != nil {
+			c.Close()
+			return
+		}
+		h.read(c, br, *req.Attach)
+	case req.Bound != nil:
+		if req.Bound.Instance != h.id {
+			h.answer(c, ErrReplaced)
+			return
+		}
+		h.answer(c, h.writeOnce([]byte(req.Bound.Line)))
 	case req.Close:
 		h.writeMu.Lock()
 		err := h.stdin.Close()
@@ -298,7 +328,7 @@ func (h *holder) client(c net.Conn) {
 
 func (h *holder) answer(c net.Conn, err error) {
 	defer c.Close()
-	var r Reply
+	r := Reply{ID: h.id, Replaced: errors.Is(err, ErrReplaced)}
 	if err != nil {
 		r.Err = err.Error()
 	}
@@ -309,6 +339,11 @@ func (h *holder) answer(c net.Conn, err error) {
 func (h *holder) write(line []byte) error {
 	h.writeMu.Lock()
 	defer h.writeMu.Unlock()
+	return h.put(line)
+}
+
+// put writes line to the CLI's stdin; the caller holds writeMu.
+func (h *holder) put(line []byte) error {
 	if _, err := h.stdin.Write(append(append([]byte(nil), line...), '\n')); err != nil {
 		return err
 	}

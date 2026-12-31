@@ -1,0 +1,127 @@
+package chatrelay
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/handline/handline/go/agentctl/holder"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+// bound is a runner that answers the instance requests: what it says of a write is result or err, and its reads are of instance.
+type bound struct {
+	*fakeRunners
+	instance string
+	result   map[string]any
+	err      error
+}
+
+func (b *bound) Call(node, method string, p map[string]any) (map[string]any, error) {
+	b.mu.Lock()
+	linked := b.linked
+	b.mu.Unlock()
+	if !linked {
+		return nil, errors.New("not linked")
+	}
+	switch method {
+	case "runner.chat.identify":
+		return map[string]any{"instance": b.instance}, nil
+	case "runner.chat.write_bound":
+		return b.result, b.err
+	case "runner.chat.serves":
+		return map[string]any{"serves": p["instance"] == b.instance}, b.err
+	}
+	return b.fakeRunners.Call(node, method, p)
+}
+
+func (b *bound) Quick(node, method string, p map[string]any) (map[string]any, error) {
+	return b.Call(node, method, p)
+}
+
+func (b *bound) Stream(node, method string, p map[string]any, on func(map[string]any), ended func()) (map[string]any, string, func(), error) {
+	reply, id, stop, err := b.fakeRunners.Stream(node, method, p, on, ended)
+	if reply != nil {
+		reply["instance"] = b.instance
+	}
+	return reply, id, stop, err
+}
+
+// Over the relay a bound write says written, replaced or not known as its runner does; only a runner that is linked and answers
+// proves a holder gone; and an attached reader is told the instance before any record.
+func TestInstanceRequestsOverTheRelay(t *testing.T) {
+	f, m, sock := relayed(t)
+	b := &bound{fakeRunners: f, instance: "one", result: map[string]any{"accepted": true}}
+	m.mu.Lock()
+	m.Runners = b
+	m.mu.Unlock()
+	if got, err := holder.Identify(sock); got != "one" || err != nil {
+		t.Fatalf("identified %q %v", got, err)
+	}
+	rd, err := holder.Attach(context.Background(), sock, 0)
+	if err != nil || rd.Instance() != "one" {
+		t.Fatalf("attached %v %v", rd, err)
+	}
+	if rec, err := rd.Next(); err != nil || rec.Seq != 1 {
+		t.Fatalf("read %+v %v", rec, err)
+	}
+	rd.Close()
+
+	write := func() error { return holder.WriteTo(sock, "one", []byte(`{}`)) }
+	if err := write(); err != nil {
+		t.Fatal(err)
+	}
+	b.result = map[string]any{"accepted": false, "replaced": true, "error": "replaced"}
+	if err := write(); !errors.Is(err, holder.ErrReplaced) {
+		t.Fatalf("replaced: %v", err)
+	}
+	b.err = errors.New("runner.chat.write_bound: no answer in 30s")
+	if err := write(); !errors.Is(err, holder.ErrUnsettled) {
+		t.Fatalf("a lost answer: %v", err)
+	}
+	b.err = rpc.BadRequestError("no such method", "method", rpc.NoSuchMethod)
+	if err := write(); err == nil || errors.Is(err, holder.ErrUnsettled) {
+		t.Fatalf("an old runner: %v", err)
+	}
+	b.err = nil
+
+	if serves, err := Serves(b, "n1", "one"); !serves || err != nil {
+		t.Fatalf("serves %v %v", serves, err)
+	}
+	if serves, err := Serves(b, "n1", "two"); serves || err != nil {
+		t.Fatalf("serves another %v %v", serves, err)
+	}
+	f.drop()
+	if _, err := Serves(b, "n1", "one"); err == nil {
+		t.Fatal("a disconnected runner said something of its holder")
+	}
+	if err := write(); err == nil || errors.Is(err, holder.ErrUnsettled) {
+		t.Fatalf("a write never sent: %v", err)
+	}
+	if _, err := holder.Attach(context.Background(), sock, 0); err == nil {
+		t.Fatal("attached with the runner away")
+	}
+}
+
+// A reader that comes back to a runner whose holder is another instance ends, and is given none of the new one's records.
+func TestAnotherInstanceEndsTheReader(t *testing.T) {
+	f, _, sock := relayed(t)
+	f.mu.Lock()
+	f.recs = []holder.Record{{Seq: 1, ID: "one", Line: []byte(`{}`)}}
+	f.mu.Unlock()
+	rd, err := holder.Open(context.Background(), sock, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rd.Close()
+	if _, err := rd.Next(); err != nil {
+		t.Fatal(err)
+	}
+	f.drop()
+	f.mu.Lock()
+	f.recs, f.linked = []holder.Record{{Seq: 2, ID: "two", Line: []byte(`{}`)}}, true
+	f.mu.Unlock()
+	if rec, err := rd.Next(); err == nil {
+		t.Fatalf("given %+v of another instance", rec)
+	}
+}

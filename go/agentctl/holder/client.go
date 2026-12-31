@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"time"
 )
@@ -57,34 +58,43 @@ func (r *Reader) Close() error { return r.c.Close() }
 // Write gives the CLI one line on its stdin.
 func Write(socket string, line []byte) error {
 	s := string(line)
-	return ask(socket, Request{Write: &s})
+	_, err := ask(socket, Request{Write: &s})
+	return err
 }
 
 // CloseInput ends the CLI's stdin: it finishes its turn and exits.
-func CloseInput(socket string) error { return ask(socket, Request{Close: true}) }
+func CloseInput(socket string) error {
+	_, err := ask(socket, Request{Close: true})
+	return err
+}
 
-func ask(socket string, req Request) error {
+// ask sends one request and takes its reply. Once the request is sent, a reply that does not come is ErrUnsettled.
+func ask(socket string, req Request) (Reply, error) {
+	var rep Reply
 	c, err := net.DialTimeout("unix", socket, 5*time.Second)
 	if err != nil {
-		return err
+		return rep, err
 	}
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-	if err := send(c, req); err != nil {
-		return err
+	if err := send(c, req); err != nil { // a holder acts on a whole line only
+		return rep, err
 	}
 	line, err := bufio.NewReader(c).ReadBytes('\n')
-	if err != nil {
-		return err
+	if err == nil {
+		err = json.Unmarshal(line, &rep)
 	}
-	var rep Reply
-	if err := json.Unmarshal(line, &rep); err != nil {
-		return err
+	switch {
+	case err != nil:
+		return rep, fmt.Errorf("%w: %w", ErrUnsettled, err)
+	case rep.Replaced:
+		return rep, ErrReplaced
+	case rep.Unsettled:
+		return rep, fmt.Errorf("%w: %s", ErrUnsettled, rep.Err)
+	case rep.Err != "":
+		return rep, errors.New(rep.Err)
 	}
-	if rep.Err != "" {
-		return errors.New(rep.Err)
-	}
-	return nil
+	return rep, nil
 }
 
 func send(c net.Conn, req Request) error {

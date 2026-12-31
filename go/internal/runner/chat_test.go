@@ -114,3 +114,87 @@ func TestAChatRecordPastTheLinkMessageGoesUpAsAGap(t *testing.T) {
 		t.Fatalf("records %+v", recs)
 	}
 }
+
+// A bound line says what became of it, is written once to its instance, and is not taken for written by the next holder at the
+// name; the runner says which instances it still has, and tells the instance with a stream.
+func TestABoundChatLineIsForItsInstance(t *testing.T) {
+	home, err := os.MkdirTemp("", "rc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	sock := paths.ChatSocket(home, "bob")
+	if err := os.MkdirAll(filepath.Dir(sock), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	start := func() (instance string, stop func()) {
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_, _ = holder.Run(ctx, holder.Config{Argv: []string{"/bin/cat"}, Socket: sock, Linger: 10 * time.Millisecond})
+		}()
+		stop = func() { cancel(); <-done }
+		t.Cleanup(stop)
+		for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			if got, err := holder.Identify(sock); err == nil {
+				return got, stop
+			}
+			if time.Now().After(end) {
+				t.Fatal("no holder")
+			}
+		}
+	}
+	r := &Runner{cfg: Config{Home: home, Log: func(string, ...any) {}}}
+	name := filepath.Base(sock)
+	ask := func(method func(map[string]any) (any, error), p map[string]any) map[string]any {
+		t.Helper()
+		got, err := method(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	first, stop := start()
+	line := map[string]any{"holder": name, "instance": first, "line": `{"n":1}`}
+	if got := ask(r.chatIdentify, map[string]any{"holder": name}); got["instance"] != first {
+		t.Fatalf("identified %v", got)
+	}
+	read := func(p map[string]any) (any, error) {
+		return r.chatRead(p, func(string, map[string]any) bool { return true })
+	}
+	if got := ask(read, map[string]any{"stream": "s1", "holder": name}); got["instance"] != first {
+		t.Fatalf("read %v", got)
+	}
+	r.chatDetachAll()
+	if got := ask(r.chatWriteBound, line); got["accepted"] != true {
+		t.Fatalf("written %v", got)
+	}
+	if got := ask(r.chatServes, map[string]any{"instance": first}); got["serves"] != true {
+		t.Fatalf("serves %v", got)
+	}
+	stop()
+	second, _ := start()
+	if got := ask(r.chatServes, map[string]any{"instance": first}); got["serves"] != false {
+		t.Fatalf("a replaced holder: %v", got)
+	}
+	if got := ask(r.chatWriteBound, line); got["accepted"] != true { // the first one took it: the repeat says so still
+		t.Fatalf("a repeat %v", got)
+	}
+	line["line"] = `{"n":2}`
+	if got := ask(r.chatWriteBound, line); got["accepted"] != false || got["replaced"] != true || got["unsettled"] != false {
+		t.Fatalf("for a replaced holder %v", got)
+	}
+	line["instance"], line["line"] = second, `{"n":1}`
+	if got := ask(r.chatWriteBound, line); got["accepted"] != true {
+		t.Fatalf("the same line for the new one %v", got)
+	}
+	rd, err := holder.Attach(context.Background(), sock, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rd.Close()
+	if rec, err := rd.Next(); err != nil || string(rec.Line) != `{"n":1}` {
+		t.Fatalf("the new holder got %s %v", rec.Line, err)
+	}
+}

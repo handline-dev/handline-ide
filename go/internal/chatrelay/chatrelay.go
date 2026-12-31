@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/holder"
@@ -264,31 +263,38 @@ func (r *relay) client(c net.Conn) {
 	}
 	switch {
 	case req.Read != nil:
-		r.read(c, br, *req.Read)
+		r.read(c, br, *req.Read, plainRead)
+	case req.Attach != nil:
+		r.read(c, br, *req.Attach, attachedRead)
 	case req.Write != nil:
-		_, err := r.m.Runners.Call(r.node, "runner.chat.write", map[string]any{"holder": r.name, "line": *req.Write})
-		answer(c, err)
+		answer(c, r.tell("runner.chat.write", map[string]any{"holder": r.name, "line": *req.Write}))
 	case req.Close:
-		_, err := r.m.Runners.Call(r.node, "runner.chat.close", map[string]any{"holder": r.name})
-		answer(c, err)
+		answer(c, r.tell("runner.chat.close", map[string]any{"holder": r.name}))
+	case req.Identify:
+		answer(c, r.identify())
+	case req.Bound != nil:
+		answer(c, r.writeBound(*req.Bound))
 	default:
 		c.Close()
 	}
 }
 
-func answer(c net.Conn, err error) {
+func answer(c net.Conn, rep holder.Reply) {
 	defer c.Close()
-	var rep holder.Reply
-	if err != nil {
-		rep.Err = err.Error()
-	}
 	b, _ := json.Marshal(rep)
 	_, _ = c.Write(append(b, '\n'))
 }
 
+// Whether a reader is told the instance before its records.
+const (
+	plainRead    = false
+	attachedRead = true
+)
+
 // read serves the holder's records after from to c, reading them from the runner, until c or the relay ends. A new reader takes the
-// place of the one before. A link that ends is read again from the last record c was given.
-func (r *relay) read(c net.Conn, br *bufio.Reader, from int64) {
+// place of the one before. A link that ends is read again from the last record c was given. With attach, c is told the holder's
+// instance before any record, or ends when the runner cannot say it now.
+func (r *relay) read(c net.Conn, br *bufio.Reader, from int64, attach bool) {
 	r.mu.Lock()
 	if r.reader != nil {
 		r.reader.Close()
@@ -299,55 +305,13 @@ func (r *relay) read(c net.Conn, br *bufio.Reader, from int64) {
 	over := make(chan struct{})
 	defer close(over)
 	q := &queue{wake: make(chan struct{}, 1)}
-	var streamMu sync.Mutex
-	stream := ""
+	a := &acks{r: r, now: make(chan struct{}, 1)}
 	gone := make(chan struct{})
-	var acked atomic.Int64
-	ackNow := make(chan struct{}, 1)
-	go func() { // acks from c: the last one goes to the stream read now, one call at a time
-		defer close(gone)
-		for {
-			line, err := br.ReadBytes('\n')
-			if err != nil {
-				c.Close()
-				return
-			}
-			var req holder.Request
-			if json.Unmarshal(line, &req) != nil || req.Ack <= acked.Load() {
-				continue
-			}
-			acked.Store(req.Ack)
-			select {
-			case ackNow <- struct{}{}:
-			default:
-			}
-		}
-	}()
-	var ackMu sync.Mutex
-	var told int64
-	ack := func(id string) { // the last ack c sent, to stream id, once
-		ackMu.Lock()
-		defer ackMu.Unlock()
-		if n := acked.Load(); id != "" && n > told {
-			if _, err := r.m.Runners.Call(r.node, "runner.chat.ack", map[string]any{"stream": id, "seq": n}); err == nil {
-				told = n
-			}
-		}
+	go a.take(c, br, gone)
+	go a.forward(over)
+	if !attach {
+		go q.drain(c, over)
 	}
-	go func() {
-		for {
-			select {
-			case <-ackNow:
-			case <-over:
-				return
-			}
-			streamMu.Lock()
-			id := stream
-			streamMu.Unlock()
-			ack(id)
-		}
-	}()
-	go q.drain(c, over)
 	sent := from
 	var pid int64 // the runner holder's process: another one at its name is a new holder, whose records start over
 	for {
@@ -363,24 +327,31 @@ func (r *relay) read(c net.Conn, br *bufio.Reader, from int64) {
 			if json.Unmarshal([]byte(s), &rec) != nil {
 				return
 			}
+			if !q.is(rec.ID) {
+				c.Close() // another instance's records are never given: this reader's holder is gone
+				return
+			}
 			q.push(rec)
 		}
 		reply, id, stop, err := r.m.Runners.Stream(r.node, "runner.chat.read", map[string]any{"holder": r.name, "from": q.last(sent)}, on,
 			func() { endOnce.Do(func() { close(ended) }) })
 		if err == nil {
-			if got := asInt(reply["pid"]); pid != 0 && got != pid {
+			instance, _ := reply["instance"].(string)
+			got := asInt(reply["pid"])
+			if !q.is(instance) || pid != 0 && got != pid || attach && instance == "" {
 				stop()
 				return // c ends, as a holder's reader does when its holder goes
-			} else if pid == 0 {
-				pid = got
 			}
-			streamMu.Lock()
-			stream = id
-			streamMu.Unlock()
-			select { // an ack c sent while no stream was read goes now
-			case ackNow <- struct{}{}:
-			default:
+			pid = got
+			if attach {
+				attach = false
+				if _, err := c.Write(holder.Hello(instance)); err != nil {
+					stop()
+					return
+				}
+				go q.drain(c, over)
 			}
+			a.on(id)
 			select {
 			case <-ended:
 			case <-gone:
@@ -388,13 +359,14 @@ func (r *relay) read(c net.Conn, br *bufio.Reader, from int64) {
 			}
 			select {
 			case <-gone: // the reader's last ack (an exit's) goes before the stream ends, so the holder can end
-				ack(id)
+				a.tell(id)
 			default:
 			}
 			stop()
-			streamMu.Lock()
-			stream = ""
-			streamMu.Unlock()
+			a.on("")
+		}
+		if attach {
+			return
 		}
 		select {
 		case <-gone:
@@ -404,60 +376,6 @@ func (r *relay) read(c net.Conn, br *bufio.Reader, from int64) {
 		case <-time.After(r.m.retry()):
 		}
 		sent = q.last(sent)
-	}
-}
-
-// queue is the records on their way to the reader, kept off the link's loop: a slow reader never holds the link up. Only a record past
-// the last one given goes, so a record read again after the link came back is not given twice.
-type queue struct {
-	mu   sync.Mutex
-	recs []holder.Record
-	max  int64 // the last record's seq queued
-	wake chan struct{}
-}
-
-func (q *queue) push(rec holder.Record) {
-	q.mu.Lock()
-	if rec.Seq <= q.max && rec.Holder != "gap" {
-		q.mu.Unlock()
-		return
-	}
-	q.max = max(q.max, rec.Seq)
-	q.recs = append(q.recs, rec)
-	q.mu.Unlock()
-	select {
-	case q.wake <- struct{}{}:
-	default:
-	}
-}
-
-// last is the last record queued, or from when none was.
-func (q *queue) last(from int64) int64 {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if q.max == 0 {
-		q.max = from
-	}
-	return q.max
-}
-
-func (q *queue) drain(c net.Conn, done <-chan struct{}) {
-	for {
-		select {
-		case <-q.wake:
-		case <-done:
-			return
-		}
-		q.mu.Lock()
-		out := q.recs
-		q.recs = nil
-		q.mu.Unlock()
-		for _, rec := range out {
-			b, _ := json.Marshal(rec)
-			if _, err := c.Write(append(b, '\n')); err != nil {
-				return
-			}
-		}
 	}
 }
 
