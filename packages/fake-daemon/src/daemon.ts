@@ -339,7 +339,7 @@ export class FakeDaemon {
       body = failBody(e);
     }
     this.reply(c, id, body);
-    if (method === 'subscribe' && !body.error && params.resume !== 'latest') replayEvents(this, c, params.since as number | undefined);
+    if (method === 'subscribe' && !body.error && params.resume !== 'latest') replayEvents(this, c, params);
     tellPhones(this); // a hello, a pairing and a changed setting are all calls
   }
 

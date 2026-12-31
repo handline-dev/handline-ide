@@ -108,10 +108,12 @@ export function deliverEvent(d: FakeDaemon, conn: Conn, event: Event): void {
   if (visible) d.notify(conn, 'event', visible);
 }
 
-/** Sends the events after `since` again; they follow the subscribe reply, never precede it. */
-export function replayEvents(d: FakeDaemon, c: Conn, since: number | undefined): void {
+/** Sends the events after `since` again; they follow the subscribe reply, never precede it. As the daemon does, a subscribe
+ * naming an agent is replayed, and counted, that agent's events and those of no agent. */
+export function replayEvents(d: FakeDaemon, c: Conn, params: Record<string, unknown>): void {
+  const { since, agent } = params as { since?: number; agent?: string };
   if (since === undefined) return;
-  const missed = d.log.after(since);
+  const missed = d.log.after(since, (e) => !!c.topics?.has(e.topic) && (!agent || e.agent === null || e.agent === agent));
   if (!missed) d.notify(c, 'gap', { reason: 'retention', cursor: d.log.head } satisfies Notifications['gap']);
   else for (const e of missed) deliverEvent(d, c, e);
 }

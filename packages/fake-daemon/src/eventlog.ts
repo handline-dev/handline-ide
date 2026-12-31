@@ -1,6 +1,9 @@
 // The fake daemon's event log: the retained events with their cursors, and what a subscriber resuming from a cursor is owed.
 import type { Event as WireEvent } from '@handline/contract';
 
+/** The most events a resume is replayed, as the daemon's: one more is a gap. */
+const REPLAY_MAX = 500;
+
 export class EventLog {
   /** The cursor of the newest event. */
   head = 0;
@@ -21,8 +24,11 @@ export class EventLog {
     return kept;
   }
 
-  /** The events after `since`, or null when retention dropped some of them (the subscriber is told of a gap). */
-  after(since: number): WireEvent[] | null {
-    return since < this.floor ? null : this.events.filter((e) => e.cursor > since);
+  /** The wanted events after `since`, or null (the subscriber is told of a gap) when retention dropped some events after it or
+   * more than REPLAY_MAX are wanted. */
+  after(since: number, wanted: (e: WireEvent) => boolean = () => true): WireEvent[] | null {
+    if (since < this.floor) return null;
+    const missed = this.events.filter((e) => e.cursor > since && wanted(e));
+    return missed.length > REPLAY_MAX ? null : missed;
   }
 }
