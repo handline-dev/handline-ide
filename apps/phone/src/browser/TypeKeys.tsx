@@ -8,10 +8,6 @@ import { useTheme } from '#src/ui/theme.ts';
 /** The look of a round button on the black ground beside a held device. */
 export const BESIDE = { size: 44, ground: '#2a2a2d', ink: '#ffffff' };
 
-/** How long after a press its button may still be redrawn (ms). A redraw as the keyboard starts makes the room above it (KeyboardRoom)
- *  jump instead of moving with it. */
-const PRESS_DRAWN = 150;
-
 const key = (name: string): ScreenInput[] => [
   { kind: 'key', action: 'down', key: name, code: name },
   { kind: 'key', action: 'up', key: name, code: name },
@@ -22,7 +18,7 @@ const key = (name: string): ScreenInput[] => [
 export function TypeKeys({ send, beside = false }: { send: (event: ScreenInput) => void; beside?: boolean }) {
   const theme = useTheme();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const flip = () => setTimeout(() => (input.current?.isFocused() ? input.current.blur() : input.current?.focus()), PRESS_DRAWN);
+  const flip = () => (input.current?.isFocused() ? input.current.blur() : input.current?.focus());
   return (
     <>
       <TextInput

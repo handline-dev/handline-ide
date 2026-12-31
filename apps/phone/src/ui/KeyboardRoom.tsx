@@ -12,8 +12,8 @@ interface Props {
   on?: boolean;
 }
 
-/** A view that ends at the screen's bottom, with room under its content for the keyboard. The room is changed on the UI thread as the
- *  keyboard starts, which moves the content with the keyboard's own animation and under the finger that pulls it down. */
+/** Ends at the screen's bottom with room for the keyboard, changed on the UI thread so it moves with the keyboard. package.json keeps
+ *  Reanimated from holding that change back during a redraw, so a redraw can wait behind animations: keep none endless. */
 export function KeyboardRoom({ children, style, rest = 0, on = true }: Props) {
   const { height: up } = useReanimatedKeyboardAnimation(); // 0, and below it while the keyboard is up
   const room = useAnimatedStyle(() => ({ paddingBottom: on ? Math.max(rest, -up.value) : rest }), [rest, on]);

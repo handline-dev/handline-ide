@@ -10,6 +10,11 @@
     "#test/*": "./test/*",
     "#link": "./modules/handline-link/index.ts"
   },
+  "reanimated": {
+    "staticFeatureFlags": {
+      "DISABLE_COMMIT_PAUSING_MECHANISM": true
+    }
+  },
   "scripts": {
     "start": "node pictures.mjs && expo start",
     "go": "bash build-go.sh",
