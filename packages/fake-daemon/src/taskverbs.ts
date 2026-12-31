@@ -195,11 +195,6 @@ export class TaskVerbs extends TaskComments {
     if (bad) throw new TaskFailure('refused', `task ${bad.id} is ${bad.state}, not ${from.join(' or ')}`);
     for (const t of rows) this.change(t, { state: to, turns: [], acting: t.to }); // a draft is nobody's turn; Run answers its opener's question
   }
-  discard(p: Record<string, unknown>): void {
-    const t = this.find(p.task);
-    if (t.state === 'done' || t.state === 'discarded') throw new TaskFailure('refused', `task ${t.id} is ${t.state}`);
-    this.discardMany([{ task: t.id, reason: p.reason }]);
-  }
   discardMany(items: { task: unknown; reason: unknown }[]): void {
     const dropped = items.map(({ task, reason }) => ({ row: this.find(task), reason: String(reason ?? '').trim() || 'Discarded' }));
     for (const { row, reason } of dropped) {

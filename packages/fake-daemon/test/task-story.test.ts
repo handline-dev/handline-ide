@@ -71,7 +71,7 @@ test('a reopened child opens a done story, and a discarded story takes no work',
   await b.done(b.story);
   await b.agent.call('task.reopen', { task: work, request_id: 'o' });
   assert.deepEqual((await b.get(b.story)).blocked_by, [work]);
-  await b.agent.call('task.discard', { task: b.story, reason: 'no', request_id: 'x' });
+  await b.s.client.call('task.discard', { task: b.story, confirm_request_work: true, request_id: 'x' });
   assert.equal(code(await b.open({ request: b.story }).catch((e) => e)), 'refused');
   b.close();
 });

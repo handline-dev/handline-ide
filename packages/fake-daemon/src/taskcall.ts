@@ -1,6 +1,6 @@
 // The fake daemon's task methods: which ones it serves and how one call is answered by the store.
 import { Failure, invalidParams, refused, storeFailure } from '#src/errors.ts';
-import { discardAll } from '#src/discardbatch.ts';
+import { discardAll, discardOne } from '#src/discardbatch.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { timeOf } from '#src/history.ts';
 import { changesOf, fileOf } from '#src/taskchanges.ts';
@@ -119,8 +119,8 @@ export function taskCall({ tasks, method, p, person, agent, script, callerNode, 
       case 'task.done':
         return ok(tasks.done(p, { agent, person }));
       case 'task.discard':
-        if (Array.isArray(p.tasks)) discardAll(tasks, p);
-        else tasks.discard(p);
+        if (Array.isArray(p.tasks)) discardAll(tasks, p, agent);
+        else discardOne(tasks, p, agent);
         return ok('Task discarded.');
       case 'task.comment.add': {
         if (typeof p.done === 'string' && p.done.trim() && (p.turn === undefined || p.turn === 'human'))
