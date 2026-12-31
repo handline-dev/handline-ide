@@ -116,12 +116,20 @@ func (t *Tick) sayOnce(key, why string) {
 	}
 }
 
-// QueuedOrIdle writes QUEUED when something has not reached the agent yet, IDLE otherwise - and returns which. Shared by every writer of a
-// due wake_at, so QUEUED stays a claim about the queue everywhere.
+// QueuedOrIdle writes QUEUED when an agent with no open session has something that has not reached it, IDLE otherwise - and returns which.
+// Shared by every writer of a due wake_at: QUEUED is waiting to start, which an open session never is.
 func QueuedOrIdle(q db.Q, agent, when string) (string, error) {
 	n, err := db.UnreachedCount(q, agent)
 	if err != nil {
 		return "", err
+	}
+	row, err := db.GetAgentState(q, agent)
+	if err != nil {
+		return "", err
+	}
+	_, open := row.Session()
+	if open {
+		return states.Idle, db.SetAgentState(q, agent, states.Idle, 0, when)
 	}
 	if n > 0 {
 		return states.Queued, db.SetAgentState(q, agent, states.Queued, 0, when)

@@ -156,6 +156,20 @@ func TestQueuedOrIdle(t *testing.T) {
 	}
 }
 
+// An open session is never waiting to start: a wake_at reached while it runs leaves it idle, whatever is queued for it.
+func TestQueuedOrIdleWithASessionOpen(t *testing.T) {
+	q := openDB(t)
+	if err := db.SetTerminal(q, "a", "%1", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddRequest(q, db.NewRequest{Requester: "b", Target: "a", Body: "look"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := QueuedOrIdle(q, "a", "wake_at reached"); err != nil || got != states.Idle {
+		t.Fatalf("%q %v", got, err)
+	}
+}
+
 func TestStuckWaitsEmpty(t *testing.T) {
 	q := openDB(t)
 	got, err := StuckWaits(q)
