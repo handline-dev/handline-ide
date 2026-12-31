@@ -3646,7 +3646,7 @@
        "additionalProperties": {
         "type": "object"
        },
-       "description": "Each shared device's approval record by node, as node.heartbeat's answer carries it, read once the writes under way have finished: the runner keeps it before it takes over. Absent from an older main computer, and the runner keeps what its last heartbeat told."
+       "description": "Each shared device's approval record by node, as node.heartbeat's answer carries it, read once the writes under way have finished: the runner keeps it before it takes over."
       }
      },
      "required": [

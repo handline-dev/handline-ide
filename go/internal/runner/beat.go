@@ -152,14 +152,11 @@ func (r *Runner) keepApprovals(raw any) {
 	}
 }
 
-// keepHandover keeps what the handover's answer told of each device's Share: an approval given since the last heartbeat. A master
-// too old to say leaves what that heartbeat told.
+// keepHandover keeps what the handover's answer told of each device's Share: an approval given since the last heartbeat.
 func (r *Runner) keepHandover(got map[string]any) {
-	if raw, ok := got["share_approvals"]; ok {
-		r.beatMu.Lock() // after a heartbeat under way, whose list may be from before the approval
-		defer r.beatMu.Unlock()
-		r.keepApprovals(raw)
-	}
+	r.beatMu.Lock() // after a heartbeat under way, whose list may be from before the approval
+	defer r.beatMu.Unlock()
+	r.keepApprovals(got["share_approvals"])
 }
 
 // forgetJobs drops the jobs recorded here for each agent a heartbeat's answer named as gone, so they stop proving to be it.
