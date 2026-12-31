@@ -1,6 +1,6 @@
 // An office's menu, from its name in the town's bar: the offices, each with its agents, the one shown checked and another gone to when
-// picked; then arranging the office (Arrange.tsx), its history (OfficeHistory.tsx), its name and its Settings, in a town window, and
-// arranging the city. The same actions open on a right-click of its building or its floor (OfficeItems).
+// picked; then arranging the office (Arrange.tsx), its history (OfficeHistory.tsx), its name and its Settings, in a town window. The same
+// actions open on a right-click of its floor, and of its building, where arranging the city follows them (OfficeItems).
 import { Building2, ChevronDown, DoorOpen, History, Move, Pencil, Pin, Settings, Sofa } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useCluster } from '#src/connection/clusters.tsx';

@@ -212,10 +212,6 @@ export function TownTab() {
     setTouring(false);
     setPicked(null);
   };
-  const arrangeCity = () => {
-    backToTown();
-    setArranging(true);
-  };
   const arrangeOffice = (key: string) => {
     enter(key);
     setToArrange(key);
@@ -270,7 +266,6 @@ export function TownTab() {
                               offices={officesFrom(house.key)}
                               arrange={toArrange === house.key}
                               onArranging={() => setToArrange(null)}
-                              onArrangeCity={arrangeCity}
                               onShown={() => setEntering(null)}
                             />
                           )}

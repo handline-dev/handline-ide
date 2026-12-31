@@ -83,8 +83,6 @@ type Props = {
   /** Gone in to arrange it: arranging opens once the office is read, for one its rules let; `onArranging` hears that it was settled. */
   arrange?: boolean;
   onArranging?: () => void;
-  /** Arranges the city's buildings. */
-  onArrangeCity?: () => void;
 };
 
 export function Inside(props: Props) {
@@ -129,7 +127,6 @@ export function Inside(props: Props) {
     onHang: here.open,
     onArrange: held?.may.arrange && held.layout ? () => setArranging(true) : undefined,
     onHistory: held ? () => setHistory(true) : undefined,
-    onArrangeCity: props.onArrangeCity,
   };
   useArrangeAsked({ asked: !!props.arrange, held, open: actions.onArrange, onSettled: props.onArranging });
   const fit = () => arranging && setPicked(true);

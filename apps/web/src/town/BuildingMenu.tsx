@@ -1,5 +1,5 @@
 // A building's right-click in the city: into its office, its workspace page, its agents (each to its chat), a new one, and what its
-// office's name menu holds (RoomMenu.tsx). Another cluster's building only opens.
+// office's name menu holds (RoomMenu.tsx), then arranging the city. Another cluster's building only opens.
 import { inSavedOrder } from '@handline/app-core/shared';
 import { markActOf } from '#src/layout/agentList.ts';
 import type { ReactNode } from 'react';
