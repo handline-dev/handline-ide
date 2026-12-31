@@ -105,9 +105,8 @@ func TestPolicyUsesTheCurrentHolderAndTheTakersMachineAccess(t *testing.T) {
 			return nodes.Share{Mode: config.ShareTeam, Person: "p1"}, nil
 		}, Takes: func(string) hold.Reason { return hold.Reason{} }}
 	in := Request{Task: 1, Person: "p2", From: "old", To: "shared"}
-	if _, err := p.Prepare(in); err == nil {
-		t.Fatal("another person moved an online task")
-	}
+	_, err = p.Prepare(in)
+	assertMoveRefusal(t, err, "Change device can move another person's task only when its device is offline.")
 	offline = true
 	plan, err := p.Prepare(in)
 	if err != nil || plan.Move.To != "shared" || !plan.SourceOffline {

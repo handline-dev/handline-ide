@@ -176,6 +176,12 @@ test("another person's take over of an offline machine's task hands it to their 
   assert.equal(places.can_move, true);
   assert.equal(places.places.find((place) => place.node === 'n-gone')?.shared, false);
   assert.ok(places.shared);
+  daemon.tasks.place(TASK, 'm-fake');
+  await assert.rejects(
+    client.call('task.move', { task: TASK, from: 'm-fake', to: 'shared', request_id: 'online' }),
+    (error: RpcError) => error.message === "Change device can move another person's task only when its device is offline.",
+  );
+  daemon.tasks.place(TASK, 'n-gone');
   await client.call('task.move', { task: TASK, from: 'n-gone', to: 'shared', request_id: 'r1' });
   await until(() => daemon.tasks.deviceMoves.last(TASK)?.state !== 'running');
   const moved = await client.call('task.get', { task: TASK });

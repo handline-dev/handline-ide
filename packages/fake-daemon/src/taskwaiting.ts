@@ -44,7 +44,7 @@ export function moveSource(call: MoveCall, t: Row, from: string): MoveSource {
   if ((tasks.deviceOn(t) ?? '') !== from || (!waiting && !from)) throw state('The task moved already.');
   const side = from ? admin.moveSide(from) : undefined;
   const offline = !!from && (!side || side.offline);
-  if (!offline && !own) throw state('Take over is for a task whose device is offline.');
+  if (!offline && !own) throw state("Change device can move another person's task only when its device is offline.");
   return { agent, waiting, waitingCurrent: waiting && current, offline };
 }
 
