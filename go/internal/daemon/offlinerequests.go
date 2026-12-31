@@ -41,7 +41,7 @@ func (d *Daemon) offlineDevices(q *sql.DB, person string) ([]map[string]any, err
 				continue
 			}
 			for _, place := range places.Places {
-				if place.Node != node.Node {
+				if place.Node != node.Node && place.UnavailableReason == nil {
 					movable = append(movable, map[string]any{"task": id, "from": node.Node})
 					break
 				}

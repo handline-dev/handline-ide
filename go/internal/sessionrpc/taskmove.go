@@ -31,10 +31,13 @@ func (e *Env) taskMove(c *rpc.Conn, params map[string]any) (any, error) {
 	if !ok || task <= 0 {
 		return nil, rpc.BadParam("task is a task number", "task")
 	}
-	from, _ := params["from"].(string)
+	from, ok := params["from"].(string)
+	if !ok {
+		return nil, rpc.BadParam("from is a machine or an empty string", "from")
+	}
 	to, _ := params["to"].(string)
-	if strings.TrimSpace(from) == "" || strings.TrimSpace(to) == "" {
-		return nil, rpc.BadParam("from and to name the machines", "to")
+	if strings.TrimSpace(to) == "" {
+		return nil, rpc.BadParam("to names the machine", "to")
 	}
 	requestID, _ := params["request_id"].(string)
 	if strings.TrimSpace(requestID) == "" {

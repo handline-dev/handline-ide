@@ -27,7 +27,7 @@ export function offlineRequests(d: ModuleHost, person: string): Pending[] {
     const movable = tasks.all().filter((t) => {
       if (t.device !== node || t.state === 'done' || t.state === 'discarded') return false;
       const { can_move, places } = taskPlaces({ ...call, p: { task: t.id } });
-      return can_move && places.some((p) => p.node !== node);
+      return can_move && places.some((p) => p.node !== node && p.unavailable_reason == null);
     });
     if (!movable.length) return [];
     return [

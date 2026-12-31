@@ -40,9 +40,10 @@ func TestOfflineRequestsFollowTimeAndMovability(t *testing.T) {
 	registry.Hear("other", runner.Beat{Version: "v1"}, now)
 	allow := true
 	target := "self"
+	var unavailable *string
 	d := &Daemon{db: q, nodes: registry, cfg: Config{Session: func() *sessionrpc.Env {
 		return &sessionrpc.Env{TaskPlaces: func(id int64, person string) (taskmove.Places, error) {
-			return taskmove.Places{CanMove: allow && id == 1 && person == "p1", Places: []taskmove.Place{{Node: target}}}, nil
+			return taskmove.Places{CanMove: allow && id == 1 && person == "p1", Places: []taskmove.Place{{Node: target, UnavailableReason: unavailable}}}, nil
 		}}
 	}}}
 	read := func() []map[string]any {
@@ -76,6 +77,12 @@ func TestOfflineRequestsFollowTimeAndMovability(t *testing.T) {
 		t.Fatalf("no destination: %v", rows)
 	}
 	target = "self"
+	reason := "Offline"
+	unavailable = &reason
+	if rows := read(); len(rows) != 0 {
+		t.Fatalf("unavailable destination: %v", rows)
+	}
+	unavailable = nil
 	registry.Hear("other", runner.Beat{Version: "v1"}, now)
 	if rows := read(); len(rows) != 0 {
 		t.Fatalf("online: %v", rows)

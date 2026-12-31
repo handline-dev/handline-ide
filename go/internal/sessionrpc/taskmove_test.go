@@ -24,6 +24,24 @@ func TestOnlyAPersonCanStartATaskMove(t *testing.T) {
 	}
 }
 
+func TestTaskMoveAcceptsAnUnplacedSource(t *testing.T) {
+	r := newRig(t)
+	var got taskmove.Request
+	r.e.StartTaskMove = func(in taskmove.Request) (actions.Row, error) {
+		got = in
+		return actions.Row{ID: 7, Kind: actions.KindTaskMove, State: actions.Running}, nil
+	}
+	answer := result(t, r.dial(false).call("task.move", map[string]any{"task": 1, "from": "", "to": "shared", "request_id": "one"}))
+	if answer["accepted"] != true || got.From != "" || got.To != "shared" {
+		t.Fatalf("answer %v, request %+v", answer, got)
+	}
+	for _, from := range []any{nil, 42} {
+		if call := r.dial(false).call("task.move", map[string]any{"task": 1, "from": from, "to": "shared", "request_id": "two"}); call["error"] == nil {
+			t.Fatalf("invalid source accepted: %v", call)
+		}
+	}
+}
+
 func TestTaskPlacesPassesTheTaskAndReaderToTheMovePolicy(t *testing.T) {
 	r := newRig(t)
 	var task int64
