@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -31,12 +32,22 @@ const (
 
 // script is the fake CLI. $1 is the launch prompt, which it takes as a first message. It keeps a session record, as Claude Code does,
 // in the config dir's sessions folder: the daemon takes a terminal agent's session to run only from that file (its directory, a live
-// process, and the status idle or busy around a turn).
-const script = `d="${HANDLINE_FAKE_CONFIG_DIR:-.}/sessions"; mkdir -p "$d"
-rec() { printf '{"cwd":"%s","sessionId":"fake-%s","status":"%s","updatedAt":%s000}' "$PWD" "$$" "$1" "$(date +%s)" > "$d/$$.json.tmp" && mv "$d/$$.json.tmp" "$d/$$.json"; }
-turn() { rec busy; printf 'fake working: %s\n' "$1"; case "$1" in "work "*) sleep "${1#work }";; "sh "*) out=$(sh -c "${1#sh }" 2>&1 </dev/null); rc=$?; printf '%s\nfake exit: %s\n' "$out" "$rc";; esac; printf 'fake reply: %s\n' "$1"; rec idle; }
+// process, and the status idle or busy around a turn). "--resume <session>" before the prompt keeps that session's id; a message the usage wall
+// refused is kept in the session's pending folder and answered first when the session is resumed.
+const script = `if [ -t 0 ]; then saved_tty=$(stty -g); stty -icanon min 1 time 0; trap 'stty "$saved_tty"' EXIT; fi
+d="${HANDLINE_FAKE_CONFIG_DIR:-.}/sessions"; mkdir -p "$d"
+s="fake-$$"; [ "$1" = "--resume" ] && [ -n "$2" ] && { s="$2"; shift 2; }
+t="$d/$$.jsonl"; : > "$t"; proof=""; q="$d/$s.pending"; mkdir -p "$q"
+if [ "${BENCH_FAKE_PROOF:-}" = 1 ]; then proof="$d/$$.proof.jsonl"; : > "$proof"; python3 -c 'import json,sys,time; print(json.dumps(dict(kind="start", session=sys.argv[1], at=time.time_ns()//1000000, tasks=sys.argv[2].split())))' "$s" "$HANDLINE_FAKE_TASKS" >> "$proof"; fi
+hook() { bin="${HANDLINE_RUNNER_HL:-$HANDLINE_BIN}"; [ -n "$bin" ] || return 0; python3 -c 'import json,sys; p=dict(session_id=sys.argv[1], transcript_path=sys.argv[2], prompt=sys.argv[3]); p.update(source="startup") if sys.argv[4] == "SessionStart" else None; p.update(error="rate_limit") if sys.argv[4] == "StopFailure" else None; p.update(reason=sys.argv[5]) if sys.argv[4] == "Stop" and sys.argv[5] else None; print(json.dumps(p))' "$s" "$t" "$2" "$1" "$3" | "$bin" hook "$1" >/dev/null; }
+rec() { printf '{"cwd":"%s","sessionId":"%s","status":"%s","updatedAt":%s000}' "$PWD" "$s" "$1" "$(date +%s)" > "$d/$$.json.tmp" && mv "$d/$$.json.tmp" "$d/$$.json"; }
+turn() { rec busy; hook UserPromptSubmit "$1"; if python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("usedPercent", 0) >= 100 else 1)' "${HANDLINE_FAKE_CONFIG_DIR:-.}/limits.json" 2>/dev/null; then printf '%s' "$1" > "$q/$(python3 -c 'import time; print(time.time_ns())')"; printf 'fake limit reached\n'; rec idle; hook StopFailure ""; return; fi; printf 'fake working: %s\n' "$1"; case "$1" in "work "*) sleep "${1#work }";; "sh "*) out=$(sh -c "${1#sh }" 2>&1 </dev/null); rc=$?; printf '%s\nfake exit: %s\n' "$out" "$rc";; esac; printf 'fake reply: %s\n' "$1"; rec idle; turn_id=""; [ -n "$proof" ] && turn_id="fake-$(python3 -c 'import uuid; print(uuid.uuid4().hex)')"; if hook Stop "" "$turn_id"; then if [ -n "$proof" ]; then python3 -c 'import hashlib,json,re,sys; words=sys.argv[2].splitlines()+re.findall(r"[A-Za-z0-9_]+", sys.argv[2]); print(json.dumps(dict(kind="completed", turn=sys.argv[1], lines=sorted(set(hashlib.sha256(word.encode()).hexdigest() for word in words)))))' "$turn_id" "$1" >> "$proof" || return; fi; printf 'fake completed: %s\n' "$1"; fi; }
 rec idle
-[ -n "$1" ] && turn "$1"
+hook SessionStart ""
+printf 'fake session: %s\n' "$s"
+printf 'fake context: %s %s %s\n' "$s" "$(python3 -c 'import time; print(time.time_ns() // 1000000)')" "$HANDLINE_FAKE_TASKS"
+for f in "$q"/*; do [ -f "$f" ] || continue; p=$(cat "$f"); rm -f "$f"; printf 'fake resumed: %s\n' "$p"; turn "$p"; done
+[ -n "$1" ] && { printf 'fake launch: %s\n' "$1"; turn "$1"; }
 printf 'fake> '
 while IFS= read -r line; do turn "$line"; printf 'fake> '; done`
 
@@ -116,7 +127,30 @@ func (Agent) TranscriptDir(string, string) (string, bool)     { return "", false
 // run can tell whether the launch handed the wall over.
 func (Agent) LaunchArgv(exe string, args agent.LaunchArgs) []string {
 	deny := "'" + strings.ReplaceAll(strings.Join(args.Hide, "\n"), "'", `'"'"'`) + "'"
-	return []string{exe, "-c", "export HANDLINE_FAKE_DENY_READ=" + deny + "\n" + script, Vendor}
+	tasks := "'" + strings.Join(contextTasks(args.Preamble), " ") + "'"
+	return []string{exe, "-c", "export HANDLINE_FAKE_DENY_READ=" + deny + " HANDLINE_FAKE_TASKS=" + tasks + "\n" + script, Vendor}
+}
+
+var taskInContext = regexp.MustCompile(`^  (T[0-9]+) (doing|queued|draft) `)
+
+func contextTasks(preamble string) []string {
+	var tasks []string
+	section := false
+	for _, line := range strings.Split(preamble, "\n") {
+		if line == "your open tasks:" {
+			section = true
+			continue
+		}
+		if section && !strings.HasPrefix(line, "  ") {
+			break
+		}
+		if section {
+			if match := taskInContext.FindStringSubmatch(line); match != nil {
+				tasks = append(tasks, match[1]+":"+match[2])
+			}
+		}
+	}
+	return tasks
 }
 
 // Screen is the fake's wording: a turn is a last line that starts with Working, and nothing on it is a dialog or a question.

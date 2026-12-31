@@ -258,7 +258,7 @@ export function benchDaemonEnv(binDir, userHome, home) {
     HANDLINE_HANDLINED: handlined, HANDLINE_HL: hl,
     HANDLINE_BENCH_NET: path.join(home, 'bench-net.json'),
     CLAUDE_CONFIG_DIR: path.join(userHome, '.claude'), CODEX_HOME: path.join(userHome, '.codex'),
-    XDG_DATA_HOME: path.join(userHome, '.local', 'share'), HANDLINE_FAKE_CONFIG_DIR: path.join(userHome, '.fake'),
+    XDG_DATA_HOME: path.join(userHome, '.local', 'share'), HANDLINE_FAKE_CONFIG_DIR: path.join(userHome, '.fake'), BENCH_FAKE_PROOF: '1',
     HANDLINE_LIVE_ACCOUNTS: '', HANDLINE_ACCOUNTS_HOME: '', HANDLINE_ACCOUNTS_LENDER: '', HANDLINE_PROMOTED_ACCOUNTS_HOME: '',
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
   };

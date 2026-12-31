@@ -3,9 +3,13 @@
 package fake
 
 import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +20,154 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	termfake "github.com/handline/handline/go/agentctl/term/fake"
 )
+
+func TestFakeReportsSessionAndTurnsThroughHooks(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "hl")
+	log := filepath.Join(dir, "hooks")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s\\n' \"$2\" >> \"$FAKE_HOOK_LOG\"\ncat >> \"$FAKE_HOOK_LOG\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	argv := append(Agent{}.LaunchArgv("/bin/sh", agent.LaunchArgs{}), "hello \"world\"")
+	command := exec.Command(argv[0], argv[1:]...)
+	command.Env = append(os.Environ(), "HANDLINE_BIN=", "HANDLINE_RUNNER_HL="+bin, "HANDLINE_FAKE_CONFIG_DIR="+dir, "BENCH_FAKE_PROOF=1", "FAKE_HOOK_LOG="+log)
+	command.Stdin = strings.NewReader("next turn\n")
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s: %v", output, err)
+	}
+	if !strings.Contains(string(output), "fake completed: next turn") {
+		t.Fatalf("completed turn missing: %s", output)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	want := []string{"SessionStart", "UserPromptSubmit", "Stop", "UserPromptSubmit", "Stop"}
+	if len(lines) != len(want)*2 {
+		t.Fatalf("hooks: %s", data)
+	}
+	var session string
+	var turns []string
+	for index, kind := range want {
+		if lines[index*2] != kind {
+			t.Fatalf("hooks: %s", data)
+		}
+		var payload struct {
+			Session string `json:"session_id"`
+			Prompt  string `json:"prompt"`
+			Source  string `json:"source"`
+			Reason  string `json:"reason"`
+		}
+		if err := json.Unmarshal([]byte(lines[index*2+1]), &payload); err != nil {
+			t.Fatal(err)
+		}
+		if index == 0 {
+			session = payload.Session
+		}
+		if session == "" || payload.Session != session {
+			t.Fatalf("session: %+v", payload)
+		}
+		if index == 0 && payload.Source != "startup" {
+			t.Fatalf("source: %+v", payload)
+		}
+		if index == 1 && payload.Prompt != `hello "world"` || index == 3 && payload.Prompt != "next turn" {
+			t.Fatalf("prompt: %+v", payload)
+		}
+		if kind == "Stop" && !strings.HasPrefix(payload.Reason, "fake-") {
+			t.Fatalf("stop has no turn ID: %+v", payload)
+		}
+		if kind == "Stop" {
+			turns = append(turns, payload.Reason)
+		}
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "sessions", "*.proof.jsonl"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("proof files %v: %v", files, err)
+	}
+	proof, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := strings.Split(strings.TrimSpace(string(proof)), "\n")
+	if len(rows) != len(turns)+1 {
+		t.Fatalf("proof: %s", proof)
+	}
+	for index, turn := range turns {
+		var completed struct{ Kind, Turn string }
+		if err := json.Unmarshal([]byte(rows[index+1]), &completed); err != nil || completed.Kind != "completed" || completed.Turn != turn {
+			t.Fatalf("proof does not name stop %s: %+v %v", turn, completed, err)
+		}
+	}
+}
+
+func TestFakeRefusesATurnAtTheUsageWall(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "hl")
+	log := filepath.Join(dir, "hooks")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s\\n' \"$2\" >> \"$FAKE_HOOK_LOG\"\ncat >> \"$FAKE_HOOK_LOG\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "limits.json"), []byte(`{"usedPercent":100}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	argv := append(Agent{}.LaunchArgv("/bin/sh", agent.LaunchArgs{}), "work on the task")
+	command := exec.Command(argv[0], argv[1:]...)
+	command.Env = append(os.Environ(), "HANDLINE_BIN=", "HANDLINE_RUNNER_HL="+bin, "HANDLINE_FAKE_CONFIG_DIR="+dir, "BENCH_FAKE_PROOF=", "FAKE_HOOK_LOG="+log)
+	output, err := command.CombinedOutput()
+	if err != nil || strings.Contains(string(output), "fake reply:") || strings.Contains(string(output), "fake completed:") {
+		t.Fatalf("refused turn: %s: %v", output, err)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil || !strings.Contains(string(data), "StopFailure\n") || !strings.Contains(string(data), `"error": "rate_limit"`) {
+		t.Fatalf("hooks: %s: %v", data, err)
+	}
+	if files, err := filepath.Glob(filepath.Join(dir, "sessions", "*.proof.jsonl")); err != nil || len(files) != 0 {
+		t.Fatalf("proof without bench opt-in: %v %v", files, err)
+	}
+}
+
+func TestFakeAcceptsALongTerminalLine(t *testing.T) {
+	probe := `import os, pty, select, signal, sys, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv('/bin/sh', ['/bin/sh', '-c', sys.argv[1], 'fake'])
+try:
+    data = b''
+    deadline = time.monotonic() + 10
+    sent = False
+    while time.monotonic() < deadline:
+        if select.select([fd], [], [], 0.2)[0]:
+            data += os.read(fd, 65536)
+        if not sent and b'fake> ' in data:
+            os.write(fd, b'x' * 1300 + b'end-marker\n')
+            sent = True
+        if b'fake reply: ' + b'x' * 1300 + b'end-marker' in data:
+            sys.exit(0)
+    sys.exit('long terminal line was not taken')
+finally:
+    os.kill(pid, signal.SIGTERM)
+    os.waitpid(pid, 0)
+`
+	command := exec.Command("python3", "-c", probe, script)
+	command.Env = append(os.Environ(), "HANDLINE_BIN=", "HANDLINE_RUNNER_HL=", "HANDLINE_FAKE_CONFIG_DIR="+t.TempDir())
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("%s: %v", output, err)
+	}
+}
+
+func TestFakeShowsTheTasksInItsLaunchContext(t *testing.T) {
+	task := "T" + "42"
+	args := agent.LaunchArgs{Preamble: "your open tasks:\n  " + task + " doing P2 - a task\nlast messages:\n  T999 queued P2 - not a task\n"} // local-ref-ok
+	argv := Agent{}.LaunchArgv("/bin/sh", args)
+	command := exec.Command(argv[0], argv[1:]...)
+	command.Env = append(os.Environ(), "HANDLINE_BIN=", "HANDLINE_RUNNER_HL=", "HANDLINE_FAKE_CONFIG_DIR="+t.TempDir())
+	output, err := command.CombinedOutput()
+	if err != nil || !strings.Contains(string(output), " "+task+":doing") || strings.Contains(string(output), "T999:queued") { // local-ref-ok
+		t.Fatalf("context: %s: %v", output, err)
+	}
+}
 
 func TestAccountFaultState(t *testing.T) {
 	dir := t.TempDir()
@@ -244,5 +396,118 @@ func TestTheFakeScreenHasNoBackgroundWork(t *testing.T) {
 	}
 	if _, known := (Screen{}).ScreenBackground(nil); known {
 		t.Fatal("an empty screen is not read")
+	}
+}
+
+func TestFakeResumesTheSessionAndAnswersTheRefusedPrompt(t *testing.T) {
+	dir := t.TempDir()
+	run := func(extra ...string) string {
+		argv := append(Agent{}.LaunchArgv("/bin/sh", agent.LaunchArgs{}), extra...)
+		command := exec.Command(argv[0], argv[1:]...)
+		command.Env = append(os.Environ(), "HANDLINE_BIN=", "HANDLINE_RUNNER_HL=", "HANDLINE_FAKE_CONFIG_DIR="+dir, "BENCH_FAKE_PROOF=1")
+		output, err := command.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v", output, err)
+		}
+		return string(output)
+	}
+	limits := filepath.Join(dir, "limits.json")
+	if err := os.WriteFile(limits, []byte(`{"usedPercent":100}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	first := run("work on the task")
+	if strings.Contains(first, "fake reply:") {
+		t.Fatalf("refused turn answered: %s", first)
+	}
+	session := ""
+	for _, line := range strings.Split(first, "\n") {
+		session = strings.TrimPrefix(line, "fake session: ")
+		if session != line {
+			break
+		}
+	}
+	if session == "" {
+		t.Fatalf("no session: %s", first)
+	}
+	if err := os.Remove(limits); err != nil {
+		t.Fatal(err)
+	}
+	out := run("--resume", session)
+	for _, want := range []string{"fake session: " + session, "fake reply: work on the task", "fake completed: work on the task"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q: %s", want, out)
+		}
+	}
+	proofs, err := filepath.Glob(filepath.Join(dir, "sessions", "*.proof.jsonl"))
+	if err != nil || len(proofs) != 2 {
+		t.Fatalf("proof files %v: %v", proofs, err)
+	}
+	wantHash := fmt.Sprintf("%x", sha256.Sum256([]byte("work on the task")))
+	completed := 0
+	for _, file := range proofs {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "work on the task") {
+			t.Fatalf("proof contains prompt text: %s", data)
+		}
+		rows := strings.Split(strings.TrimSpace(string(data)), "\n")
+		var start struct {
+			Kind, Session string
+			At            int64
+		}
+		if err := json.Unmarshal([]byte(rows[0]), &start); err != nil || start.Kind != "start" || start.Session != session || start.At == 0 {
+			t.Fatalf("start proof %s: %+v %v", data, start, err)
+		}
+		for _, row := range rows[1:] {
+			var receipt struct {
+				Kind, Turn string
+				Lines      []string
+			}
+			if err := json.Unmarshal([]byte(row), &receipt); err != nil {
+				t.Fatal(err)
+			}
+			if receipt.Kind == "completed" && strings.HasPrefix(receipt.Turn, "fake-") && slices.Contains(receipt.Lines, wantHash) {
+				completed++
+			}
+		}
+	}
+	if completed != 1 {
+		t.Fatalf("completed proof count %d", completed)
+	}
+	if out := run("--resume", session); strings.Contains(out, "fake reply:") {
+		t.Fatalf("answered prompt replayed again: %s", out)
+	}
+}
+
+func TestFakeProofMarksWrappedWordsExactly(t *testing.T) {
+	dir := t.TempDir()
+	argv := append(Agent{}.LaunchArgv("/bin/sh", agent.LaunchArgs{}), "msg from someone: wallwait30")
+	command := exec.Command(argv[0], argv[1:]...)
+	command.Env = append(os.Environ(), "HANDLINE_BIN=", "HANDLINE_RUNNER_HL=", "HANDLINE_FAKE_CONFIG_DIR="+dir, "BENCH_FAKE_PROOF=1")
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("%s: %v", output, err)
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "sessions", "*.proof.jsonl"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("proof files %v: %v", files, err)
+	}
+	data, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("proof: %s", data)
+	}
+	var completed struct{ Lines []string }
+	if err := json.Unmarshal([]byte(lines[1]), &completed); err != nil {
+		t.Fatal(err)
+	}
+	long := fmt.Sprintf("%x", sha256.Sum256([]byte("wallwait30")))
+	short := fmt.Sprintf("%x", sha256.Sum256([]byte("wallwait3")))
+	if !slices.Contains(completed.Lines, long) || slices.Contains(completed.Lines, short) {
+		t.Fatalf("wrong tokens: %+v", completed.Lines)
 	}
 }
