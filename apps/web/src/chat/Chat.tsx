@@ -10,6 +10,7 @@ import {
   useAgents,
   useChat,
   useChatActions,
+  foldHolds,
   useChatReadMarks,
   useUnreadStart,
   useChatServed,
@@ -253,10 +254,12 @@ function Stream({
   const chat = useChatSuspense(agent);
   // Opening the chat reads what the agent said: its newest message, and what it sent the Inbox about itself.
   useChatReadMarks(agent, chat, { focused: useContext(PaneFocused) });
-  const unread = useUnreadStart(agent, chat);
+  const { start: unread } = useUnreadStart(agent, chat);
   const lines = useChatRows({ ...chat, older: chat.hasOlder }, agent);
   const { entries, rows } = lines;
-  const [opened, setOpened] = useState(false);
+  // The fold of earlier tasks opens by itself when what is unread starts in it.
+  const [pressed, setPressed] = useState<boolean>();
+  const opened = pressed ?? foldHolds(lines, unread);
   const shownLines = lines.earlier && !opened ? { ...lines, rows: rows.slice(lines.earlier.from) } : lines;
   const view = useAgents().data?.agents.find((a) => a.key === agent);
   // A compaction, a move or a restart under way takes the turn's row; a message sent meanwhile waits for the new session.
@@ -363,7 +366,7 @@ function Stream({
               </div>
             )}
             {/* Only lines after the last one known fade in: an older page lands as one still block. */}
-            {lines.earlier && <EarlierTasks n={lines.earlier.count} open={opened} toggle={() => setOpened((o) => !o)} />}
+            {lines.earlier && <EarlierTasks n={lines.earlier.count} open={opened} toggle={() => setPressed(!opened)} />}
             <ChatRows
               lines={shownLines}
               agent={agent}

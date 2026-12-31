@@ -42,6 +42,7 @@ export function useFollowEnd<T>(
     setAway(place.fromEnd >= FAR);
     hold(!place.following);
   };
+  const jump = useRef(0);
   const landing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const scrollToEnd = (animated: boolean) => list.current?.getScrollResponder()?.scrollToEnd({ animated });
   const pull = () => {
@@ -71,11 +72,14 @@ export function useFollowEnd<T>(
     /** To one line, which stays in view while others come. */
     toLine: (index: number, { viewPosition, animated }: { viewPosition: number; animated: boolean }) => {
       place.jumps();
+      const mine = ++jump.current;
       setFoldedAt(undefined);
       hold(true);
       // A chat that just opened has its lines placed by the next frame.
       requestAnimationFrame(() => {
         void list.current?.scrollToIndex({ index, viewPosition, animated }).then(() => {
+          // A later jump tells where the list lands.
+          if (mine !== jump.current) return;
           // Sent to the end meanwhile: the jump's last step took the list back.
           if (!place.following) place.landed(reachesEnd(list.current, { index, viewPosition }, place.content));
           tell();
@@ -83,6 +87,10 @@ export function useFollowEnd<T>(
         });
       });
     },
+    /** The person comes to the chat: until they do something to the list, it may be put in its place for them. */
+    visit: () => place.visited(),
+    takeOver: () => place.takenOver(),
+    moved: () => place.moved,
     /** A fold opens downward from where it is. */
     unfolding: () => {
       if (!far) setFoldedAt(newest);

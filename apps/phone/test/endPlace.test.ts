@@ -92,3 +92,15 @@ test('a jump from the end is not ended by lines that turn out shorter on the way
   p.landed(false);
   expect(p.following).toBe(false);
 });
+
+test('a jump by itself is not the person moving the list; a touch and the way to the end are', () => {
+  const jumped = opened();
+  jumped.jumps();
+  jumped.landed(true);
+  expect(jumped.moved).toBe(false);
+  jumped.touched();
+  expect(jumped.moved).toBe(true);
+  const sent = opened();
+  sent.toEnd();
+  expect(sent.moved).toBe(true);
+});

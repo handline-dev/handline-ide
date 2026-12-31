@@ -64,6 +64,8 @@ export interface Chat {
   working: Working;
   hasOlder: boolean;
   loadingOlder: boolean;
+  /** Any read of it is out: an older page asked for meanwhile is not read. */
+  reading: boolean;
   /** The last older page failed: the top asks no more until the chat is read again, so a refused read does not repeat at every render. */
   olderFailed: boolean;
   loadOlder: () => void;
@@ -112,7 +114,16 @@ function useChatBase(agent: string) {
 
 type Paged = Pick<
   UseInfiniteQueryResult<ChatPages>,
-  'data' | 'isError' | 'isPending' | 'error' | 'hasNextPage' | 'isFetchingNextPage' | 'isFetchNextPageError' | 'refetch' | 'fetchNextPage'
+  | 'data'
+  | 'isError'
+  | 'isPending'
+  | 'error'
+  | 'hasNextPage'
+  | 'isFetchingNextPage'
+  | 'isFetchNextPageError'
+  | 'refetch'
+  | 'fetchNextPage'
+  | 'isFetching'
 >;
 
 function chatOf({ q, served, holdPlace }: { q: Paged; served: boolean; holdPlace: (held: boolean) => void }): Chat {
@@ -129,6 +140,7 @@ function chatOf({ q, served, holdPlace }: { q: Paged; served: boolean; holdPlace
     working: pages[0]?.working ?? NOT_WORKING,
     hasOlder: !!q.hasNextPage,
     loadingOlder: q.isFetchingNextPage,
+    reading: q.isFetching,
     olderFailed: q.isFetchNextPageError,
     refetch: () => void q.refetch(),
     holdPlace,

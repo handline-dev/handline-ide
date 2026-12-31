@@ -6,6 +6,7 @@ import { footShownOf } from '@handline/app-core/agents';
 import { drawsNothing, VERBS, type ChatRow } from '@handline/app-core/chat';
 import { previewText, summarizingLine } from '@handline/app-core/shared';
 import {
+  foldHolds,
   useAgentDetail,
   useAgents,
   useChat,
@@ -36,6 +37,7 @@ import { LiveLine, WaitLine } from '#src/chat/Steps.tsx';
 import { FoldsOf } from '#src/chat/Unfold.tsx';
 import { UnreadLine } from '#src/chat/UnreadLine.tsx';
 import { useFollowEnd } from '#src/chat/useFollowEnd.ts';
+import { useFront } from '#src/shell/front.ts';
 import { ServerRow } from '#src/page/ServerRow.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
 import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
@@ -116,10 +118,14 @@ function Talk({
   // The message the next one answers, picked by Reference: kept like the unsent words when the chat is left.
   const [reply, setReply] = useKept<Reply | null>(`reply:${agent}`, null);
   const field = useRef<TextInputInstance>(null);
-  useChatReadMarks(agent, chat, { focused: useIsFocused() });
-  const unread = useUnreadStart(agent, chat);
+  const { front, returns } = useFront();
+  // What comes while the app is away is not read: coming back opens the chat on it.
+  useChatReadMarks(agent, chat, { focused: useIsFocused() && front });
+  const { start: unread, last: unreadTo } = useUnreadStart(agent, chat, returns);
   const list = useRef<FlashListRef<ChatRow>>(null);
-  const [opened, setOpened] = useState(false);
+  // The fold of earlier tasks opens by itself when what is unread starts in it.
+  const [byHand, setOpened] = useState<boolean>();
+  const opened = byHand ?? foldHolds(lines, unread);
   const rows = (lines.earlier && !opened ? lines.rows.slice(lines.earlier.from) : lines.rows).filter(shown);
   // A conversation being summarized takes the turn's line.
   const summarizing = summarizingLine(useAgents().data?.agents.find((a) => a.key === agent)?.handoff);
@@ -143,12 +149,16 @@ function Talk({
   const showSummarizing = summarizing && !foot && !barUp;
   // A chat with unread messages opens on its line, at the top of the view.
   const unreadAt = unread === null ? -1 : rows.findIndex((r) => !('events' in r) && r.kind === 'message' && r.id === unread);
-  const landed = useRef<string | null>(null);
+  // The app may still be catching up: until the person moves the list, more unread messages under the line bring it up to the top.
+  const landed = useRef<{ on: number | null; to: number }>({ on: null, to: 0 });
+  useEffect(() => end.visit(), [returns]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (unreadAt < 0 || landed.current === agent) return;
-    landed.current = agent;
+    const { on, to } = landed.current;
+    if (unreadAt < 0 || (on === unread && to === unreadTo)) return;
+    landed.current = { on: unread, to: unreadTo };
+    if (end.moved()) return;
     end.toLine(unreadAt, { viewPosition: 0, animated: false });
-  }, [unreadAt, agent, end]);
+  }, [unreadAt, unread, unreadTo, end]);
   const typed = new Set(
     lines.rows.flatMap((r) => ('events' in r || r.kind !== 'message' || !r.message.answers ? [] : [r.message.answers])),
   );
@@ -166,6 +176,7 @@ function Talk({
     jump: (to) => {
       const index = rowOf(rows, to);
       if (index < 0) return;
+      end.takeOver();
       end.toLine(index, { viewPosition: 0.5, animated: true });
     },
   };
@@ -242,7 +253,7 @@ function Talk({
                   ListHeaderComponent={
                     <>
                       {chat.loadingOlder && <ActivityIndicator style={s.older} />}
-                      {lines.earlier && <EarlierTasks n={lines.earlier.count} open={opened} toggle={() => setOpened((o) => !o)} />}
+                      {lines.earlier && <EarlierTasks n={lines.earlier.count} open={opened} toggle={() => setOpened(!opened)} />}
                     </>
                   }
                   ListEmptyComponent={

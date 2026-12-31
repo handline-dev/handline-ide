@@ -6,6 +6,10 @@ import type { Proposal, Task } from '@handline/client';
 import { useMe } from '@handline/app-react';
 import { useAgentDetail, useNameOf, useProposals, useTagOf } from '#src/read.ts';
 
+/** Whether the fold of a temp's earlier tasks holds message `id`. */
+export const foldHolds = ({ earlier, rows }: Pick<ReturnType<typeof useChatRows>, 'earlier' | 'rows'>, id: number | null) =>
+  !!earlier && id !== null && rows.slice(0, earlier.from).some((r) => !('events' in r) && r.kind === 'message' && r.id === id);
+
 const NO_RUNS: Proposal[] = [];
 
 /** The lines of `agent`'s chat as it draws them, grouped only inside each part; `tasks` the rows of the tasks they name. */

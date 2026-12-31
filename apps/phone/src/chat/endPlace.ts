@@ -5,6 +5,8 @@ const AT_END = 24;
  *  nothing moves the list under their finger. */
 export class EndPlace {
   following = true;
+  /** The person did something to the list in this visit. */
+  moved = false;
   content = 0;
   private offset = 0;
   private view = 0;
@@ -32,14 +34,22 @@ export class EndPlace {
     this.measured({ content });
     if (shorter && !this.jumping && this.hand === 'off' && this.fromEnd < AT_END) this.following = true;
   }
+  visited() {
+    this.moved = false;
+  }
+  takenOver() {
+    this.moved = true;
+  }
   touched() {
     this.hand = 'touches';
+    this.moved = true;
   }
   /** The finger is off without having moved the list. */
   lifted() {
     if (this.hand === 'touches') this.hand = 'off';
   }
   dragged() {
+    this.moved = true;
     this.hand = 'drags';
   }
   scrolled(now: { content: number; offset: number; view: number }) {
@@ -74,9 +84,11 @@ export class EndPlace {
     if (this.hand === 'off') this.following = atEnd;
   }
   leave() {
+    this.moved = true;
     this.following = false;
   }
   toEnd() {
+    this.moved = true;
     this.hand = 'off';
     this.jumping = false;
     this.following = true;
