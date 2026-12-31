@@ -272,6 +272,9 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		runsClaude: func(agent string) bool {
 			return (vendors{home: home, roster: roster}).AgentVendor(agent) == team.DefaultVendor
 		}}
+	if cfg.Nodes != nil {
+		p.runnerEnded = cfg.Nodes.SessionEnded
+	}
 	hp.limit = tickUsage{roster: roster}.ContextLimit
 	if pl, ok := placerOf(cfg); ok {
 		// The start decides whether it goes past the CPU limit (a person's force start, a wake for a person or for work begun) and passes

@@ -127,6 +127,8 @@ type BeatSession struct {
 	Servers []procload.Server `json:"servers,omitempty"`
 	// Work is the commit its worktree last made and the repository folder as this machine has it: the main computer copies it.
 	Work *BeatWork `json:"work,omitempty"`
+	// Ended is that nothing has run in the session's pane for a minute: its CLI and its Chat holder are gone, and what is left is a shell.
+	Ended bool `json:"ended,omitempty"`
 }
 
 // BeatRescue is the work of a taken-back session kept on a branch of the repository folder Repo: the commit the main computer copies.
