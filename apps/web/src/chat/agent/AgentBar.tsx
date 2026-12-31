@@ -70,6 +70,9 @@ function Mark({ bar }: { bar: Bar }) {
   return <Icon size={16} className="text-warning-text" aria-label="Waiting" />;
 }
 
+/** The failed task move dismissed in `agent`'s chat, by its action id. */
+export const useDismissedTaskMove = (agent: string) => usePersisted(`bar/dismissed-task-move/${agent}`, '');
+
 /** The bar to show for `agent`, with the account a switch would take; null when nothing stops or holds it. */
 export function useAgentBar(agent: string) {
   // useAgents leaves helpers out; the one bar a helper's chat has is its own start.
@@ -85,7 +88,7 @@ export function useAgentBar(agent: string) {
   const own = useTask(ownTask ?? 0, { enabled: ownTask !== undefined }).data;
   const pick = useAgentDevicePick(agent);
   const sending = at?.place.state?.kind === 'starting' || at?.place.state?.kind === 'unstarted';
-  const [dismissedTaskMove, dismissTaskMove] = usePersisted(`bar/dismissed-task-move/${agent}`, '');
+  const [dismissedTaskMove, dismissTaskMove] = useDismissedTaskMove(agent);
   const [dismissedMove, dismissMove] = usePersisted(`bar/dismissed-move/${agent}`, '');
   const loginExpired = useNeedsLogin(a);
   const context: BarContext = {

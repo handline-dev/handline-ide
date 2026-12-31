@@ -14,8 +14,6 @@ import { AllowRules } from '#src/settings/AllowRules.tsx';
 import { Sandbox } from '#src/settings/SandboxBlock.tsx';
 import { Schedules } from '#src/settings/Schedules.tsx';
 import { AgentReach, AgentValues } from '#src/settings/AgentSettings.tsx';
-import { DeviceLine } from '#src/settings/DeviceControls.tsx';
-import { useAgentDevice } from '#src/settings/data/devices.ts';
 import { BackLink, SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { useKept } from '@handline/app-react';
 
@@ -24,7 +22,6 @@ const SHOWN = 8;
 
 /** `bar`: Settings' navigation bar over the page, its title the agent's name; over an open list a link by that name leads to the page. */
 export function AgentPage({ agent, bar }: { agent: string; bar?: ComponentProps<typeof SettingsBar> & { title: string } }) {
-  const device = useAgentDevice(agent);
   const [list, setList] = useKept<AgentList | undefined>(`settings-list:${agent}`, undefined);
   const close = () => setList(undefined);
   if (list)
@@ -35,7 +32,6 @@ export function AgentPage({ agent, bar }: { agent: string; bar?: ComponentProps<
     );
   return (
     <SettingsPage key="page" keep={`settings-agent-${agent}`} bar={bar && <SettingsBar {...bar} />} top={bar ? 'pt-3' : 'pt-6'}>
-      {device && <DeviceLine device={device} />}
       <AgentValues agent={agent} />
       <Role agent={agent}>
         <ListRows agent={agent} open={setList} />

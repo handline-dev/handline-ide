@@ -1,6 +1,6 @@
 import { useAgentDevicePick, useAgentPlace } from '@handline/app-data';
 import { Server } from 'lucide-react';
-import { cloneElement } from 'react';
+import { cloneElement, type ReactElement } from 'react';
 import { chip } from '#src/chat/agent/menuParts.tsx';
 import { DeviceMenu } from '#src/tools/RunsOn.tsx';
 import { openTakeOver } from '#src/tools/TakeOverDialog.tsx';
@@ -10,20 +10,52 @@ const STAYS = 'A device you pick stays until you change it.';
 const edits = (device: string) => `Edits not committed come along when possible. The rest stay on ${device}.`;
 /* eslint-enable handline/copy */
 
-/** The device the agent runs on, with a task or without; a press picks another or Automatic, and while its task's device is offline takes
- *  the work over. Nothing with one device. */
+/** The device the agent runs on, under its chat's message box. Nothing with one device. */
 export function DeviceItem({ agent }: { agent: string }) {
   const pick = useAgentDevicePick(agent);
-  const { at, task } = useAgentPlace(agent);
   if (!pick) return null;
-  const { name, chosen, canMove } = pick;
-  const trigger = (
-    <button type="button" disabled={!canMove} className={`${chip} disabled:hover:bg-transparent disabled:hover:text-muted`}>
-      <Server size={13} className="shrink-0" />
+  return (
+    <AgentDeviceMenu
+      agent={agent}
+      pick={pick}
+      side="top"
+      trigger={
+        <button type="button" disabled={!pick.canMove} className={`${chip} disabled:hover:bg-transparent disabled:hover:text-muted`}>
+          <Server size={13} className="shrink-0" />
+          <DeviceValue pick={pick} />
+        </button>
+      }
+    />
+  );
+}
+
+type Pick = NonNullable<ReturnType<typeof useAgentDevicePick>>;
+
+/** `Mac mini · Automatic`, or the device alone once a person picked it. */
+export function DeviceValue({ pick: { name, chosen } }: { pick: Pick }) {
+  return (
+    <>
       <span className="truncate">{name ?? 'Automatic'}</span>
       {name && !chosen && <span className="shrink-0">· Automatic</span>}
-    </button>
+    </>
   );
+}
+
+/** What `trigger` opens: the menu that picks another device or Automatic, or while the agent's task's device is offline the take-over
+ *  of the work. */
+export function AgentDeviceMenu({
+  agent,
+  pick,
+  side,
+  trigger,
+}: {
+  agent: string;
+  pick: Pick;
+  side?: 'top';
+  trigger: ReactElement<{ onClick?: () => void }>;
+}) {
+  const { at, task } = useAgentPlace(agent);
+  const { name } = pick;
   if (task !== undefined && at?.place.held?.kind === 'offline') {
     const from = at.place.node;
     return cloneElement(trigger, { onClick: () => void openTakeOver([{ task, from }]) });
@@ -35,7 +67,7 @@ export function DeviceItem({ agent }: { agent: string }) {
       own={pick.choices.own}
       pick={pick.move}
       onOpen={pick.refresh}
-      side="top"
+      side={side}
       foot={pick.editsMayStay && name ? `${STAYS} ${edits(name)}` : STAYS}
       trigger={trigger}
     />

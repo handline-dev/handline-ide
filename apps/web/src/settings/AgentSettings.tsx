@@ -3,6 +3,7 @@ import { useRead } from '@handline/app-data';
 import { Cpu, Eye, Shrink, Variable, type LucideIcon } from 'lucide-react';
 import { EnvRow, RegistryRow, Section } from '#src/settings/RegistryRow.tsx';
 import { McpServers, ProjectRules } from '#src/settings/AgentLists.tsx';
+import { AgentDevice } from '#src/settings/AgentDevice.tsx';
 import { AgentAccount } from '#src/settings/AgentAccount.tsx';
 import { Secrets } from '#src/settings/AgentSecrets.tsx';
 import { CaptureGrant } from '#src/settings/CaptureGrant.tsx';
@@ -27,6 +28,7 @@ export function AgentValues({ agent }: { agent: string }) {
             <RegistryRow key={s.key} s={s} agent={agent} />
           ))}
         {g === RUNS_ON && <AgentAccount agent={agent} />}
+        {g === RUNS_ON && <AgentDevice agent={agent} />}
       </Section>
     );
   };
