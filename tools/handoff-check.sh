@@ -6,8 +6,12 @@
 unset $(git rev-parse --local-env-vars)
 top="$(git rev-parse --show-toplevel)" || exit 125
 tip="$(git -C "$top" rev-parse --verify --quiet "${HANDLINE_HANDOFF_TIP:-HEAD}^{commit}")" || exit 125
+# Each step says what it took, so a run past its limit shows where the time went.
+since=$SECONDS
+step() { echo "handoff-check: $1 took $((SECONDS - since))s" >&2; since=$SECONDS; }
 git -C "$top" fetch -q origin main || echo "handoff-check: origin was not fetched: merging with the main this clone last saw" >&2
 main="$(git -C "$top" rev-parse --verify --quiet origin/main)" || exit 125
+step fetch
 git -C "$top" merge-base --is-ancestor "$tip" "$main" && exit 0
 
 command -v go >/dev/null || { echo "handoff-check: no go here" >&2; exit 125; }
@@ -32,6 +36,8 @@ if ! out="$(inside merge --no-ff --no-verify -m 'handoff check' -m 'Release-note
     exit 1
 fi
 
+step merge
 cd "$scratch" || exit 125
 out="$(pnpm install --frozen-lockfile --ignore-scripts --prefer-offline 2>&1)" || { printf '%s\n' "$out" >&2; exit 125; }
+step 'pnpm install'
 CHECK_QUICK=1 CHECK_ALL='' exec tools/check.sh "$main"

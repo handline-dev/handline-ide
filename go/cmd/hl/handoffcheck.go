@@ -70,19 +70,23 @@ func runHandoffCheck(command, branch string, limit time.Duration) (bool, string)
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.CombinedOutput()
+	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+	tail := strings.Join(lines[max(0, len(lines)-40):], "\n")
 	var exit *exec.ExitError
 	switch {
 	case stopped.Err() != nil:
 		return false, "was not handed on: handoff_check was stopped."
 	case ctx.Err() != nil:
-		return unchecked("ran past " + limit.String())
+		pass, say := unchecked("ran past " + limit.String())
+		if tail != "" {
+			say += " The end of its output:\n" + tail // where the time went
+		}
+		return pass, say
 	case err == nil || errors.Is(err, exec.ErrWaitDelay): // exit 0, something it started still holding the output
 		return true, ""
 	case !errors.As(err, &exit):
 		return unchecked("could not run (" + err.Error() + ")")
 	}
-	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
-	tail := strings.Join(lines[max(0, len(lines)-40):], "\n")
 	// 125 to 127 are the script's, or the shell's, word that the check did not run; -1 is a signal.
 	if code := exit.ExitCode(); code < 0 || code >= 125 && code <= 127 {
 		_, say := unchecked("could not run")

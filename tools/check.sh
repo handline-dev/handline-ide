@@ -27,6 +27,16 @@ elif git rev-parse --verify -q origin/main >/dev/null; then base=origin/main
 else base=main; fi
 case "$group" in ""|apps|files|go|go-lint|contract|fakes|secrets|app-smoke|skew) ;; *) echo "tools/check.sh: no group '$group'" >&2; exit 2 ;; esac
 needs_node() { [ -d node_modules ] || { echo "tools/check.sh: no node_modules for the $1 checks: run  pnpm install --frozen-lockfile" >&2; return 1; }; }
+# The quick checks say what each took (tools/handoff-check.sh runs them against a limit).
+timed() {
+    local name="$1" since=$SECONDS r=0; shift
+    [ -z "$quick" ] || echo "check.sh: $name ..." >&2 # names the step a run ended at its limit was in
+    "$@" || r=$?
+    [ -z "$quick" ] || echo "check.sh: $name took $((SECONDS - since))s" >&2
+    return "$r"
+}
+# Whether a check is of something the change touches: a full run takes every one, the quick checks of a handoff only those whose files changed.
+reaches() { [ -z "$quick" ] || grep -qE "$1" <<< "$changed"; }
 # A step's output only when it fails.
 quiet() { local out; out="$("$@" 2>&1)" || { printf '%s\n' "$out" >&2; return 1; }; }
 
@@ -112,23 +122,28 @@ quick_lint() {
     return "$r"
 }
 quick_go() {
+    reaches '^(go|contract|tools)/' || return 0
     local r=0
-    group_golint || r=1
-    tools/check-go-dupl.sh || r=1
-    tools/check-release-bench.sh || r=1
-    gotest ./internal/layers || r=1
+    timed golangci-lint group_golint || r=1
+    timed go-dupl tools/check-go-dupl.sh || r=1
+    timed release-bench tools/check-release-bench.sh || r=1
+    timed layers gotest ./internal/layers || r=1
     return "$r"
 }
 
 group_files() {
     needs_node file || return 1
     local r=0 pretty
-    quiet python3 -m unittest tools/test_pr_checks.py tools/test_check_hl_commands.py tools/test_go_modules.py tools/test_app.py tools/test_leakcheck.py tools/test_cluster_reach.py tools/test_checkgate.py tools/test_gocache_prune.py tools/test_check_guard.py tools/test_release_notes.py tools/test_localrefs.py tools/test_merge_drivers.py tools/test_go_schema.py tools/test_check_passed.py || r=1
-    quiet node --test tools/bench/*.test.mjs || r=1
-    python3 tools/check_hl_commands.py || r=1
-    node tools/layer-watch.mjs || r=1
+    # The tools' own tests. These read Go, the contract or .gitattributes, so every change runs them.
+    timed 'tree tests' quiet python3 -m unittest tools/test_check_hl_commands.py tools/test_go_modules.py tools/test_cluster_reach.py tools/test_merge_drivers.py || r=1
+    if reaches '^(tools|\.github)/'; then
+        timed 'tools unit tests' quiet python3 -m unittest tools/test_pr_checks.py tools/test_app.py tools/test_leakcheck.py tools/test_checkgate.py tools/test_gocache_prune.py tools/test_check_guard.py tools/test_release_notes.py tools/test_localrefs.py tools/test_go_schema.py tools/test_check_passed.py || r=1
+        timed 'bench tests' quiet node --test tools/bench/*.test.mjs || r=1
+    fi
+    timed 'hl commands' python3 tools/check_hl_commands.py || r=1
+    timed layer-watch node tools/layer-watch.mjs || r=1
     [ -n "$base" ] || return "$r"
-    python3 tools/pr_checks.py files "$base" || r=1
+    timed pr-checks python3 tools/pr_checks.py files "$base" || r=1
     # Before the push: a commit not by the account gh pushes as. CI reads its event's account instead (commit-identity.yml, pr-rules.yml).
     # The quick checks leave it to the push: it asks GitHub, and a session that cannot would be refused its handoff.
     [ -n "${GITHUB_ACTIONS:-}$quick" ] || python3 tools/localrefs.py authors "$base..HEAD" || r=1
@@ -136,7 +151,7 @@ group_files() {
     [ -n "${GITHUB_ACTIONS:-}" ] || python3 tools/release_notes.py --check "$base..HEAD" || r=1
     pretty="$(git diff --name-only --no-renames --diff-filter=AM "$base...HEAD" |
         grep -E '^((packages|apps|web)/.*\.(ts|tsx|js|mjs|json|css)|[^/]*\.json)$')"
-    [ -z "$pretty" ] || xargs pnpm exec prettier --check <<< "$pretty" || r=1
+    [ -z "$pretty" ] || timed prettier xargs pnpm exec prettier --check <<< "$pretty" || r=1
     return "$r"
 }
 
@@ -260,8 +275,8 @@ if [ "$group" = app-smoke ] || { [ -z "$group$quick" ] && [ -z "${GITHUB_ACTIONS
 fi
 want files && { group_files || fail files; }
 if [ -z "$group" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "${CHECK_ALL:-}" ] && [ "$kind" = go ] && [ ${#failed[@]} = 0 ]; then
-    quick_lint || fail apps
-    [ "$apps" != turbo ] || tools/dupes.sh || fail apps
+    timed eslint quick_lint || fail apps
+    [ "$apps" != turbo ] || timed dupes tools/dupes.sh || fail apps
     [ ${#failed[@]} != 0 ] || quick_go || fail go
 fi
 if [ -n "$quick" ]; then :

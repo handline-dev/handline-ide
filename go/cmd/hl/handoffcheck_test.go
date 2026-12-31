@@ -47,8 +47,8 @@ func TestAHandoffCheckPastItsLimitLetsTheHandoffThrough(t *testing.T) {
 	commitRepo(t, dir)
 	t.Chdir(dir)
 	began := time.Now()
-	pass, say := runHandoffCheck("sleep 30 & wait", "", 200*time.Millisecond)
-	if !pass || !strings.Contains(say, "ran past") || time.Since(began) > 4*time.Second {
+	pass, say := runHandoffCheck("echo merge took 1s; sleep 30 & wait", "", time.Second)
+	if !pass || !strings.Contains(say, "ran past") || !strings.HasSuffix(say, "merge took 1s") || time.Since(began) > 4*time.Second {
 		t.Errorf("%v after %s: %s", pass, time.Since(began), say)
 	}
 }
