@@ -52,7 +52,12 @@ describe('checklist Mac permissions item', () => {
 describe('aiRows', () => {
   const vendors: VendorStatus[] = [
     { vendor: 'claude', binary: 'claude', installed: true, fix: 'curl … | sh' },
-    { vendor: 'codex', binary: 'codex', installed: false, fix: 'npm install -g @openai/codex' },
+    {
+      vendor: 'codex',
+      binary: 'codex',
+      installed: false,
+      fix: 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh',
+    },
     { vendor: 'opencode', binary: 'opencode', installed: true, fix: '' },
   ];
   const acct = ({

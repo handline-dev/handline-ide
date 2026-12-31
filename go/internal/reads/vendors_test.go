@@ -13,7 +13,7 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-const codexFix = "npm install -g @openai/codex"
+const codexFix = "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh"
 
 // daemon.status.vendors lists every launchable vendor, installed or not, and claude at the path agents are run with.
 func TestVendorsListsEachLaunchableVendorAndWhetherItIsInstalled(t *testing.T) {

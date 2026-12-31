@@ -58,7 +58,12 @@ export class FakeAdmin {
   /** DaemonStatus.vendors: what agents can run with here, installed or not; a test marks one missing. */
   vendors: { vendor: string; binary: string; installed: boolean; fix: string }[] = [
     { vendor: 'claude', binary: 'claude', installed: true, fix: 'npm install -g @anthropic-ai/claude-code' },
-    { vendor: 'codex', binary: 'codex', installed: false, fix: 'npm install -g @openai/codex' },
+    {
+      vendor: 'codex',
+      binary: 'codex',
+      installed: false,
+      fix: 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh',
+    },
   ];
 
   /** daemon.status starts_held: the hold. */

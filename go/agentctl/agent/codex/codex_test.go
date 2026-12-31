@@ -15,7 +15,7 @@ func TestCodexRegistersItsAccountAndTool(t *testing.T) {
 	}
 	found := false
 	for _, tl := range agent.Tools() {
-		found = found || tl.Vendor == Vendor && tl.Command == "codex" && tl.Fix == "npm install -g @openai/codex" && tl.NpmPackage == "@openai/codex"
+		found = found || tl.Vendor == Vendor && tl.Command == "codex" && tl.Fix == "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh" && tl.NpmPackage == "@openai/codex"
 	}
 	if !found {
 		t.Fatalf("tools: %v", agent.Tools())

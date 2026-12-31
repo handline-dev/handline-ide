@@ -3797,7 +3797,7 @@
      },
      "fix": {
       "type": "string",
-      "description": "A shell command that installs it, for a client to show and copy, for example \"npm install -g @openai/codex\"."
+      "description": "A shell command that installs it, for a client to show and copy, for example \"curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh\"."
      },
      "install": {
       "$ref": "#/components/schemas/ToolInstall",

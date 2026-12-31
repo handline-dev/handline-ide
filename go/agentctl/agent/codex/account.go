@@ -16,7 +16,7 @@ type Account struct{}
 
 func init() {
 	agent.Register(Account{})
-	agent.RegisterTool(agent.Tool{Vendor: Vendor, Command: "codex", Fix: "npm install -g @openai/codex", NpmPackage: "@openai/codex", InstallDirs: []string{".local/bin", ".codex/packages"}, Update: []string{"update"}})
+	agent.RegisterTool(agent.Tool{Vendor: Vendor, Command: "codex", Fix: "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh", NpmPackage: "@openai/codex", InstallDirs: []string{".local/bin", ".codex/packages"}, Update: []string{"update"}})
 }
 
 func (Account) Name() string          { return Vendor }

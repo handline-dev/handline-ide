@@ -774,7 +774,7 @@ export type VendorStatus = {
   binary: string;
   /** Whether the command is on the daemon's PATH, read at each call. */
   installed: boolean;
-  /** A shell command that installs it, for a client to show and copy, for example "npm install -g @openai/codex". */
+  /** A shell command that installs it, for a client to show and copy, for example "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh". */
   fix: string;
   /** As MissingTool.install, while installed is false. */
   install?: ToolInstall;
