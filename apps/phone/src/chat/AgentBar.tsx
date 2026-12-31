@@ -19,6 +19,7 @@ import {
   useWrite,
 } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
+import { HeldLine } from '#src/chat/HeldLine.tsx';
 import { TakeOverPill } from '#src/task/TakeOver.tsx';
 import { Pill } from '#src/ui/Pill.tsx';
 import { SIDE, useTheme, wash } from '#src/ui/theme.ts';
@@ -39,8 +40,9 @@ const WAIT_MARK: Record<string, LucideIcon> = {
   paused: Pause,
 };
 
-/** The bar to show for `agent`; null when nothing stops or holds it. */
-export function useAgentBar(agent: string) {
+/** The bar to show for `agent`; null when nothing stops or holds it. `moves` false: without a task's move or a missing login, which the
+ *  chat may have dismissed. */
+export function useAgentBar(agent: string, { moves = true } = {}) {
   const a = useAgents().data?.agents.find((x) => x.key === agent);
   const accounts = useAccounts().data?.accounts;
   const now = useNow();
@@ -49,29 +51,30 @@ export function useAgentBar(agent: string) {
   const [dismissed, setDismissed] = useState('');
   const [dismissedTask, setDismissedTask] = useState<number | null>(null);
   const { at, loginOn } = useAgentPlace(agent);
-  const heldTask = a?.status?.reason === 'paused' ? (a.status.tasks[0] ?? null) : null;
-  const pausedTitle = useTask(heldTask ?? 0, { enabled: heldTask !== null }).data?.title ?? null;
-  if (!a) return { a, bar: null, spare: null, at: null, dismiss: () => undefined, dismissTaskMove: () => undefined };
-  const spare = a.limit_wait ? (switchRows(accounts ?? [], a.limit_wait, now).find((r) => !r.current) ?? null) : null;
   const context: BarContext = {
     account: (name) => accountLabel(accounts, name),
     tool: toolName,
-    loginExpired: loginExpired(a, accounts),
+    loginExpired: !!a && loginExpired(a, accounts),
     dismissedMove: dismissed || null,
-    place: at?.place,
-    loginOn,
+    place: moves ? at?.place : null,
+    loginOn: moves ? loginOn : null,
     dismissedTaskMove: dismissedTask,
     vendorOf: (name) => accounts?.find((x) => x.name === name)?.vendor,
     device: device?.name ?? null,
     workspace: ws?.name ?? null,
-    pausedTitle,
+    pausedTitle: null,
     clock: clockOrDay,
     ago: (seconds) => agoOrDate(new Date(seconds * 1000).toISOString(), now),
   };
+  // The bar says which task it names; its title is read, then the bar is said with it.
+  const namedTask = a ? (agentBarOf(a, context)?.task ?? null) : null;
+  const pausedTitle = useTask(namedTask ?? 0, { enabled: namedTask !== null }).data?.title ?? null;
+  if (!a) return { a, bar: null, spare: null, at: null, dismiss: () => undefined, dismissTaskMove: () => undefined };
+  const spare = a.limit_wait ? (switchRows(accounts ?? [], a.limit_wait, now).find((r) => !r.current) ?? null) : null;
   const moved = at?.place.state;
   return {
     a,
-    bar: agentBarOf(a, context),
+    bar: agentBarOf(a, { ...context, pausedTitle }),
     spare,
     at,
     dismiss: () => setDismissed(a.move_failed?.at ?? ''),
@@ -86,21 +89,31 @@ export function BarView({ agent, state }: { agent: string; state: BarState }) {
   const { bar } = state;
   if (!bar) return null;
   const tint = bar.tone === 'stop' ? theme.block : bar.tone === 'wait' ? theme.wait : null;
+  // Beside two buttons there is no room for the task: they go under it.
+  const below = bar.tasks.length > 0 && bar.actions.length > 1;
   const Mark = bar.tone === 'stop' ? AlertCircle : (WAIT_MARK[bar.kind] ?? Clock);
   return (
     <View
       accessibilityRole="summary"
-      style={[s.bar, { borderColor: tint ? `${tint}4d` : theme.line, backgroundColor: tint ? wash(tint) : 'transparent' }]}
+      style={[s.bar, below && s.wrap, { borderColor: tint ? `${tint}4d` : theme.line, backgroundColor: tint ? wash(tint) : 'transparent' }]}
     >
       {bar.tone === 'busy' ? <ActivityIndicator size="small" /> : <Mark size={16} color={tint ?? theme.muted} />}
       {/* Why a task did not move, and which limit holds the agent until when, are read whole. */}
-      <Txt kind="sub" numberOfLines={bar.kind === 'task_move_failed' || bar.kind === 'limit' ? undefined : 2} style={s.fill}>
-        {bar.subject}
-        {bar.reason && <Txt kind="sub" tone="muted">{` · ${bar.reason}`}</Txt>}
-      </Txt>
-      {bar.actions.map((action) => (
-        <Action key={action} action={action} agent={agent} state={state} bar={bar} />
-      ))}
+      {bar.tasks.length > 0 ? (
+        <HeldLine agent={agent} bar={bar} />
+      ) : (
+        <Txt kind="sub" numberOfLines={bar.kind === 'task_move_failed' || bar.kind === 'limit' ? undefined : 2} style={s.fill}>
+          {bar.subject}
+          {bar.reason && <Txt kind="sub" tone="muted">{` · ${bar.reason}`}</Txt>}
+        </Txt>
+      )}
+      {bar.actions.length > 0 && (
+        <View style={[s.actions, below && s.below]}>
+          {bar.actions.map((action) => (
+            <Action key={action} action={action} agent={agent} state={state} bar={bar} />
+          ))}
+        </View>
+      )}
     </View>
   );
 }
@@ -190,4 +203,7 @@ const s = StyleSheet.create({
     gap: 10,
   },
   fill: { flex: 1 },
+  wrap: { flexWrap: 'wrap', paddingVertical: 10 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  below: { width: '100%', justifyContent: 'flex-end' },
 });

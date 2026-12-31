@@ -158,8 +158,9 @@ const iconOf = (o: PromptOption, { multi, picked }: { multi: boolean; picked: bo
   return standing(o) ? ShieldCheck : null;
 };
 
-/** Deny and Allow for a permission; for a question, its picked answers sent together, or words of the person's own. */
-export function PromptBar({ p, a, name }: { p: Prompt; a: Answers; name: string }) {
+/** Deny and Allow for a permission; for a question, its picked answers sent together, or words of the person's own. `name`: who asks,
+ *  left out in that agent's own chat. */
+export function PromptBar({ p, a, name }: { p: Prompt; a: Answers; name?: string }) {
   if (!p.options.length) return null;
   const [no, yes] = [plain(a, 'no'), plain(a, 'yes')];
   if (p.kind === 'permission')
@@ -206,7 +207,7 @@ export function PromptBar({ p, a, name }: { p: Prompt; a: Answers; name: string 
   return (
     <Composer
       box={`prompt:${p.id}`}
-      placeholder={`Your answer to ${name}`}
+      placeholder={name ? `Your answer to ${name}` : 'Answer'}
       onSend={(text) => void (text && a.send({ text }))}
       withPictures={false}
     />

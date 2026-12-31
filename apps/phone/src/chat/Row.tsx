@@ -40,14 +40,13 @@ interface Props {
   replies: Replies;
   /** The prompt items a message of the person's answered: their words show once, as that message. */
   typed: ReadonlySet<number>;
-  agent: string;
 }
 
-export function Row({ r, lines, live, resend, replies, typed, agent }: Props) {
+export function Row({ r, lines, live, resend, replies, typed }: Props) {
   if ('events' in r) return <Tasks card={r} tasks={lines.tasks} />;
   if (r.kind === 'record') return <Steps key={r.id} r={r} live={live} />;
   if (r.kind === 'proposal') return <Asked p={r.proposal} />;
-  if (r.kind === 'item') return <Item i={r.item} typed={typed.has(r.item.id)} agent={agent} replies={replies} />;
+  if (r.kind === 'item') return <Item i={r.item} typed={typed.has(r.item.id)} replies={replies} />;
   const mine = isPerson(r.message.from, lines.me);
   if (!mine && !isPerson(r.message.to, lines.me)) return <Aside key={r.id} m={r.message} />;
   return <Message m={r.message} mine={mine} resend={resend} replies={replies} ran={lines.bash.get(r.message.id)} />;
@@ -60,18 +59,17 @@ const MAC_STATE: Record<NonNullable<TranscriptItem['macos_answered']>['state'], 
   denied: 'Denied',
 };
 
-function Item({ i, typed, agent, replies }: { i: TranscriptItem; typed: boolean; agent: string; replies: Replies }) {
+function Item({ i, typed, replies }: { i: TranscriptItem; typed: boolean; replies: Replies }) {
   const nameOf = useNameOf();
   const accounts = useAccounts().data?.accounts;
   if (i.steps?.length) return <PlanCard item={i} />;
   if (i.stopped) {
     const { title, since, ended_at: ended, detail } = i.stopped;
-    const what = `${nameOf(agent)} ${title.charAt(0).toLowerCase()}${title.slice(1)}`.trim();
     return (
       <Quiet
         icon={CircleAlert}
-        text={`${what} · ${clockTime(since)}${ended ? ` · working again at ${clockTime(ended)}` : ''}${detail ? ' · Details ›' : ''}`}
-        onPress={detail ? () => Alert.alert(what, detail) : undefined}
+        text={`${title} · ${clockTime(since)}${ended ? ` · working again at ${clockTime(ended)}` : ''}${detail ? ' · Details ›' : ''}`}
+        onPress={detail ? () => Alert.alert(title, detail) : undefined}
       />
     );
   }

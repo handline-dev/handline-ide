@@ -24,6 +24,8 @@ export type Screens = {
   Chat: { agent: string };
   /** An agent's tasks by state, by its key. */
   AgentTasks: { agent: string };
+  /** The tasks a pause or a busy device holds from an agent, a sheet. */
+  HeldTasks: { agent: string };
   /** An agent's settings, by its key, and one list or editor of them. */
   AgentSettings: { agent: string };
   AgentAccount: { agent: string };

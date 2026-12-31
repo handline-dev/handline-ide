@@ -9,6 +9,7 @@ import { AgentAccount } from '#src/agent/AgentAccount.tsx';
 import { AgentSettings } from '#src/agent/AgentSettings.tsx';
 import { AgentTasks } from '#src/chat/AgentTasks.tsx';
 import { Conversation } from '#src/chat/Conversation.tsx';
+import { HeldTasks } from '#src/chat/HeldTasks.tsx';
 import { First } from '#src/join/First.tsx';
 import { Invite } from '#src/join/Invite.tsx';
 import { Paste } from '#src/join/Paste.tsx';
@@ -126,6 +127,7 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
             <Stack.Screen name="Attach" component={Attach} options={{ ...SHEET, sheetAllowedDetents: [0.2] }} />
             <Stack.Screen name="AssignTo" component={AssignTo} options={{ ...SHEET, sheetAllowedDetents: [0.6, 1] }} />
             <Stack.Screen name="Login" component={Login} options={SHEET} />
+            <Stack.Screen name="HeldTasks" component={HeldTasks} options={SHEET} />
             <Stack.Screen name="TakeOver" component={TakeOver} options={SHEET} />
             <Stack.Screen name="Settings" component={SettingsStack} options={{ headerShown: false, presentation: 'modal' }} />
           </>

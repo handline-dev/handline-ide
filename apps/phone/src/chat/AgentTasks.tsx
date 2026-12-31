@@ -101,6 +101,17 @@ export function AgentTasks({ route }: StaticScreenProps<{ agent: string }>) {
   );
 }
 
+/** A task's row while it loads, its two lines as wide as their percentages. */
+export const TaskRowShape = ({ title = 66, line = 34 }: { title?: number; line?: number }) => (
+  <View style={s.row}>
+    <SkeletonMark size={18} />
+    <View style={s.fill}>
+      <SkeletonLine width={`${title}%`} kind="sub" />
+      <SkeletonLine width={`${line}%`} kind="meta" />
+    </View>
+  </View>
+);
+
 /** Two groups of tasks while they load. */
 const TasksShape = () => (
   <View accessibilityLabel="Loading" style={s.list}>
@@ -113,26 +124,21 @@ const TasksShape = () => (
           <SkeletonLine width={head} kind="sub" />
         </View>
         {rows.map((title, i) => (
-          <View key={title} style={s.row}>
-            <SkeletonMark size={18} />
-            <View style={s.fill}>
-              <SkeletonLine width={`${title}%`} kind="sub" />
-              <SkeletonLine width={`${[40, 28, 34][i % 3]}%`} kind="meta" />
-            </View>
-          </View>
+          <TaskRowShape key={title} title={title} line={[40, 28, 34][i % 3]} />
         ))}
       </View>
     ))}
   </View>
 );
 
-function TaskRow({ t }: { t: Task }) {
+/** `open`: in place of opening the task's page over this one. */
+export function TaskRow({ t, open }: { t: Task; open?: () => void }) {
   const nav = useNavigation();
   const theme = useTheme();
   return (
     <Pressable
       accessibilityRole="link"
-      onPress={() => nav.navigate('Task', { task: t.id })}
+      onPress={open ?? (() => nav.navigate('Task', { task: t.id }))}
       style={({ pressed }) => [s.row, pressed && { backgroundColor: theme.press }]}
     >
       <StateMark t={t} />

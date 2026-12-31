@@ -13,11 +13,8 @@ import {
   useChatReadMarks,
   useChatRows,
   useDirectory,
-  useDirectoryReady,
   useUnreadStart,
-  useNameOf,
   usePromptAnswer,
-  useTagOf,
   useVerbRun,
 } from '@handline/app-data';
 import { useKept } from '@handline/app-react';
@@ -65,8 +62,6 @@ export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
   }, [nav, agent]);
   const prompt = useAgentDetail(agent).data?.prompt;
   const a = usePromptAnswer(agent, prompt ?? NONE);
-  const tag = useTagOf()(agent);
-  const named = useDirectoryReady();
   const state = useAgentBar(agent);
   const live = useChat(agent).working.turn_running;
   // One thing at a time over the box: a stop, else what asks the person, else a wait, else the turn.
@@ -88,11 +83,11 @@ export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
         shown === 'stop' || shown === 'wait' ? (
           bar
         ) : prompt.kind === 'question' && !prompt.multi ? undefined : (
-          <PromptBar p={prompt} a={a} name={tag} />
+          <PromptBar p={prompt} a={a} />
         )
       }
       barUp={shown === 'stop'}
-      placeholder={prompt.kind === 'permission' ? undefined : named ? `Answer ${tag}…` : 'Answer…'}
+      placeholder={prompt.kind === 'permission' ? undefined : 'Answer'}
     />
   );
 }
@@ -116,9 +111,6 @@ function Talk({
   const lines = useChatRows({ ...chat, older: chat.hasOlder }, agent);
   const { send, retry, discard, sendNow, cancel } = useChatActions(agent);
   const run = useVerbRun(agent);
-  const name = useTagOf()(agent);
-  const nameOf = useNameOf();
-  const named = useDirectoryReady();
   const dir = useDirectory();
   const theme = useTheme();
   // The message the next one answers, picked by Reference: kept like the unsent words when the chat is left.
@@ -191,7 +183,7 @@ function Talk({
         )
       }
       // A reply is a message the agent gets, not the answer to its question.
-      placeholder={(!reply && placeholder) || (named ? `Message ${name === nameOf(agent) ? name : `helper ${name}`}` : 'Message')}
+      placeholder={(!reply && placeholder) || 'Message'}
       stop={chat.working.turn_running ? () => run(VERBS.interrupt) : undefined}
       onSend={(text, pictures) => post(text, pictures)}
       onSendMarked={post}
@@ -240,7 +232,6 @@ function Talk({
                           resend={{ retry, discard, sendNow, cancel }}
                           replies={replies}
                           typed={typed}
-                          agent={agent}
                         />
                       </View>
                     </>
