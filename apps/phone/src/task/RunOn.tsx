@@ -47,8 +47,9 @@ export function RunOn({ route }: StaticScreenProps<{ task: number }>) {
       <SheetHead title="Run on" close={close} closeRight />
       <ChoiceList choices={choices} picked={picked?.to} pick={setPressed} />
       {at && (
-        // eslint-disable-next-line handline/copy -- the agreed words
-        <Txt kind="sub" tone="muted">{`Edits not committed stay on ${at.place.device}.`}</Txt>
+        <Txt kind="sub" tone="muted">
+          {at.runOn.edits}
+        </Txt>
       )}
       {start && choices.length > 0 && (
         <Button tone="primary" label={start.label} icon={ArrowLeftRight} disabled={!picked || stays(picked)} onPress={go} />

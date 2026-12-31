@@ -19,6 +19,8 @@ export type RunOn = TaskPlace['choices'] & {
   move: (to: string) => void;
   /** A move is on its way or runs. */
   moving: boolean;
+  /** What becomes of the uncommitted edits where the work runs now, for the note under the menu. */
+  edits: string;
   /** Reads the choices again: sharing, node state and logins change without the tasks feed saying so. */
   refresh: () => void;
 };
@@ -35,6 +37,14 @@ export const vendorOf = (a: AgentView | undefined): string => {
   const words = a?.kind?.split(' ') ?? [];
   return words.length > 2 ? words[0] : 'claude';
 };
+
+/** A move takes edits along only from work that started, on a device that is reached; the task's note then says which came. */
+const editsNote = (task: TaskDetail, place: TaskPlace): string =>
+  task.state === 'queued' || place.held?.kind === 'offline'
+    ? // eslint-disable-next-line handline/copy -- the agreed words
+      `Edits not committed stay on ${place.device}.`
+    : // eslint-disable-next-line handline/copy -- the agreed words
+      `Edits not committed come along when possible. The rest stay on ${place.device}.`;
 
 const ENDED = new Set(['done', 'discarded']);
 
@@ -72,7 +82,7 @@ export function useTaskPlace(read: TaskDetail | undefined): { place: TaskPlace; 
     const target = to === 'shared' ? places?.shared : to;
     if (!moving && target && target !== place.node) write.mutate({ task: task.id, from: task.device ?? '', to });
   };
-  return { place, runOn: { ...place.choices, move, moving, refresh: () => void placesRead.refetch() } };
+  return { place, runOn: { ...place.choices, move, moving, edits: editsNote(task, place), refresh: () => void placesRead.refetch() } };
 }
 
 /** The same for the task `agent` works on now, and the machine its login is missing on with how many other agents wait for that login. */

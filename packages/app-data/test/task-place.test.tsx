@@ -40,6 +40,32 @@ it('is moving in the view that did not press, while the daemon has not answered,
   await until(() => row.get()?.moving === false, 'the end of the press');
 });
 
+it('says edits come along when possible only from started work on a device that is reached', async () => {
+  const c = stubClient((m) => {
+    if (m === 'node.status') return { nodes: [node('main', 'mac'), { ...node('mini', 'Mac mini'), online: false }] };
+    if (m === 'people.list') return { people: [] };
+    if (m === 'agents.list') return { agents: [], cursor: 1 };
+    if (m === 'task.places') return { can_move: true, shared: null, places: [] };
+    return {};
+  });
+  const edits = (t: Partial<TaskDetail>) => probe(() => useTaskPlace({ ...task(7), ...t })?.runOn.edits);
+  const views = [edits({}), edits({ device: 'mini' }), edits({ state: 'queued' })];
+  await mount(
+    openStore(c),
+    <>
+      {views[0].node}
+      {views[1].node}
+      {views[2].node}
+    </>,
+  );
+  await until(() => views[0].get(), 'the note');
+  expect(views.map((v) => v.get())).toEqual([
+    'Edits not committed come along when possible. The rest stay on mac.',
+    'Edits not committed stay on Mac mini.',
+    'Edits not committed stay on mac.',
+  ]);
+});
+
 it('sends a waiting task that has no device from an empty one', async () => {
   const c = stubClient((m) => {
     if (m === 'node.status') return { nodes: [node('mini', 'Mac mini')] };
