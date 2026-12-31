@@ -28,6 +28,9 @@ func (Driver) Deliver(env agent.DeliverEnv) agent.Port {
 		if err != nil {
 			return peerinbox.Session{}, err
 		}
+		if pl.Elsewhere() { // the inbox is a socket on the device the session runs on
+			return peerinbox.Session{}, peerinbox.ErrNoSession
+		}
 		return peerinbox.ByCwd(pl.Config, pl.Cwd, pl.Alive)
 	}
 	if env.From != nil {

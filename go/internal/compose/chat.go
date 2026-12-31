@@ -23,7 +23,7 @@ import (
 func (p *Parts) chatPort(tell peerDelivery) *chatport.Port {
 	p.chatOnce.Do(func() {
 		drv := claudecode.Driver{Host: agenthost.Host(p.home)}
-		env := NewPeerEnv(p.home, p.db, p.panePid, tell, agent.DeliverEnv{}, p.log)
+		env := NewPeerEnv(p.home, p.db, p.panePid, nil, tell, agent.DeliverEnv{}, p.log)
 		p.chat = &chatport.Port{
 			Chat: func(a string) agent.Chat {
 				if !p.chatSession(a) {

@@ -325,6 +325,9 @@ func (e *Env) AgentDetailExtra(name string, origin func(recorded string) string)
 		out["worktree"] = map[string]any{"path": path, "branch": branchOf(path), "repo": repo}
 	}
 	cwd := worktreepaths.WorktreePath(st.str("worktree"))
+	if _, _, onRunner := term.OnRunner(st.str("terminal")); onRunner && cwd == "" {
+		cwd = worktreepaths.RecordedPath(st.str("worktree")) // its folder is on the runner, not on this disk
+	}
 	if cwd == "" {
 		cwd, _ = os.UserHomeDir() // "" only on a machine with no home folder
 	}

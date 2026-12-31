@@ -5,9 +5,11 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/delivery"
@@ -18,7 +20,7 @@ import (
 // typed mid-turn is taken by codex as the turn goes on, and shows in the transcript then. Queue waits for the turn to end.
 func (Driver) Deliver(env agent.DeliverEnv) agent.Port {
 	return &Port{env: env, now: time.Now, poll: time.Second, wait: 10 * time.Minute,
-		receipts: map[string]delivery.Receipt{}, typing: map[string]bool{}, queues: map[string][]held{}}
+		receipts: map[string]delivery.Receipt{}, claimed: map[string]bool{}, typing: map[string]bool{}, queues: map[string][]held{}}
 }
 
 type held struct{ op, text string }
@@ -30,6 +32,7 @@ type Port struct {
 
 	mu       sync.Mutex
 	receipts map[string]delivery.Receipt // agent+"\x00"+op
+	claimed  map[string]bool             // agent+"\x00"+id of each hook-recorded prompt a message was confirmed by
 	typing   map[string]bool             // ops being typed now
 	queues   map[string][]held           // agent -> held messages in send order
 }
@@ -88,37 +91,63 @@ func (p *Port) typeIn(a, op, text string) (delivery.Receipt, error) {
 	if err != nil {
 		return delivery.Receipt{}, err
 	}
-	file, _ := SessionFile(pl.Config, pl.Cwd, p.now())
-	var from int64
-	if fi, err := os.Stat(file); err == nil {
-		from = fi.Size()
+	watch := watching{}
+	if pl.Elsewhere() {
+		if watch.mark, err = pl.Hooks.Mark(); err != nil {
+			return delivery.Receipt{}, errors.New(a + ": the record of its prompts cannot be read: " + err.Error())
+		}
+		watch.elsewhere = true
+	} else {
+		watch.file, _ = SessionFile(pl.Config, pl.Cwd, p.now())
+		if fi, err := os.Stat(watch.file); err == nil {
+			watch.from = fi.Size()
+		}
 	}
 	if err := p.env.TypeIn(a, text); err != nil {
 		return delivery.Receipt{}, err
 	}
-	go p.confirm(a, op, strings.TrimSpace(text), file, from)
+	go p.confirm(a, op, text, watch)
 	return delivery.Receipt{Op: op, UUID: delivery.UUIDFor(op), State: delivery.Sent}, nil
 }
 
-// confirm watches the session's transcript from offset from for the typed text. The file is looked for again on every read: a session
-// started since the typing has a newer one, read from its start. It gives up when the session ends.
-func (p *Port) confirm(a, op, text, file string, from int64) {
+// watching is where a typed message is looked for: a transcript file from an offset, or, for a session on another device, the record of
+// its prompt hooks after a mark.
+type watching struct {
+	file      string
+	from      int64
+	elsewhere bool
+	mark      int64
+}
+
+// confirm watches for the typed text until the session shows it. The transcript is looked for again on every read: a session started
+// since the typing has a newer one, read from its start. A session on another device has none here: a prompt its hook recorded after the
+// typing, of the text's length and not taken by another message, shows it, and a moment its terminal cannot be asked is waited out.
+func (p *Port) confirm(a, op, typed string, w watching) {
+	text := strings.TrimSpace(typed)
 	deadline := p.now().Add(p.wait)
+loop:
 	for p.now().Before(deadline) {
 		pl, err := p.env.Where(a)
-		if err != nil {
-			break
-		}
-		if now, ok := SessionFile(pl.Config, pl.Cwd, p.now()); ok && now != file {
-			file, from = now, 0
-		}
-		if file != "" {
-			var seen bool
-			if seen, from = shows(file, from, text); seen {
-				if p.env.OnDelivered != nil {
-					p.env.OnDelivered(a, op)
-				}
+		switch {
+		case err != nil && w.elsewhere:
+			// its terminal could not be asked now; the hook may still report the prompt
+		case err != nil:
+			break loop // the session has ended
+		case pl.Elsewhere():
+			if p.claimPrompt(a, pl, &w.mark, text, typed) {
+				p.delivered(a, op)
 				return
+			}
+		default:
+			if now, ok := SessionFile(pl.Config, pl.Cwd, p.now()); ok && now != w.file {
+				w.file, w.from = now, 0
+			}
+			if w.file != "" {
+				var seen bool
+				if seen, w.from = shows(w.file, w.from, text); seen {
+					p.delivered(a, op)
+					return
+				}
 			}
 		}
 		time.Sleep(p.poll)
@@ -126,6 +155,39 @@ func (p *Port) confirm(a, op, text, file string, from int64) {
 	if p.env.OnFailed != nil {
 		p.env.OnFailed(a, op, "codex's transcript did not show it", true)
 	}
+}
+
+func (p *Port) delivered(a, op string) {
+	if p.env.OnDelivered != nil {
+		p.env.OnDelivered(a, op)
+	}
+}
+
+// claimPrompt is whether a prompt recorded after mark has the length of either spelling of the typed text and is not already some other
+// message's; it takes the first such prompt. mark moves past what was read.
+func (p *Port) claimPrompt(a string, pl agent.Place, mark *int64, texts ...string) bool {
+	prompts, err := pl.Hooks.After(*mark)
+	if err != nil {
+		return false // asked again at the next poll
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, prompt := range prompts {
+		*mark = prompt.ID
+	}
+	for _, prompt := range prompts {
+		key := a + "\x00" + strconv.FormatInt(prompt.ID, 10)
+		if p.claimed[key] {
+			continue
+		}
+		for _, text := range texts {
+			if prompt.Length == utf8.RuneCountInString(text) {
+				p.claimed[key] = true
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // shows is whether the whole lines of file after offset from record text as a message the person sent, and the offset read up to.

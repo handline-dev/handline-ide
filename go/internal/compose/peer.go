@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/agentctl/peerinbox"
 	"github.com/handline/handline/go/agentctl/peerport"
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
@@ -57,16 +58,16 @@ type peerDelivery interface {
 // NewPeerPort is the Agents port of the terminal agents that peer reports through, as ag delivers: the session is the live one in the
 // agent's worktree under its account and in its own pane (panePid), a message is delivered once its transcript shows it, and the outcome
 // goes to tell. typed is how the founder's own words are typed at the terminal.
-func NewPeerPort(ag agent.Agent, home string, d *sql.DB, panePid func(handle string) int, tell peerDelivery, typed agent.DeliverEnv,
-	log func(string, ...any)) agent.Port {
-	return ag.Deliver(NewPeerEnv(home, d, panePid, tell, typed, log))
+func NewPeerPort(ag agent.Agent, home string, d *sql.DB, panePid func(handle string) int, drawn func(handle string) bool, tell peerDelivery,
+	typed agent.DeliverEnv, log func(string, ...any)) agent.Port {
+	return ag.Deliver(NewPeerEnv(home, d, panePid, drawn, tell, typed, log))
 }
 
 // NewPeerEnv is what NewPeerPort gives the vendor's port: where the session is, who wrote a message, and where its outcome goes.
-func NewPeerEnv(home string, d *sql.DB, panePid func(handle string) int, tell peerDelivery, typed agent.DeliverEnv,
-	log func(string, ...any)) agent.DeliverEnv {
+func NewPeerEnv(home string, d *sql.DB, panePid func(handle string) int, drawn func(handle string) bool, tell peerDelivery,
+	typed agent.DeliverEnv, log func(string, ...any)) agent.DeliverEnv {
 	env := typed
-	env.Where = func(a string) (agent.Place, error) { return agentPlace(home, d, a, panePid) }
+	env.Where = func(a string) (agent.Place, error) { return agentPlace(home, d, a, panePid, drawn) }
 	env.From = func(a, op string) string { return peerFrom(d)(a, op).Name }
 	env.OnDelivered = func(a, op string) {
 		if err := inTx(d, func(q db.Q) error { return tell.SessionConfirmed(q, a, op) }); err != nil && log != nil {
@@ -98,7 +99,7 @@ func inTx(d *sql.DB, fn func(q db.Q) error) error {
 }
 
 func findSession(home string, d *sql.DB, a string, panePid func(handle string) int) (peerinbox.Session, error) {
-	pl, err := agentPlace(home, d, a, panePid)
+	pl, err := agentPlace(home, d, a, panePid, nil) // the inbox is a socket on this machine's disk: a runner's session has none here
 	if err != nil {
 		if errors.Is(err, agent.ErrNoSession) {
 			return peerinbox.Session{}, peerinbox.ErrNoSession
@@ -110,14 +111,33 @@ func findSession(home string, d *sql.DB, a string, panePid func(handle string) i
 
 // agentPlace is where the live session of an agent runs, found through its row's account and worktree. Agents can share a worktree and an
 // account, so a session counts only when its process runs in the agent's own pane, and an agent with no terminal has none. When the
-// host cannot name the pane's process, or the process table cannot be read, the worktree alone decides.
-func agentPlace(home string, q *sql.DB, a string, panePid func(handle string) int) (agent.Place, error) {
+// host cannot name the pane's process, or the process table cannot be read, the worktree alone decides. A session on a runner has its
+// folder and files on that device, so it is asked of its terminal (drawn, nil for none) and read through its hooks' record here.
+func agentPlace(home string, q *sql.DB, a string, panePid func(handle string) int, drawn func(handle string) bool) (agent.Place, error) {
 	if q == nil { // the daemon's database is not open yet
 		return agent.Place{}, agent.ErrNoSession
 	}
 	st, err := db.GetAgentState(q, a)
 	if err != nil {
 		return agent.Place{}, err
+	}
+	if st != nil {
+		if _, _, onRunner := term.OnRunner(st.Terminal.String); onRunner {
+			if drawn == nil || !drawn(st.Terminal.String) {
+				return agent.Place{}, agent.ErrNoSession
+			}
+			return agent.Place{Hooks: &agent.PromptHooks{
+				Mark: func() (int64, error) { return db.LastPromptEvent(q, a) },
+				After: func(mark int64) ([]agent.Prompt, error) {
+					prompts, err := db.PromptsAfter(q, a, mark)
+					out := make([]agent.Prompt, len(prompts))
+					for i, p := range prompts {
+						out[i] = agent.Prompt{ID: p.ID, Length: p.Length}
+					}
+					return out, err
+				},
+			}}, nil
+		}
 	}
 	cwd := ""
 	if st != nil {
@@ -227,4 +247,14 @@ func peerFrom(d *sql.DB) func(agent, op string) peerinbox.From {
 		}
 		return peerinbox.From{Name: strings.Join(names, ", ")}
 	}
+}
+
+// runnerSessionDrawn is whether a session runs at a runner's terminal, as that terminal's hooks and screen say; a screen that cannot be
+// read is not a yes.
+func (p *Parts) runnerSessionDrawn(handle string) bool {
+	if p.LC == nil || p.LC.term == nil {
+		return false
+	}
+	session, known := p.LC.term.SessionOnScreen(handle)
+	return session && known
 }

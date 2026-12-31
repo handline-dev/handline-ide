@@ -210,3 +210,92 @@ func TestQueuedMessagesWaitAndCanBeWithdrawnOrPromoted(t *testing.T) {
 		t.Fatalf("typed %s", got)
 	}
 }
+
+// A session on another device has no transcript here: a message is typed once and confirmed once, by the prompt its hook reports.
+func TestAMessageToASessionOnAnotherDeviceIsConfirmedByItsPromptHook(t *testing.T) {
+	var mu sync.Mutex
+	prompts := []int{}
+	o := &outcomes{done: make(chan struct{}, 4)}
+	env := agent.DeliverEnv{
+		Where: func(string) (agent.Place, error) {
+			return agent.Place{Hooks: &agent.PromptHooks{
+				Mark: func() (int64, error) { mu.Lock(); defer mu.Unlock(); return int64(len(prompts)), nil },
+				After: func(mark int64) ([]agent.Prompt, error) {
+					mu.Lock()
+					defer mu.Unlock()
+					var out []agent.Prompt
+					for i := int(mark); i < len(prompts); i++ {
+						out = append(out, agent.Prompt{ID: int64(i + 1), Length: prompts[i]})
+					}
+					return out, nil
+				},
+			}}, nil
+		},
+		TypeIn: func(_, text string) error {
+			o.mu.Lock()
+			o.typed = append(o.typed, text)
+			o.mu.Unlock()
+			mu.Lock()
+			prompts = append(prompts, len([]rune(text)))
+			mu.Unlock()
+			return nil
+		},
+		OnDelivered: func(_, op string) { o.add(&o.delivered, op) },
+		OnFailed:    func(_, op, why string, _ bool) { o.add(&o.failed, op+" "+why) },
+	}
+	p := Driver{}.Deliver(env).(*Port)
+	p.poll, p.wait = 5*time.Millisecond, 300*time.Millisecond
+	if !p.Live("a1") {
+		t.Fatal("a session on another device that is up is live")
+	}
+	for _, op := range []string{"op1", "op2"} {
+		if _, err := p.Send("a1", op, "second prompt "+op, delivery.Now); err != nil {
+			t.Fatal(err)
+		}
+		wait(t, o)
+	}
+	if len(o.delivered) != 2 || len(o.failed) != 0 || len(o.typed) != 2 {
+		t.Fatalf("each message is typed and confirmed once: %+v", o)
+	}
+}
+
+// Two messages of one length on another device are not both confirmed by the one prompt its hook reported.
+func TestOneHookPromptConfirmsOneMessageOfTheSameLength(t *testing.T) {
+	o := &outcomes{done: make(chan struct{}, 4)}
+	prompts := []agent.Prompt{}
+	var mu sync.Mutex
+	env := agent.DeliverEnv{
+		Where: func(string) (agent.Place, error) {
+			return agent.Place{Hooks: &agent.PromptHooks{
+				Mark: func() (int64, error) { return 0, nil },
+				After: func(int64) ([]agent.Prompt, error) {
+					mu.Lock()
+					defer mu.Unlock()
+					return append([]agent.Prompt(nil), prompts...), nil
+				},
+			}}, nil
+		},
+		TypeIn: func(_, text string) error {
+			if strings.HasSuffix(text, "b") { // the first message is dropped by the session; only the second shows a prompt
+				mu.Lock()
+				prompts = append(prompts, agent.Prompt{ID: 1, Length: len([]rune(text))})
+				mu.Unlock()
+			}
+			return nil
+		},
+		OnDelivered: func(_, op string) { o.add(&o.delivered, op) },
+		OnFailed:    func(_, op, why string, _ bool) { o.add(&o.failed, op) },
+	}
+	p := Driver{}.Deliver(env).(*Port)
+	p.poll, p.wait = 5*time.Millisecond, 100*time.Millisecond
+	for op, text := range map[string]string{"first": "same length a", "second": "same length b"} {
+		if _, err := p.Send("a1", op, text, delivery.Now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wait(t, o)
+	wait(t, o)
+	if len(o.delivered) != 1 || len(o.failed) != 1 {
+		t.Fatalf("one prompt confirms one message: %+v", o)
+	}
+}

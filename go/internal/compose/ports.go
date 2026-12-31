@@ -143,7 +143,7 @@ func (p *Parts) agentsPort() supervisor.Agents {
 		if ag.Name() == codex.Vendor {
 			typed.TypeIn = p.pasteIn
 		}
-		return NewPeerPort(ag, p.home, p.db, p.panePid, peerTell{p}, typed, p.log)
+		return NewPeerPort(ag, p.home, p.db, p.panePid, p.runnerSessionDrawn, peerTell{p}, typed, p.log)
 	}
 	others := map[string]supervisor.Agents{}
 	for _, name := range agent.Names() {

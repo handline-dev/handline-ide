@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
@@ -183,8 +184,25 @@ func (s *StatusAdapter) ReadForAgent(agent, account string) SessionStatus {
 	if out.SessionID == "" {
 		out.SessionID, _ = db.LiveChatSession(s.Q, agent)
 	}
+	if out.SessionID == "" {
+		out.SessionID = RunnerSessionID(s.Q, agent)
+	}
 	if st.CtxPct != nil {
 		out.CtxPct = *st.CtxPct
 	}
 	return out
+}
+
+// RunnerSessionID is the session id the newest SessionStart hook of an agent whose session runs on a runner named: the session's own
+// files are on that device, so this is what a restart here resumes. "" for an agent on this machine, or one whose hook has said none.
+func RunnerSessionID(q db.Q, agent string) string {
+	handle, err := db.Terminal(q, agent)
+	if err != nil {
+		return ""
+	}
+	if _, _, onRunner := term.OnRunner(handle); !onRunner {
+		return ""
+	}
+	id, _ := db.LastHookSessionID(q, agent)
+	return id
 }

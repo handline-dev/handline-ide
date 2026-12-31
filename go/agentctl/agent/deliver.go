@@ -30,7 +30,25 @@ type Port interface {
 type Place struct {
 	Config, Cwd string
 	Alive       func(pid int) bool
+	// Hooks is set when the session runs on another device: it has no folder or transcript here, only what its own hooks tell.
+	Hooks *PromptHooks
 }
+
+// PromptHooks is the record of the prompts a session on another device took, as its UserPromptSubmit hooks told the main computer.
+type PromptHooks struct {
+	// Mark is where the record stands now. After is the prompts recorded after a mark, oldest first.
+	Mark  func() (int64, error)
+	After func(mark int64) ([]Prompt, error)
+}
+
+// Prompt is one recorded prompt: its place in the record and its length in characters (the hook never keeps the text).
+type Prompt struct {
+	ID     int64
+	Length int
+}
+
+// Elsewhere is whether the session runs on another device.
+func (p Place) Elsewhere() bool { return p.Hooks != nil }
 
 // DeliverEnv is what the daemon knows that delivering needs; the CLI turns it into its way of getting a message in.
 type DeliverEnv struct {

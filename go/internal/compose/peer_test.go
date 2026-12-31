@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/storetest"
+	"github.com/handline/handline/go/scheduler/lifecycle"
 )
 
 func TestATerminalAgentIsDeliveredThroughThePeerInbox(t *testing.T) {
@@ -94,5 +95,36 @@ func TestASessionInTheSameWorktreeIsAnotherAgentsUnlessItRunsInThisAgentsPane(t 
 	}
 	if _, err := findSession(home, d, "term", own); err == nil {
 		t.Fatal("an agent with no terminal has no session")
+	}
+}
+
+// A session on a runner is asked of its terminal, not of a folder on this disk, and a restart there resumes the id its hook named.
+func TestASessionOnARunnerIsLiveWhenItsTerminalDrawsItAndItsFolderIsNotHere(t *testing.T) {
+	home, d := peerHome(t, "/runner-only/folder", "/runner-only/folder")
+	if _, err := d.Exec("UPDATE agent_state SET terminal = 'air:%3'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := agentPlace(home, d, "term", noPane, nil); err == nil {
+		t.Fatal("with no terminal to ask, a runner's session is not live")
+	}
+	if _, err := agentPlace(home, d, "term", noPane, func(string) bool { return false }); err == nil {
+		t.Fatal("a terminal that draws no session")
+	}
+	pl, err := agentPlace(home, d, "term", noPane, func(h string) bool { return h == "air:%3" })
+	if err != nil || !pl.Elsewhere() {
+		t.Fatalf("%+v %v", pl, err)
+	}
+	mark, _ := pl.Hooks.Mark()
+	if _, err := d.Exec("INSERT INTO events(ts, agent, account, kind, payload) VALUES(1, 'term', 'acct', 'UserPromptSubmit', '{\"prompt_length\":7}')"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := pl.Hooks.After(mark); err != nil || len(got) != 1 || got[0].Length != 7 || got[0].ID <= mark {
+		t.Fatalf("%v %v", got, err)
+	}
+	if _, err := d.Exec("INSERT INTO events(ts, agent, account, kind, payload) VALUES(2, 'term', 'acct', 'SessionStart', '{\"session_id\":\"abc\"}')"); err != nil {
+		t.Fatal(err)
+	}
+	if got := lifecycle.RunnerSessionID(d, "term"); got != "abc" {
+		t.Fatalf("session id %q", got)
 	}
 }
