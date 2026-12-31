@@ -251,22 +251,26 @@ func (t timeboxPorts) OwnerWaits(q db.Q, agent string) bool {
 	return stopped
 }
 
-func (t timeboxPorts) SendNotice(q db.Q, agent, text string) bool {
+func (t timeboxPorts) Try(q db.Q, c db.Chase, why string, now int64) (db.Permit, bool, error) {
+	return t.env.Try(q, c, why, now)
+}
+func (t timeboxPorts) Listens(q db.Q, agent string) bool { return t.env.Listens(q, agent) }
+func (t timeboxPorts) SendNotice(q db.Q, agent, text string, _ db.Permit) bool {
 	sent, err := t.env.TypeNotice(q, agent, text)
 	return err == nil && sent
 }
-func (t timeboxPorts) TellAbout(q db.Q, to, agent string, tid int64, text, reason string, now int64) error {
-	return t.env.TellAbout(q, to, agent, tid, text, reason, now)
+func (t timeboxPorts) TellAbout(q db.Q, to, agent string, tid int64, text string, permit db.Permit, now int64) error {
+	return t.env.TellAbout(q, to, agent, tid, text, permit, now)
 }
 func (t timeboxPorts) NoticeTarget(q db.Q, to, agent string) string {
 	return t.env.NoticeTarget(q, to, agent)
 }
-func (t timeboxPorts) SendBatch(q db.Q, agent, text string) error {
+func (t timeboxPorts) SendBatch(q db.Q, agent, text string, _ db.Permit) error {
 	_, err := t.env.AskNotice(q, agent, text, "timebox")
 	return err
 }
-func (t timeboxPorts) SayNow(q db.Q, agent, text string) (int64, error) {
-	return t.env.SayNowWithNotices(q, agent, text, "held doing task after close"), nil
+func (t timeboxPorts) SayNow(q db.Q, agent, text string, permit db.Permit) (int64, error) {
+	return t.env.SayNowWithNotices(q, agent, text, permit), nil
 }
 func (t timeboxPorts) HandOffHeld(_ db.Q, tid int64, to, note string) error {
 	return taskwrites.HandOffAsDaemon(t.env.DB, t.home, t.env, tid, to, note)

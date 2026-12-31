@@ -789,7 +789,7 @@ func TestACommentKeepsTheTellItSentToEachReader(t *testing.T) {
 func TestSayNowWithNoticesCarriesTheWaitingNoticesAndMarksThemDigested(t *testing.T) {
 	r := newRig(t)
 	db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("bob")), Body: "T9 done by alice: ok", Kind: "say", Notice: true})
-	r.Env.SayNowWithNotices(r.DB, r.k(("bob")), "You hold T1.", "held")
+	r.SayNowWithNotices(r.DB, r.k(("bob")), "You hold T1.", db.News("held"))
 	var body string
 	if err := r.row("SELECT body FROM requests WHERE target = 'bob' AND body LIKE 'You hold T1.%'").Scan(&body); err != nil {
 		t.Fatal(err)

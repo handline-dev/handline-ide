@@ -28,6 +28,15 @@ func (in requestProgressInputs) stop(task row) (requestStop, error) {
 		stop = requestStop{reason: reason, since: since}
 		in.stops[owner] = stop
 	}
+	if stop.reason == "" && (in.env.Delivery == nil || !in.env.Delivery.MidTurn(owner)) {
+		_, since, gaveUp, err := db.StoppedOn(in.env.DB, task.i("id"), owner)
+		if err != nil {
+			return requestStop{}, err
+		}
+		if gaveUp {
+			return requestStop{reason: "stopped", since: since}, nil
+		}
+	}
 	if stop.reason != "" || in.pause == nil {
 		return stop, nil
 	}

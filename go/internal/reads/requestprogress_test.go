@@ -46,6 +46,21 @@ func TestRequestProgressStateAndStoppedWork(t *testing.T) {
 	}
 }
 
+func TestARequestWhoseWorkTheDaemonGaveUpOnReadsStopped(t *testing.T) {
+	e := testEnv(t)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, request) VALUES(1, 'request', 'a1', 'p1', 1, 'p1', 1)")
+	chase := db.Chase{Task: 1, Agent: "a1", Cause: "held_ask"}
+	for range 4 {
+		if _, _, err := db.CountTry(e.DB, chase, "why", 40); err != nil {
+			t.Fatal(err)
+		}
+	}
+	row := requestsViewOf(t, e, nil)["in_progress"].([]map[string]any)[0]
+	if row["state"] != "stopped" || row["since"] != ts(int64(40)) {
+		t.Fatalf("%+v", row)
+	}
+}
+
 func TestRequestProgressDoesNotCountAnotherRequestsBlockerAsRunning(t *testing.T) {
 	e := testEnv(t)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, request) VALUES(1, 'request', 'a1', 'p1', 1, 'p1', 1), (2, 'other request', 'a2', 'p1', 1, 'p1', 2)")

@@ -66,5 +66,5 @@ func (d *Daemon) tellLease(agent, text string) {
 		}
 	}()
 	defer supervisor.Catch(&err)
-	e.SayNow(d.db, agent, text, "lease")
+	e.SayNow(d.db, agent, text, db.News("lease"))
 }

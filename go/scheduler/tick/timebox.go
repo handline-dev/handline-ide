@@ -22,7 +22,9 @@ const (
 	TitleShown = 60
 	// NoticeRetryS: a notice that could not be sent (mid-turn, awaiting a permission, no session) is not tried again for this long, per agent.
 	NoticeRetryS = 60
-	// HandOffRetryS: a handoff the daemon was refused is not tried again for this long, per task.
+	// noticeGapS is the first gap between tries to type one notice; each is longer than the last.
+	noticeGapS = 5 * NoticeRetryS
+	// HandOffRetryS: the first gap after a handoff the daemon was refused, per task; each is longer than the last.
 	HandOffRetryS = 600
 	// IdleHeldS: an agent idle this long, its session open, holding a doing task that waits on nothing, with nothing pending for it, is asked
 	// to act on it as if its session had closed.
@@ -46,16 +48,20 @@ type TimeboxPorts interface {
 	TaskDoing(q db.Q, t *db.Task) bool
 	// OwnerWaits is whether the agent is stopped waiting for a person.
 	OwnerWaits(q db.Q, agent string) bool
+	// Try is supervisor.Env.Try: the permit to send one more try of a chase, ok false once it is given up.
+	Try(q db.Q, c db.Chase, why string, now int64) (db.Permit, bool, error)
+	// Listens is supervisor.Env.Listens: whether something can be typed at the agent now.
+	Listens(q db.Q, agent string) bool
 	// SendNotice types one line into the agent's open session: true when the line was sent.
-	SendNotice(q db.Q, agent, text string) bool
+	SendNotice(q db.Q, agent, text string, permit db.Permit) bool
 	// TellAbout is supervisor.Env.TellAbout: NoticeTarget of to hears text about agent and its task tid.
-	TellAbout(q db.Q, to, agent string, tid int64, text, reason string, now int64) error
+	TellAbout(q db.Q, to, agent string, tid int64, text string, permit db.Permit, now int64) error
 	// NoticeTarget is supervisor.Env.NoticeTarget: who hears a notice about agent addressed to to; "" for no one.
 	NoticeTarget(q db.Q, to, agent string) string
 	// SendBatch writes text as a notice for the agent's next digest (delivery.ClassBatch).
-	SendBatch(q db.Q, agent, text string) error
+	SendBatch(q db.Q, agent, text string, permit db.Permit) error
 	// SayNow is a say to the agent that wakes its closed session, as a request delivered at once; it answers the request.
-	SayNow(q db.Q, agent, text string) (int64, error)
+	SayNow(q db.Q, agent, text string, permit db.Permit) (int64, error)
 	// HandOffHeld hands task tid to `to` as the daemon, with the note.
 	HandOffHeld(q db.Q, tid int64, to, note string) error
 	BgStale(q db.Q, agent string, now int64) bool
@@ -75,18 +81,33 @@ type Timebox struct {
 	Ports TimeboxPorts
 }
 
-// tell types text at who, at most once per NoticeRetryS; with who "" (no one to tell) TellAbout keeps it as an event.
-func (b *Timebox) tell(t *Tick, who, agent string, tid int64, reason, text string, now int64) bool {
+// tell types text at who about subject, at most once per NoticeRetryS; with who "" (no one to tell) TellAbout keeps it as an event. A
+// recipient with no open session is waited for; a line its session does not take is a try, and past the limit it is not typed again.
+func (b *Timebox) tell(t *Tick, who, subject string, tid, episode int64, cause, text string, now int64) bool {
 	if who == "" {
-		check(b.Ports.TellAbout(t.Q, who, agent, tid, text, reason, now))
+		check(b.Ports.TellAbout(t.Q, who, subject, tid, text, db.News(cause), now))
 		return true
 	}
+	// the chase is the recipient's: it is who was asked, and whom a give-up names
+	c := db.Chase{Task: tid, Episode: episode, Agent: who, Cause: cause + "/" + subject}
+	tries := must(db.TriesOf(t.Q, c))
 	key := "notice_try:" + who
-	if now-must(db.Cursor(t.Q, key)) < NoticeRetryS {
+	if tries.Stopped || !tries.Due(noticeGapS, now) || now-must(db.Cursor(t.Q, key)) < NoticeRetryS || !b.Ports.Listens(t.Q, who) {
 		return false
 	}
 	check(db.SetCursor(t.Q, key, now))
-	return b.Ports.SendNotice(t.Q, who, text)
+	permit, ok := b.try(t, c, fmt.Sprintf("a notice about %s could not be typed", addr.Ref(subject)), now)
+	if !ok || !b.Ports.SendNotice(t.Q, who, text, permit) {
+		return false
+	}
+	check(db.ForgetTries(t.Q, c))
+	return true
+}
+
+func (b *Timebox) try(t *Tick, c db.Chase, why string, now int64) (db.Permit, bool) {
+	permit, ok, err := b.Ports.Try(t.Q, c, why, now)
+	check(err)
+	return permit, ok
 }
 
 // parked is whether agent is parked (at its account's limit, or until its next session), which no clock of its runs through.
@@ -139,12 +160,17 @@ func (b *Timebox) SweepTaskTimeouts(t *Tick, now int64) {
 		if !verdict.Overdue("doing", holder, waits, row.TimeoutAt.Int64, now) {
 			continue
 		}
-		// told at its end, then each further length it runs
+		// told at its end, then after one more length, then after two more: db.CountTry ends it there
 		box, over := row.TimeoutS.Int64, now-row.TimeoutAt.Int64
 		if box <= 0 {
 			box = db.DefaultTaskTimeoutS
 		}
-		if told := must(db.TimeoutNotices(t.Q, tid)); told.N > 0 && over < told.LastOver+box {
+		chase := db.Chase{Task: tid, Agent: row.Acting, Cause: "task_timeout"}
+		if told := must(db.TimeoutNotices(t.Q, tid)); told.N > 0 && over < told.LastOver+box*int64(max(must(db.TriesOf(t.Q, chase)).N, 1)) {
+			continue
+		}
+		permit, ok := b.try(t, chase, "it is still past its timeout", now)
+		if !ok {
 			continue
 		}
 		title := shortTitle(row.Title)
@@ -155,8 +181,8 @@ func (b *Timebox) SweepTaskTimeouts(t *Tick, now int64) {
 		var notified []string
 		if !actor.IsPerson(row.Acting) {
 			opener := b.Ports.NoticeTarget(t.Q, db.NoticeTo(row, row.Acting), row.Acting)
-			check(b.Ports.SendBatch(t.Q, row.Acting, text))
-			check(b.Ports.TellAbout(t.Q, opener, row.Acting, tid, text, "task_timeout", now))
+			check(b.Ports.SendBatch(t.Q, row.Acting, text, permit))
+			check(b.Ports.TellAbout(t.Q, opener, row.Acting, tid, text, permit, now))
 			notified = append(notified, row.Acting)
 			if opener != "" {
 				notified = append(notified, opener)
@@ -285,7 +311,7 @@ func (b *Timebox) tellIdle(t *Tick, agent string, silent, now int64) {
 	text := fmt.Sprintf("You have shown nothing for %s with no request open, and background work is still running: %s. Finish it or stop "+
 		"what you no longer need, and say in one line what it was. If nothing more is shown in %s, it is stopped and this session closed.",
 		timefmt.Ago(silent), b.backgroundListing(t, agent, now), grace)
-	if !b.tell(t, agent, agent, 0, "background_prompted", text, now) {
+	if !b.tell(t, agent, agent, 0, b.backgroundEpisode(t, agent), "background_prompted", text, now) {
 		return
 	}
 	check(db.SetCursor(t.Q, db.BgToldKey(agent), now))
@@ -303,17 +329,24 @@ func (b *Timebox) tellStale(t *Tick, agent string, silent, now int64) {
 		"work, unless it shows activity.", addr.Ref(agent),
 		timefmt.Ago(now-since), timefmt.Ago(silent), b.backgroundListing(t, agent, now), timefmt.Ago(states.BgGraceS))
 	who, about := b.answerer(t, agent, 0)
+	episode := b.backgroundEpisode(t, agent)
 	if who == "" {
-		b.tell(t, who, agent, about, "stale_background", text, now)
+		b.tell(t, who, agent, about, episode, "stale_background", text, now)
 		check(db.SetCursor(t.Q, "stale_bg_untold:"+agent, now))
 		return
 	}
-	if !b.tell(t, who, agent, about, "stale_background", text, now) {
+	if !b.tell(t, who, agent, about, episode, "stale_background", text, now) {
 		return
 	}
 	check(db.SetCursor(t.Q, "stale_bg_told:"+agent, now))
 	must(db.AddEvent(t.Q, agent, "stale_background", db.KV{K: "told", V: who}, db.KV{K: "silent_s", V: silent}))
 	t.logf("  %s: background work stale (%s silent) - %s told", agent, timefmt.Ago(silent), who)
+}
+
+// backgroundEpisode tells one stretch of background work from a later one, whose notices count their tries afresh.
+func (b *Timebox) backgroundEpisode(t *Tick, agent string) int64 {
+	since, _ := b.Ports.BgSince(t.Q, agent)
+	return since
 }
 
 // backgroundListing is what still runs, numbered, each with how long it has run and its CPU time where known.
@@ -406,7 +439,8 @@ func (b *Timebox) SweepForgottenResolveCapped(t *Tick, now int64) {
 			look = fmt.Sprintf("Look at it: %smessage %s (`hl say %s \"...\"`).", read, addr.Ref(agent), typed)
 		}
 		text := fmt.Sprintf("%s has been idle %s on %s %s%s. %s", addr.Ref(agent), timefmt.Ago(found.IdleS), on, after, more, look)
-		if b.tell(t, who, agent, about, "forgotten_resolve", text, now) {
+		if b.tell(t, who, agent, about, found.HeadID, "forgotten_resolve", text, now) {
+			check(db.StopChase(t.Q, db.NudgeChase(agent, tid, found.HeadID), fmt.Sprintf("it has been idle on it %s", after)))
 			check(db.SetCursor(t.Q, toldKey, found.HeadID))
 			must(db.AddEvent(t.Q, agent, "forgotten_resolve_capped", db.KV{K: "request_id", V: found.HeadID}, db.KV{K: "idle_s", V: found.IdleS}, db.KV{K: "told", V: who}))
 			t.logf("  %s: idle %s on request %d, nudge cap reached - %s told", agent, timefmt.Ago(found.IdleS), found.HeadID, who)

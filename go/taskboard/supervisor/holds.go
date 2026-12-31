@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
@@ -138,6 +139,11 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 	}
 	if kids := must(db.ImplicitChildWaits(q, tid)); len(kids) > 0 {
 		return "waits on its child " + taskNames(kids), "task", false, true
+	}
+	if why, _, stopped, err := db.StoppedOn(q, tid, agent); err != nil {
+		check(err)
+	} else if stopped && !e.midTurn(agent) {
+		return fmt.Sprintf("Handline stopped asking %s after %d tries: %s", addr.Ref(agent), verdict.MaxTries, why), "owner", false, true
 	}
 	if !e.registered(agent) {
 		return addr.Ref(agent) + " is not registered - nothing will take it", "owner", false, true

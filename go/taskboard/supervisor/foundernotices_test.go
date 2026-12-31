@@ -112,7 +112,7 @@ func TestTheBoardWritesNothingToTheFounder(t *testing.T) {
 	if rid, err := r.Notice(r.DB, actor.OwnerKey, "a notice", "test"); err != nil || rid != 0 {
 		t.Fatal(rid, err)
 	}
-	if rid := r.typeSay(r.DB, actor.OwnerKey, "a say", "test"); rid != 0 {
+	if rid := r.typeSay(r.DB, actor.OwnerKey, "a say", db.News("test")); rid != 0 {
 		t.Fatal(rid)
 	}
 	blocker := r.newTask(r.k(("alice")), r.k((r.k("alice"))), "blocker")

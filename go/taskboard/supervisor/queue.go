@@ -89,7 +89,7 @@ func (e *Env) moveOffWaiting(q db.Q, agent string, now int64) {
 	why := "past its timeout, unanswered"
 	for _, w := range must(db.WaitingTasks(q, agent)) {
 		if w.Task.ID != cur.ID && !must(db.RanOver(q, w.Task, now)) && e.makeCurrent(q, agent, w, nil) {
-			e.typeSay(q, agent, fmt.Sprintf("T%d is %s, so T%d (%s) is yours now: start it.", cur.ID, why, w.Task.ID, textsafe.Oneline(w.Task.Title)), "next task while current waits")
+			e.typeSay(q, agent, fmt.Sprintf("T%d is %s, so T%d (%s) is yours now: start it.", cur.ID, why, w.Task.ID, textsafe.Oneline(w.Task.Title)), db.News("next task while current waits"))
 			e.Push(q, agent, 0)
 			e.log("  %s: T%d is %s - delivered T%d", agent, cur.ID, why, w.Task.ID)
 			return
@@ -97,8 +97,13 @@ func (e *Env) moveOffWaiting(q db.Q, agent string, now int64) {
 	}
 	if key, told := fmt.Sprintf("overdue_ping:%d", cur.ID), must(db.TimeoutNotices(q, cur.ID)).LastID; must(db.Cursor(q, key)) != told {
 		check(db.SetCursor(q, key, told))
+		permit, ok, err := e.Try(q, db.Chase{Task: cur.ID, Agent: agent, Cause: "overdue_idle"}, "it is past its timeout and nothing was done on it", now)
+		check(err)
+		if !ok {
+			return
+		}
 		e.typeSay(q, agent, fmt.Sprintf("T%d (%s) is %s. Do it, hand it on (`hl task handoff T%d <agent> \"<note>\"`), mark what blocks it (`hl task edit T%d --blocked-by T<n>`), "+
-			"or put the owner on it if only they can decide (`hl task comment T%d add \"<the decision, and what you recommend>\" --turn human`).", cur.ID, textsafe.Oneline(cur.Title), why, cur.ID, cur.ID, cur.ID), "overdue task, idle holder")
+			"or put the owner on it if only they can decide (`hl task comment T%d add \"<the decision, and what you recommend>\" --turn human`).", cur.ID, textsafe.Oneline(cur.Title), why, cur.ID, cur.ID, cur.ID), permit)
 	}
 }
 

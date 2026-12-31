@@ -8,6 +8,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 )
 
 // heldAskPrefix + <agent>:<task id> is the cursor holding the request of that agent's held ask on the task (SweepHeldTaskAfterClose) until
@@ -30,6 +31,10 @@ func heldKey(prefix, agent string, tid int64) string {
 	return fmt.Sprintf("%s%s:%d", prefix, agent, tid)
 }
 
+func heldAskChase(agent string, tid int64) db.Chase {
+	return db.Chase{Task: tid, Agent: agent, Cause: "held_ask"}
+}
+
 // settleHeldAsks follows each held ask until it leaves the queue; held_asked then moves to its landing, or to when it left unlanded
 // (withdrawn, closed), and one whose turn ended refused at a usage limit since it was typed was not given: the next close asks again.
 // Queued and not yet typed, it waits while the task is the agent's doing task and is taken back once it is not, the task then counting as
@@ -42,6 +47,7 @@ func (b *Timebox) settleHeldAsks(t *Tick) {
 			continue
 		}
 		asked := heldKey(heldAskedPrefix, agent, tid)
+		chase := heldAskChase(agent, tid)
 		req := must(db.GetRequest(t.Q, rid))
 		switch {
 		case req == nil:
@@ -54,6 +60,7 @@ func (b *Timebox) settleHeldAsks(t *Tick) {
 			// A refusal seen later is activity since the landing (workedSince), which asks again too.
 			if must(db.LimitStopSince(t.Q, req.Target, typed)) {
 				check(db.ClearCursor(t.Q, asked)) // its turn was refused at the account's limit: it was not given
+				check(db.UncountTry(t.Q, chase))
 			} else {
 				check(db.SetCursor(t.Q, asked, max(must(db.Cursor(t.Q, asked)), req.LandedAt.Int64)))
 			}
@@ -69,6 +76,7 @@ func (b *Timebox) settleHeldAsks(t *Tick) {
 				continue
 			}
 			check(db.ClearCursor(t.Q, asked))
+			check(db.UncountTry(t.Q, chase))
 			t.logf("  %s: T%d is no longer its doing task - its held ask %d taken back", req.Target, tid, rid)
 		}
 		check(db.ClearCursor(t.Q, name))
@@ -113,10 +121,14 @@ func (b *Timebox) SweepHeldTaskAfterClose(t *Tick, now int64) {
 			text := fmt.Sprintf("You hold T%d (%s) and your session was closed.%s Do it, hand it on (`hl task handoff T%d <agent> \"<note>\"`), "+
 				"mark what blocks it (`hl task edit T%d --blocked-by T<n>`), or put the owner on it if only they can decide (`hl task comment T%d add \"<the decision, and what you recommend>\" --turn human`).",
 				tid, shortTitle(task.Title), behindLine(t, agent, tid), tid, tid, tid)
+			permit, ok := b.try(t, heldAskChase(agent, tid), "its session closes and the task stays open", now)
+			if !ok {
+				continue
+			}
 			if pending != 0 {
 				must(db.TakeBackSay(t.Q, pending)) // an earlier holding's ask still queued: this one replaces it
 			}
-			rid := must(b.Ports.SayNow(t.Q, agent, text))
+			rid := must(b.Ports.SayNow(t.Q, agent, text, permit))
 			check(db.SetCursor(t.Q, key, now))
 			check(db.SetCursor(t.Q, ridKey, rid))
 			t.logf("  %s: closed holding doing T%d - asked to act on it", agent, tid)
@@ -139,11 +151,13 @@ func (b *Timebox) SweepHeldTaskAfterClose(t *Tick, now int64) {
 		if len(behind) > 0 {
 			note += "; queue behind it: " + strings.Join(behind, ", ")
 		}
-		retry := fmt.Sprintf("held_handoff_try:%d", tid)
-		if now-must(db.Cursor(t.Q, retry)) < HandOffRetryS {
+		chase := db.Chase{Task: tid, Agent: agent, Cause: "held_handoff"}
+		if !must(db.TriesOf(t.Q, chase)).Due(HandOffRetryS, now) {
 			continue
 		}
-		check(db.SetCursor(t.Q, retry, now))
+		if _, ok := b.try(t, chase, fmt.Sprintf("handing it to %s was refused", addr.Ref(to)), now); !ok {
+			continue
+		}
 		if err := b.Ports.HandOffHeld(t.Q, tid, to, note); err != nil {
 			t.logf("  %s: T%d held after being asked, handing it to %s failed: %v", agent, tid, to, err)
 			continue

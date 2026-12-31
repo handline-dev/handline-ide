@@ -976,7 +976,8 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		return false, why
 	}
 	if !ok {
-		return false, m.wakeFailed(agent, session, why, took, foreign)
+		// A session only drawn on the screen may be listed by no process table ever, so no sweep ends it: it counts as a failed wake.
+		return false, m.wakeFailed(agent, session, why, took, foreign && why != StillDrawn)
 	}
 	if c.move != nil {
 		// A closed agent's note went into its handoff record at the close, and the launch put that record in the new session's prompt.

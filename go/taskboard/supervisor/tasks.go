@@ -494,8 +494,11 @@ func (e *Env) releaseOne(tid int64, how string) (waiting []int64, err error) {
 
 // ---------------------------------------------------------------- comments
 
-// typeSay writes a say from the task board to owner, typed at once.
-func (e *Env) typeSay(q db.Q, owner, body, why string) int64 {
+// typeSay writes a say from the task board to owner, typed at once. permit says what it is: news, or a counted try.
+func (e *Env) typeSay(q db.Q, owner, body string, permit db.Permit) int64 {
+	if permit.Cause() == "" {
+		check(fmt.Errorf("a message to %s with no permit", owner))
+	}
 	if actor.IsPerson(owner) {
 		return 0
 	}
@@ -506,16 +509,16 @@ func (e *Env) typeSay(q db.Q, owner, body, why string) int64 {
 }
 
 // SayNow is a say to owner, delivered at once: it wakes a closed session.
-func (e *Env) SayNow(q db.Q, owner, body, why string) { e.typeSay(q, owner, body, why) }
+func (e *Env) SayNow(q db.Q, owner, body string, permit db.Permit) { e.typeSay(q, owner, body, permit) }
 
 // SayNowWithNotices is SayNow with the notices waiting for owner appended as their digest, so nothing batched waits past a say that wakes it.
 // It answers the say's request, 0 for none.
-func (e *Env) SayNowWithNotices(q db.Q, owner, body, why string) int64 {
+func (e *Env) SayNowWithNotices(q db.Q, owner, body string, permit db.Permit) int64 {
 	if rows := must(db.PendingNotices(q, owner)); len(rows) > 0 {
 		body += "\n\n" + DigestText(q, rows)
 		check(db.MarkNoticesDigested(q, requestIDs(rows)))
 	}
-	return e.typeSay(q, owner, body, why)
+	return e.typeSay(q, owner, body, permit)
 }
 
 // queueSay writes the say, and does not tell the owner: that is Push's, which a caller in a transaction runs after the commit.

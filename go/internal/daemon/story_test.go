@@ -23,13 +23,16 @@ func (p storyPorts) TaskDoing(q db.Q, t *db.Task) bool {
 	return err == nil && s == "doing"
 }
 func (p storyPorts) OwnerWaits(db.Q, string) bool { return false }
-func (p storyPorts) TellAbout(q db.Q, to, agent string, tid int64, text, reason string, now int64) error {
-	return p.d.env().TellAbout(q, to, agent, tid, text, reason, now)
+func (p storyPorts) Try(q db.Q, c db.Chase, why string, now int64) (db.Permit, bool, error) {
+	return p.d.env().Try(q, c, why, now)
+}
+func (p storyPorts) TellAbout(q db.Q, to, agent string, tid int64, text string, permit db.Permit, now int64) error {
+	return p.d.env().TellAbout(q, to, agent, tid, text, permit, now)
 }
 func (p storyPorts) NoticeTarget(q db.Q, to, agent string) string {
 	return p.d.env().NoticeTarget(q, to, agent)
 }
-func (p storyPorts) SendBatch(q db.Q, agent, text string) error {
+func (p storyPorts) SendBatch(q db.Q, agent, text string, _ db.Permit) error {
 	_, err := p.d.env().Notice(q, agent, text, "timebox")
 	return err
 }

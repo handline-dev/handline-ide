@@ -310,7 +310,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 func tellOpener(env *supervisor.Env, log func(string, ...any), q db.Q, agent, text, reason string) {
 	to, tid, err := db.AgentNoticeTo(q, agent)
 	if err == nil {
-		err = env.TellAbout(q, to, agent, tid, text, reason, time.Now().Unix())
+		err = env.TellAbout(q, to, agent, tid, text, db.News(reason), time.Now().Unix())
 	}
 	if err != nil {
 		log("  %s: %s was not told to %s: %v", agent, reason, to, err)
@@ -385,7 +385,7 @@ func CheckRepos(q db.Q, home string, env *supervisor.Env, log func(string, ...an
 		groups = addBadRepo(groups, badRepo{repo: a.repo, why: a.why, to: to, tid: tid}, a.agent)
 	}
 	for _, g := range groups {
-		if err := env.TellAbout(q, g.to, g.agents[0], g.tid, badRepoText(g), "bad_repo", time.Now().Unix()); err != nil {
+		if err := env.TellAbout(q, g.to, g.agents[0], g.tid, badRepoText(g), db.News("bad_repo"), time.Now().Unix()); err != nil {
 			log("  %s: bad_repo was not told to %q: %v", g.agents[0], g.to, err)
 		}
 	}

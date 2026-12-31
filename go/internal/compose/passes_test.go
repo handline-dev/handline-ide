@@ -63,7 +63,7 @@ func TestTheTimeboxTellsThroughTheSupervisor(t *testing.T) {
 		t.Fatal(err)
 	}
 	ports := timeboxPorts{env: env}
-	if err := ports.TellAbout(p.db, alice, bob, tid, "past its timeout", "task_timeout", 100); err != nil {
+	if err := ports.TellAbout(p.db, alice, bob, tid, "past its timeout", dbpkg.News("task_timeout"), 100); err != nil {
 		t.Fatal(err)
 	}
 	var linked int
@@ -71,7 +71,7 @@ func TestTheTimeboxTellsThroughTheSupervisor(t *testing.T) {
 	if linked != 1 {
 		t.Fatalf("alice gets a notice on the task: %d", linked)
 	}
-	if err := ports.TellAbout(p.db, actor.OwnerKey, bob, 0, "stale", "stale_background", 100); err != nil {
+	if err := ports.TellAbout(p.db, actor.OwnerKey, bob, 0, "stale", dbpkg.News("stale_background"), 100); err != nil {
 		t.Fatal(err)
 	}
 	if all, _ := dbpkg.FounderNotices(p.db); len(all) != 0 || ports.NoticeTarget(p.db, actor.OwnerKey, bob) != "" {

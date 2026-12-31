@@ -211,12 +211,15 @@ func (e *Env) forgottenResolve(q db.Q, agent string, row *db.AgentState, now int
 	return &Forgotten{Head: head, IdleS: idle, Behind: depth - 1}
 }
 
-// nudgeCount is how many times the current head has already been nudged: 0 for a head that is not the one the nudge cursor names.
+// nudgeCount is how many times the current head has already been nudged since anyone did something on its task.
 func (e *Env) nudgeCount(q db.Q, agent string, headID int64) int64 {
-	if must(db.Cursor(q, "nudge:"+agent)) == headID {
-		return must(db.Cursor(q, "nudge_count:"+agent))
+	var tid int64
+	if head := must(db.GetRequest(q, headID)); head != nil && head.Kind.String == "task" {
+		if task := taskOf(q, head); task != nil {
+			tid = task.ID
+		}
 	}
-	return 0
+	return int64(must(db.TriesOf(q, db.NudgeChase(agent, tid, headID))).N)
 }
 
 // NudgeExhausted: NudgeScheduleS is used up for this head, so nothing more will be typed at the agent about it.
@@ -252,23 +255,30 @@ func (e *Env) NudgeForgottenResolve(q db.Q, agent string, row *db.AgentState, no
 	}
 	var text string
 	var task *db.Task
+	var tid int64
 	if head.Kind.String == "task" {
 		task = taskOf(q, head)
 	}
 	if task != nil {
+		tid = task.ID
 		text = fmt.Sprintf("T%d (%s) is still yours and you have been idle %s%s. A command of yours that is still running: poll it until it ends and carry on, do not hand the task on with it unfinished. Done: hand it on (`hl task handoff T%d ...`) or `hl task done T%d`. "+
 			"Waiting on something: record it - `hl task edit T%d --blocked-by T<m>`, or a child or decision task.", task.ID, head.Name(q), idle, after, task.ID, task.ID, task.ID)
 	} else {
 		text = fmt.Sprintf("%s was delivered to you and is still open, and you have been idle %s%s. If the work is done, %s; if it is not, say what you are waiting on.",
 			db.MsgName(q, head.ID), idle, after, answerVerb(q, head))
 	}
+	// counted whether or not it can be typed: a session that never takes it must not be tried for ever
+	_, ok, err := e.Try(q, db.NudgeChase(agent, tid, head.ID), "it has been idle on it", now)
+	check(err)
+	if !ok {
+		return false, nil
+	}
 	sent, err = e.TypeNotice(q, agent, text)
 	if err != nil {
 		return false, err
 	}
 	if sent {
-		check(db.SetCursor(q, "nudge:"+agent, head.ID))
-		check(db.SetCursor(q, "nudge_count:"+agent, count+1))
+		check(db.SetCursor(q, "nudge:"+agent, head.ID)) // a cold close asks whether this head was reminded already
 		must(db.AddEvent(q, agent, "nudged", db.KV{K: "request_id", V: head.ID}, db.KV{K: "idle_s", V: found.IdleS}, db.KV{K: "behind", V: found.Behind}))
 		e.log("  %s: idle %s with request %d open and nothing outstanding - nudged to resolve it", agent, timefmt.Ago(found.IdleS), head.ID)
 	}

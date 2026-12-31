@@ -772,6 +772,22 @@ func TestAWakeTakesASessionAlreadyDrawnInItsRunnerPane(t *testing.T) {
 	}
 }
 
+// A screen that draws a session no process table ever lists ends no sweep: each wake over it counts, and the third stalls the agent.
+func TestAWakeOverASessionOnlyDrawnStallsAfterThree(t *testing.T) {
+	m, d, _ := newManager(t)
+	d.waitingMsg, d.drawn = "work", true
+	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	check(db.SetClosed(m.Q, "a", "sess-1"))
+	for range 3 {
+		if ok, said, _ := m.WakeAgent("a", WakeOpts{Force: true}); ok {
+			t.Fatalf("woke over a drawn session: %q", said)
+		}
+	}
+	if row, _ := db.GetAgentState(m.Q, "a"); row.State != states.Stalled || row.StopTries != 3 {
+		t.Fatalf("%s after %d", row.State, row.StopTries)
+	}
+}
+
 func TestLoginRecoveryResumesWorkAlreadyDeliveredOnce(t *testing.T) {
 	m, _, _ := newManager(t)
 	q := m.Q

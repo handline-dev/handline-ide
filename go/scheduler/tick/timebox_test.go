@@ -2,6 +2,7 @@ package tick
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/taskboard/msgtest"
@@ -19,12 +20,13 @@ type tbPorts struct {
 	doing      map[int64]bool
 	ownerWait  map[string]bool
 	sendOK     bool
-	sent       []string // "who: text", typed at once
-	batched    []string // "who: text", for the digest
-	toldAbout  []string // "to reason T<n>/agent: text", through TellAbout
-	said       []string // "who: text", a say that wakes a closed session
-	handed     []string // "T<n> to who: note"
-	handErr    error    // what HandOffHeld answers
+	closed     map[string]bool // agents with no open session
+	sent       []string        // "who: text", typed at once
+	batched    []string        // "who: text", for the digest
+	toldAbout  []string        // "to reason T<n>/agent: text", through TellAbout
+	said       []string        // "who: text", a say that wakes a closed session
+	handed     []string        // "T<n> to who: note"
+	handErr    error           // what HandOffHeld answers
 	handTries  int
 	bgStale    bool
 	bgOwes     bool
@@ -34,7 +36,8 @@ type tbPorts struct {
 	haveSince  bool
 	jobs       []BgJob
 	forgotten  *Forgotten
-	contact    string // the workspace contact NoticeTarget falls back to; "" for none
+	stopped    []string // "cause T<n> agent: why", a chase given up
+	contact    string   // the workspace contact NoticeTarget falls back to; "" for none
 }
 
 func (p *tbPorts) NoticeTarget(_ db.Q, to, agent string) string {
@@ -72,7 +75,8 @@ func (p *tbPorts) NudgeScheduleLen() int { return 3 }
 func (p *tbPorts) ForgottenResolve(db.Q, string, *db.AgentState, int64) *Forgotten {
 	return p.forgotten
 }
-func (p *tbPorts) TellAbout(_ db.Q, to, agent string, tid int64, text, reason string, _ int64) error {
+func (p *tbPorts) TellAbout(_ db.Q, to, agent string, tid int64, text string, permit db.Permit, _ int64) error {
+	reason := permit.Cause()
 	about := agent
 	if tid != 0 {
 		about = fmt.Sprintf("T%d", tid)
@@ -80,15 +84,23 @@ func (p *tbPorts) TellAbout(_ db.Q, to, agent string, tid int64, text, reason st
 	p.toldAbout = append(p.toldAbout, to+" "+reason+" "+about+": "+text)
 	return nil
 }
-func (p *tbPorts) SendBatch(_ db.Q, who, text string) error {
+func (p *tbPorts) Try(q db.Q, c db.Chase, why string, now int64) (db.Permit, bool, error) {
+	said, permit, err := db.CountTry(q, c, why, now)
+	if said == db.TryStop {
+		p.stopped = append(p.stopped, fmt.Sprintf("%s T%d %s: %s", c.Cause, c.Task, c.Agent, why))
+	}
+	return permit, said == db.TryNow, err
+}
+func (p *tbPorts) Listens(_ db.Q, agent string) bool { return !p.closed[agent] }
+func (p *tbPorts) SendBatch(_ db.Q, who, text string, _ db.Permit) error {
 	p.batched = append(p.batched, who+": "+text)
 	return nil
 }
-func (p *tbPorts) SayNow(q db.Q, who, text string) (int64, error) {
+func (p *tbPorts) SayNow(q db.Q, who, text string, _ db.Permit) (int64, error) {
 	p.said = append(p.said, who+": "+text)
 	return db.AddRequest(q, db.NewRequest{Requester: db.NoticeRequester, Target: who, Body: text, Kind: "say"})
 }
-func (p *tbPorts) SendNotice(_ db.Q, who, text string) bool {
+func (p *tbPorts) SendNotice(_ db.Q, who, text string, _ db.Permit) bool {
 	p.sent = append(p.sent, who+": "+text)
 	return p.sendOK
 }
@@ -1147,5 +1159,75 @@ func TestAHeldTaskBackWithAnEarlierHolderIsAskedAgain(t *testing.T) {
 	check(b.Sweep(tk, 2000))
 	if len(p.said) != 2 || !strings.HasPrefix(p.said[1], "a:") || len(p.handed) != 0 {
 		t.Fatalf("asked again, not taken: said %v handed %v", p.said, p.handed)
+	}
+}
+
+// Three notices of one overrun, at its end, a length on and two more on; then it is said once and nothing more, until someone comments.
+func TestAnOverrunIsToldThreeTimesThenGivenUp(t *testing.T) {
+	tk, _, b, p := timebox(t)
+	tid := newTask(t, tk, "a", "boss", 100)
+	p.doing[tid] = true
+	var at []int64
+	sweep := func(from, to int64) {
+		for now := from; now <= to; now += 50 {
+			before := len(p.batched)
+			b.SweepTaskTimeouts(tk, now)
+			if len(p.batched) > before {
+				at = append(at, now)
+			}
+		}
+	}
+	sweep(1000, 3000)
+	if fmt.Sprint(at) != "[1100 1200 1400]" || len(p.stopped) != 1 {
+		t.Fatalf("told at %v, stopped %v", at, p.stopped)
+	}
+	if _, err := db.AddComment(tk.Q, tid, "a", "still at it"); err != nil {
+		t.Fatal(err)
+	}
+	at = nil
+	b = &Timebox{Ports: p} // a restart keeps the count
+	sweep(3050, 5000)
+	if len(at) != 3 || len(p.stopped) != 2 {
+		t.Fatalf("after a comment: told at %v, stopped %v", at, p.stopped)
+	}
+}
+
+func TestARefusedHandoffIsTriedThreeTimes(t *testing.T) {
+	tk, _, b, p := timebox(t)
+	tid := newTask(t, tk, "a", "boss", 100)
+	p.doing[tid] = true
+	const current = true
+	check(db.SetCurrentTask(tk.Q, "a", tid, current))
+	check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+	must(tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", int64(500)))
+	check(b.Sweep(tk, 1000))
+	landHeldAsk(tk, tid, 1000)
+	must(tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", int64(1500)))
+	p.handErr = errors.New("refused")
+	for now := int64(2000); now < 100000; now += 100 {
+		check(b.Sweep(tk, now))
+	}
+	if p.handTries != 3 || strings.Count(strings.Join(p.stopped, "\n"), "held_handoff") != 1 {
+		t.Fatalf("tries %d, stopped %v", p.handTries, p.stopped)
+	}
+}
+
+func TestANoticeThatCannotBeTypedIsTriedThreeTimes(t *testing.T) {
+	tk, _, b, p := timebox(t)
+	p.sendOK, p.bgOwes, p.haveSilent, p.silent, p.haveSince, p.since = false, true, true, 1000, true, 10
+	check(db.SetCursor(tk.Q, "bgwork:a", 1))
+	p.closed = map[string]bool{"a": true}
+	for now := int64(1000); now < 5000; now += NoticeRetryS {
+		b.tellIdle(tk, "a", 1000, now)
+	}
+	if len(p.sent) != 0 || len(p.stopped) != 0 {
+		t.Fatalf("a closed session is waited for: %v %v", p.sent, p.stopped)
+	}
+	p.closed = nil
+	for now := int64(5000); now < 100000; now += NoticeRetryS {
+		b.tellIdle(tk, "a", 1000, now)
+	}
+	if len(p.sent) != 3 || len(p.stopped) != 1 {
+		t.Fatalf("sent %d, stopped %v", len(p.sent), p.stopped)
 	}
 }

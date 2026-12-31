@@ -112,7 +112,7 @@ func (e *Env) Released(tid int64, why string, retired []taskwrites.Retired) []st
 	said := make([]string, 0, len(retired))
 	for _, r := range retired {
 		if r.Park {
-			e.typeSay(e.DB, r.Target, why+" - it is parked: stop work on it and move on to your next task", "task parked")
+			e.typeSay(e.DB, r.Target, why+" - it is parked: stop work on it and move on to your next task", db.News("task parked"))
 			if changed, _, err := e.AdvanceCurrentTask(e.DB, r.Target); err != nil {
 				e.log("  moving %s on after T%d was parked failed: %v", r.Target, tid, err)
 			} else if changed {
@@ -122,7 +122,7 @@ func (e *Env) Released(tid int64, why string, retired []taskwrites.Retired) []st
 			continue
 		}
 		if r.Held {
-			e.typeSay(e.DB, r.Target, why+" - stop work on it", "task released")
+			e.typeSay(e.DB, r.Target, why+" - stop work on it", db.News("task released"))
 			if r.RID == 0 {
 				said = append(said, r.Target+" told to stop")
 			} else {
@@ -169,7 +169,7 @@ func (e *Env) Cancelled(tid int64, by, owner string, stop bool, closed []taskwri
 		}
 	}
 	if stop {
-		e.typeSay(e.DB, owner, fmt.Sprintf("T%d discarded by %s - stop work on it", tid, addr.Ref(by)), "task discarded")
+		e.typeSay(e.DB, owner, fmt.Sprintf("T%d discarded by %s - stop work on it", tid, addr.Ref(by)), db.News("task discarded"))
 	}
 }
 
@@ -307,7 +307,7 @@ func (e *Env) tellBodyEdited(q db.Q, tid int64, by string) {
 		return
 	}
 	check(err)
-	e.typeSay(q, row.Acting, fmt.Sprintf("T%d body edited by %s: %s", tid, addr.Ref(by), textsafe.Cut(textsafe.Oneline(latest.String), 400)), "task body edited")
+	e.typeSay(q, row.Acting, fmt.Sprintf("T%d body edited by %s: %s", tid, addr.Ref(by), textsafe.Cut(textsafe.Oneline(latest.String), 400)), db.News("task body edited"))
 }
 
 // sendMovedTask: after an edit gave the task to a new owner, the old owner's request for it is taken back and the
@@ -345,7 +345,7 @@ func (e *Env) sendMovedTask(q db.Q, tid int64, old, by string) {
 		}
 	}
 	if inHand && !actor.IsPerson(old) {
-		e.typeSay(q, old, fmt.Sprintf("T%d moved to %s by %s - stop work on it", tid, addr.Ref(owner), addr.Ref(by)), "task moved")
+		e.typeSay(q, old, fmt.Sprintf("T%d moved to %s by %s - stop work on it", tid, addr.Ref(owner), addr.Ref(by)), db.News("task moved"))
 	}
 	if len(taken) > 0 && !actor.IsPerson(owner) {
 		asker := taken[0].Requester

@@ -118,7 +118,7 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 		// only in a batch behind an earlier head was told as queued, so its turn comes with a word that it is now the one to start.
 		check(db.SetCursor(q, "notify:"+agent, head.ID))
 		if !head.SendNow.Valid && e.Agents.Live(agent) && e.structuredAgent(agent) && e.handingOff(q, agent, requestOp(head.ID)) == "" {
-			e.typeSay(q, agent, fmt.Sprintf("%s is your task now, the one before it ended: start it. `hl read %s` shows it whole.", head.Name(q), head.Name(q)), "next task told in a batch")
+			e.typeSay(q, agent, fmt.Sprintf("%s is your task now, the one before it ended: start it. `hl read %s` shows it whole.", head.Name(q), head.Name(q)), db.News("next task told in a batch"))
 			return true, nil
 		}
 		headDue = false

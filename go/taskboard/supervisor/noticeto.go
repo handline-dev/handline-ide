@@ -1,6 +1,8 @@
 package supervisor
 
 import (
+	"fmt"
+
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
@@ -27,8 +29,12 @@ func (e *Env) NoticeTarget(q db.Q, to, agent string) string {
 }
 
 // TellAbout tells NoticeTarget of to text about agent and its task tid (0 for none). With no one to tell, only the log and a NoticeUntold event keep it.
-func (e *Env) TellAbout(q db.Q, to, agent string, tid int64, text, reason string, now int64) (err error) {
+func (e *Env) TellAbout(q db.Q, to, agent string, tid int64, text string, permit db.Permit, now int64) (err error) {
 	defer Catch(&err)
+	reason := permit.Cause()
+	if reason == "" {
+		return fmt.Errorf("a notice about %s with no permit", agent)
+	}
 	to = e.NoticeTarget(q, to, agent)
 	if to == "" {
 		must(db.AddEvent(q, agent, NoticeUntold, db.KV{K: "task_id", V: tid}, db.KV{K: "reason", V: reason}, db.KV{K: "text", V: text}))

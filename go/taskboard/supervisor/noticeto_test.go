@@ -11,7 +11,7 @@ import (
 func TestANoticeIsToldToTheOpener(t *testing.T) {
 	r := newRig(t)
 	tid := r.newTask(r.k("bob"), r.k("alice"), "the job")
-	r.must(r.TellAbout(r.DB, r.k("alice"), r.k("bob"), tid, "bob looks stuck", "test", r.clock))
+	r.must(r.TellAbout(r.DB, r.k("alice"), r.k("bob"), tid, "bob looks stuck", db.News("test"), r.clock))
 	var to string
 	r.DB.QueryRow("SELECT target FROM requests WHERE body = 'bob looks stuck'").Scan(&to)
 	if to != r.k("alice") {
@@ -25,14 +25,14 @@ func TestANoticeIsToldToTheOpener(t *testing.T) {
 	// addressed to the founder or to an agent that is not registered, it goes to the workspace's contact; with none, an event keeps it
 	teamtest.Seed(t, r.home, "bob/carol")
 	carol := r.k("bob/carol")
-	r.must(r.TellAbout(r.DB, actor.OwnerKey, carol, tid, "for the founder", "test", r.clock))
-	r.must(r.TellAbout(r.DB, "nobody", carol, 0, "for nobody", "test", r.clock))
+	r.must(r.TellAbout(r.DB, actor.OwnerKey, carol, tid, "for the founder", db.News("test"), r.clock))
+	r.must(r.TellAbout(r.DB, "nobody", carol, 0, "for nobody", db.News("test"), r.clock))
 	var toBob int
 	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE target = ? AND body IN ('for the founder', 'for nobody')", r.k("bob")).Scan(&toBob))
 	if toBob != 2 {
 		t.Fatalf("carol's contact bob is told both: %d", toBob)
 	}
-	r.must(r.TellAbout(r.DB, actor.OwnerKey, r.k("bob"), tid, "no one to tell", "test", r.clock))
+	r.must(r.TellAbout(r.DB, actor.OwnerKey, r.k("bob"), tid, "no one to tell", db.News("test"), r.clock))
 	var sent, untold int
 	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE body = 'no one to tell'").Scan(&sent))
 	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM events WHERE agent = ? AND kind = ? AND json_extract(payload, '$.task_id') = ?", r.k("bob"), NoticeUntold, tid).Scan(&untold))
