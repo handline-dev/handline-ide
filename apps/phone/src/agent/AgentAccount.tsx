@@ -5,16 +5,7 @@ import { Check } from 'lucide-react-native';
 import { ActionSheetIOS, ScrollView, StyleSheet, View } from 'react-native';
 import { modelGroups, modelWord } from '@handline/app-core/shared';
 import { accountRoom } from '@handline/app-core/usage';
-import {
-  toolName,
-  useAccounts,
-  useAgentDetail,
-  useAgentOptions,
-  useAgents,
-  useMoveAccounts,
-  useNameOf,
-  useWrite,
-} from '@handline/app-data';
+import { toolName, useAccounts, useAgentDetail, useAgentOptions, useMoveAccounts, useNameOf, useRead, useWrite } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { Account } from '@handline/client';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
@@ -30,7 +21,8 @@ export function AgentAccount({ route }: StaticScreenProps<{ agent: string }>) {
   const nameOf = useNameOf();
   const accounts = useAccounts().data?.accounts ?? [];
   const on = useAgentDetail(agent).data?.account;
-  const wait = useAgents().data?.agents.find((a) => a.key === agent)?.limit_wait;
+  // Helpers too, which useAgents leaves out.
+  const wait = useRead('agents.list', {}).data?.agents.find((a) => a.key === agent)?.limit_wait;
   const now = useNow(60_000);
   const { listed: choices, tools, missing } = useMoveAccounts(agent, on ?? '');
   const options = useAgentOptions(agent).data;

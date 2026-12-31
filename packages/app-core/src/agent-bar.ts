@@ -92,7 +92,6 @@ export type BarContext = {
   /** The failed task move the person closed (its action's id), so its bar stays away. */
   dismissedTaskMove?: number | null;
   clock: (iso: string) => string;
-  ago: (seconds: number) => string;
 };
 
 /** The daemon's reason in a line: one sentence, no closing full stop. */
@@ -115,7 +114,7 @@ const bar = (tone: BarTone, kind: string, subject: string, over: Partial<AgentBa
 /** The one bar to show, stops before waits; null when nothing stops or holds the agent. */
 export function agentBarOf(a: AgentView, c: BarContext): AgentBar | null {
   // A helper that has not started: whatever else is wrong, starting it on another device is what gets it going.
-  if (c.helperStart) return helperStartOf(c.helperStart);
+  if (c.helperStart) return helperLimitOf(a, c) ?? helperStartOf(c.helperStart);
   const act = activityOf(a);
   if (a.status?.reason === 'retry')
     return bar('busy', 'starting_again', 'Starting again', { reason: plain(a.status.text).replace(/^Starting again\s*·\s*/i, '') || null });
@@ -152,6 +151,15 @@ function helperStartOf(at: HelperStart): AgentBar {
   }
   if (!at.by) return bar('wait', 'start_wait', 'Waiting to start', { reason: at.why, actions: ['start_on'] });
   return bar('wait', HELD_KIND[at.by.kind], at.by.says, { actions: ['start_on'] });
+}
+
+/** A helper that waits at its account's limit has the bar any agent has there: the account is what gets past it, not a start. */
+const helperLimitOf = (a: AgentView, c: BarContext): AgentBar | null =>
+  c.helperStart?.kind === 'waiting' && c.helperStart.by?.kind === 'limit' && a.limit_wait ? limitOf(a.limit_wait, c) : null;
+
+function limitOf(wait: NonNullable<AgentView['limit_wait']>, c: BarContext): AgentBar {
+  const { subject, reason, action } = limitLine(wait, c);
+  return bar('wait', 'limit', subject, { reason, actions: action ? [action] : [] });
 }
 
 /** The bar an agent has for the same cause. */
@@ -273,12 +281,8 @@ function waitOf(a: AgentView, c: BarContext): AgentBar | null {
     return bar('wait', 'seat_allowed', `None of your accounts allowed ${c.workspace ? `in ${c.workspace}` : 'here'}`);
   const move = accountMoveOf(a, c);
   if (move) return move;
-  if (a.limit_wait) {
-    const { subject, reason, action } = limitLine(a.limit_wait, c);
-    return bar('wait', 'limit', subject, { reason, actions: action ? [action] : [] });
-  }
-  if (a.held_on && a.held_on.silent_since !== null)
-    return bar('wait', 'machine_silent', `${a.held_on.machine} is offline`, { reason: `silent ${c.ago(a.held_on.silent_since)}` });
+  if (a.limit_wait) return limitOf(a.limit_wait, c);
+  if (a.held_on && a.held_on.silent_since !== null) return bar('wait', 'machine_silent', `${a.held_on.machine} is offline`);
   return null;
 }
 

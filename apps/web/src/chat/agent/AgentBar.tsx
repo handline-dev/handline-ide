@@ -1,6 +1,5 @@
 // Over the message box: the one bar for whatever stops or holds the agent (what it says is app-core's agentBarOf, shared with the phone).
 import { agentBarOf, type AgentBar as Bar, type BarAction, type BarContext } from '@handline/app-core/agents';
-import { agoOrDate } from '@handline/app-core/shared';
 import {
   useAgentDevice,
   useAgentDevicePick,
@@ -12,7 +11,6 @@ import {
   useTask,
   useWrite,
 } from '@handline/app-data';
-import { useNow } from '@handline/app-react';
 import { usePersisted } from '#src/persist/kv.ts';
 import type { AgentView } from '@handline/client';
 import {
@@ -80,7 +78,6 @@ export function useAgentBar(agent: string) {
   const listed = useAgents().data?.agents.find((x) => x.key === agent);
   const a = listed ?? helper;
   const limit = useLimitContext();
-  const now = useNow();
   const ws = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === a?.workspace);
   const device = useAgentDevice(agent);
   const { at, loginOn, task: ownTask } = useAgentPlace(agent);
@@ -104,7 +101,6 @@ export function useAgentBar(agent: string) {
     helperStart: starting.start,
     dismissedTaskMove: dismissedTaskMove ? Number(dismissedTaskMove) : null,
     pausedTitle: null,
-    ago: (seconds) => agoOrDate(new Date(seconds * 1000).toISOString(), now),
   };
   // The bar says which task it names; its title is read, then the bar is said with it.
   const namedTask = a ? (agentBarOf(a, context)?.task ?? null) : null;
@@ -152,6 +148,7 @@ export function BarView({ agent, state }: { agent: string; state: ReturnType<typ
             <Action
               key={action}
               action={action}
+              kind={bar.kind}
               agent={agent}
               view={a}
               task={bar.task}
@@ -177,6 +174,7 @@ export function BarView({ agent, state }: { agent: string; state: ReturnType<typ
 
 function Action({
   action,
+  kind,
   agent,
   view,
   task,
@@ -186,6 +184,7 @@ function Action({
   dismiss,
 }: {
   action: BarAction;
+  kind: string;
   agent: string;
   view: AgentView;
   task: number | null;
@@ -226,7 +225,8 @@ function Action({
       <Button variant="primary" icon={<KeyRound />} onClick={() => openSettings({ section: 'accounts' })}>
         Accounts
       </Button>
-    ) : action === 'switch' || action === 'switch_tool' ? (
+    ) : action === 'switch' || action === 'switch_tool' || (action === 'start_on' && kind === 'limit') ? (
+      // A start passes no account's limit.
       <ChangeAccount agent={agent} side="top" />
     ) : action === 'move_now' && view.pending_move ? (
       <Button
@@ -272,7 +272,7 @@ function Action({
         Start now
       </Button>
     ) : action === 'start_on' ? (
-      <StartNow task={startTask} side="top" />
+      <StartNow task={startTask} side="top" primary offline={kind === 'device_offline'} />
     ) : action === 'resume_all' ? (
       <Button
         busy={all || resumeAll.busy}

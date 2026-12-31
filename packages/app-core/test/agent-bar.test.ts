@@ -15,7 +15,6 @@ const ctx: BarContext = {
   pausedTitle: 'Fix login',
   dismissedMove: null,
   clock: () => '14:00',
-  ago: () => '2 min ago',
 };
 const view = (over: Partial<AgentView>): AgentView => ({ key: 'a1', name: 'lead', state: 'idle', ...over }) as AgentView;
 const limit = (accounts: string[] = []) => ({ account: 'work', since, until: since, accounts, other_tools: [], first_reset: null });
@@ -55,7 +54,8 @@ test('the waits in their order: seat, pending move, limit, silent machine', () =
   assert.equal(kind(a), 'pending_move');
   assert.deepEqual(agentBarOf(a, ctx)?.actions, ['move_now', 'cancel_move']);
   assert.equal(kind({ ...a, pending_move: null }), 'limit');
-  assert.equal(kind({ ...a, pending_move: null, limit_wait: null }), 'machine_silent');
+  const silent = agentBarOf({ ...a, pending_move: null, limit_wait: null }, ctx);
+  assert.deepEqual([silent?.kind, silent?.subject, silent?.reason], ['machine_silent', 'Mac mini is offline', null]);
   assert.deepEqual(agentBarOf({ ...a, pending_move: null, limit_wait: limit(['p']) }, ctx)?.actions, ['switch']);
 });
 
@@ -225,6 +225,14 @@ test('an account move picked after a device move failed takes its place', () => 
   const failed = { to: 'gamma', reason: 'r', at: later };
   assert.equal(kind({ ...stalled, move_failed: failed }, { deviceMove }), 'move_failed');
   assert.equal(kind({ ...stalled, move_failed: { ...failed, at: since } }, { deviceMove: moveFailed(later) }), 'task_move_failed');
+});
+
+test("a helper that waits at its account's limit has the bar of any agent there", () => {
+  const by = { kind: 'limit', says: 'work is at its limit' } as const;
+  const at = (over: Partial<AgentView>) => agentBarOf(view(over), { ...ctx, helperStart: { kind: 'waiting', why: '', by } });
+  assert.deepEqual(at({ limit_wait: limit(['p']) }), agentBarOf(view({ limit_wait: limit(['p']) }), ctx));
+  assert.deepEqual(at({ limit_wait: limit(['p']) })?.actions, ['switch']);
+  assert.deepEqual(at({})?.actions, ['start_on']);
 });
 
 test('a helper that waits says the cause and what gets past it, else the words of the daemon', () => {

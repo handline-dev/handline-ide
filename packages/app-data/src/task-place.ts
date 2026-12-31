@@ -76,7 +76,8 @@ export function useTaskPlace(read: TaskDetail | undefined): { place: TaskPlace; 
   const holder = task?.acting ?? task?.to;
   const agent = useAgents().data?.agents.find((a) => a.key === holder);
   const sentWaiting = task?.state === 'queued' && task.last_action?.kind === 'task_move';
-  const on = many && (!!task?.device || sentWaiting) && !ENDED.has(task.state);
+  // A send is told with one device too.
+  const on = !!task && (many ? !!task.device || sentWaiting : !!sendOfTask(task)) && !ENDED.has(task.state);
   // Which machine is the least busy, what each shares and who is logged in there move with no event of the task's.
   const placesRead = useRead('task.places', { task: task?.id ?? 0 }, { enabled: on, refetchMs: 10_000 });
   const places = placesRead.data;
@@ -178,8 +179,9 @@ export function useAgentPlace(agent: string) {
   const nodes = useRead('node.status', {}).data?.nodes;
   const a = agents?.find((x) => x.key === agent);
   // One no device starts is not worked on, so the agent's row has none: the status names it.
-  const id = a?.task?.id ?? (a?.status?.reason.startsWith('devices_') ? a.status.tasks?.[0] : undefined);
-  const task = useTask(id ?? 0, { enabled: many && id !== undefined }).data;
+  const unstarted = a?.status?.reason.startsWith('devices_') ? a.status.tasks?.[0] : undefined;
+  const id = a?.task?.id ?? unstarted;
+  const task = useTask(id ?? 0, { enabled: id !== undefined && (many || unstarted !== undefined) }).data;
   const at = useTaskPlace(task);
   const need = a?.needs_login;
   const waits = (x: typeof a) => !!need && x?.needs_login?.machine === need.machine && x.needs_login.vendor === need.vendor;
@@ -263,6 +265,11 @@ export function useNoRoom(agent: string): NoRoom | undefined {
   return task && { task, send };
 }
 
+type By = ReturnType<typeof heldBy>;
+
+/** What to say in place of a failed start: its account's limit or its offline device fails another start the same way. */
+export const failsAgain = (by: By): By => (by?.kind === 'limit' || by?.kind === 'offline' ? by : null);
+
 /** The start of the task a helper holds and has not started, for its chat's bar; `task` is what Start now sends. */
 export function useHelperStart(helper: AgentView | undefined): { start: BarContext['helperStart']; task: TaskDetail | undefined } {
   const dir = useDirectory();
@@ -272,10 +279,11 @@ export function useHelperStart(helper: AgentView | undefined): { start: BarConte
   const sentTask = useSentTask(task);
   const send = useSend(sentTask);
   if (!helper) return { start: null, task };
-  if (!send) {
-    const by = heldBy(task?.waiting?.cause, names);
-    return { start: offer?.helperOwn ? { kind: 'waiting', why: startWords(dir, offer.reason), by } : null, task };
-  }
-  const { failed, device, why } = send;
-  return { start: failed ? { kind: 'failed', device, why: startWords(dir, why) } : { kind: 'sent', device }, task };
+  const by = heldBy(task?.waiting?.cause, names);
+  if (!send) return { start: offer?.helperOwn ? { kind: 'waiting', why: startWords(dir, offer.reason), by } : null, task };
+  const { failed, device } = send;
+  if (!failed) return { start: { kind: 'sent', device }, task };
+  const why = startWords(dir, send.why);
+  const cause = failsAgain(by);
+  return { start: cause ? { kind: 'waiting', why, by: cause } : { kind: 'failed', device, why }, task };
 }

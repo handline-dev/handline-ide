@@ -4,7 +4,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ChevronRight } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import { accountRoom } from '@handline/app-core/usage';
-import { useAccounts, useAgentDetail, useAgents } from '@handline/app-data';
+import { useAccounts, useAgentDetail, useRead } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import { Line } from '#src/settings/Group.tsx';
 import type { Screens } from '#src/shell/nav.ts';
@@ -18,7 +18,8 @@ export function AccountLine({ agent, last }: { agent: string; last: boolean }) {
   const name = useAgentDetail(agent).data?.account;
   const account = useAccounts().data?.accounts.find((a) => a.name === name);
   const now = useNow(60_000);
-  const wait = useAgents().data?.agents.find((a) => a.key === agent)?.limit_wait;
+  // Helpers too, which useAgents leaves out.
+  const wait = useRead('agents.list', {}).data?.agents.find((a) => a.key === agent)?.limit_wait;
   const room = account ? accountRoom(account, wait, now) : null;
   return (
     <Line

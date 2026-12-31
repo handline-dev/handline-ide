@@ -6,7 +6,7 @@ import { heldBy, startWords } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import { useHoldNames } from '#src/hold-names.ts';
 import { useAccounts, useDirectory, useRead } from '#src/read.ts';
-import { useSend, useSentTask, useTaskPlace } from '#src/task-place.ts';
+import { failsAgain, useSend, useSentTask, useTaskPlace } from '#src/task-place.ts';
 
 type TaskBar = {
   /** `failed`: it was sent to a device and did not start there. */
@@ -45,8 +45,7 @@ export function useTaskBar(t: TaskDetail | undefined): { bar: TaskBar | null; be
   // A begun task has its cause among its places only; a queued one's comes with the task, as it changes.
   const cause = waits ? t.waiting?.cause : places?.wait_cause;
   const by = heldBy(cause, names);
-  // Another start fails the same way while its account is at the limit or its device offline: those say more than the failure.
-  if (failed && by?.kind !== 'limit' && by?.kind !== 'offline') {
+  if (failed && !failsAgain(by)) {
     const { says, reason } = startFailed({ device: failed.device, why: startWords(dir, failed.why) });
     return barOf({ kind: 'failed', says, act: 'start' }, reason);
   }

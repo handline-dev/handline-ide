@@ -103,8 +103,8 @@ export function MoveMenu({
   return cloneElement(trigger, { onClick: () => void openTakeOver([{ task, from: place.node }]) });
 }
 
-/** Where the task runs; nothing for one machine and one person, and once it has no machine or has ended. Under a bar (`barred`) that
- *  says its device is offline or did not start it, the row goes. */
+/** Where the task runs; nothing for one machine and one person but while it is sent there, and once it has no machine or has ended.
+ *  Under a bar (`barred`) that says its device is offline or did not start it, the row goes. */
 export function RunsOn({ t, open, barred }: { t: TaskDetail; open: boolean; barred: boolean }) {
   const at = useTaskPlace(t);
   const said = at?.place.state?.kind === 'offline' || at?.place.state?.kind === 'unstarted';

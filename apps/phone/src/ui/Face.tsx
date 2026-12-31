@@ -5,7 +5,7 @@ import { lookKey, looksOf } from '@handline/app-core/look';
 import { ACTIVITY_WORD, activityOf, type Activity } from '@handline/app-core/shared';
 import { useAgents, useDirectoryReady, useNameOf, useOwnerOf } from '@handline/app-data';
 import { useMe, useRest } from '@handline/app-react';
-import type { AgentLook } from '@handline/client';
+import type { AgentLook, AgentView } from '@handline/client';
 import { faceOf, faceReady } from '#src/ui/faces.ts';
 import { SkeletonMark } from '#src/ui/Skeleton.tsx';
 import { useTheme, type Theme } from '#src/ui/theme.ts';
@@ -15,12 +15,13 @@ export const dotColour = (act: Activity, t: Theme): string =>
   act === 'working' || act === 'waking' ? t.ok : act === 'you' ? t.wait : act === 'error' ? t.block : t.idle;
 
 /** Someone's face: an agent's head as Town draws it, a person's initial in a circle. `who` is their key; a helper draws as its agent.
- *  An agent's face carries its state as a dot at the bottom right; a person's has none. Until who is who is read, a grey circle. */
-export function Face({ who, size = 40 }: { who: string; size?: number }) {
+ *  An agent's face carries its state as a dot at the bottom right, or that of `state`; a person's has none. Until who is who is read,
+ *  a grey circle. */
+export function Face({ who, size = 40, state }: { who: string; size?: number; state?: AgentView }) {
   const key = useOwnerOf()(who);
   const agents = useAgents().data?.agents;
   const look = useMemo(() => looksOf(agents ?? []).get(key), [agents, key]);
-  const agent = agents?.find((a) => a.key === key);
+  const agent = state ?? agents?.find((a) => a.key === key);
   const rest = useRest(agent ? activityOf(agent) : 'asleep', agent?.cache_until);
   const act = agent ? rest : null;
   const known = useDirectoryReady() && !!agents;

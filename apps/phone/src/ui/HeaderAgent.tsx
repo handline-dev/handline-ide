@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { ACTIVITY_WORD } from '@handline/app-core/shared';
-import { useAgents, useNameOf, useTagOf } from '@handline/app-data';
+import { useNameOf, useRead, useTagOf } from '@handline/app-data';
 import { useActivity } from '#src/chat/Agents.tsx';
 import { BarButton } from '#src/ui/BarButton.tsx';
 import { Face } from '#src/ui/Face.tsx';
@@ -24,11 +24,12 @@ export function HeaderAgent({
   const nameOf = useNameOf();
   const tagOf = useTagOf();
   const helper = !!who && tagOf(who) !== nameOf(who);
-  const agent = useAgents().data?.agents.find((a) => a.key === who);
+  // Helpers too, which useAgents leaves out.
+  const agent = useRead('agents.list', {}).data?.agents.find((a) => a.key === who);
   const act = useActivity(agent);
   const shown = (
     <>
-      {who && <Face who={who} size={32} />}
+      {who && <Face who={who} size={32} state={agent} />}
       <View>
         <View style={s.line}>
           {helper && (

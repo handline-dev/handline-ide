@@ -1,8 +1,8 @@
 // A task's move is on its way for every view of the task from the press, not only for the view that sent it.
-import type { TaskDetail } from '@handline/client';
+import type { AgentView, TaskDetail } from '@handline/client';
 import { act, Fragment } from 'react';
 import { afterEach, expect, it } from 'vitest';
-import { useAgentDevicePick, useStartNow, useTaskPlace } from '#src/index.ts';
+import { useAgentDevicePick, useAgentPlace, useHelperStart, useStartNow, useTaskPlace } from '#src/index.ts';
 import { mount, openStore, probe, stubClient, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
@@ -176,6 +176,85 @@ it('moves an agent for another device, and for Automatic only work that is on a 
     begun: [true, false, true, true],
     edits: [true, false, true, true],
   });
+});
+
+it("says a helper's limit or offline device over a failed start, and any other failure as it is", async () => {
+  const failed = {
+    id: 1,
+    kind: 'task_move',
+    state: 'failed',
+    stage: 'wait',
+    target: 'mini',
+    said: 'It is on the landing seat.',
+    started_at: 0,
+  };
+  const causes = [
+    { kind: 'usage_wall', account: 'alpha' },
+    { kind: 'device_offline', device: 'mini' },
+    { kind: 'cpu_limit', device: 'mini' },
+  ];
+  const c = stubClient((m, p) => {
+    if (m === 'node.status') return { nodes: [node('main', 'mac'), node('mini', 'Mac mini')] };
+    if (m === 'people.list') return { people: [] };
+    if (m === 'agents.list') return { agents: [], cursor: 1 };
+    if (m === 'accounts.list') return { accounts: [{ name: 'alpha', label: 'alpha', vendor: 'claude' }] };
+    if (m === 'task.get') {
+      const { task: id } = p as { task: number };
+      return { id, state: 'queued', device: null, to: 'h', blockers: [], waiting: { cause: causes[id] }, last_action: failed };
+    }
+    return {};
+  });
+  const starts = causes.map((_, id) =>
+    probe(() => useHelperStart({ key: 'h', hired_from: 'a1', task: { id, title: '' } } as unknown as AgentView).start),
+  );
+  await mount(
+    openStore(c),
+    <>
+      {starts.map((p, i) => (
+        <div key={i}>{p.node}</div>
+      ))}
+    </>,
+  );
+  const words = () =>
+    starts.map((p) => {
+      const at = p.get();
+      return at?.kind === 'waiting' ? at.by?.says : at?.kind === 'failed' && `${at.device}: ${at.why}`;
+    });
+  const all = ['alpha is at its limit', 'Mac mini is offline', 'Mac mini: It is on the landing seat'];
+  await until(() => words().join() === all.join(), 'the names');
+});
+
+it('says a start is under way from the press on in a team of one device', async () => {
+  const c = stubClient((m) => {
+    if (m === 'node.status') return { nodes: [node('main', 'mac')] };
+    if (m === 'people.list') return { people: [] };
+    if (m === 'agents.list') return { agents: [{ key: 'a1', name: 'lead', status: { reason: 'devices_busy', tasks: [9] } }], cursor: 1 };
+    if (m === 'task.get') return { id: 9, state: 'queued', device: null, to: 'a1', blockers: [] };
+    if (m === 'task.places')
+      return {
+        can_move: true,
+        wait_reason: 'mac is at its CPU limit',
+        shared: null,
+        places: [{ node: 'main', shared: true, logged_in: true }],
+      };
+    if (m === 'task.move') return new Promise(() => {});
+    return {};
+  });
+  const waiting = { id: 9, state: 'queued', device: null, to: 'a1', blockers: [] } as unknown as TaskDetail;
+  const start = probe(() => useStartNow(waiting));
+  const at = probe(() => useAgentPlace('a1').at?.place);
+  await mount(
+    openStore(c),
+    <>
+      {start.node}
+      {at.node}
+    </>,
+  );
+  await until(() => start.get(), 'Start now');
+  expect(at.get()).toBeUndefined();
+  await act(async () => start.get()?.start('main'));
+  await until(() => at.get()?.state?.kind === 'starting', 'the start');
+  expect(at.get()?.device).toBe('mac');
 });
 
 it('says Automatic off a lost device is moving only when edits may stay there', async () => {

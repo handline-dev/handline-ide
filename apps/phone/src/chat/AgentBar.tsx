@@ -4,7 +4,7 @@ import { AlertCircle, ArrowRightLeft, Ban, Clock, KeyRound, Pause, PowerOff, typ
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { agentBarOf, type AgentBar as Said, type BarAction, type BarContext } from '@handline/app-core/agents';
-import { agoOrDate, clockOrDay, loginExpired } from '@handline/app-core/shared';
+import { clockOrDay, loginExpired } from '@handline/app-core/shared';
 import { accountLabel } from '@handline/app-core/usage';
 import {
   toolName,
@@ -21,7 +21,6 @@ import {
   useUnstall,
   useWrite,
 } from '@handline/app-data';
-import { useNow } from '@handline/app-react';
 import { AccountsPill, ChangeAccountPill, ForceStartPill, HOLD_MARK } from '#src/agent/HoldPills.tsx';
 import { HeldLine } from '#src/chat/HeldLine.tsx';
 import { StartNow } from '#src/task/StartOn.tsx';
@@ -56,12 +55,11 @@ const WHOLE = new Set(['task_move_failed', 'start_failed_on', 'limit']);
  *  chat may have dismissed. */
 export function useAgentBar(agent: string, { moves = true } = {}) {
   const listed = useAgents().data?.agents.find((x) => x.key === agent);
-  // useAgents leaves helpers out; the one bar a helper's chat has is its own start.
+  // useAgents leaves helpers out; a helper's chat has a bar for its own start and for a stop.
   const helper = useRead('agents.list', {}).data?.agents.find((x) => x.key === agent && x.hired_from);
   const starting = useHelperStart(helper);
   const a = listed ?? helper;
   const accounts = useAccounts().data?.accounts;
-  const now = useNow();
   const ws = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === a?.workspace);
   const device = useAgentDevice(agent);
   const [dismissed, setDismissed] = useState('');
@@ -86,7 +84,6 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
     workspace: ws?.name ?? null,
     pausedTitle: null,
     clock: clockOrDay,
-    ago: (seconds) => agoOrDate(new Date(seconds * 1000).toISOString(), now),
   };
   // The bar says which task it names; its title is read, then the bar is said with it.
   const namedTask = a ? (agentBarOf(a, context)?.task ?? null) : null;
@@ -104,7 +101,7 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
   const moved = context.deviceMove ?? at?.place.state;
   return {
     a,
-    bar: a === helper && !starting.start ? null : agentBarOf(a, { ...context, pausedTitle }),
+    bar: a === helper && !starting.start && a.needs_you?.source !== 'daemon' ? null : agentBarOf(a, { ...context, pausedTitle }),
     at,
     pick,
     startTask: starting.task ?? own,
