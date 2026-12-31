@@ -1,6 +1,6 @@
 // The nearby window: what the founder stopped beside (near.ts), a panel with no tab bar in the free place (a sheet on a phone), closed as
 // it walks off; its pin makes it a tab in a window that stays. What opens in it takes its place, a board's pick (HungTab.tsx) with Back.
-// Enter while walking goes into its box, Esc there back to walking; Esc while walking, or ×, shuts it for this stop.
+// Enter while walking, or after a press in it, goes into its box (a pinned one's in its tab), Esc there back to walking; Esc while walking, or ×, shuts it for this stop.
 import { WindowNumber } from '#src/ui/KeyCap.tsx';
 import { FOCUSED, WINDOW } from '#src/ui/windows.ts';
 import { chorded } from '@handline/app-core/shared';
@@ -19,7 +19,7 @@ import { TabBody } from '#src/layout/TabBody.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useLayer } from '#src/ui/layers.tsx';
 import { Face } from '#src/town/face.tsx';
-import { notMine, type Founder } from '#src/town/founder.tsx';
+import { notMine, PRESSABLE, type Founder } from '#src/town/founder.tsx';
 import { nearOf, type Near } from '#src/town/near.ts';
 import { useLaidNear } from '#src/town/nearLaid.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
@@ -64,7 +64,7 @@ export function NearWindow({
   looks: ReadonlyMap<string, AgentLook>;
   again: { key: string } | null;
 }) {
-  const { show, pin, shows, keeps, narrow, nearBox, nearUp, nearKeys, nearHold, nearMove } = useTownShown();
+  const { show, pin, shows, keeps, narrow, nearBox, nearUp, nearKeys, nearHold, nearMove, paneOf } = useTownShown();
   const [carried, setCarried] = useState(false);
   const [shift, setShift] = useState<At>({ x: 0, y: 0 });
   const here = useCluster();
@@ -112,9 +112,11 @@ export function NearWindow({
   useLayer({ close: () => near && setShut(near.key), on: open, escOnly: !nearKeys });
   // Where no place is free, it is a preview tab in a window's tab bar (nearTab.ts), which then holds its box.
   const tabbed = open && !narrow && !!nearBox.pane;
-  const box = () => (tabbed ? document.querySelector<HTMLElement>(`[${PANE_BODY}="${CSS.escape(nearBox.pane ?? '')}"]`) : root.current);
-  useEnterTypes(box, open);
-  useEscapeWalks(box, open);
+  const body = (pane = '') => document.querySelector<HTMLElement>(`[${PANE_BODY}="${CSS.escape(pane)}"]`);
+  // Pinned, its box is in the tab bar that has it on top.
+  const box = () => (pinned ? body(paneOf(near.opens)) : tabbed ? body(nearBox.pane) : root.current);
+  useEnterTypes(box, open || pinned);
+  useEscapeWalks(box, open || pinned);
   // What it shows as a tab, a new one each time it comes up: pinned, that tab stays, its page as it was.
   const showing = open ? `${near.key} ${picked?.opens ?? ''}` : null;
   const [made, setMade] = useState({ showing, id: newId() });
@@ -268,19 +270,22 @@ export function NearWindow({
 
 const inRoom = (p: At, r: DOMRect) => p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
 
-/** What Enter presses on its own, and so keeps. */
-const PRESSABLE = 'button, a, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])';
-
-/** While `on`, Enter pressed while walking (on nothing that takes it) puts the caret in the box of the window in `root`. */
+/** While `on`, Enter pressed while walking, or in the window (on nothing that takes it), puts the caret in the box of the window in `root`. */
 function useEnterTypes(root: () => HTMLElement | null, on: boolean) {
   const find = useEffectEvent(root);
   useEffect(() => {
     if (!on) return;
     const down = (e: KeyboardEvent) => {
       const plain = e.key === 'Enter' && !e.isComposing && !e.shiftKey && !chorded(e);
-      if (!plain || notMine(e.target)) return;
+      if (!plain || e.defaultPrevented) return;
+      const at = find();
+      // A tab bar's focus is on its pane, round the body that has the box.
+      const around = at?.closest('[data-pane]') ?? at;
+      // In the window itself, pressed to read say, walking's keys are not to be had: Enter still goes into its box.
+      const inside = e.target instanceof HTMLElement && !!around?.contains(e.target) && !e.target.matches('input, textarea, select');
+      if (!inside && notMine(e.target)) return;
       if (e.target instanceof Element && e.target.closest(PRESSABLE)) return;
-      const box = find()?.querySelector<HTMLTextAreaElement>('textarea:not([disabled])');
+      const box = at?.querySelector<HTMLTextAreaElement>('textarea:not([disabled])');
       if (!box) return;
       e.preventDefault();
       box.focus();

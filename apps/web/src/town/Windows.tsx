@@ -58,7 +58,7 @@ const SCENE = 'scene';
 const NEAR_KEYS = 'near';
 
 /** `show` opens something, a page from agent `from`, a new window going to `side` when given, else where openSide.ts puts it; `pin` keeps something in a window, at
- *  the right unless `side` says; `shows` says whether a tab bar has it on top, `keeps` whether one holds it at all; `narrow`: the town
+ *  the right unless `side` says; `shows` says whether a tab bar has it on top, `paneOf` which one, `keeps` whether one holds it at all; `narrow`: the town
  *  is as narrow as a phone. */
 type Shown = {
   /** `tab`: the IDE's id of the tab, which it keeps here (layout/carry.ts). */
@@ -66,6 +66,7 @@ type Shown = {
   /** `id`: the tab it is already, in the nearby window. */
   pin: (opens: string, title: string, at?: { side?: Side; id?: string }) => void;
   shows: (opens: string) => boolean;
+  paneOf: (opens: string) => string | undefined;
   keeps: (opens: string) => boolean;
   narrow: boolean;
   /** Where the nearby window goes (nearIn): floating `width` px wide, or as a preview tab in tab bar `pane`. */
@@ -89,6 +90,7 @@ const TownShown = createContext<Shown>({
   show: () => {},
   pin: () => {},
   shows: () => false,
+  paneOf: () => undefined,
   keeps: () => false,
   narrow: false,
   nearBox: { side: 'right', width: WIN_W, align: 'right', inset: 0 },
@@ -112,6 +114,7 @@ export function ShownIn({ cluster, children }: { cluster: string; children: Reac
     show: (opens, title, how) => up.show(at(opens), title, how),
     pin: (opens, title, how) => up.pin(at(opens), title, how),
     shows: (opens) => up.shows(at(opens)),
+    paneOf: (opens) => up.paneOf(at(opens)),
     keeps: (opens) => up.keeps(at(opens)),
     nearUp: (near) => up.nearUp(near && { ...near, opens: at(near.opens) }),
   };
@@ -323,6 +326,7 @@ export function TownWindows({
     show: open,
     pin,
     shows: (opens) => !!paneShowing(w, { opens }),
+    paneOf: (opens) => paneShowing(w, { opens })?.id,
     keeps: (opens) => holdsOpen(w, { opens }),
     narrow,
     nearBox: { side: nearSide, width: nearWidth, pane: narrow ? undefined : near.pane, align: placed.align, inset: placed.inset },

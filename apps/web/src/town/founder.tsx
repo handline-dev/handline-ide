@@ -84,6 +84,8 @@ export const notMine = (t: EventTarget | null) =>
   covered() ||
   (t instanceof HTMLElement &&
     (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || !!t.closest('[data-no-walk], [role="menu"]')));
+/** What Enter presses on its own. */
+export const PRESSABLE = 'button, a, summary, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])';
 const sameFloor = (a: Floor, b: Floor) =>
   a === b || (a.cols === b.cols && a.rows === b.rows && a.cell === b.cell && a.free.every((v, i) => v === b.free[i]));
 /** The walk square by square to the free square nearest `to`, where it stops; null when there is none. A floor with walls on its edges
@@ -119,6 +121,8 @@ function listenKeys(s: Keyed, { wake, stop }: { wake: () => void; stop: () => vo
     if (!KEYS[e.code] || !s.ground || notMine(e.target) || chorded(e)) return;
     // A repeat walks nobody on, but it must not scroll the page either.
     e.preventDefault();
+    // What was pressed before walking off keeps no hold on Enter, which types to who it walks up to.
+    if (e.target instanceof HTMLElement && e.target.matches(PRESSABLE)) e.target.blur();
     if (e.repeat) return;
     // A new press walks it again, even one gone through a doorway into a place that never came.
     s.out = false;
