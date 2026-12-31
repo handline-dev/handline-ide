@@ -179,12 +179,12 @@ func TestOfflineRequestsWaitForRestartGraceEvenWhenAlreadyTold(t *testing.T) {
 	registry.SetClock(func() time.Time { return now })
 	d := offlineTestDaemon(q, registry)
 	rows, err := d.offlineDevices(q, "p1")
-	if err != nil || len(rows) != 0 || d.offlineSignature() != "" {
+	if err != nil || len(rows) != 0 || d.offlineSignature() != "" || d.offlineKnown("other") || !d.offlineKnown("removed") {
 		t.Fatalf("during grace: %v %v", rows, err)
 	}
 	now = now.Add(nodes.OfflineAfter + time.Second)
 	rows, err = d.offlineDevices(q, "p1")
-	if err != nil || len(rows) != 1 || rows[0]["id"] != fmt.Sprintf("other@%d", seen) || d.offlineSignature() == "" {
+	if err != nil || len(rows) != 1 || rows[0]["id"] != fmt.Sprintf("other@%d", seen) || d.offlineSignature() == "" || !d.offlineKnown("other") {
 		t.Fatalf("after grace: %v %v", rows, err)
 	}
 	// A device that reconnects during another restart's grace never appears.
@@ -196,7 +196,7 @@ func TestOfflineRequestsWaitForRestartGraceEvenWhenAlreadyTold(t *testing.T) {
 	restart.Hear("other", runner.Beat{Version: "v1"}, now)
 	now = now.Add(nodes.OfflineAfter / 2)
 	rows, err = d.offlineDevices(q, "p1")
-	if err != nil || len(rows) != 0 {
+	if err != nil || len(rows) != 0 || !d.offlineKnown("other") {
 		t.Fatalf("returned during grace: %v %v", rows, err)
 	}
 }

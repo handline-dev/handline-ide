@@ -26,11 +26,13 @@ import (
 // look says nothing: the reads show what is there.
 type ForYou struct {
 	Reads *reads.Env
-	seen  map[string]map[string]map[string]any // by person
-	asked map[string]map[string]string         // by person: their question on each task item seen
-	view  map[string]string                    // by person: reads.Env.RequestsViewKey
-	sent  map[string]map[string]any            // by person: the answer the last RequestsChange led to
-	snap  reads.Snapshot                       // one scan of a person reads from one moment of the board
+	// OfflineKnown says whether an offline item can be judged after a restart; nil means it can.
+	OfflineKnown func(node string) bool
+	seen         map[string]map[string]map[string]any // by person
+	asked        map[string]map[string]string         // by person: their question on each task item seen
+	view         map[string]string                    // by person: reads.Env.RequestsViewKey
+	sent         map[string]map[string]any            // by person: the answer the last RequestsChange led to
+	snap         reads.Snapshot                       // one scan of a person reads from one moment of the board
 	// betweenReads is a test hook: it runs after the items are read and before the view is.
 	betweenReads func()
 	pending      bool
@@ -99,6 +101,11 @@ func (w *ForYou) Scan(_ *sql.DB, emit Emit) error {
 	}
 	moved := false
 	for _, p := range people {
+		if _, looked := w.seen[p]; !looked {
+			if err := w.loadSeen(p); err != nil {
+				return err
+			}
+		}
 		m, err := w.scan(p, emit)
 		if err != nil {
 			return err
@@ -175,7 +182,23 @@ func (w *ForYou) scan(person string, emit Emit) (bool, error) {
 			}
 		}
 		w.seen[person], w.asked[person], w.view[person] = now, asked, view
-		return false, nil
+		return false, w.keepSeen(person, now, asked)
+	}
+	deferred := map[string]map[string]any{}
+	before = maps.Clone(before)
+	for key, item := range before {
+		if item["kind"] != "offline_device" || item["kept_notice"] == nil || now[key] != nil || w.OfflineKnown == nil {
+			continue
+		}
+		node, _, valid := strings.Cut(fmt.Sprint(item["id"]), "@")
+		if valid && !w.OfflineKnown(node) {
+			deferred[key] = item
+			delete(before, key)
+			w.pending = true
+		}
+	}
+	if viewBefore == "" {
+		viewBefore = view
 	}
 	// every event is made before the state moves on: a read that fails leaves the next scan to tell them all
 	told, err := w.changes(person, before, now, askedBefore, asked)
@@ -193,7 +216,6 @@ func (w *ForYou) scan(person string, emit Emit) (bool, error) {
 		told[len(told)-1].Data.(map[string]any)["requests"] = change
 		w.sent[person] = reqs
 	}
-	w.seen[person], w.asked[person], w.view[person] = now, asked, view
 	for _, e := range told {
 		if _, err := emit(e); err != nil {
 			delete(w.sent, person) // a change no client was sent is not one to start from: the next carries every row
@@ -213,6 +235,12 @@ func (w *ForYou) scan(person string, emit Emit) (bool, error) {
 			return false, err
 		}
 	}
+	kept := maps.Clone(now)
+	maps.Copy(kept, deferred)
+	if err := w.keepSeen(person, kept, asked); err != nil {
+		return false, err
+	}
+	w.seen[person], w.asked[person], w.view[person] = kept, asked, view
 	return tasksMoved(before, now), nil
 }
 
@@ -281,9 +309,13 @@ func (w *ForYou) changes(person string, before, now map[string]map[string]any, a
 		it := before[k]
 		delete(cur, k)
 		data := map[string]any{"kind": it["kind"], "id": it["id"], "count": countOf(cur)}
-		id, err := r.NoticeID(it)
-		if err != nil {
-			return nil, err
+		id, _ := it["kept_notice"].(string)
+		if id == "" {
+			var err error
+			id, err = r.NoticeID(it)
+			if err != nil {
+				return nil, err
+			}
 		}
 		stands, err := r.DoneStands(id)
 		if err != nil {

@@ -16,6 +16,40 @@ import (
 	"github.com/handline/handline/go/kit/storetest"
 )
 
+func TestForYouReconcilesChangesWhileStopped(t *testing.T) {
+	d, l := rig(t)
+	home := t.TempDir()
+	w := &ForYou{Reads: &reads.Env{DB: d, Home: home}}
+	if err := w.Scan(d, l.Append); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'first', 'p1', 'boss', 1, 'boss'); "+
+		"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'decide', 'boss', 1)")
+	if err := w.Scan(d, l.Append); err != nil {
+		t.Fatal(err)
+	}
+	before, err := l.Since(0, []string{"for_you"}, "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, d, "UPDATE tasks SET done_evidence = 'x', done_at = 9 WHERE id = 1; "+
+		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(2, 'second', 'p1', 'boss', 1, 'boss'); "+
+		"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(2, 1, 'p1', 'decide', 'boss', 1)")
+	w = &ForYou{Reads: &reads.Env{DB: d, Home: home}}
+	if err := w.Scan(d, l.Append); err != nil {
+		t.Fatal(err)
+	}
+	after, err := l.Since(0, []string{"for_you"}, "", 100)
+	if err != nil || len(after) != len(before)+2 {
+		t.Fatalf("restart events: before %d, after %d, %v", len(before), len(after), err)
+	}
+	closed, opened := after[len(before)], after[len(before)+1]
+	if closed.Type != "for_you.closed" || !strings.Contains(string(closed.Data), `"withdraw":"task:1"`) ||
+		opened.Type != "for_you.opened" || !strings.Contains(string(opened.Data), `"task:2"`) {
+		t.Fatalf("restart events: %s %s; %s %s", closed.Type, closed.Data, opened.Type, opened.Data)
+	}
+}
+
 // Each kind of item is told as it joins the count and as it leaves it, with the count after it; an item deferred leaves, and comes back.
 func TestForYouTellsEachKindOpeningAndClosingWithTheCount(t *testing.T) {
 	d, l := rig(t)

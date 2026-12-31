@@ -6,8 +6,26 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/reads"
 )
+
+// offlineKnown says when an old offline notice can be compared after this master starts.
+func (d *Daemon) offlineKnown(node string) bool {
+	if d.nodes == nil {
+		return false
+	}
+	known, err := team.NodeKnown(d.db, node)
+	if err != nil {
+		return false
+	}
+	if !known {
+		return true
+	}
+	state := d.nodes.State(node)
+	return state.Why != nodes.DownNotHeard || state.Away(d.nodes.Now())
+}
 
 // offlineDevices reads the movable work for each established offline spell.
 func (d *Daemon) offlineDevices(q *sql.DB, person string) ([]map[string]any, error) {

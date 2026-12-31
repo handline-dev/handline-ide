@@ -1,10 +1,12 @@
 package watcher
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"maps"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
@@ -42,7 +44,7 @@ func TestOfflineNoticeSurvivesRestartAndRetriesFailedEmit(t *testing.T) {
 	}
 	// A restarted main computer hides the row until its offline grace ends.
 	active = false
-	restarted := &ForYou{Reads: env}
+	restarted := &ForYou{Reads: env, OfflineKnown: func(string) bool { return active }}
 	if err := restarted.Scan(database, log.Append); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +52,7 @@ func TestOfflineNoticeSurvivesRestartAndRetriesFailedEmit(t *testing.T) {
 	if err := restarted.Scan(database, log.Append); err != nil {
 		t.Fatal(err)
 	}
-	if got := noticesTold(t, log, 0); len(got) != 2 || got[1] != "for_you.opened" {
+	if got := noticesTold(t, log, 0); len(got) != 2 || got[1] != "for_you.changed" {
 		t.Fatalf("restart repeated notice: %q", got)
 	}
 	active = false
@@ -99,7 +101,7 @@ func TestOfflineLaterStaysDeferredAcrossRestart(t *testing.T) {
 	}
 	exec(t, database, `INSERT INTO prefs(person, nav, updated_at) VALUES('p1', '{"later":{"offline_device:node@100":{"at":"2099-01-01T00:00:00Z","until":"2099-01-02T00:00:00Z"}}}', 0)`)
 	active = false
-	restarted := &ForYou{Reads: env}
+	restarted := &ForYou{Reads: env, OfflineKnown: func(string) bool { return active }}
 	if err := restarted.Scan(database, log.Append); err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +109,7 @@ func TestOfflineLaterStaysDeferredAcrossRestart(t *testing.T) {
 	if err := restarted.Scan(database, log.Append); err != nil {
 		t.Fatal(err)
 	}
-	if got := noticesTold(t, log, 0); len(got) != 2 || got[1] != "for_you.changed" {
+	if got := noticesTold(t, log, 0); len(got) != 2 || got[1] != "for_you.closed withdraw offline_device:node@100" {
 		t.Fatalf("deferred item reopened: %q", got)
 	}
 	exec(t, database, `UPDATE prefs SET nav = '{}' WHERE person = 'p1'`)
@@ -141,6 +143,55 @@ func TestOfflineNoticeIsMarkedForEachPerson(t *testing.T) {
 		if err != nil || !found || mark != "100" {
 			t.Fatalf("%s mark %q %v %v", person, mark, found, err)
 		}
+	}
+}
+
+func TestOfflineNoticeWaitsForTheRestartGraceBeforeClosing(t *testing.T) {
+	database, log := rig(t)
+	active, known := true, true
+	item := offlineTestItem()
+	env := &reads.Env{DB: database, Home: t.TempDir(), OfflineDevices: func(_ *sql.DB, person string) ([]map[string]any, error) {
+		if person == "p1" && active {
+			return []map[string]any{maps.Clone(item)}, nil
+		}
+		return nil, nil
+	}}
+	watch := &ForYou{Reads: env}
+	if err := watch.Scan(database, log.Append); err != nil {
+		t.Fatal(err)
+	}
+	if err := watch.Scan(database, log.Append); err != nil {
+		t.Fatal(err)
+	}
+	active, known = false, false
+	restarted := &ForYou{Reads: env, OfflineKnown: func(string) bool { return known }}
+	now := time.Now()
+	loop := &Watcher{DB: database, Emit: log.Append, Detectors: []Detector{restarted}, Now: func() time.Time { return now },
+		Log: func(format string, args ...any) { t.Errorf(format, args...) }}
+	ctx := context.Background()
+	conn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	const all, changed = true, false
+	loop.scanMoved(ctx, conn, all)
+	if !restarted.Pending() {
+		t.Fatal("the deferred comparison will not be tried again")
+	}
+	if got := noticesTold(t, log, 0); len(got) != 1 {
+		t.Fatalf("a notice was withdrawn before the machine could be heard: %q", got)
+	}
+	now = now.Add(2 * time.Second)
+	loop.scanMoved(ctx, conn, changed) // consume any table changes from the first scan
+	known = true
+	now = now.Add(2 * time.Second)
+	loop.scanMoved(ctx, conn, changed) // no write or signature change wakes this scan
+	if restarted.Pending() {
+		t.Fatal("the comparison is still pending after the machine became known")
+	}
+	if got := noticesTold(t, log, 0); len(got) != 2 || got[1] != "for_you.closed withdraw offline_device:node@100" {
+		t.Fatalf("the ended notice was not withdrawn: %q", got)
 	}
 }
 
