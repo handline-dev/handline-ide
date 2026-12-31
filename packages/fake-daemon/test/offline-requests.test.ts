@@ -24,12 +24,12 @@ test('a machine offline for an hour is one row with its movable tasks, until the
   assert.ok(row.offline_device);
   assert.deepEqual(
     row.offline_device.tasks.map((x) => x.task),
-    [9602, 9609],
+    [9622, 9629],
   );
   await client.call('task.move', { ...row.offline_device.tasks[0], to: 'shared' });
   assert.deepEqual(
     (await view()).turn[0].offline_device?.tasks.map((x) => x.task),
-    [9609],
+    [9629],
   );
   const until = new Date(Date.now() + HOUR_MS).toISOString();
   await client.call('prefs.set', { changes: { nav: { later: { [`offline_device:${row.id}`]: { until } } } } });

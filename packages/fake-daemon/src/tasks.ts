@@ -160,6 +160,7 @@ export class FakeTasks extends TaskReviews {
       device,
       run_as: runAs,
       hold_reason: null,
+      held: undefined,
       ...(state && { state }),
       ...(seat && { to: seat.to, acting: seat.to, turns: [] }),
     });

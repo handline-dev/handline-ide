@@ -20,6 +20,15 @@ export type { Row } from '#src/taskrow.ts';
 
 type TimelineRow = TaskDetail['timeline'][number];
 
+/** How long a hold has stood, as the daemon ends hold_reason with it. */
+function heldFor(since: string, now: string): string {
+  const secs = Math.max(Math.floor((Date.parse(now) - Date.parse(since)) / 1000), 0);
+  if (secs < 120) return `${secs}s`;
+  if (secs < 5400) return `${Math.floor(secs / 60)}m`;
+  if (secs < 86_400) return `${Math.floor(secs / 3600)}h`;
+  return `${Math.floor(secs / 86_400)}d${Math.floor((secs % 86_400) / 3600)}h`;
+}
+
 export class TaskFailure extends Error {
   code: 'not_found' | 'refused' | 'bad_request';
   /** What was not found, as the daemon names it in a not_found. */
@@ -210,7 +219,7 @@ export class TaskStore {
     const task = this.rows.find((row) => row.id === id);
     return !!task && task.state !== 'done';
   }
-  /** As the daemon: behind the open blockers, else on the founder when a question is open to them, else nothing (the fake has no owners to wait on). */
+  /** As the daemon: behind the open blockers, else on the founder when a question is open to them, else, for a queued task, what a seed says holds it. */
   protected waiting(t: Row): Task['waiting'] {
     if (t.state !== 'queued' && t.state !== 'doing') return null;
     const on = t.blockers.filter((b) => this.blocks(b.task));
@@ -224,10 +233,20 @@ export class TaskStore {
     // nothing): later while they put it off
     const top = t.turns?.at(-1);
     const asked = top?.agent === FOUNDER;
-    if (!asked && (t.to !== 'human' || t.own)) return null;
+    if (!asked && (t.to !== 'human' || t.own)) return t.state === 'queued' ? this.heldWaiting(t) : null;
     const since = asked ? (top.edited ?? top.since) : t.created;
     const later = this.laterOf(t.id);
     return later ? { on: 'later', text: 'later', tasks: [], since, later } : { on: 'founder', text: 'needs you', tasks: [], since };
+  }
+  /** A seed's hold, as the daemon words a recorded one; a wait behind a task that has ended is over. */
+  private heldWaiting({ held, created }: Row): Task['waiting'] {
+    const ahead = held?.cause?.task;
+    if (!held || (ahead !== undefined && !this.open(ahead))) return null;
+    return { ...held, tasks: [], since: created };
+  }
+  /** What task.places says holds it: Task.waiting, and for a begun task the hold that stays out of Task.waiting, so it reads Doing. */
+  waitingOf(t: Row): Task['waiting'] {
+    return this.waiting(t) ?? (t.state === 'doing' ? this.heldWaiting(t) : null);
   }
   /** The task's Later while the founder has it put off; putOffTasks reads the task views, which ask this again, so those read none. */
   private laterOf(id: number) {
@@ -250,6 +269,8 @@ export class TaskStore {
       (m) => m.author !== 'human' && m.id > (this.seenUpto.get(row.id) ?? 0) && !tempComment(this.host.sessions, row, m),
     );
     const opener = this.draftOpener(row);
+    const waiting = this.waiting(row);
+    const held = row.held && waiting?.text === row.held.text ? waiting : null;
     return {
       ...taskFields(row),
       ...moveFields({ ...row, device: this.deviceOn(row) }, this.host.sessions, this.deviceMoves),
@@ -259,7 +280,8 @@ export class TaskStore {
       blocked_by: blockers.filter((b) => this.blocks(b.task)).map((b) => b.task),
       waits: blockers.map((b) => ({ task: b.task, open: this.blocks(b.task) })),
       block_reason: this.blockReason(row),
-      waiting: this.waiting(row),
+      waiting,
+      ...(held && { hold_reason: `waiting: ${held.text} (for ${heldFor(held.since, this.now())})` }),
       time: ended ? null : (clock ?? null),
     };
   }
@@ -274,6 +296,7 @@ export class TaskStore {
     this.putOff = null;
     (t.history ??= []).push(...changes({ t, patch, at: this.now(), by: this.by }));
     Object.assign(t, patch);
+    if (patch.state !== undefined) t.held = undefined; // why it waited was about the state it left
     this.emit(this.view(t));
     if (patch.state !== undefined) {
       for (const dependent of this.rows) {

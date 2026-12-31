@@ -6,7 +6,10 @@ import { PERSON_SEAT_SERIAL, loggedIn, moveSource, pickable, unavailableReason }
 import type { Row } from '#src/taskrow.ts';
 
 /** Whether the caller may move the task now, and why it waits. */
-function standing(call: MoveCall, task: Row): { canMove: boolean; waiting: boolean; waitReason: string | null } {
+function standing(call: MoveCall, task: Row) {
+  // As the daemon: the cause is read before the move's rules, so a refused move still says what holds the task.
+  const held = call.tasks.waitingOf(task);
+  const waitCause = held?.cause;
   try {
     const { waiting, waitingCurrent } = moveSource(call, task, call.tasks.deviceOn(task) ?? '');
     const canMove = call.tasks.deviceMoves.last(task.id)?.state !== 'running';
@@ -15,10 +18,12 @@ function standing(call: MoveCall, task: Row): { canMove: boolean; waiting: boole
       waitingCurrent && !call.tasks.deviceOn(task) && status && ['devices_busy', 'devices_picked', 'devices_closed'].includes(status.reason)
         ? status.text
         : null;
-    return { canMove, waiting, waitReason: waiting ? (deviceReason ?? task.hold_reason ?? 'Waiting for its agent or a helper') : null };
+    const why = deviceReason ?? held?.text ?? task.hold_reason ?? 'Waiting for its agent or a helper';
+    // A begun task has no wait_reason, and still says what holds it.
+    return { canMove, waiting, waitReason: waiting ? why : null, waitCause };
   } catch (e) {
     if (!(e instanceof Failure) || e.code !== 'refused') throw e;
-    return { canMove: false, waiting: false, waitReason: e.message === PERSON_SEAT_SERIAL ? PERSON_SEAT_SERIAL : null };
+    return { canMove: false, waiting: false, waitReason: e.message === PERSON_SEAT_SERIAL ? PERSON_SEAT_SERIAL : null, waitCause };
   }
 }
 
@@ -38,7 +43,7 @@ export function taskPlaces(call: MoveCall): Methods['task.places']['result'] {
   const isAgent = tasks.isAgent(agent);
   const source = tasks.deviceOn(task);
   const person = caller.key;
-  const { canMove, waiting, waitReason } = standing(call, task);
+  const { canMove, waiting, waitReason, waitCause } = standing(call, task);
   const places = placeNodes(call, source ?? undefined).map((node) => ({
     node,
     shared: !admin.shares.off(node) && admin.shares.allows(node, person),
@@ -53,6 +58,7 @@ export function taskPlaces(call: MoveCall): Methods['task.places']['result'] {
   return {
     can_move: canMove,
     wait_reason: waitReason,
+    ...(waitCause && { wait_cause: waitCause }),
     shared: picked || null,
     chosen,
     automatic: automatic || null,

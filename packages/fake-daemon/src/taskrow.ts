@@ -1,4 +1,4 @@
-import type { Comment, HistoryRow, LineAnswer, Task, TaskClock, TaskDetail, TaskPR, TimeSegment } from '@handline/contract';
+import type { Comment, HistoryRow, LineAnswer, Task, TaskClock, TaskDetail, TaskPR, TaskWaiting, TimeSegment } from '@handline/contract';
 import type { SeedCommit } from '#src/taskchanges.ts';
 import { OWNER } from '#src/names.ts';
 
@@ -53,6 +53,8 @@ export type Row = Omit<Task, 'decided'> & {
   ownPart?: 'open' | 'done';
   /** Whose account runs it on that machine, when not its holder's owner: runs_on's person. */
   run_as?: string;
+  /** Why the daemon holds it (Task.waiting while queued, else only task.places), with the typed cause; a seed sets it, and a move drops it. */
+  held?: Pick<TaskWaiting, 'on' | 'text' | 'cause'>;
 };
 
 /** The person a request opened by `from` is from; null for an agent's, whose row names the person itself (requested_by). */
@@ -85,6 +87,7 @@ export function taskFields(row: Row): Task {
     device: _device,
     run_as: _runAs,
     ownPart: _ownPart,
+    held: _held,
     decided,
     ...t
   } = row;
