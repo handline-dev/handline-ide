@@ -71,7 +71,8 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 		if err != nil {
 			return nil, err
 		}
-		copy, err := runnerFinishCopy(c, home, tid, branch)
+		const takeBranch = true
+		copy, err := runnerFinishCopy(c, home, tid, branch, takeBranch)
 		if err != nil {
 			return nil, err
 		}

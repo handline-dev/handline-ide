@@ -64,7 +64,7 @@ func (copy *finishCopy) release() {
 }
 
 // runnerFinishCopy uses only work sent on the node holding this claim.
-func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string) (*finishCopy, error) {
+func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string, takeBranch bool) (*finishCopy, error) {
 	work, ok := c.ForwardWork()
 	if !ok {
 		return nil, nil
@@ -87,12 +87,26 @@ func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string) (*finis
 	if site.Machine != "" && site.Machine != joined.NodeIDOf(home) {
 		return nil, nil
 	}
+	started, err := startCurrentForFinish(c.Server().DB, c.Caller.Actor(), tid, work.Node)
+	if err != nil {
+		return nil, err
+	}
+	if started {
+		return nil, refusal(fmt.Sprintf("T%d is now recorded as in your hand; its work will be copied: try again in a minute", tid))
+	}
 	node, heldWork, err := workrefs.ForFinish(c.Server().DB, tid)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, refusal("this device does not hold the task claim")
 	}
 	if err != nil {
 		return nil, err
+	}
+	needsStart, err := workrefs.NeedsStart(c.Server().DB, tid)
+	if err != nil {
+		return nil, err
+	}
+	if needsStart {
+		return nil, elsewhereRefusal(c.Server().DB, tid, node, work.Node)
 	}
 	if node != work.Node {
 		return nil, elsewhereRefusal(c.Server().DB, tid, node, work.Node)
@@ -101,9 +115,12 @@ func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string) (*finis
 		return nil, refusal(nodeName(c.Server().DB, node) + ": " + why)
 	}
 	sha, repo := heldWork.SHA, heldWork.Folder
-	branch := named
-	if branch == "" {
-		branch = work.Branch
+	branch := ""
+	if takeBranch {
+		branch = named
+		if branch == "" {
+			branch = work.Branch
+		}
 	}
 	copy := &finishCopy{repo: repo, branch: branch, sha: sha}
 	if branch != "" {

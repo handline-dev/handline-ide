@@ -76,9 +76,17 @@ func TestRunnerFinishUsesCopiedClaimWithoutPush(t *testing.T) {
 	if err := rn.Keys(handle, hl+" task done "+"T"+"1 finished; echo finish-status-$?", pressEnter); err != nil {
 		t.Fatal(err)
 	}
+	retried := false
 	for end := time.Now().Add(hangWait); ; time.Sleep(100 * time.Millisecond) {
 		rows, err := rn.Screen(handle, 40, unstyled)
-		if err == nil && strings.Contains(strings.Join(rows, "\n"), "finish-status-0") {
+		text := strings.Join(rows, "\n")
+		if err == nil && !retried && strings.Contains(text, "now recorded as in your hand") && strings.Contains(text, "finish-status-1") {
+			if err := rn.Keys(handle, hl+" task done "+"T"+"1 finished; echo retry-status-$?", pressEnter); err != nil {
+				t.Fatal(err)
+			}
+			retried = true
+		}
+		if err == nil && retried && strings.Contains(text, "retry-status-0") {
 			break
 		}
 		if time.Now().After(end) {

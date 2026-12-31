@@ -39,6 +39,7 @@ func TestRunnerFinishReadsTheClaimCopy(t *testing.T) {
 	execArgs(t, e.d, "INSERT INTO nodes(id, joined_at) VALUES('runner', 1)")
 	execArgs(t, e.d, "UPDATE tasks SET device = 'runner' WHERE id = 1")
 	execArgs(t, e.d, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'RUNNING', 1, 1) ON CONFLICT(agent) DO UPDATE SET current_task = 1", e.worker)
+	execArgs(t, e.d, "INSERT INTO events(ts, agent, kind, payload) VALUES(1, ?, 'task_start', '{\"task_id\":1}')", e.worker)
 	claim, ref, _, _, err := workrefs.Current(e.d, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -233,6 +234,7 @@ func TestRunnerDoneRecordsCopiedWork(t *testing.T) {
 	execArgs(t, e.d, "INSERT INTO nodes(id, joined_at) VALUES('runner', 1)")
 	execArgs(t, e.d, "UPDATE tasks SET device = 'runner' WHERE id = 1")
 	execArgs(t, e.d, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'RUNNING', 1, 1) ON CONFLICT(agent) DO UPDATE SET current_task = 1", e.worker)
+	execArgs(t, e.d, "INSERT INTO events(ts, agent, kind, payload) VALUES(1, ?, 'task_start', '{\"task_id\":1}')", e.worker)
 	claim, ref, _, _, err := workrefs.Current(e.d, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -295,6 +297,7 @@ func TestConcurrentRunnerFinishesKeepTheSuccessfulBranch(t *testing.T) {
 	for index, agent := range []string{e.worker, e.checker} {
 		task := int64(index + 1)
 		execArgs(t, e.d, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'RUNNING', 1, ?) ON CONFLICT(agent) DO UPDATE SET current_task = excluded.current_task", agent, task)
+		execArgs(t, e.d, "INSERT INTO events(ts, agent, kind, payload) VALUES(1, ?, 'task_start', json_object('task_id', ?))", agent, task)
 		claim, ref, _, _, err := workrefs.Current(e.d, task)
 		if err != nil {
 			t.Fatal(err)
@@ -334,6 +337,12 @@ func TestConcurrentRunnerFinishesKeepTheSuccessfulBranch(t *testing.T) {
 		branchLocks.Unlock()
 		if waiting {
 			break
+		}
+		select {
+		case err := <-secondDone:
+			close(block.resume)
+			t.Fatalf("second finish returned before the branch lock: %v", err)
+		default:
 		}
 		if time.Now().After(end) {
 			close(block.resume)
