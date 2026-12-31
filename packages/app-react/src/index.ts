@@ -54,22 +54,9 @@ export function useStore(): Store {
   return store;
 }
 
-/** Reads something from the store and draws again when the store changes. `select` runs on every change and should be cheap; the result is
- * kept while the store's `version` is the same, so it may build new objects. */
-export function useSelector<T>(select: (s: Store) => T): T {
-  const store = useStore();
-  const version = useSyncExternalStore(
-    (cb) => store.subscribe(cb),
-    () => store.version,
-  );
-  const last = useRef<{ store: Store; version: number; value: T } | null>(null);
-  if (!last.current || last.current.store !== store || last.current.version !== version)
-    last.current = { store, version, value: select(store) };
-  return last.current.value;
-}
-
-/** Like `useSelector`, but draws again only when the selected value changes (by `Object.is`), not on every store change. For a flag, a name
- * or a number; a value the store changes in place would not be noticed. */
+/** Reads something from the store, and draws again only when the selected value changes (by `Object.is`), not on every store change: the
+ * store changes with every event. For a flag, a name or a number; a value the store changes in place would not be noticed. `select` runs
+ * on every change and should be cheap. */
 export function useSelected<T extends string | number | boolean | null | undefined>(select: (s: Store) => T): T {
   const store = useStore();
   const pick = useRef(select);
@@ -78,11 +65,16 @@ export function useSelected<T extends string | number | boolean | null | undefin
   return useSyncExternalStore(subscribe, () => pick.current(store));
 }
 
-/** Who this window is and what the daemon said at hello: read through the store version, so a render is never left with the values from before the hello. */
+/** Who this window is. */
 export const useMe = () => useSelected((s) => s.me);
 /** This browser's device id from the handshake, when it is a paired device. */
 export const useThisDevice = () => useSelected((s) => s.device);
-export const useHello = () => useSelector((s) => s.client.hello);
+/** What the daemon said at hello: one object per handshake, so it draws again at a new one and not on every event. */
+export function useHello() {
+  const store = useStore();
+  const subscribe = useCallback((cb: () => void) => store.subscribe(cb), [store]);
+  return useSyncExternalStore(subscribe, () => store.client.hello);
+}
 
 /** The current time, updated every `ms` (a minute by default; null: not updated), so relative times stay true. */
 export function useNow(ms: number | null = 60_000): number {
