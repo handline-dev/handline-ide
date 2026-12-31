@@ -23,6 +23,8 @@ import { UsageNotice } from '#src/usage/UsageNotice.tsx';
 import { useMainUpdating } from '#src/connection/mainUpdating.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
 
+// The bar's words give way to their icons in a window under 640 px: 38.5rem is that less the bar's side padding.
+
 /** Each keep_awake choice's words; the choices and their order come from settings.list. */
 const AWAKE: Record<KeepAwake, { label: string; line: string }> = {
   off: { label: 'Off', line: 'Sleeps as usual' },
@@ -57,7 +59,7 @@ export function StatusRow() {
       <div ref={bar} className="@container flex h-7 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-xs text-muted">
         <span role="status" className="flex min-w-0 items-center gap-2">
           <Spinner size={12} className="shrink-0" />
-          <span className="shrink-0 font-medium text-fg">{`${updating.name} is updating`}</span>
+          <span className="min-w-0 truncate font-medium text-fg @[38.5rem]:shrink-0">{`${updating.name} is updating`}</span>
           {updating.heardAt && (
             <span className="truncate">{`Read-only · as of ${clockOrDay(new Date(updating.heardAt).toISOString())}`}</span>
           )}
@@ -87,7 +89,7 @@ export function StatusRow() {
     >
       <ClusterButton bar={bar} host={s.host} dot={DOT[s.level]} />
       <ModeSwitch />
-      <span className="flex min-w-3.5 flex-1 items-center gap-3">
+      <span className="flex min-w-3.5 flex-1 items-center gap-3 has-[[data-reason]]:min-w-13">
         <span className="flex min-w-3.5">
           <UsageNotice bar={bar} weeks={s.weeks} />
         </span>
@@ -116,18 +118,18 @@ function Reason({ level, text, machine, need }: Pick<ReturnType<typeof useStatus
       <span className="truncate">{text}</span>
     </>
   );
-  const cls = 'flex min-w-0 max-w-xs shrink items-center gap-1.5 text-fg hover:underline';
+  const cls = 'flex min-w-3.5 max-w-xs shrink items-center gap-1.5 text-fg hover:underline';
   if (level === 'down')
     return (
-      <span role="status" title={text} className={cls}>
+      <span data-reason role="status" title={text} className={cls}>
         {body}
       </span>
     );
   const open = { onClick: () => openSettings({ section: 'devices', ...(machine ? { device: machine } : {}) }) };
   return (
-    <button type="button" title={text} {...open} className={cls}>
+    <button data-reason type="button" title={text} {...open} className={cls}>
       {body}
-      <ChevronRight size={14} className="shrink-0 text-muted" />
+      <ChevronRight size={14} className="hidden shrink-0 text-muted @[38.5rem]:block" />
     </button>
   );
 }
@@ -147,7 +149,7 @@ function MasterGone() {
   return (
     <span role="status" title={since ? `${whom} · ${since}` : whom} className="flex min-w-0 items-center gap-3">
       <Unplug size={14} className="shrink-0" />
-      <span className="shrink-0 font-medium">{whom}</span>
+      <span className="min-w-0 truncate font-medium @[38.5rem]:shrink-0">{whom}</span>
       {since && <span className="truncate">{since}</span>}
     </span>
   );

@@ -36,7 +36,11 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
       open={shown}
       onOpenChange={setShown}
       trigger={
-        <button type="button" className={`flex w-8 items-center gap-1 ${count ? 'text-fg' : 'text-muted'}`} aria-label={`Alerts, ${count}`}>
+        <button
+          type="button"
+          className={`flex w-8 shrink-0 items-center gap-1 ${count ? 'text-fg' : 'text-muted'}`}
+          aria-label={`Alerts, ${count}`}
+        >
           {running.length ? (
             <Spinner size={14} className="text-accent" label="Running" />
           ) : (

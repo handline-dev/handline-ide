@@ -189,6 +189,8 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
   const ready = updateReady(u) || !!offer;
   // A build with no version keeps its own line while it prepares: the machines' panel has no name for it.
   const buildAlone = !!u && !u.version && u.phase === 'preparing' && !step?.run;
+  const offerWord = ready && !offer && u?.downloaded ? 'Restart to update' : 'Update';
+  const words = !busy && (ready || !!u?.version) ? offerWord : null;
   return (
     <Popover
       side="top"
@@ -197,13 +199,14 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <button type="button" className={`flex items-center gap-1 ${ready ? 'text-accent' : ''}`} aria-label="Handline update">
-          {!busy && <UpdateMark />}
-          {busy ? (
-            <UpdateRing share={share} />
-          ) : (
-            (ready || !!u?.version) && <span>{ready && !offer && u?.downloaded ? 'Restart to update' : 'Update'}</span>
-          )}
+        <button
+          type="button"
+          className={`flex shrink-0 items-center gap-1 ${ready ? 'text-accent' : ''}`}
+          title={words ?? 'Handline update'}
+          aria-label={words ?? 'Handline update'}
+        >
+          {busy ? <UpdateRing share={share} /> : <UpdateMark />}
+          {words && <span className="hidden @[38.5rem]:inline">{words}</span>}
         </button>
       }
     >

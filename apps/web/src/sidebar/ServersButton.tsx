@@ -56,9 +56,12 @@ export function ServersButton({ bar }: { bar: RefObject<HTMLDivElement | null> }
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <button type="button" aria-label={word} title="Servers" className="flex h-5 items-center gap-1 tabular-nums">
+        <button type="button" aria-label={word} title={word} className="flex h-5 shrink-0 items-center gap-1 tabular-nums">
           <Server size={14} />
-          {word}
+          <span>
+            {servers.length}
+            <span className="hidden @[38.5rem]:inline">{servers.length === 1 ? ' server' : ' servers'}</span>
+          </span>
         </button>
       }
     >

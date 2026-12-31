@@ -19,11 +19,13 @@ export function ModeSwitch() {
           key={m.mode}
           type="button"
           aria-pressed={m.mode === now}
+          title={m.label}
+          aria-label={m.label}
           onClick={() => setAppMode(m.mode)}
           className={`flex items-center gap-1 rounded px-1.5 py-0.5 ${m.mode === now ? 'bg-selected text-fg' : 'hover:text-fg'}`}
         >
           {m.icon}
-          {m.label}
+          <span className="hidden @[38.5rem]:inline">{m.label}</span>
         </button>
       ))}
     </div>

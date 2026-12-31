@@ -19,7 +19,12 @@ export function ClusterButton({ host, dot, bar }: { host: string; dot: string; b
   const name = here?.name ?? host;
   const inOwn = useOwnJoined(); // the board shown is the cluster this Mac's own home joined: it is left from here too
   const chip = (
-    <button type="button" className="flex w-44 shrink-0 items-center gap-2 text-left hover:text-fg">
+    <button
+      type="button"
+      title={name}
+      aria-label={joined.length > 0 ? `${name}, ${joined.length} joined` : name}
+      className={`flex max-w-28 items-center gap-2 text-left hover:text-fg @[38.5rem]:w-44 @[38.5rem]:max-w-44 @[38.5rem]:shrink-0 ${joined.length > 0 ? 'min-w-18' : 'min-w-9.5'}`}
+    >
       <span className={`size-2 shrink-0 rounded-full ${dot}`} />
       <Laptop size={14} className="shrink-0" />
       <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -27,7 +32,7 @@ export function ClusterButton({ host, dot, bar }: { host: string; dot: string; b
         <SharedMark node={here?.node?.id} iconOnly />
       </span>
       {joined.length > 0 && (
-        <span className="flex shrink-0 items-center gap-1" aria-label={`${joined.length} joined`}>
+        <span className="flex shrink-0 items-center gap-1">
           <Network size={12} />
           {joined.length}
         </span>
