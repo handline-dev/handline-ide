@@ -7,13 +7,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/testgit"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
@@ -145,18 +145,7 @@ func TestThePushedSentenceReadsAClonedRemoteAndRemovesTheClone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := exec.Command("git", "daemon", "--export-all", "--reuseaddr", "--listen=127.0.0.1", fmt.Sprintf("--port=%d", port), "--base-path="+served, served)
-	d.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := d.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = syscall.Kill(-d.Process.Pid, syscall.SIGKILL); _ = d.Wait() })
-	url := fmt.Sprintf("git://127.0.0.1:%d/shop.git", port)
-	for end := time.Now().Add(10 * time.Second); exec.Command("git", "ls-remote", url).Run() != nil; time.Sleep(100 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal("git daemon did not answer")
-		}
-	}
+	url := testgit.Serve(t, served, port, "shop")
 
 	m := &Mover{DB: board}
 	pushed, done := m.pushedOn([]string{fmt.Sprintf("git://127.0.0.1:%d/none.git", port), url}, "MacBook Air")
