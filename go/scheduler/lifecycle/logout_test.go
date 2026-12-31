@@ -22,7 +22,7 @@ func TestALogoutEndsASessionNoCloseWouldAndStartsNothing(t *testing.T) {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if !isClosed(row) || row.State != states.Idle || !tm.closedPane {
+	if !row.Closed() || row.State != states.Idle || !tm.closedPane {
 		t.Fatalf("%+v", row)
 	}
 	if h, err := db.InFlightFor(m.Q, "a"); err != nil || h != nil {

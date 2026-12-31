@@ -229,7 +229,8 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 	if m.stillEnding(agent) {
 		return addr.Ref(agent) + ": " + StillEndingWhy, nil
 	}
-	if row = must(db.GetAgentState(m.Q, agent)); m.hasSession(row) || m.ResumableWithoutTerminal(row) {
+	row = must(db.GetAgentState(m.Q, agent))
+	if pane, _ := row.Session(); pane != "" || m.ResumableWithoutTerminal(row) {
 		return addr.Ref(agent) + ": started already - not starting twice", nil
 	}
 	if row != nil && row.State == states.Stalled && row.StopTries >= verdict.MaxTries {
@@ -350,17 +351,13 @@ func newHandoffID() string {
 	return hex.EncodeToString(b)
 }
 
-func isClosed(row *db.AgentState) bool {
-	return row != nil && row.ClosedAt.Valid && row.ClosedAt.Int64 != 0
-}
-
 func (m *Manager) wakeAgent(agent string, o WakeOpts) (bool, string) {
 	if m.stillEnding(agent) {
 		return false, StillEndingWhy
 	}
 	handle := must(db.Terminal(m.Q, agent))
 	row := must(db.GetAgentState(m.Q, agent))
-	closed := isClosed(row)
+	closed := row.Closed()
 	// A closed session's pane was closed with it; the wake opens a new terminal in the worktree the agent kept.
 	wt := ""
 	if row != nil {
@@ -1033,7 +1030,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		}
 		return false, w
 	}
-	if f := must(db.GetAgentState(m.Q, agent)); f != nil && isClosed(f) {
+	if f := must(db.GetAgentState(m.Q, agent)); f != nil && f.Closed() {
 		check(db.ClearClosed(m.Q, agent))
 	}
 	if waiting.ok {

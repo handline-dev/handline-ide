@@ -27,10 +27,11 @@ func TaskPlaceOf(q db.Q, agent string) (TaskPlace, error) {
 	return t, err
 }
 
-// HasTerminal is whether agent (its key) has a terminal open now.
+// HasTerminal is whether agent (its key) has a pane: a session runs in it, or the next one is started there.
 func HasTerminal(q db.Q, agent string) bool {
-	var terminal sql.NullString
-	return q.QueryRow("SELECT terminal FROM agent_state WHERE agent = ?", agent).Scan(&terminal) == nil && terminal.String != ""
+	row, err := db.GetAgentState(q, agent)
+	pane, _ := row.Session()
+	return err == nil && pane != ""
 }
 
 // SessionNodeOf is the machine agent's (its key) session runs on, "" for none or this one.

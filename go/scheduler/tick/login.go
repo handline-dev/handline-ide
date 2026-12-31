@@ -59,7 +59,7 @@ type Login struct {
 // level-triggered on the account's stall or end. True when the agent was dealt with and the tick has nothing more to do for it.
 func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actions *[]string) bool {
 	l := t.Login
-	if l.Stalled == nil || acct == "" || row == nil || closedAt(row) || !t.Host.SessionAlive(agent) ||
+	if l.Stalled == nil || acct == "" || row == nil || row.Closed() || !t.Host.SessionAlive(agent) ||
 		(row.State != states.Running && row.State != states.Idle && row.State != states.Queued) {
 		return false
 	}

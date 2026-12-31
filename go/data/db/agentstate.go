@@ -25,6 +25,19 @@ type AgentState struct {
 const stateCols = "agent, state, wake_at, detail, updated, stop_tries, terminal, worktree, " +
 	"account, closed_at, resume_session, handoff, account_source, launch_parts, notified_session, current_task, park_reason, stop_kind, stop_since, stop_retry_at, stop_facts"
 
+// Session is whether the agent has a session and where, the one answer every reader asks. pane is the terminal it runs in ("" for
+// none; a runner's handle names its machine); a pane may outlive its session, and a wake starts the next one in it. open is true only
+// while a session is in the pane. OpenSessions asks the same of the whole table.
+func (s *AgentState) Session() (pane string, open bool) {
+	if s == nil {
+		return "", false
+	}
+	return s.Terminal.String, s.Terminal.String != "" && !s.Closed()
+}
+
+// Closed is whether the agent's last session is recorded as ended.
+func (s *AgentState) Closed() bool { return s != nil && s.ClosedAt.Int64 != 0 }
+
 type scanner interface{ Scan(...any) error }
 
 func scanState(r scanner) (*AgentState, error) {

@@ -33,13 +33,13 @@ func (t *Tick) recoverAccount(a *agentTurn) {
 			return
 		}
 	case verdict.StuckWake:
-		if !closedAt(row) || t.Login.NoRoomWake == nil || !t.Login.NoRoomWake(agent, row.StopSince.Int64) {
+		if !row.Closed() || t.Login.NoRoomWake == nil || !t.Login.NoRoomWake(agent, row.StopSince.Int64) {
 			return
 		}
 	}
-	live := !closedAt(row) && t.Host.SessionAlive(agent)
+	live := !row.Closed() && t.Host.SessionAlive(agent)
 	// A missing observation alone does not prove that a terminal has ended.
-	if t.Host.MidTurn(agent) || (!live && !closedAt(row) && row.Terminal.String != "") {
+	if t.Host.MidTurn(agent) || (!live && !row.Closed() && row.Terminal.String != "") {
 		return
 	}
 	to := t.Login.Replacement(agent, exclude)
@@ -58,7 +58,7 @@ func (t *Tick) recoverAccount(a *agentTurn) {
 	if kind == verdict.StuckWake && !workedAfterRefusal(q, agent, to, row.StopSince.Int64) {
 		return
 	}
-	if closedAt(row) {
+	if row.Closed() {
 		// The wake resumes on the account the row records, the blocked one: owe it the move to the room found.
 		must(db.AddEvent(q, agent, states.MoveOwedKind, db.KV{K: "to", V: to}, db.KV{K: "trigger", V: "login"}))
 	}

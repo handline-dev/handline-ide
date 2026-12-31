@@ -145,7 +145,7 @@ func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err err
 		return false, fmt.Sprintf("%s %s - not moving %s there", m.name(dest), can.Why, addr.Ref(agent)), nil
 	}
 	alive := m.sessionAlive(agent)
-	if !alive && !isClosed(row) {
+	if !alive && !row.Closed() {
 		return false, addr.Ref(agent) + "'s session is ending; try again in a moment", nil
 	}
 	if alive && m.sessionBusy(agent) && !v.E.LimitDialogOpen(agent) {
@@ -160,7 +160,7 @@ func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err err
 			} else {
 				check(db.SetSwitch(m.Q, *wait))
 			}
-			if isClosed(row) && row.ResumeSession.String != "" { // the start let the conversation go before it failed
+			if row.Closed() && row.ResumeSession.String != "" { // the start let the conversation go before it failed
 				check(db.SetResume(m.Q, agent, row.ResumeSession.String))
 			}
 			m.refreshView(agent)

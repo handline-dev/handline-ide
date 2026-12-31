@@ -59,7 +59,7 @@ func (m *Manager) EndForLogout(agent string) (ok bool, said string, err error) {
 	}
 	handle := must(db.Terminal(m.Q, agent))
 	_, status := m.termSession(agent)
-	if isClosed(row) && handle == "" && status == "" { // closed, with no start under way
+	if row.Closed() && handle == "" && status == "" { // closed, with no start under way
 		return true, "", nil
 	}
 	st := m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent))

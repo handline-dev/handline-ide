@@ -71,12 +71,13 @@ func (in requestProgressInputs) add(progress *requestProgress, task row) error {
 		progress.stopped = append(progress.stopped, map[string]any{"task": task.i("id"), "title": item["title"], "agent": item["agent"], "reason": stop.reason})
 		progress.times[task.i("id")] = stop.since
 	}
+	_, sessionOpen := in.states[requestAgent(task)].Session()
 	switch {
 	case in.facts.asked[task.i("id")] != 0:
 		progress.set("your_turn", in.facts.asked[task.i("id")])
 	case stop.reason != "":
 		progress.set("stopped", stop.since)
-	case waiting == nil && actingOf(task) == requestAgent(task) && in.board.current[requestAgent(task)] == task.i("id") && sessionOpen(in.states[requestAgent(task)]):
+	case waiting == nil && actingOf(task) == requestAgent(task) && in.board.current[requestAgent(task)] == task.i("id") && sessionOpen:
 		progress.running = append(progress.running, item)
 		progress.times[task.i("id")] = task.i("delivered_at")
 		progress.set("running", task.i("delivered_at"))
@@ -84,10 +85,6 @@ func (in requestProgressInputs) add(progress *requestProgress, task row) error {
 		in.next(progress, task, since)
 	}
 	return nil
-}
-
-func sessionOpen(state *db.AgentState) bool {
-	return state != nil && state.Terminal.String != "" && (!state.ClosedAt.Valid || state.ClosedAt.Int64 == 0)
 }
 
 func (in requestProgressInputs) next(progress *requestProgress, task row, since int64) {

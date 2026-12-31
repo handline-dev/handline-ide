@@ -290,7 +290,7 @@ func (v *Mover) closeFor(agent, kind string, mode closeMode) (bool, string) {
 		return ok, why
 	}
 	ok, why := m.endSession(agent, st.SessionID, st, nil)
-	if row := must(db.GetAgentState(m.Q, agent)); ok && isClosed(row) {
+	if row := must(db.GetAgentState(m.Q, agent)); ok && row.Closed() {
 		check(db.SetCursor(m.Q, wallCutKey(agent), row.ClosedAt.Int64))
 		m.Handoff.ClearNote(m.Q, agent)
 	}
@@ -377,14 +377,14 @@ func (v *Mover) land(agent string, t HandoffTrigger, here, there, why, stopped s
 	lastWake, _ := must2(db.LastEventID(m.Q, agent, "wake"))
 	woke, wakeWhy := m.wakeAgent(agent, WakeOpts{MovedTo: there, Person: pastFit, Stopped: stopped})
 	landed := must(db.GetAgentState(m.Q, agent))
-	if !woke && landed != nil && landed.State != states.Running && isClosed(landed) {
+	if !woke && landed != nil && landed.State != states.Running && landed.Closed() {
 		v.E.MeasureForget(m.Q, agent)
 		return false, wakeWhy
 	}
 	check(db.SetAccount(m.Q, agent, there, ""))
 	hookRunning := !must(db.SetStateUnlessRunning(m.Q, agent, states.Queued, fmt.Sprintf("moved %s -> %s (%s)", m.name(here), m.name(there), t.Kind)))
 	if hookRunning {
-		if fresh := must(db.GetAgentState(m.Q, agent)); fresh != nil && isClosed(fresh) {
+		if fresh := must(db.GetAgentState(m.Q, agent)); fresh != nil && fresh.Closed() {
 			check(db.ClearClosed(m.Q, agent))
 		}
 		if !woke {
@@ -582,7 +582,7 @@ func (v *Mover) perform(agent string, t HandoffTrigger, dest string) bool {
 		released("stalled on the move") // a park would overwrite what the founder has to see
 		return false
 	}
-	if landed := must(db.GetAgentState(m.Q, agent)); t.Kind == "forced" && landed != nil && !isClosed(landed) {
+	if landed := must(db.GetAgentState(m.Q, agent)); t.Kind == "forced" && landed != nil && !landed.Closed() {
 		// Nothing was ended, so there is nothing to park. The record this attempt took would be injected at the next start as
 		// "you were interrupted"; the row goes back as it was.
 		if prior == "" {
@@ -703,7 +703,7 @@ func (v *Mover) SettleOwedClear(agent string) (owed bool, err error) {
 		return true, nil // the close went and its session is still ending: nothing is closed twice
 	}
 	row := must(db.GetAgentState(m.Q, agent))
-	if row == nil || isClosed(row) || !m.sessionAlive(agent) {
+	if row == nil || row.Closed() || !m.sessionAlive(agent) {
 		check(db.ClearCursor(m.Q, "clear_owed:"+agent))
 		return false, nil
 	}

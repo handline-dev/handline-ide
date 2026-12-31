@@ -31,7 +31,7 @@ func (v *Mover) ForceMove(agent, dest, model, by string) (ok bool, said string, 
 	if why := v.moveRefused(agent, dest, model, row); why != "" {
 		return false, why, nil
 	}
-	if isClosed(row) || v.turnOver(agent) {
+	if row.Closed() || v.turnOver(agent) {
 		ok, said = v.moveIdle(agent, dest, model, by, row)
 		return ok, said, nil
 	}
@@ -78,7 +78,7 @@ func (v *Mover) MoveNow(agent, dest, model, by string, stop func() error) (ok bo
 	if why := v.moveRefused(agent, dest, model, row); why != "" {
 		return false, why, nil
 	}
-	if isClosed(row) {
+	if row.Closed() {
 		ok, said = v.moveIdle(agent, dest, model, by, row)
 		return ok, said, nil
 	}
@@ -159,7 +159,7 @@ func (v *Mover) RunPendingMove(agent string) (acted bool, err error) {
 	if !s.Pending() {
 		return false, nil
 	}
-	closed := isClosed(row)
+	closed := row.Closed()
 	if !closed {
 		switch {
 		case !m.sessionAlive(agent):
@@ -227,7 +227,7 @@ func (v *Mover) moveRefused(agent, dest, model string, row *db.AgentState) strin
 		return fmt.Sprintf("account '%s' does not exist", dest)
 	case m.Agents.CurrentAccount(m.Q, agent) == dest:
 		return fmt.Sprintf("%s is already on %s", addr.Ref(agent), m.name(dest))
-	case row == nil || !(isClosed(row) || m.sessionAlive(agent)):
+	case row == nil || !row.Closed() && !m.sessionAlive(agent):
 		return addr.Ref(agent) + " has no session to move"
 	case row.State == states.Handoff || row.State == states.Stalled:
 		return fmt.Sprintf("%s is %s", addr.Ref(agent), row.State)
@@ -254,7 +254,7 @@ func (v *Mover) moveIdle(agent, dest, model, by string, row *db.AgentState) (boo
 		return false, why
 	}
 	// A closed agent has nothing to end: the move is owed to the next wake, which starts fresh on dest.
-	if isClosed(row) {
+	if row.Closed() {
 		must(db.AddEvent(m.Q, agent, MoveOwedKind, db.KV{K: "to", V: dest}, db.KV{K: "by", V: by}))
 		v.wakeFromLimit(agent, row)
 		m.refreshView(agent)

@@ -80,7 +80,7 @@ func (v *Mover) limitHeld(agent string, row *db.AgentState) (*LimitWait, string)
 
 // startsAnew is a closed agent with nothing to wake it in: it gets a new start, which switch_now cannot make.
 func (v *Mover) startsAnew(row *db.AgentState) bool {
-	return isClosed(row) && row.Terminal.String == "" && v.M.keptWorktree(row) == ""
+	return row.Closed() && row.Terminal.String == "" && v.M.keptWorktree(row) == ""
 }
 
 // waiting is the wait at a usage limit as the switch a park records, nil for none: the park's own row while its wake is ahead, else the
@@ -107,7 +107,7 @@ func (v *Mover) waiting(agent string, row *db.AgentState) (wait *db.AccountSwitc
 // closedWait is the wait of a closed agent whose wake an account's limit holds, as the switch a park at that limit records; nil for none.
 func (v *Mover) closedWait(agent string, row *db.AgentState) *db.AccountSwitch {
 	m := v.M
-	if !isClosed(row) {
+	if !row.Closed() {
 		return nil
 	}
 	cause := must(m.ClosedWakeCause(agent, row))

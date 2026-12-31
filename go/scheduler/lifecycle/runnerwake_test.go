@@ -245,7 +245,7 @@ func TestWorkForAnAgentOnAGoneRunnerIsNotTypedIntoItsSession(t *testing.T) {
 	if err != nil || !tried || !closed || len(r.dropped) != 1 {
 		t.Fatalf("%v %v %v %v", tried, closed, err, r.dropped)
 	}
-	if row, _ := db.GetAgentState(m.Q, "a"); !isClosed(row) {
+	if row, _ := db.GetAgentState(m.Q, "a"); !row.Closed() {
 		t.Fatalf("closed: %+v", row)
 	}
 }

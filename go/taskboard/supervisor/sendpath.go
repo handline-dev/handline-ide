@@ -65,12 +65,13 @@ func (e *Env) structuredAgent(agent string) bool {
 }
 
 // openSession says whether the agent has a session a message can be told to: a structured agent's is its live process (it has no terminal
-// to look for), a terminal agent's is its terminal. state is the agent's row.
+// to look for), a terminal agent's is its pane, which a closed one is woken in. state is the agent's row.
 func (e *Env) openSession(agent string, state *db.AgentState) bool {
 	if e.structuredAgent(agent) {
 		return e.Agents.Live(agent)
 	}
-	return state != nil && state.Terminal.String != ""
+	pane, _ := state.Session()
+	return pane != ""
 }
 
 // requestOp is the operation id of a message that tells the agent about these requests: the same requests are the same operation.

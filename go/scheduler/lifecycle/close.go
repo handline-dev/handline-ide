@@ -128,9 +128,10 @@ func (m *Manager) ShouldClose(agent, state string, row *db.AgentState, now int64
 
 // closeInputs is what closeVerdict weighs; read is false when the first reasons already keep the session, and the rest was not read.
 func (m *Manager) closeInputs(agent, state string, row *db.AgentState, now int64, sessionID string) (in closeInput, read bool) {
+	_, open := row.Session()
 	in = closeInput{
 		Busy:      m.agentState(agent).Busy() || state == states.Handoff || state == states.Stalled,
-		NoSession: row == nil || (row.ClosedAt.Valid && row.ClosedAt.Int64 != 0) || !m.hasSession(row),
+		NoSession: !open,
 		Parked:    state == states.Parked, SessionID: sessionID, Now: now, IdleCloseS: states.IdleCloseS,
 	}
 	if in.Busy || in.NoSession { // closeVerdict says no whatever else is read
@@ -189,8 +190,8 @@ func closeVerdict(in closeInput) bool {
 // TriggersApply: would the daemon act on this agent's triggers at all? A closed agent has no session to hand off, and an agent with no
 // terminal has nowhere to run. A parked or degraded row is already past its wall: the tick waits on its wake_at.
 func TriggersApply(row *db.AgentState) bool {
-	return row != nil && row.Terminal.String != "" && !(row.ClosedAt.Valid && row.ClosedAt.Int64 != 0) &&
-		row.State != states.Parked && row.State != states.Degraded
+	_, open := row.Session()
+	return open && row.State != states.Parked && row.State != states.Degraded
 }
 
 // WakeCause is what the tick wakes a closed agent for.
@@ -234,7 +235,7 @@ func (m *Manager) ClosedWakeCause(agent string, row *db.AgentState) (c *WakeCaus
 // ResumableWithoutTerminal: a closed agent whose pane closed with its session and whose worktree is still there is woken (resuming),
 // not started fresh.
 func (m *Manager) ResumableWithoutTerminal(row *db.AgentState) bool {
-	return row != nil && row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 && row.Terminal.String == "" && m.keptWorktree(row) != ""
+	return row.Closed() && row.Terminal.String == "" && m.keptWorktree(row) != ""
 }
 
 // keptWorktree is the worktree a closed agent's wake starts in: the one its row records while it is there, or its own from the pool
@@ -281,7 +282,7 @@ func (m *Manager) workOwed(agent string, row *db.AgentState) owedWork {
 	if must(db.InFlightFor(m.Q, agent)) != nil {
 		return owedWork{}
 	}
-	if !m.hasSession(row) && !m.ResumableWithoutTerminal(row) {
+	if pane, _ := row.Session(); pane == "" && !m.ResumableWithoutTerminal(row) {
 		requests := must(db.QueuedFor(m.Q, agent))
 		if retryingLogin(row) && must(db.CurrentTaskStillAsking(m.Q, agent)) {
 			return owedWork{Kind: "start", What: "work waiting", Task: must(db.DoingTask(m.Q, agent))}
@@ -618,7 +619,7 @@ func (m *Manager) Compact(agent string, st SessionStatus, by string) (ok bool, s
 	if row == nil {
 		return false, "it has never been started", nil
 	}
-	if isClosed(row) {
+	if row.Closed() {
 		cause := states.CompactAskedKind
 		// Full by its session, or already handed off as full, which lets the session's id go.
 		session := row.ResumeSession.String
@@ -715,7 +716,7 @@ func (m *Manager) closeDrawnForRestart(agent string, st SessionStatus, restart *
 	}
 	defer release()
 	row := must(db.GetAgentState(m.Q, agent))
-	if row == nil || !isClosed(row) {
+	if row == nil || !row.Closed() {
 		return "its session changed; not restarting"
 	}
 	if handle := row.Terminal.String; handle != "" && m.Delivery.SessionStillDrawn(handle) {
@@ -888,10 +889,11 @@ func (m *Manager) LetGo(agent string) (ok bool, said string, err error) {
 	if row == nil {
 		return true, addr.Ref(agent) + ": never started", nil
 	}
-	if (!row.ClosedAt.Valid || row.ClosedAt.Int64 == 0) && row.Terminal.String != "" {
+	handle, open := row.Session()
+	if open {
 		return false, addr.Ref(agent) + ": its session is still open", nil
 	}
-	if handle := row.Terminal.String; handle != "" {
+	if handle != "" {
 		if said := m.closePane(agent, handle); said != "terminal closed" {
 			return false, addr.Ref(agent) + ": " + said, nil
 		}

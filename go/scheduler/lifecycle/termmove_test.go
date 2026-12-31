@@ -98,7 +98,7 @@ func TestATerminalAgentAtTheWallIsClosedByItsPaneAndStartsFreshOnTheOtherAccount
 		if strings.Contains(g.sp.cmds[0], "--resume") {
 			t.Fatalf("%s: another account's cache holds nothing of the conversation, yet it resumed: %q", kind, g.sp.cmds[0])
 		}
-		if row := g.row(t); row.Account.String != "beta" || isClosed(row) {
+		if row := g.row(t); row.Account.String != "beta" || row.Closed() {
 			t.Fatalf("%s: %+v", kind, row)
 		}
 		if c, _ := db.Cursor(g.m.Q, wallCutKey("a")); c != 0 {
@@ -137,7 +137,7 @@ func TestAWallWithNowhereToGoKeepsTheConversationForTheResetAndOwesItTheWake(t *
 		t.Fatalf("%v %v", ok, err)
 	}
 	row := g.row(t)
-	if !isClosed(row) || row.ResumeSession.String != "sess-1" || row.State != states.Parked || len(g.sp.startedIn) != 0 {
+	if !row.Closed() || row.ResumeSession.String != "sess-1" || row.State != states.Parked || len(g.sp.startedIn) != 0 {
 		t.Fatalf("%+v %v", row, g.sp.startedIn)
 	}
 	g.d.waitingMsg = ""
@@ -179,7 +179,7 @@ func TestATerminalAgentOnAnExpiredLoginIsClosedByItsPaneAndRelaunchedFreshOnTheO
 		t.Fatalf("%v %v", ok, err)
 	}
 	row := g.row(t)
-	if len(g.pane.handles) != 1 || len(g.sp.startedIn) != 1 || row.Account.String != "beta" || isClosed(row) {
+	if len(g.pane.handles) != 1 || len(g.sp.startedIn) != 1 || row.Account.String != "beta" || row.Closed() {
 		t.Fatalf("closed %v started %v %+v", g.pane.handles, g.sp.startedIn, row)
 	}
 }
@@ -199,7 +199,7 @@ func TestAnAgentOnAnAccountThatCannotRunItsModelStartsFreshElsewhereAtOnce(t *te
 	if prompt, _ := os.ReadFile(file); !strings.Contains(string(prompt), "this session was started on beta") {
 		t.Fatalf("not told it moved: %q", prompt)
 	}
-	if row := g.row(t); row.Account.String != "beta" || isClosed(row) {
+	if row := g.row(t); row.Account.String != "beta" || row.Closed() {
 		t.Fatalf("%+v", row)
 	}
 }
@@ -235,7 +235,7 @@ func TestATerminalAgentAtAFullContextIsClosedByItsPaneAndParkedForAFreshWake(t *
 		t.Fatal("the note wait outlived the handoff")
 	}
 	row := g.row(t)
-	if len(g.pane.handles) != 1 || !isClosed(row) || row.ResumeSession.String != "" || row.Terminal.String != "" || row.State != states.Parked || row.Worktree.String != "/wt" {
+	if len(g.pane.handles) != 1 || !row.Closed() || row.ResumeSession.String != "" || row.Terminal.String != "" || row.State != states.Parked || row.Worktree.String != "/wt" {
 		t.Fatalf("%v %+v", g.pane.handles, row)
 	}
 	if len(g.sp.startedIn) != 0 {
@@ -255,7 +255,7 @@ func TestATerminalThatWillNotCloseIsNotRelaunchedOver(t *testing.T) {
 		set(g)
 		g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "5h wall"}, "")
 		row := g.row(t)
-		if isClosed(row) || len(g.sp.startedIn) != 0 || row.State != states.Parked || states.ParkReason(row) != verdict.ParkMoving {
+		if row.Closed() || len(g.sp.startedIn) != 0 || row.State != states.Parked || states.ParkReason(row) != verdict.ParkMoving {
 			t.Fatalf("%s: %+v started %v", name, row, g.sp.startedIn)
 		}
 		if _, ok, _ := db.LastEventID(g.m.Q, "a", "close_failed"); !ok {
@@ -271,7 +271,7 @@ func TestATerminalSessionWhoseFileCannotBeReadIsNeverClosed(t *testing.T) {
 	g := newTermMoveRig(t)
 	g.run.pid, g.run.status = 0, "unknown"
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "context", Reason: "full"}, "")
-	if len(g.pane.handles) != 0 || isClosed(g.row(t)) {
+	if len(g.pane.handles) != 0 || g.row(t).Closed() {
 		t.Fatalf("closed %v", g.pane.handles)
 	}
 }
@@ -286,7 +286,7 @@ func TestATerminalAgentMidTurnIsNotHandedOffAndAForcedOneIsNotInterrupted(t *tes
 		if ok, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: "forced", Reason: "by hand"}, "beta"); ok || err == nil {
 			t.Fatalf("forced %s: a person is told it did not happen: %v %v", status, ok, err)
 		}
-		if len(g.pane.handles) != 0 || isClosed(g.row(t)) {
+		if len(g.pane.handles) != 0 || g.row(t).Closed() {
 			t.Fatalf("%s: closed %v", status, g.pane.handles)
 		}
 	}
@@ -308,7 +308,7 @@ func TestATerminalClearThatBackgroundWorkHoldsOffIsToldThroughItsSessionAndSettl
 	if owed, _ := g.v.SettleOwedClear("a"); !owed || len(g.pane.handles) != 1 {
 		t.Fatalf("owed %v closed %v", owed, g.pane.handles)
 	}
-	if row := g.row(t); row.State != states.Parked || !isClosed(row) {
+	if row := g.row(t); row.State != states.Parked || !row.Closed() {
 		t.Fatalf("%+v", row)
 	}
 }
@@ -364,7 +364,7 @@ func TestAnOwedClearAtTheWallComesWhenItsMinutesAreUp(t *testing.T) {
 			continue
 		}
 		row := g.row(t)
-		if row.State != states.Parked || !isClosed(row) || !row.WakeAt.Valid || row.WakeAt.Int64 != g.m.now()+1000 {
+		if row.State != states.Parked || !row.Closed() || !row.WakeAt.Valid || row.WakeAt.Int64 != g.m.now()+1000 {
 			t.Fatalf("%s: not parked for the reset: %+v", c.name, row)
 		}
 		if rec, _ := db.GetHandoff(g.m.Q, "a"); !strings.Contains(rec, "Cut off by the clear") {
@@ -391,20 +391,20 @@ func TestASessionThatOutlivedItsPaneIsRecordedClosedOnceItsPidIsGoneAndThenRelau
 	g := newTermMoveRig(t)
 	g.run.survives = true
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "context", Reason: "full"}, "")
-	if row := g.row(t); isClosed(row) || row.Terminal.String != "" {
+	if row := g.row(t); row.Closed() || row.Terminal.String != "" {
 		t.Fatalf("%+v", row)
 	}
 	// still alive: every tick looks, nothing is closed and nothing is started over it
 	for i := 0; i < 3; i++ {
 		g.v.SettleOwedClear("a")
 	}
-	if isClosed(g.row(t)) || len(g.sp.startedIn) != 0 {
+	if g.row(t).Closed() || len(g.sp.startedIn) != 0 {
 		t.Fatal("closed or relaunched over a live session")
 	}
 	g.run.status = "" // the orphan exits
 	g.v.SettleOwedClear("a")
 	row := g.row(t)
-	if !isClosed(row) || row.ResumeSession.String != "" {
+	if !row.Closed() || row.ResumeSession.String != "" {
 		t.Fatalf("%+v", row)
 	}
 	g.m.Q.Exec("UPDATE agent_state SET wake_at = ? WHERE agent = 'a'", g.m.now()) // the park's backoff has run out
@@ -418,12 +418,12 @@ func TestAReusedPidReadsAsTheSessionHavingEnded(t *testing.T) {
 	g.run.survives, g.run.started = true, 100
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "context", Reason: "full"}, "")
 	g.v.SettleOwedClear("a")
-	if isClosed(g.row(t)) {
+	if g.row(t).Closed() {
 		t.Fatal("closed over a live session")
 	}
 	g.run.started = 200 // another process has the number now; the status still reads running
 	g.v.SettleOwedClear("a")
-	if !isClosed(g.row(t)) {
+	if !g.row(t).Closed() {
 		t.Fatalf("%+v", g.row(t))
 	}
 }
@@ -438,12 +438,12 @@ func TestASessionStillThereAfterTheBoundIsReportedOnceAndNeverStartedOver(t *tes
 	}
 	var n int
 	g.m.Q.QueryRow("SELECT COUNT(*) FROM events WHERE agent = 'a' AND kind = 'needs_you'").Scan(&n)
-	if n != 1 || isClosed(g.row(t)) || len(g.sp.startedIn) != 0 {
-		t.Fatalf("needs_you %d, closed %v, started %v", n, isClosed(g.row(t)), g.sp.startedIn)
+	if n != 1 || g.row(t).Closed() || len(g.sp.startedIn) != 0 {
+		t.Fatalf("needs_you %d, closed %v, started %v", n, g.row(t).Closed(), g.sp.startedIn)
 	}
 	g.run.status = "" // a person ended it after all
 	g.v.SettleOwedClear("a")
-	if !isClosed(g.row(t)) {
+	if !g.row(t).Closed() {
 		t.Fatal("not recorded closed once it ended")
 	}
 }
@@ -457,14 +457,14 @@ func TestAnOwedClearWhoseOrphanExitsEndsLikeANormalClear(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.v.SettleOwedClear("a") // times out: the pane closes, the session stays
-	if row := g.row(t); isClosed(row) || row.State == states.Parked {
+	if row := g.row(t); row.Closed() || row.State == states.Parked {
 		t.Fatalf("%+v", row)
 	}
 	g.v.SettleOwedClear("a") // still there: nothing is closed twice
 	g.run.status = ""
 	g.v.SettleOwedClear("a")
 	row := g.row(t)
-	if !isClosed(row) || row.State != states.Parked || row.WakeAt.Int64 == 0 || row.WakeAt.Int64 > g.m.now() {
+	if !row.Closed() || row.State != states.Parked || row.WakeAt.Int64 == 0 || row.WakeAt.Int64 > g.m.now() {
 		t.Fatalf("%+v", row)
 	}
 	if h, _ := db.GetHandoff(g.m.Q, "a"); !strings.Contains(h, "Cut off by the clear") || !strings.Contains(h, "npm test") {
@@ -480,7 +480,7 @@ func TestASecondSessionOutsideTheClosedPaneIsReportedAndDoesNotFailTheClose(t *t
 	g.run.survives, g.run.outside = true, true
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "context", Reason: "full"}, "")
 	row := g.row(t)
-	if !isClosed(row) || row.Terminal.String != "" {
+	if !row.Closed() || row.Terminal.String != "" {
 		t.Fatalf("the pane's own end is proved by the pane: %+v", row)
 	}
 	if _, ok, _ := db.LastEventID(g.m.Q, "a", "needs_you"); !ok {

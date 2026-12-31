@@ -119,7 +119,7 @@ func (t *Tick) wakeDue(a *agentTurn) bool {
 		return true
 	}
 	// The streak is NOT cleared here: waking is the normal end of every park. It ends only when a turn of the agent's own ends with Stop.
-	restored := closedAt(row)
+	restored := row.Closed()
 	var woke bool
 	var why string
 	if restored && !t.wakeWanted(q, agent, row) {
@@ -240,7 +240,7 @@ func (t *Tick) deliverWhileIdle(a *agentTurn) bool {
 	a.atWall = t.Usage.AtLimit(q, agent)
 	// Past its turn with its own subagents running, an agent is not idle: until they end it is given no task, and is neither moved early
 	// nor closed as cold.
-	a.openIdle = !t.Host.MidTurn(agent) && a.state != states.Handoff && !a.wokeNow && a.atWall == nil && !closedAt(a.row) &&
+	a.openIdle = !t.Host.MidTurn(agent) && a.state != states.Handoff && !a.wokeNow && a.atWall == nil && !a.row.Closed() &&
 		t.Delivery.SubagentWait(agent, now) == ""
 	// Short of the wall, an idle agent with work waiting is handed off to an account with room before that work starts a turn; while
 	// that handoff waits for its note the work waits too, and the trigger below carries it on.
@@ -314,7 +314,7 @@ func (t *Tick) idleUpkeep(a *agentTurn) {
 // evidence enough to wake this agent into. False when the agent moved off its account, which ends the turn.
 func (t *Tick) unparkRecovered(a *agentTurn) bool {
 	q, agent, st := t.Q, a.agent, a.st
-	if a.wokeNow || closedAt(a.row) || a.state != states.Parked || a.reading == nil || a.reading.Source == "assumed" ||
+	if a.wokeNow || a.row.Closed() || a.state != states.Parked || a.reading == nil || a.reading.Source == "assumed" ||
 		!t.Host.SessionAlive(agent) {
 		return true
 	}

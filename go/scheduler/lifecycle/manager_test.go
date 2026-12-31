@@ -277,7 +277,7 @@ func TestClosingRecordsTheResumeAndClosesThePane(t *testing.T) {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if !isClosed(row) || row.ResumeSession.String != "sess-1" || row.Terminal.String != "" || row.Worktree.String != "/wt" || !tm.closedPane {
+	if !row.Closed() || row.ResumeSession.String != "sess-1" || row.Terminal.String != "" || row.Worktree.String != "/wt" || !tm.closedPane {
 		t.Fatalf("%+v", row)
 	}
 	if h, _ := db.GetHandoff(m.Q, "a"); h != "record" {
@@ -335,7 +335,7 @@ func TestAClosedAgentIsWokenByResumingItsSessionAndTheStreakWaitsForItsTurn(t *t
 		t.Fatalf("%v", tm.relaunched)
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if isClosed(row) || row.StopTries != 2 {
+	if row.Closed() || row.StopTries != 2 {
 		t.Fatalf("%+v", row)
 	}
 	if _, ok, _ := db.LastEventID(m.Q, "a", "wake"); !ok {
@@ -395,7 +395,7 @@ func TestThreeWakesThatStartNothingStallTheAgent(t *testing.T) {
 		}
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if row.State != states.Stalled || !isClosed(row) || row.ResumeSession.String != "sess-1" {
+	if row.State != states.Stalled || !row.Closed() || row.ResumeSession.String != "sess-1" {
 		t.Fatalf("%+v", row)
 	}
 }

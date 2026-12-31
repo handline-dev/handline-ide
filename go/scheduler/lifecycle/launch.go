@@ -980,7 +980,7 @@ func (l *Launcher) onRunner(node string) string {
 // session to resume goes wherever ChooseAccount finds room; with none it waits on the account that frees up first. The resume branch is
 // pinned to the account its session is tied to. A computed condition: called again after a window rolls over, it returns nil.
 func (l *Launcher) WakeWait(q db.Q, agent string, row *db.AgentState) *WakeWait {
-	if !isClosed(row) {
+	if !row.Closed() {
 		return nil
 	}
 	if w := l.WorkspaceWait(q, agent); w != nil {

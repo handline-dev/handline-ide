@@ -32,11 +32,6 @@ func (a *AgentLocks) Lock(agent string) func() {
 	return l.Unlock
 }
 
-// hasSession: the agent has a terminal to talk to.
-func (m *Manager) hasSession(row *db.AgentState) bool {
-	return row != nil && row.Terminal.String != ""
-}
-
 func (m *Manager) lockAgent(agent string) func() {
 	m.once.Do(func() {
 		if m.Locks == nil {

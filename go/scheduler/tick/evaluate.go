@@ -150,10 +150,6 @@ func (t *Tick) accountReading(agent string) *AccountReading {
 	return &r
 }
 
-func closedAt(row *db.AgentState) bool {
-	return row != nil && row.ClosedAt.Valid && row.ClosedAt.Int64 != 0
-}
-
 // Supervise is one agent's turn in a tick, its own function so that all of it sits inside the single guard in Run that treats a failure
 // as this agent's failure.
 func (t *Tick) Supervise(agent string, now int64, actions *[]string) {

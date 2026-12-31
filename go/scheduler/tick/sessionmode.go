@@ -42,7 +42,7 @@ func modeWord(chat bool) string {
 
 func (m *SessionMode) move(t *Tick, agent string) {
 	row := must(db.GetAgentState(t.Q, agent))
-	if row == nil || closedAt(row) || row.State != states.Idle || !t.Host.SessionAlive(agent) {
+	if row == nil || row.Closed() || row.State != states.Idle || !t.Host.SessionAlive(agent) {
 		return
 	}
 	chat, known := m.Ports.RunsChat(agent)

@@ -25,14 +25,14 @@ const cacheLive = false
 // an edge: due on every tick until a handoff or a new session comes after the close; the delivery holds the head while it is due
 // (FreshHeld), so the task goes to the new session.
 func FreshDue(q db.Q, agent string, row *db.AgentState, largeContext func() bool) bool {
-	return row != nil && !closedAt(row) && (movedOwed(q, agent) || freshOwed(q, agent, cacheLive, largeContext) || personOwed(q, agent))
+	return row != nil && !row.Closed() && (movedOwed(q, agent) || freshOwed(q, agent, cacheLive, largeContext) || personOwed(q, agent))
 }
 
 // PlaceDue is whether this agent's idle session ends before its next task, which starts on another machine than the one the session
 // runs on (relocates): its session is open, it has a task waiting and none in progress. A session mid-task is never moved. A level read,
 // held for like FreshDue.
 func PlaceDue(q db.Q, agent string, row *db.AgentState, relocates func(agent string) bool) bool {
-	return row != nil && !closedAt(row) && !inProgress(q, agent) && must(db.EffectiveTaskHead(q, agent)) != nil && relocates(agent)
+	return row != nil && !row.Closed() && !inProgress(q, agent) && must(db.EffectiveTaskHead(q, agent)) != nil && relocates(agent)
 }
 
 // PlaceHeld is whether the delivery holds a task told to agent for the new session PlaceDue says it is owed; the same bounds as FreshHeld.

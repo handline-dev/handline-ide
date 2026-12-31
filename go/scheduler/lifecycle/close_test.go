@@ -27,7 +27,7 @@ func TestCloseFreshEndsTheSessionAndForgetsTheOneItWouldResume(t *testing.T) {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if !isClosed(row) || row.ResumeSession.String != "" {
+	if !row.Closed() || row.ResumeSession.String != "" {
 		t.Fatalf("%+v", row)
 	}
 	if _, ok, _ := db.LastEventID(m.Q, "a", "fresh_close"); !ok {
@@ -39,7 +39,7 @@ func TestCloseFreshEndsTheSessionAndForgetsTheOneItWouldResume(t *testing.T) {
 	if ok, _, err := m.CloseFresh("b", SessionStatus{}, CloseOpts{}); err != nil || !ok {
 		t.Fatalf("%v %v", ok, err)
 	}
-	if row, _ := db.GetAgentState(m.Q, "b"); !isClosed(row) || row.ResumeSession.String != "" {
+	if row, _ := db.GetAgentState(m.Q, "b"); !row.Closed() || row.ResumeSession.String != "" {
 		t.Fatalf("%+v", row)
 	}
 }
@@ -104,7 +104,7 @@ func TestASessionOnARunnerEndsWithTheTerminalTheRunnerCloses(t *testing.T) {
 		check(db.SetTerminal(m.Q, "a", "box:%3", "/wt"))
 		ok, said, err := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{})
 		row, _ := db.GetAgentState(m.Q, "a")
-		if err != nil || ok == kept || isClosed(row) == kept || (row.Terminal.String == "") == kept {
+		if err != nil || ok == kept || row.Closed() == kept || (row.Terminal.String == "") == kept {
 			t.Fatalf("kept %v: %v %q %v %+v", kept, ok, said, err, row)
 		}
 	}
@@ -131,7 +131,7 @@ func TestACloseThatOutlivesItsTerminalIsRecordedWithItsConversationOnceItEnds(t 
 	if !m.SettleOrphanedClose("a") {
 		t.Fatal("not recorded once it ended")
 	}
-	if row, _ := db.GetAgentState(m.Q, "a"); !isClosed(row) || row.ResumeSession.String != "sess-1" {
+	if row, _ := db.GetAgentState(m.Q, "a"); !row.Closed() || row.ResumeSession.String != "sess-1" {
 		t.Fatalf("%+v", row)
 	}
 }
@@ -188,7 +188,7 @@ func restartOutlives(t *testing.T, name string, stopped, hung, fresh bool, resum
 		t.Fatalf("%s: not recorded once it ended", name)
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if !isClosed(row) || row.State != states.Idle || row.ResumeSession.String != resume {
+	if !row.Closed() || row.State != states.Idle || row.ResumeSession.String != resume {
 		t.Fatalf("%s: %+v", name, row)
 	}
 	owed, p, _, _ := db.LastEvent(m.Q, "a", RestartOwedKind)
@@ -468,7 +468,7 @@ func TestRestartAgentRefusesAWorkingAgentAndRestartsAnIdleOneInANewTerminal(t *t
 	if len(sp.startedIn) != 1 || sp.startedIn[0] != "a@/wt" || !strings.HasSuffix(sp.cmds[0], "--resume sess-1") || !tm.closedPane || len(tm.relaunched) != 0 {
 		t.Fatalf("started %v %v, typed %v, terminal closed %v", sp.startedIn, sp.cmds, tm.relaunched, tm.closedPane)
 	}
-	if row, _ := db.GetAgentState(m.Q, "a"); isClosed(row) {
+	if row, _ := db.GetAgentState(m.Q, "a"); row.Closed() {
 		t.Fatalf("%+v", row)
 	}
 }
@@ -792,7 +792,7 @@ func TestAWakeTakesASessionAlreadyDrawnInItsRunnerPane(t *testing.T) {
 	if ok, said, _ := m.WakeAgent("a", WakeOpts{Force: true}); !ok || len(sp.startedIn) != 0 || len(tm.relaunched) != 0 {
 		t.Fatalf("%v %q, started %v, typed %v", ok, said, sp.startedIn, tm.relaunched)
 	}
-	if row, _ := db.GetAgentState(m.Q, "a"); isClosed(row) {
+	if row, _ := db.GetAgentState(m.Q, "a"); row.Closed() {
 		t.Fatal("still closed")
 	}
 }

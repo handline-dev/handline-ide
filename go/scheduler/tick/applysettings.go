@@ -108,7 +108,7 @@ func (a *ApplySettings) giveUpWait(t *Tick, agent string) {
 
 func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 	row := must(db.GetAgentState(t.Q, agent))
-	if row == nil || closedAt(row) || !t.Host.SessionAlive(agent) {
+	if row == nil || row.Closed() || !t.Host.SessionAlive(agent) {
 		// No session to wait on: a restart owed no longer holds what arrives (db.RestartHeld); the settings wait for the next fresh start.
 		a.giveUpWait(t, agent)
 		return

@@ -131,9 +131,7 @@ func (p *Placer) held(agent string, n need) hold.List {
 	if why != "" {
 		return hold.List{moving(why)}
 	}
-	var terminal sql.NullString
-	if n.agent != "" && p.DB.QueryRowContext(context.Background(), "SELECT terminal FROM agent_state WHERE agent = ?", n.agent).Scan(&terminal) == nil &&
-		terminal.String != "" {
+	if n.agent != "" && team.HasTerminal(p.DB, n.agent) {
 		return nil
 	}
 	p.mu.Lock()

@@ -605,7 +605,7 @@ func TestAClosedAgentHeldAtAWallWaitsAndSwitchesLikeAParkedOne(t *testing.T) {
 	if ok, said, err := g.v.SwitchNow("a", "beta", "human"); ok || err != nil || said == "" {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
-	if row := g.row(t); row.State != before.State || row.WakeAt != before.WakeAt || row.ResumeSession != before.ResumeSession || !isClosed(row) {
+	if row := g.row(t); row.State != before.State || row.WakeAt != before.WakeAt || row.ResumeSession != before.ResumeSession || !row.Closed() {
 		t.Fatalf("a start that failed changed the row: %+v, was %+v", row, before)
 	}
 	if left, _ := db.GetSwitch(g.m.Q, "a"); left != nil {
@@ -625,7 +625,7 @@ func TestSwitchNowStartsAClosedAgentHeldAtAWall(t *testing.T) {
 	if ok, said, err := g.v.SwitchNow("a", "beta", "human"); !ok || err != nil {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
-	if row := g.row(t); row.Account.String != "beta" || isClosed(row) || g.l.lastAccount != "beta" {
+	if row := g.row(t); row.Account.String != "beta" || row.Closed() || g.l.lastAccount != "beta" {
 		t.Fatalf("%+v, launched on %q", row, g.l.lastAccount)
 	}
 }
