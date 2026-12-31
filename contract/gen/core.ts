@@ -915,7 +915,7 @@ export type MacAsk = {
 
 /** The config.yaml settings setting.set writes, by key: any of SettingsValues' keys; null removes one. */
 export type SettingsChanges = {
-  /** The cluster's name, one line. A board without one gets two random words in Title Case ("Blue Harbor") at the daemon's start; the owner renames it. A write is trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a cluster always has a name. */
+  /** The team's name, one line. A board without one gets two random words in Title Case ("Blue Harbor") at the daemon's start; the owner renames it. A write is trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a team always has a name. */
   cluster_name?: string;
   /** Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
   compact_at_task_end?: boolean | null;
@@ -947,13 +947,13 @@ export type SettingsChanges = {
   slow_watch?: boolean | null;
   /** The release channel the team updates from, kept on the board: the main computer's Mac app follows it (app.set_channel, at each connect and each change) and every other Mac's app runs its release. null until the first app of a main computer told the one it reads, which the team then keeps. It has no default to go back to. */
   update_channel?: "stable" | "nightly" | "canary";
-  /** The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. null removes the key (back to the default). */
+  /** The team's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. null removes the key (back to the default). */
   usage_policy?: ("pace" | "fast") | null;
 };
 
 /** Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are setting.set at the account; per-agent keys are setting.set at the agent and schedule.*; a key marked Per agent is also set at an agent. */
 export type SettingsValues = {
-  /** The cluster's name, one line. A board without one gets two random words in Title Case ("Blue Harbor") at the daemon's start; the owner renames it. A write is trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a cluster always has a name. */
+  /** The team's name, one line. A board without one gets two random words in Title Case ("Blue Harbor") at the daemon's start; the owner renames it. A write is trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a team always has a name. */
   cluster_name?: string;
   /** Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. */
   compact_at_task_end?: boolean;
@@ -985,7 +985,7 @@ export type SettingsValues = {
   slow_watch?: boolean;
   /** The release channel the team updates from, kept on the board: the main computer's Mac app follows it (app.set_channel, at each connect and each change) and every other Mac's app runs its release. null until the first app of a main computer told the one it reads, which the team then keeps. It has no default to go back to. */
   update_channel?: ("stable" | "nightly" | "canary") | null;
-  /** The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. */
+  /** The team's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. */
   usage_policy?: "pace" | "fast";
 };
 

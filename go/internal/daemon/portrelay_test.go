@@ -170,7 +170,7 @@ func TestPortRelayRefusesWithAStatusAndAReason(t *testing.T) {
 		status int
 		says   string
 	}{
-		{"n-nowhere", 2, 404, `machine "n-nowhere" is not in this cluster`},
+		{"n-nowhere", 2, 404, `machine "n-nowhere" is not in this team`},
 		{"n-mini", 2, 503, "mini is offline"},
 		{"n-box", 1, 404, "no agent's server listens on port 1 on box"},
 		{"n-box", 2, 504, "box did not dial back within 200ms"},

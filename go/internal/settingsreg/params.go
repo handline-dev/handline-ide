@@ -26,7 +26,7 @@ func ScopeParam(params map[string]any) (scope, name string, err error) {
 			return "", "", &ParamError{s, fmt.Sprintf("%s is a name", s)}
 		}
 		if scope != Cluster {
-			return "", "", &ParamError{s, "name one of agent, workspace, device, account and person, or none for the cluster"}
+			return "", "", &ParamError{s, "name one of agent, workspace, device, account and person, or none for the team"}
 		}
 		scope, name = s, n
 	}

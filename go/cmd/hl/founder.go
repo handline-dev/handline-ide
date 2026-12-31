@@ -87,7 +87,7 @@ func join(home, link string) int {
 	if m.Fingerprint == "" {
 		fmt.Println("encryption: none (the link names no certificate; plain HTTP)")
 	}
-	fmt.Printf("joined %s as %s (%s, device %s), On: its person can switch it Off in Cluster\n", line(m.First()), line(name), kind, line(m.Device))
+	fmt.Printf("joined %s as %s (%s, device %s), On: its person can switch it Off in Team\n", line(m.First()), line(name), kind, line(m.Device))
 	fmt.Println("restart the daemon here: its own board is set aside, unchanged, and a new one opens")
 	return 0
 }
@@ -101,7 +101,7 @@ func leaveMembership(home string) int {
 		fmt.Fprintln(os.Stderr, "leave refused:", err)
 		return 1
 	case had:
-		fmt.Println("left the cluster at the account server")
+		fmt.Println("left the team at the account server")
 	default:
 		fmt.Println("no membership to end: this home did not join by an invite")
 	}

@@ -168,7 +168,7 @@ func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, na
 		return e.agentWrite(c, target, d.Key, next)
 	}
 	if e.ClusterSet == nil {
-		return nil, rpc.Refused("this daemon writes no cluster settings", "state", "")
+		return nil, rpc.Refused("this daemon writes no team settings", "state", "")
 	}
 	params := map[string]any{"changes": map[string]any{d.ClusterKey(): value}, "request_id": rid}
 	if scope == settingsreg.Agent {

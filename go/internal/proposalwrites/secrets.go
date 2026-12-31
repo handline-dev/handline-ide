@@ -21,7 +21,7 @@ import (
 func (e *Env) secretScope(p map[string]any) (scope, target string, err error) {
 	for _, s := range []string{settingsreg.Device, settingsreg.Account} {
 		if _, has := p[s]; has {
-			return "", "", rpc.BadRequestError("a secret is kept at the cluster, a workspace or an agent", s, rpc.InvalidParams)
+			return "", "", rpc.BadRequestError("a secret is kept at the team, a workspace or an agent", s, rpc.InvalidParams)
 		}
 	}
 	scope, name, err := settingsreg.ScopeParam(p)

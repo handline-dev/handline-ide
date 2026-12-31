@@ -174,7 +174,7 @@ export class OwnJoin {
 
   private async leaveNow(): Promise<void> {
     const j = this.d.joined();
-    if (!j) throw new Error('this Mac has not joined a cluster');
+    if (!j) throw new Error('this Mac has not joined a team');
     const node = nodeIdOf(this.d.home);
     const name = this.d.clusterName() || j.master.host;
     this.d.forget(); // first: the revoke ends the shell's connection at the master, which must not dial it again with that token

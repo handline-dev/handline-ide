@@ -95,7 +95,7 @@ func (b *portBacks) waitFor() time.Duration {
 func (n *netDoors) relayPort(l *networkListener, up *websocket.Upgrader, w http.ResponseWriter, r *http.Request, token, viewer, node string, port int) {
 	name, ok := n.d.machineName(node)
 	if !ok {
-		http.Error(w, fmt.Sprintf("refused: machine %q is not in this cluster", node), http.StatusNotFound)
+		http.Error(w, fmt.Sprintf("refused: machine %q is not in this team", node), http.StatusNotFound)
 		return
 	}
 	if !n.d.nodes.IsLinked(node) {

@@ -6,7 +6,7 @@
     "description": "The config.yaml settings setting.set writes, by key: any of SettingsValues' keys; null removes one.",
     "properties": {
      "cluster_name": {
-      "description": "The cluster's name, one line. A board without one gets two random words in Title Case (\"Blue Harbor\") at the daemon's start; the owner renames it. A write is trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a cluster always has a name.",
+      "description": "The team's name, one line. A board without one gets two random words in Title Case (\"Blue Harbor\") at the daemon's start; the owner renames it. A write is trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a team always has a name.",
       "maxLength": 40,
       "minLength": 1,
       "type": "string"
@@ -214,7 +214,7 @@
       "type": "string"
      },
      "usage_policy": {
-      "description": "The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. null removes the key (back to the default).",
+      "description": "The team's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. null removes the key (back to the default).",
       "oneOf": [
        {
         "enum": [
@@ -236,7 +236,7 @@
     "description": "Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are setting.set at the account; per-agent keys are setting.set at the agent and schedule.*; a key marked Per agent is also set at an agent.",
     "properties": {
      "cluster_name": {
-      "description": "The cluster's name, one line. A board without one gets two random words in Title Case (\"Blue Harbor\") at the daemon's start; the owner renames it. A write is trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a cluster always has a name.",
+      "description": "The team's name, one line. A board without one gets two random words in Title Case (\"Blue Harbor\") at the daemon's start; the owner renames it. A write is trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a team always has a name.",
       "maxLength": 40,
       "minLength": 1,
       "type": "string"
@@ -372,7 +372,7 @@
      },
      "usage_policy": {
       "default": "pace",
-      "description": "The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing.",
+      "description": "The team's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing.",
       "enum": [
        "pace",
        "fast"

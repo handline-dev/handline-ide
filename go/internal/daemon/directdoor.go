@@ -56,7 +56,7 @@ func (n *netDoors) serveDirect(dd *directDoor) http.HandlerFunc {
 		}
 		dev, ok := n.d.dev.ByToken(token)
 		if !ok || dev.Node == "" {
-			http.Error(w, "refused: a direct path is for a machine of the cluster", http.StatusForbidden)
+			http.Error(w, "refused: a direct path is for a machine of the team", http.StatusForbidden)
 			return
 		}
 		ws, err := up.Upgrade(w, r, nil)

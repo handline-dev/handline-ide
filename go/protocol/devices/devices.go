@@ -708,7 +708,7 @@ func (m *Manager) SetNode(id string, a Asker, n NodeSet) (Device, error) {
 			continue
 		}
 		if d.Node == "" {
-			return Device{}, rpc.Refused("only a Mac or a server of the cluster has these settings", "kind", "")
+			return Device{}, rpc.Refused("only a Mac or a server of the team has these settings", "kind", "")
 		}
 		if !m.Allows(a, d, Switch) {
 			return Device{}, rpc.Refused("only the person whose device it is sets it", "person", "")

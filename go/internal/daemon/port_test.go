@@ -273,7 +273,7 @@ func TestPortRefusesWithAStatusAndAReason(t *testing.T) {
 		{"", self, "", mine, 401, "no live paired device's token"},
 		{"nope", self, "", mine, 401, "no live paired device's token"},
 		{token, self, "https://evil.example", mine, 403, "another origin"},
-		{token, "elsewhere", "", mine, 404, `machine "elsewhere" is not in this cluster`},
+		{token, "elsewhere", "", mine, 404, `machine "elsewhere" is not in this team`},
 		{token, self, "", 0, 400, "port must be"},
 		{token, self, "", free, 404, fmt.Sprintf("no agent's server listens on port %d", free)},
 		{token, self, "", stranger, 404, fmt.Sprintf("no agent's server listens on port %d", stranger)},
