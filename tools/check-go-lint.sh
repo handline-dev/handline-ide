@@ -27,7 +27,8 @@ if [ "$mode" != changed ]; then
 fi
 width=()
 [ -z "${CHECK_WIDTH:-}" ] || width=(--concurrency "$CHECK_WIDTH")
-bin="$(GOWORK=off go -C "$here/golint" tool -n golangci-lint)" || { echo "FAIL  golangci-lint did not build (tools/golint)" >&2; exit 1; }
+toolchain="$(go env GOVERSION)" || { echo "FAIL  could not select the daemon Go toolchain" >&2; exit 1; }
+bin="$(GOWORK=off GOTOOLCHAIN="$toolchain" go -C "$here/golint" tool -n golangci-lint)" || { echo "FAIL  golangci-lint did not build (tools/golint)" >&2; exit 1; }
 # The fakes build adds the fake agent and terminal packages and drops no file, so a change to them is linted, not refused as a package
 # with no Go files.
 if [ "$mode" = count ]; then
