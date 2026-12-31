@@ -263,6 +263,59 @@ func TestAnAgentWhoseTaskThePauseHoldsSaysSoAndNamesIt(t *testing.T) {
 	}
 }
 
+func TestLoadHoldListsQueuedTasksExceptBlocked(t *testing.T) {
+	r := newRig(t, "harbor")
+	r.state(t, "harbor", states.Idle, "")
+	if _, err := r.env.Q.Exec("UPDATE agent_state SET closed_at = 4000 WHERE agent = 'harbor'"); err != nil {
+		t.Fatal(err)
+	}
+	r.wake.would["harbor"] = true
+	queued := func() int64 {
+		t.Helper()
+		id, err := db.NewTask(r.env.Q, "job", "harbor", "alice", 0, db.DefaultPriority, "", 0, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.SetTaskQueued(r.env.Q, id, "alice"); err != nil {
+			t.Fatal(err)
+		}
+		request, err := db.AddRequest(r.env.Q, db.NewRequest{Requester: "alice", Target: "harbor", Body: "job", Kind: "task"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.LinkRequest(r.env.Q, id, request); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	first, second, blocked := queued(), queued(), queued()
+	blocker, err := db.NewTask(r.env.Q, "blocker", "alice", "alice", 0, db.DefaultPriority, "", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AddBlock(r.env.Q, blocked, blocker); err != nil {
+		t.Fatal(err)
+	}
+	r.load = func(string) hold.List { return busy("the computer is busy right now") }
+	r.env.RefreshOne("harbor")
+	s := r.stored(t, "harbor")["status"].(map[string]any)
+	if s["reason"] != "load" || !reflect.DeepEqual(s["tasks"], []any{float64(first), float64(second)}) {
+		t.Fatalf("load-held tasks: %v", s)
+	}
+	if _, err := r.env.Q.Exec("UPDATE tasks SET delivered_at = 1, claim = 1 WHERE id = ?", first); err != nil {
+		t.Fatal(err)
+	}
+	const setCurrent = true
+	if err := db.SetCurrentTask(r.env.Q, "harbor", first, setCurrent); err != nil {
+		t.Fatal(err)
+	}
+	r.env.RefreshOne("harbor")
+	s = r.stored(t, "harbor")["status"].(map[string]any)
+	if s["reason"] != "load" || !reflect.DeepEqual(s["tasks"], []any{float64(first), float64(second)}) {
+		t.Fatalf("current task waiting to start: %v", s)
+	}
+}
+
 // A wait line clipped to its cap never shows half a <@key> ref: the cut one is dropped.
 func TestClipDropsARefCutInTwo(t *testing.T) {
 	for in, want := range map[string]string{

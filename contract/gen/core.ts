@@ -170,7 +170,7 @@ export type Status = {
   until: Timestamp | null;
   /** Since when it has been so; null when not known. */
   since: Timestamp | null;
-  /** The tasks it waits on, for reason task; for reason paused on an agent, the queued tasks the pause keeps from it, oldest first; empty otherwise. */
+  /** The tasks it waits on, for reason task; for reason paused or load on an agent, the queued tasks the hold keeps from it, oldest first; empty otherwise. */
   tasks: number[];
 };
 

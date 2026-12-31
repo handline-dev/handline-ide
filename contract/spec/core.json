@@ -1880,7 +1880,7 @@
       "items": {
        "type": "integer"
       },
-      "description": "The tasks it waits on, for reason task; for reason paused on an agent, the queued tasks the pause keeps from it, oldest first; empty otherwise."
+      "description": "The tasks it waits on, for reason task; for reason paused or load on an agent, the queued tasks the hold keeps from it, oldest first; empty otherwise."
      }
     },
     "required": [

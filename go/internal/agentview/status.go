@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/status"
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/timefmt"
@@ -52,7 +53,9 @@ func (e *Env) status(holdsOf func(string, *db.AgentState) hold.List, wait *Limit
 		case first.HoldsAll():
 			return at(status.Waiting, status.Paused, first.Text())
 		case !first.IsPause():
-			return at(status.Waiting, status.Load, first.Text())
+			s := at(status.Waiting, status.Load, first.Text())
+			s.Tasks = e.loadHeldTasks(agent)
+			return s
 		}
 		s := at(status.Waiting, status.Paused, first.Text())
 		s.Until = first.Until
@@ -118,6 +121,33 @@ func (e *Env) status(holdsOf func(string, *db.AgentState) hold.List, wait *Limit
 		}
 	}
 	return at(status.Idle, status.None, "idle")
+}
+
+func (e *Env) loadHeldTasks(agent string) []int64 {
+	tasks := must(db.LoadHeldTasks(e.Q, agent))
+	id, ok, err := db.CurrentTask(e.Q, agent)
+	if err != nil {
+		panic(err)
+	}
+	if !ok {
+		return tasks
+	}
+	task := must(db.GetTask(e.Q, id))
+	if task == nil || task.Ended() || task.Owner != agent || task.Acting != agent || must(db.TaskWaits(e.Q, id)) || !must(workrefs.NeedsStart(e.Q, id)) {
+		return tasks
+	}
+	for _, existing := range tasks {
+		if existing == id {
+			return tasks
+		}
+	}
+	stamp := must(db.TaskQueueTime(e.Q, id, agent))
+	for index, existing := range tasks {
+		if stamp <= must(db.TaskQueueTime(e.Q, existing, agent)) {
+			return append(append(tasks[:index:index], id), tasks[index:]...)
+		}
+	}
+	return append(tasks, id)
 }
 
 // busyStatus is the status of a state no hold changes, without its since; ok false for any other.

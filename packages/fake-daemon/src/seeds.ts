@@ -1,6 +1,6 @@
 // Seeds a UI check needs that the first-load fixtures leave out: switch them on by name, in a test or at serve time.
 import type { FakeDaemon } from '#src/daemon.ts';
-import { task } from '#src/seedkit.ts';
+import { seedLoadTasks, task } from '#src/seedkit.ts';
 import { seedQuestions } from '#src/seed-asks.ts';
 import { CHAT_SEEDS, SEAT_BY_NAME } from '#src/seeds-chat.ts';
 import { CLUSTER_BY_NAME, CLUSTER_SEEDS } from '#src/seeds-clusters.ts';
@@ -258,7 +258,7 @@ export const SEEDS: Record<string, Seed> = {
   /** The architect is held back for the machine's load: its chat and row say so, and agent.force_start starts it. */
   'agent-held': (d) => {
     const s = d.sessions.get(ARCH)!;
-    const since = new Date(Date.now() - 4 * 60_000).toISOString();
+    seedLoadTasks(d, ME, ARCH);
     s.fx.view = {
       ...s.fx.view,
       status: {
@@ -266,8 +266,8 @@ export const SEEDS: Record<string, Seed> = {
         reason: 'load',
         text: 'Waiting: the computer is under heavy memory load right now. It starts by itself when the load drops.',
         until: null,
-        since,
-        tasks: [],
+        since: new Date(Date.now() - 4 * 60_000).toISOString(),
+        tasks: [9411, 9412],
       },
     };
   },
