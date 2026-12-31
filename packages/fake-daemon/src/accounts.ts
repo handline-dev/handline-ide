@@ -27,6 +27,8 @@ interface AccountsCall {
   p: Record<string, unknown>;
   accepted: (said: string, extra?: object) => unknown;
   sessionsOn?: SessionsOn;
+  /** A member's account.login: refuses a machine they may not log in on. */
+  machine?: () => void;
 }
 
 /** What the accounts need of the daemon that hosts them: to emit on their topic, and the agents' fixtures. */
@@ -184,6 +186,7 @@ export class FakeAccounts {
         reason: 'role',
         gate: 'role',
       });
+    if (method === 'account.login') call.machine?.();
     if (method === 'accounts.list')
       return {
         accounts: usageRows(this.list().accounts, p).map(({ email, ...a }) =>

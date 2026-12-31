@@ -19,6 +19,7 @@ import { sessionsOn } from '#src/logout-stops.ts';
 import { dataCopiesOf } from '#src/datacopies.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { Knobs } from '#src/knobs.ts';
+import { mayLogInOn } from '#src/loginmay.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
 import { OWNER } from '#src/names.ts';
 import { landHandoff } from '#src/landhandoff.ts';
@@ -238,6 +239,7 @@ export function githubOf(d: ModuleHost): FakeGithub {
 }
 function github({ d, c, method, p, ok }: Call): { value: unknown } | null {
   if (!method.startsWith('github.')) return null;
+  if (method === 'github.connect') mayLogInOn(d, c, p.machine);
   return { value: githubOf(d).call(method, p, { caller: c.caller.key, ok }) };
 }
 
@@ -286,7 +288,7 @@ const AREAS: Area[] = [
   ({ d, c, method, p, ok }) => {
     if (method === 'accounts.list' && d.knobs.accounts) return { value: accountsReply(d.knobs.accounts, [...d.sessions.values()]) };
     if (!/^accounts?\./.test(method)) return null;
-    const call = { p, accepted: ok, sessionsOn: sessionsOn(d, d.actor(c)) };
+    const call = { p, accepted: ok, sessionsOn: sessionsOn(d, d.actor(c)), machine: () => mayLogInOn(d, c, p.machine) };
     return { value: c.role === 'member' ? d.accounts.memberCall(c.caller.key, method, call) : d.accounts.call(method, call) };
   },
   ({ d, c, method, p, ok }) => {
