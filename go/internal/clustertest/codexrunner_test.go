@@ -28,7 +28,7 @@ d="$CODEX_HOME/sessions/2026/01/01"
 mkdir -p "$d"
 t="$d/rollout-2026-01-01T00-00-00-$s.jsonl"
 : > "$t"
-hook() { printf '{"session_id":"%%s","transcript_path":"%%s","prompt":"%%s"}' "$s" "$t" "$2" | hl hook "$1"; }
+hook() { printf '{"session_id":"%%s","transcript_path":"%%s","prompt":"%%s"}' "$s" "$t" "$2" | "$HANDLINE_BIN" hook "$1"; }
 hook SessionStart ""
 for launched; do :; done
 hook UserPromptSubmit "$launched"
