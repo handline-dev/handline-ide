@@ -67,7 +67,7 @@ const windowShows = 3
 // fileName is where the open rows are kept on this machine, so a restart goes on with them.
 const fileName = "macos-asks.json"
 
-// Watcher follows the permission windows on this machine and tells each change of a row (Tell) until it is closed and told.
+// Watcher follows the permission windows and their commands on this machine and tells each change of a row (Tell).
 type Watcher struct {
 	Home    string
 	AgentOf func(pid int) string
@@ -249,15 +249,18 @@ func stateOf(value int) string {
 	return Answered
 }
 
-// Look checks the open rows: with no permission window up, each window still waiting went with no answer in the log; a command
+// Look checks the rows: with no permission window up, each window still waiting went with no answer in the log; a command
 // that stopped running is over. What was not told yet is told again.
 func (w *Watcher) Look() {
 	w.mu.Lock()
 	w.load()
-	var open []*Row
+	var open, running []*Row
 	for _, r := range w.rows {
 		if r.Open() {
 			open = append(open, r)
+		}
+		if !r.Ended {
+			running = append(running, r)
 		}
 	}
 	w.mu.Unlock()
@@ -276,7 +279,7 @@ func (w *Watcher) Look() {
 			w.mu.Unlock()
 		}
 	}
-	for _, r := range open {
+	for _, r := range running {
 		if r.Ended || w.Running == nil {
 			continue
 		}
@@ -296,7 +299,7 @@ func (w *Watcher) changed(r *Row) {
 	w.save()
 }
 
-// send tells each changed row, in the order they were asked, and forgets a closed one once it is told.
+// send tells each changed row, in the order they were asked, and forgets it once its command and windows ended and it was told.
 func (w *Watcher) send() {
 	w.sending.Lock()
 	defer w.sending.Unlock()
@@ -322,7 +325,7 @@ func (w *Watcher) send() {
 		w.mu.Lock()
 		if now := w.rows[r.Ref]; now != nil && sameRow(*now, r) {
 			delete(w.unsent, r.Ref)
-			if !now.Open() {
+			if !now.Open() && now.Ended {
 				delete(w.rows, r.Ref)
 			}
 			w.save()
@@ -346,7 +349,7 @@ func sameRow(a, b Row) bool {
 	return bytes.Equal(x, y)
 }
 
-// kept is what the file holds: the rows not closed and told, and which of them are still to tell.
+// kept is what the file holds: the rows still being followed and which of them are still to tell.
 type kept struct {
 	Rows   []*Row   `json:"rows"`
 	Unsent []string `json:"unsent"`

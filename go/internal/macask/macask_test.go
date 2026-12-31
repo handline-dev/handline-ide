@@ -162,6 +162,20 @@ func TestARestartGoesOnWithTheOpenRowsAndTellsWhatWasNotTaken(t *testing.T) {
 	h := newFixture(t, home)
 	h.w.Look()
 	if len(h.told) != 0 {
-		t.Fatalf("a closed row that was told is kept: %+v", h.told)
+		t.Fatalf("a closed row is told again before the command ends: %+v", h.told)
+	}
+	h.running = false
+	h.w.Look()
+	if len(h.told) != 1 {
+		t.Fatalf("the closed row did not record its command ending after restart: %+v", h.told)
+	}
+	last := h.last()
+	if !last.Ended || last.Open() {
+		t.Fatalf("the closed row did not record its command ending after restart: %+v", h.told)
+	}
+	i := newFixture(t, home)
+	i.w.Look()
+	if len(i.told) != 0 || len(i.w.rows) != 0 {
+		t.Fatalf("an ended and told row was kept: %+v", i.told)
 	}
 }
