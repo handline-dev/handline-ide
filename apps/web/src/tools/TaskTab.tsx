@@ -240,7 +240,7 @@ function TaskPage({ id, request, back }: TaskProps) {
               {t.state === 'draft' && <DraftRun t={t} asked={mine} />}
               {/* In the title line, so the answer is in view however long the result is. */}
               {t.review && <Verdict t={t} bare oneLine />}
-              <Verbs id={t.id} open={open} state={t.state} later={later} />
+              <Verbs id={t.id} isRequest={t.request === t.id} open={open} state={t.state} later={later} />
             </Page>
             <Appearing key={t.id}>
               {work.length > 0 && (

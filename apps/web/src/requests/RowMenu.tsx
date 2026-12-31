@@ -6,6 +6,7 @@ import { Check, CheckCheck, Clock, MessageSquare, Trash2, Undo2, X } from 'lucid
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { useLost } from '#src/connection/lost.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
+import { useDiscardAsking } from '#src/requests/discardAsking.tsx';
 import { LATER_NOW, LaterItems, LaterMenu } from '#src/requests/LaterMenu.tsx';
 import { OpenItems } from '#src/layout/openable.tsx';
 import { useKept } from '@handline/app-react';
@@ -146,10 +147,10 @@ export function useRowActions() {
   const seen = useWrite('task.seen');
   return {
     /** Each open request the person made is discarded. */
-    discard: (on: { keys: string[]; task: number }[]) =>
+    discard: (on: { keys: string[]; task: number }[], how: { confirm_request_work?: true }) =>
       all(
         'discarded',
-        on.map((x) => ({ keys: x.keys, run: () => discard.mutateAsync({ task: x.task }) })),
+        on.map((x) => ({ keys: x.keys, run: () => discard.mutateAsync({ task: x.task, ...how }) })),
       ),
     /** Each finished request is marked read: it leaves Done. */
     markRead: (on: { keys: string[]; task: number }[]) =>
@@ -202,6 +203,7 @@ export function useRowActions() {
 function useBulk() {
   const pick = usePick();
   const act = useRowActions();
+  const asking = useDiscardAsking();
   const picked = [...(pick?.picked.values() ?? [])];
   const cardOnly = useCardOnlyIds();
   const b = bulkOf(picked, myTurns(picked), cardOnly);
@@ -211,8 +213,18 @@ function useBulk() {
   // Done, the picks keep only the rows that failed.
   const then = (run: Promise<string[]>) => void run.then((failed) => pick?.keep(new Set(failed)));
   const keys = (on: { keys: string[] }[]) => on.flatMap((x) => x.keys);
+  // One question for all the picked requests; not gone on with, they stay picked.
+  const discardAll = async (anchor: HTMLElement) => {
+    const how = await asking(
+      anchor,
+      b.discard.map((x) => x.task),
+    );
+    if (how) then(act.discard(b.discard, how));
+  };
   return {
-    discard: b.discard.length ? { label: name.discard, keys: keys(b.discard), run: () => then(act.discard(b.discard)) } : null,
+    discard: b.discard.length
+      ? { label: name.discard, keys: keys(b.discard), run: (anchor: HTMLElement) => void discardAll(anchor) }
+      : null,
     markRead: b.markRead.length ? { label: name.markRead, keys: keys(b.markRead), run: () => then(act.markRead(b.markRead)) } : null,
     later: b.later.length ? { label: name.later, keys: keys(b.later), run: (until: string) => then(act.later(b.later, until)) } : null,
     giveBack: b.giveBack.length ? { label: name.giveBack, keys: keys(b.giveBack), run: () => then(act.giveBack(b.giveBack)) } : null,
@@ -266,7 +278,7 @@ export function BulkButtons() {
   return (
     <>
       {b.discard && (
-        <Button variant="primary" icon={<Trash2 />} disabled={lost} {...hint('discard')} onClick={b.discard.run}>
+        <Button variant="primary" icon={<Trash2 />} disabled={lost} {...hint('discard')} onClick={(e) => b.discard?.run(e.currentTarget)}>
           {b.discard.label}
         </Button>
       )}

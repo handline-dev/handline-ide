@@ -14,7 +14,7 @@ import {
   useSendBackOpen,
   useWrite,
 } from '@handline/app-data';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CornerDownRight, Eye, Flag, Timer, Trash2, Undo2, UserRound, X } from 'lucide-react';
 import { useLost } from '#src/connection/lost.ts';
 import { namedUploads, type Hand } from '#src/tools/boxNote.ts';
@@ -24,6 +24,7 @@ import { Composer } from '#src/chat/Composer.tsx';
 import { useHoldLine, WakeLine } from '#src/chat/agent/HoldBar.tsx';
 import type { Command } from '#src/chat/Suggest.tsx';
 import { AssignPicker } from '#src/tools/TaskFields.tsx';
+import { useDiscardAsking } from '#src/requests/discardAsking.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { useMe } from '@handline/app-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -31,6 +32,17 @@ import { Page } from '#src/ui/Page.tsx';
 
 import { sayRefusal } from '#src/ui/refusal.tsx';
 import { toast } from '#src/ui/toast.tsx';
+
+/** The box's element, as state too: a command of its own list asks at it, and that list is made while drawing. */
+function useBoxElement() {
+  const lit = useRef<HTMLDivElement>(null);
+  const [boxEl, setBoxEl] = useState<HTMLDivElement | null>(null);
+  const setBox = useCallback((el: HTMLDivElement | null) => {
+    lit.current = el;
+    setBoxEl(el);
+  }, []);
+  return { lit, boxEl, setBox };
+}
 
 /** Who the comment reaches, read at a glance: past three names, the first two and a count, all of them on hover. */
 function Reaches({ names }: { names: string[] }) {
@@ -94,7 +106,7 @@ export function CommentBox({
   const moded = backing || approving;
   // Pressing the mode already open lights the box up as a line that just changed is, and the box takes focus (focusOn).
   const repeats = useModeRepeats(t.id);
-  const lit = useRef<HTMLDivElement>(null);
+  const { lit, boxEl, setBox } = useBoxElement();
   useEffect(() => {
     const el = lit.current;
     if (!el || !repeats) return;
@@ -103,7 +115,7 @@ export function CommentBox({
     el.classList.add('just-changed');
     const timer = setTimeout(() => el.classList.remove('just-changed'), 2500);
     return () => clearTimeout(timer);
-  }, [repeats]);
+  }, [repeats, lit]);
   const giveBack = (button: HTMLElement) =>
     confirmAt(button, {
       title: other ? `Give back ${nameOf(other)}'s turn?` : 'Give back with no answer?',
@@ -132,6 +144,15 @@ export function CommentBox({
   const reach = useCommentReach(t, draft, to);
   const done = useWrite('task.done');
   const discard = useWrite('task.discard');
+  const asking = useDiscardAsking();
+  // Not gone on with, the box gets the command back.
+  const discardTask = async () => {
+    // At the box's send button, where its other questions stand (Give back, Send back).
+    const send = boxEl?.querySelector<HTMLElement>('button[type=submit]');
+    const how = send && (await asking(send, t.request === t.id ? [t.id] : []));
+    if (how) discard.mutate({ task: t.id, ...how }, { onError: sayRefusal });
+    else setDraft((d) => d || '/discard');
+  };
   const change = (p: { owner?: string; priority?: 1 | 2 | 3; time_box?: string }) => edit.mutate({ task: t.id, ...p });
   const commands: Command[] = [
     {
@@ -165,7 +186,7 @@ export function CommentBox({
       name: 'discard',
       hint: 'Discard it',
       icon: <Trash2 size={14} />,
-      run: () => discard.mutate({ task: t.id }, { onError: sayRefusal }),
+      run: () => void discardTask(),
     },
   ];
   const send = (body: string, ids: string[] = []) => {
@@ -232,7 +253,7 @@ export function CommentBox({
   );
   return (
     <Page>
-      <div ref={lit} className="rounded-md">
+      <div ref={setBox} className="rounded-md">
         <Composer
           agent={box}
           commands={lost ? commands.filter((c) => !SETTLES.has(c.name)) : commands}

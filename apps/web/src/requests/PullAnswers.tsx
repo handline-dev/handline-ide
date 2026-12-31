@@ -5,6 +5,7 @@ import { Check, Hammer, SkipForward, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useAttachments } from '#src/chat/attachments.tsx';
 import { useLost } from '#src/connection/lost.ts';
+import { useDiscardAsking } from '#src/requests/discardAsking.tsx';
 import { NotePopover } from '#src/requests/NotePopover.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
@@ -31,16 +32,17 @@ export function PullAnswers({ task, agent, pull }: { task: number; agent: string
   const lost = useLost();
   const { answer } = useVerdict(task);
   const skip = useWrite('task.discard');
+  const asking = useDiscardAsking();
   const attach = useAttachments(`pull:${task}`);
   const [open, setOpen] = useState(false);
   const [words, setWords] = useState('');
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState<'ok' | 'back' | 'skip' | null>(null);
-  const run = async (which: 'ok' | 'back' | 'skip') => {
+  const run = async (which: 'ok' | 'back' | 'skip', how?: { confirm_request_work?: true }) => {
     setBusy(which);
     setRefusal(null);
     try {
-      if (which === 'skip') await skip.mutateAsync({ task });
+      if (which === 'skip') await skip.mutateAsync({ task, ...how });
       else
         await answer({
           ok: which === 'ok',
@@ -57,6 +59,10 @@ export function PullAnswers({ task, agent, pull }: { task: number; agent: string
     } finally {
       setBusy(null);
     }
+  };
+  const skipTask = async (anchor: HTMLElement) => {
+    const how = await asking(anchor, [task]);
+    if (how) await run('skip', how);
   };
   const merge = pull.kind === 'merge';
   const send = (
@@ -83,7 +89,7 @@ export function PullAnswers({ task, agent, pull }: { task: number; agent: string
           />
         </Popover>
       ) : (
-        <Button icon={<SkipForward />} disabled={lost} busy={busy === 'skip'} onClick={() => void run('skip')}>
+        <Button icon={<SkipForward />} disabled={lost} busy={busy === 'skip'} onClick={(e) => void skipTask(e.currentTarget)}>
           Skip
         </Button>
       )}
