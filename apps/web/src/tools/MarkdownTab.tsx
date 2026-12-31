@@ -22,14 +22,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent, type ChangeEvent } from 'react';
 import { insertCodeBlock, toggleLinePrefix, toggleWrap } from '#src/editor/commands.ts';
-import {
-  MarkdownEditor,
-  type DocSource,
-  type EditorHandle,
-  type FileSource,
-  type SharedSource,
-  type SyncStatus,
-} from '#src/editor/MarkdownEditor.tsx';
+import { MarkdownEditor, type EditorHandle } from '#src/editor/MarkdownEditor.tsx';
+import type { DocSource, SyncStatus } from '#src/editor/source.ts';
+import { openedOn } from '#src/tools/markdownSources.ts';
 import { usePersisted } from '#src/persist/kv.ts';
 import { Input } from '#src/ui/Field.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -42,7 +37,6 @@ import { badPath, splitPath } from '#src/viewer/fileTarget.ts';
 
 type Mode = 'markdown' | 'rich';
 const HINT = 'Markdown: # heading, - list, **bold**';
-const UNNAMED = 'Name it first ↑';
 const clean = (p: string) => p.trim().replace(/^\.\//, '');
 
 /** A Markdown file of the agent's worktree (or any by its absolute path, with no agent) that the person and the agents edit at once (editor/MarkdownEditor). Laid out like the
@@ -84,57 +78,22 @@ export function MarkdownTab({
   );
   const md = (files.data?.files ?? []).filter((f) => /\.md$/i.test(f.path));
   const calls = useDocCalls(agent);
-  // Where writes go, read as they happen: a new file gets its path when it is named.
-  const target = useRef(path);
+  // What the editor on screen was opened on; an earlier one keeps its own.
+  const [on, setOn] = useState(() => openedOn(calls, path, setPath));
   const [named, setNamed] = useState(path);
   const name = (p: string) => {
-    target.current = p;
+    on.name(p);
     setNamed(p);
   };
-  const [file] = useState<FileSource>(() => ({
-    kind: 'file',
-    read: async () => {
-      if (!target.current) return { text: '', etag: '' };
-      const r = await calls.read(target.current);
-      return { text: r.text, etag: r.etag, readOnly: r.truncated };
-    },
-    write: async (text, etag) => {
-      if (!target.current) throw new Error(UNNAMED);
-      const r = await calls.write(target.current, text, etag);
-      setPath(target.current);
-      return { etag: r.etag };
-    },
-    isStale: (e) => {
-      const f = classify(e);
-      return f.kind === 'refused' && f.gate === 'stale';
-    },
-  }));
   // A file that is there is edited through the daemon's shared doc, with everyone else on it; a new one is written as a file.
   const docs = useServes('doc.open').served;
-  const [shared] = useState<SharedSource>(() => ({
-    kind: 'shared',
-    open: () => calls.open(target.current),
-    push: (doc, version, updates) => calls.push(target.current, { doc, version, updates }),
-    pull: (doc, version) => calls.pull(target.current, doc, version),
-    close: () => calls.close(target.current),
-    listen: (f) =>
-      calls.listen(
-        () => target.current,
-        (n) =>
-          f(
-            n.kind === 'doc_changed'
-              ? { kind: 'changed', doc: n.doc, version: n.version, updates: n.updates }
-              : { kind: 'closed', doc: n.doc, reason: n.reason },
-          ),
-      ),
-    refusal: (e) => {
-      const f = classify(e);
-      return f.kind === 'refused' && (f.gate === 'behind' || f.gate === 'reopen') ? f.gate : null;
-    },
-  }));
-  const source: DocSource = opened && docs && agent ? shared : file;
+  const source: DocSource = opened && docs && agent ? on.shared : on.file;
   const open = (p: string) => {
-    name(p);
+    if (p !== on.path()) {
+      on.leave();
+      setOn(openedOn(calls, p, setPath));
+    }
+    setNamed(p);
     setPath(p);
     setOpened(p);
     setTyped(p);
@@ -171,7 +130,7 @@ export function MarkdownTab({
     if (typeof s === 'object') {
       if (s.unread) {
         setUnread(s.unread);
-        setAbsent(!wasRead.current && target.current === start && classify(s.unread).kind === 'not_found');
+        setAbsent(!wasRead.current && on.path() === start && classify(s.unread).kind === 'not_found');
       } else if (s.unsent) {
         closeUnsaved.current?.();
         closeUnsaved.current = toastFailed('Not saved', s.failed);
@@ -212,7 +171,7 @@ export function MarkdownTab({
         <Unread error={unread} name={splitPath(named).name} retry={() => setUnread(null)} />
       ) : (
         <MarkdownEditor
-          key={opened || 'new'}
+          key={on.id}
           keep={`file:${agent}:${opened || tab}`}
           ref={editor}
           source={source}

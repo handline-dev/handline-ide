@@ -1,7 +1,8 @@
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { MarkdownEditor, type DocSource, type EditorHandle, type SyncStatus } from '#src/editor/MarkdownEditor.tsx';
+import { MarkdownEditor, type EditorHandle } from '#src/editor/MarkdownEditor.tsx';
+import type { DocSource, SyncStatus } from '#src/editor/source.ts';
 
 let root: Root;
 const el = document.createElement('div');
@@ -86,7 +87,7 @@ it.each(['fails', 'brings nothing'])('stops after a push is behind when the pull
     open: async () => ({ doc: 'd', version: 0, text: 'a' }),
     push,
     pull,
-    close: () => {},
+    hold: () => () => {},
     listen: () => () => {},
     refusal: (e) => (e === behind ? 'behind' : null),
   });
