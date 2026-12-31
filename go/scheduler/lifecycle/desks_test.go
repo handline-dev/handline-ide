@@ -241,3 +241,30 @@ func TestItsOwnFolderGoneHoldsAnAgentOnlyWhenNothingElseIsItsRepository(t *testi
 		t.Fatalf("its own clone works: %q", got)
 	}
 }
+
+// A wake whose task has a branch that has not reached this machine waits after its desk is taken and gives the start back; when the branch
+// is there the wake goes on.
+func TestAWakeWaitsForTheBranchOfItsTaskAndGivesItsStartBack(t *testing.T) {
+	m, tm, _ := closedWithDesk(t, "/wt")
+	d := m.Delivery.(*fakeDelivery)
+	d.branchWait = "T7's branch is being brought to Air"
+	ok1, said, err := m.WakeAgent("a", WakeOpts{Force: true})
+	if err != nil || ok1 || said != d.branchWait || len(tm.relaunched) != 0 {
+		t.Fatalf("the wake went on without the branch: %v %q %v %v", ok1, said, err, tm.relaunched)
+	}
+	d.branchWait = ""
+	if ok2, said, err := m.WakeAgent("a", WakeOpts{Force: true}); err != nil || !ok2 {
+		t.Fatalf("the wake did not go on with the branch there: %v %q %v", ok2, said, err)
+	}
+}
+
+// A person's wake, or a restart, goes on though the head task's branch is not there: its prompt leaves the task out.
+func TestAPersonsWakeAndARestartGoOnWithTheBranchHeld(t *testing.T) {
+	for name, o := range map[string]WakeOpts{"a person's wake": {Force: true, Person: true}, "a restart": {Force: true, RestartedBy: "p1"}} {
+		m, _, _ := closedWithDesk(t, "/wt")
+		m.Delivery.(*fakeDelivery).branchWait = "T7's branch is being brought to Air"
+		if ok1, said, err := m.WakeAgent("a", o); err != nil || !ok1 {
+			t.Fatalf("%s did not go on: %v %q %v", name, ok1, said, err)
+		}
+	}
+}

@@ -229,6 +229,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		return tick.PlaceHeld(q, agent, lifecycle.TriggersApply, pl.Relocates) // an idle session on a machine the task may not start on
 	}
 	lc.Env.ActNow = p.ActNow
+	lc.Env.BranchHeld = p.branchHeld(cfg)
 	lc.Env.Subagents = func(agent string) (int, int64) {
 		if p.turns == nil {
 			return 0, 0

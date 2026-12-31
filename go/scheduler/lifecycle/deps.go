@@ -44,6 +44,8 @@ type Delivery interface {
 	SessionStillDrawn(handle string) bool
 	WaitForSession(agent string, timeoutS int, promptFile string) bool
 	WaitingPrompt(q db.Q, agent string) (text string, owed supervisor.Owed, ok bool, err error)
+	// BranchWait is why the task at the head of the agent's queue waits for its branch to reach the machine it runs on; "" when it does not.
+	BranchWait(q db.Q, agent string) string
 }
 
 // HandoffPort is the handoff record, the handoff note and the prompt cache's clock as the lifecycle uses them.

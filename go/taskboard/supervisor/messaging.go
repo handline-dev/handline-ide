@@ -64,6 +64,12 @@ func (e *Env) TellNow(q db.Q, rid int64) (what string, err error) {
 		e.NoteHold(agent, why, notContestable) // renewed each tick mid-turn, where DeliverQueued does not run
 		return why, nil
 	}
+	if row.Kind.String == "task" && e.BranchHeld != nil {
+		if why := e.BranchHeld(q, agent, rid); why != "" {
+			e.NoteHold(agent, why, notContestable)
+			return why, nil
+		}
+	}
 	if e.Paused != nil && !actor.IsPerson(row.Requester) && !e.midTurn(agent) {
 		if why := e.Paused(); len(why) > 0 {
 			return "held: " + why.Text(), nil // stays undelivered; TellUndelivered tells it after the pause

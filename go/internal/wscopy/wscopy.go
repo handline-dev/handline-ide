@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -36,6 +37,7 @@ type Copier struct {
 
 	mu    sync.Mutex
 	tries map[want]*try
+	asked map[want][]string // the agents a task's handoff waits on a copy for, by workspace and machine, though no task or pick places them there
 }
 
 type want = team.CopyWant
@@ -161,12 +163,41 @@ func (c *Copier) Wait(ws int64, node string) string {
 	return "copying " + site.Name + " to " + device
 }
 
+// Ask has the workspace copied to node for agent, which a handed-off branch waits to reach there: no task of it is placed on node and no
+// person picked it, which are what the sweep copies for. The agent is told when the copy is made (Askers).
+func (c *Copier) Ask(workspace int64, node, agent string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.asked == nil {
+		c.asked = map[want][]string{}
+	}
+	w := want{Workspace: workspace, Node: node}
+	if !slices.Contains(c.asked[w], agent) {
+		c.asked[w] = append(c.asked[w], agent)
+	}
+}
+
+// Askers are the agents Ask kept for a copy that has been made, and forgets them.
+func (c *Copier) Askers(workspace int64, node string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	w := want{Workspace: workspace, Node: node}
+	agents := c.asked[w]
+	delete(c.asked, w)
+	return agents
+}
+
 // Sweep starts the copies the open tasks need and have not got, each in its own goroutine, and returns at once.
 func (c *Copier) Sweep() error {
 	wants, err := team.CopyWants(c.DB)
 	if err != nil {
 		return err
 	}
+	c.mu.Lock()
+	for w := range c.asked {
+		wants = append(wants, w)
+	}
+	c.mu.Unlock()
 	for _, w := range wants {
 		if c.Holds(w.Workspace, w.Node) || c.Copyable(w.Workspace) != "" {
 			continue

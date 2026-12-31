@@ -477,3 +477,69 @@ func TestAnUnstartedMovedTaskAtTheHeadWaitsForAFreshSession(t *testing.T) {
 		t.Fatalf("current %v", row.CurrentTask)
 	}
 }
+
+// A task whose branch has not reached the agent's machine is told to a live session only once it has: a first prompt leaves it out without
+// marking it delivered, and a wake that has only that task waits.
+func TestATaskWaitsForItsBranchToReachTheAgentsMachine(t *testing.T) {
+	r := newRig(t)
+	agent := r.k("bob")
+	r.agentUp(agent)
+	rid := r.task(agent, r.k("alice"), "handed on")
+	brought := false
+	r.BranchHeld = func(db.Q, string, int64) string {
+		if brought {
+			return ""
+		}
+		return "T1's branch is being brought to Air"
+	}
+	delivered := func() bool {
+		row, err := db.GetRequest(r.DB, rid)
+		r.must(err)
+		return row.DeliveredAt.Valid
+	}
+	if sent, err := r.DeliverQueued(r.DB, agent); err != nil || sent || len(r.term.typed) != 0 {
+		t.Fatalf("a live session was told the task before its branch was there: %v %v %v", sent, err, r.term.typed)
+	}
+	if _, _, ok, err := r.WaitingPrompt(r.DB, agent); err != nil || ok || delivered() {
+		t.Fatalf("a first prompt carried or marked the task before its branch was there: %v %v, delivered %v", ok, err, delivered())
+	}
+	if why, err := r.TellNow(r.DB, rid); err != nil || !strings.Contains(why, "being brought") || delivered() {
+		t.Fatalf("a task handed to the live session went ahead of its branch: %q %v, delivered %v", why, err, delivered())
+	}
+	if why := r.BranchWait(r.DB, agent); why == "" {
+		t.Fatal("a wake that has only that task to start for would not wait")
+	}
+	brought = true
+	if why := r.BranchWait(r.DB, agent); why != "" {
+		t.Fatalf("a wake still waits with the branch there: %q", why)
+	}
+	if why, err := r.TellNow(r.DB, rid); err != nil || strings.Contains(why, "being brought") || strings.Contains(why, "already told") {
+		t.Fatalf("the task was not told once its branch was there: %q %v", why, err)
+	}
+}
+
+// A wake with something else to tell does not wait for the held task's branch: it goes on, and its prompt has the message and not the task.
+func TestAWakeWithAMessageBesidesTheHeldTaskGoesOn(t *testing.T) {
+	r := newRig(t)
+	agent := r.k("bob")
+	r.agentUp(agent)
+	task := r.task(agent, r.k("alice"), "handed on")
+	r.BranchHeld = func(_ db.Q, _ string, rid int64) string {
+		if rid == task {
+			return "T1's branch is being brought to Air"
+		}
+		return ""
+	}
+	_, err := db.AddRequest(r.DB, db.NewRequest{Requester: r.k("alice"), Target: agent, Body: "look at this first", Kind: "say"})
+	r.must(err)
+	if why := r.BranchWait(r.DB, agent); why != "" {
+		t.Fatalf("a wake with a message waiting waits for the task: %q", why)
+	}
+	text, _, ok, err := r.WaitingPrompt(r.DB, agent)
+	if err != nil || !ok || !strings.Contains(text, "look at this first") || strings.Contains(text, "handed on") {
+		t.Fatalf("the first prompt: %q %v %v", text, ok, err)
+	}
+	if row, err := db.GetRequest(r.DB, task); err != nil || row.DeliveredAt.Valid {
+		t.Fatalf("the held task was marked delivered: %+v %v", row, err)
+	}
+}

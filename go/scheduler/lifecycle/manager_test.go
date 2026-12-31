@@ -29,9 +29,10 @@ type fakeDelivery struct {
 	told        []string // the session each waiting message was recorded as told to
 	givenBack   int      // waiting messages given back by a wake no session took them in
 	head        *db.Request
-	headOnce    bool  // the head is gone after it has been read once: what was waiting is answered mid-wake
-	owesNothing bool  // BgOwesNothing: no request, ask or task waits on its background work
-	bgSince     int64 // BgSince: the current stretch of background work began, 0 for none
+	headOnce    bool   // the head is gone after it has been read once: what was waiting is answered mid-wake
+	owesNothing bool   // BgOwesNothing: no request, ask or task waits on its background work
+	bgSince     int64  // BgSince: the current stretch of background work began, 0 for none
+	branchWait  string // BranchWait's answer
 }
 
 func (f *fakeDelivery) BgHolds(db.Q, string, int64) (bool, error) { return false, nil }
@@ -508,3 +509,5 @@ func TestTheWakePromptWritesNamesOutForItsAgent(t *testing.T) {
 		t.Fatalf("%q", b)
 	}
 }
+
+func (d *fakeDelivery) BranchWait(db.Q, string) string { return d.branchWait }

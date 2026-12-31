@@ -171,6 +171,9 @@ func (e *Env) untoldHead(q db.Q, agent string) *db.Request {
 		rows = append([]*db.Request{h}, rows...)
 	}
 	for _, r := range rows {
+		if e.taskBranchHeld(q, agent, r) {
+			continue // not marked: a task whose branch has not reached this machine is left out of the prompt, and told once it has
+		}
 		if must(db.MarkDelivered(q, r.ID)) {
 			return r
 		}
@@ -208,4 +211,8 @@ func idList(ids []int64) string {
 		parts[i] = strconv.FormatInt(r, 10)
 	}
 	return strings.Join(parts, ",")
+}
+
+func (e *Env) taskBranchHeld(q db.Q, agent string, head *db.Request) bool {
+	return head.Kind.String == "task" && e.BranchHeld != nil && e.BranchHeld(q, agent, head.ID) != ""
 }

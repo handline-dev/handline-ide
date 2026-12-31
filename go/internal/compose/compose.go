@@ -77,6 +77,7 @@ type Parts struct {
 	prompts   atomic.Pointer[prompts.Env]   // the daemon's prompt code, which a Chat agent's asks are raised through
 
 	Locks       *lifecycle.AgentLocks
+	brings      branchBrings // the branches handed to agents on runners, being brought there
 	memoryLocks lifecycle.AgentLocks
 	// LC is the lifecycle, once Lifecycle has built it.
 	LC *Lifecycle

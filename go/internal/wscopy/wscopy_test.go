@@ -227,3 +227,24 @@ func TestAnAgentsFolderFollowsTheMachineItRunsOn(t *testing.T) {
 		t.Fatalf("no machine: %q %v", folder, wait)
 	}
 }
+
+// A machine no task is placed on and no person picked is copied to when an agent asks for it (its handed-off branch waits there), and the
+// agent is the one told when the copy is made, once.
+func TestAnAskedCopyIsMadeAndItsAgentIsToldOnce(t *testing.T) {
+	c, _, _ := rig(t, both)
+	c.Ask(1, "r2", "a1")
+	c.Ask(1, "r2", "a1")
+	if err := c.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, c)
+	if !c.Holds(1, "r2") {
+		t.Fatal("the machine an agent asked a copy for does not hold it")
+	}
+	if got := c.Askers(1, "r2"); len(got) != 1 || got[0] != "a1" {
+		t.Fatalf("askers %v", got)
+	}
+	if got := c.Askers(1, "r2"); len(got) != 0 {
+		t.Fatalf("the agent is told twice: %v", got)
+	}
+}

@@ -152,6 +152,9 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 	if e.FreshHeld != nil && must(e.FreshHeld(q, agent, head.ID)) {
 		return e.holdBack(agent, head, "held for the fresh session that starts before it"), nil
 	}
+	if why := e.branchWait(q, agent, batch); why != "" {
+		return e.holdBack(agent, head, why), nil
+	}
 	// Only a structured or peer session takes a write; nothing is typed at a terminal.
 	if !e.structuredAgent(agent) || !e.Agents.Live(agent) {
 		return e.holdBack(agent, head, "no live session"), nil
@@ -206,4 +209,42 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 		e.forgetHeld(agent)
 	}
 	return sent, nil
+}
+
+// branchWait is why a batch of requests waits for the branch of a task in it to reach the machine agent runs on; "" when none does.
+func (e *Env) branchWait(q db.Q, agent string, batch []*db.Request) string {
+	if e.BranchHeld == nil {
+		return ""
+	}
+	for _, r := range batch {
+		if r.Kind.String != "task" {
+			continue
+		}
+		if why := e.BranchHeld(q, agent, r.ID); why != "" {
+			return why
+		}
+	}
+	return ""
+}
+
+// BranchWait is why a wake of agent waits for the branch of the task at the head of its queue to reach the machine the agent runs on: ""
+// when it does not, or when something else is waiting to be told, which the wake goes on for with the task left out of its prompt.
+func (e *Env) BranchWait(q db.Q, agent string) string {
+	if e.BranchHeld == nil {
+		return ""
+	}
+	head := e.effectiveTaskHead(q, agent)
+	if head == nil || head.Kind.String != "task" {
+		return ""
+	}
+	why := e.BranchHeld(q, agent, head.ID)
+	if why == "" {
+		return ""
+	}
+	for _, r := range must(db.SendNowPending(q, agent)) {
+		if r.ID != head.ID && !e.taskBranchHeld(q, agent, r) {
+			return ""
+		}
+	}
+	return why
 }

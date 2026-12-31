@@ -19,18 +19,26 @@ const WorkFetchWait = 10 * time.Minute
 // moved there can start at it. why is "" when it does; else the hold's words for the start to wait on: the commit comes only over a direct
 // link, and a machine that cannot reach one, or fails to read it, is waited for, never started from another commit.
 func (r *Registry) WorkFetch(node, repo, ref, sha string) (why string) {
-	_, err := r.callWithin(node, "runner.work.fetch", map[string]any{"repo": repo, "ref": ref, "sha": sha}, WorkFetchWait)
+	why, _ = r.fetchWhy(node, map[string]any{"repo": repo, "ref": ref, "sha": sha}, "moved", waitingForCommits(ref))
+	return why
+}
+
+// fetchWhy asks node for runner.work.fetch with params and is the words a start or a delivery waits on when it fails ("" for none): an older
+// runner, a refusal that waiting will not change, or the wait for a direct link. kind names the task for the older runner's words, wait is
+// the clause that says what the link is waited for.
+func (r *Registry) fetchWhy(node string, params map[string]any, kind, wait string) (why string, got map[string]any) {
+	got, err := r.callWithin(node, "runner.work.fetch", params, WorkFetchWait)
 	if err == nil {
-		return ""
+		return "", got
 	}
 	var re *rpc.Error
 	switch {
 	case errors.As(err, &re) && re.RPCCode == rpc.NoSuchMethod:
-		return r.nodeName(node) + " runs an older Handline that cannot bring the commits of a moved task; update it"
+		return r.nodeName(node) + " runs an older Handline that cannot bring the commits of a " + kind + " task; update it", nil
 	case errors.As(err, &re) && re.Code == "refused" && re.Data["gate"] != "link":
-		return re.Message // it cannot bring them, and waiting will not change that
+		return re.Message, nil // it cannot bring them, and waiting will not change that
 	}
-	return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: waitingForCommits(ref)}.Text()
+	return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: wait}.Text(), nil
 }
 
 // WorkFetchEdits tries once to bring an optional snapshot; failure never holds the start.
@@ -51,17 +59,9 @@ func waitingForCommits(ref string) string {
 // WorkFetchBranch has the runner node hold the tip of the branch a handoff recorded for task, in its repository at repo, and set the branch
 // there when that loses nothing (runner.work.fetch). why is "" when it does; else the hold's words for the delivery to wait on, as WorkFetch
 // says them for a moved task.
-func (r *Registry) WorkFetchBranch(node, repo string, task int64, branch, tip string) (why string) {
-	_, err := r.callWithin(node, "runner.work.fetch", map[string]any{"repo": repo, "handoff_task": task, "branch": branch, "tip": tip}, WorkFetchWait)
-	if err == nil {
-		return ""
-	}
-	var re *rpc.Error
-	switch {
-	case errors.As(err, &re) && re.RPCCode == rpc.NoSuchMethod:
-		return r.nodeName(node) + " runs an older Handline that cannot bring the commits of a handed-off task; update it"
-	case errors.As(err, &re) && re.Code == "refused" && re.Data["gate"] != "link":
-		return re.Message
-	}
-	return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: fmt.Sprintf("waiting for a direct link to the main computer to bring T%d's branch", task)}.Text()
+func (r *Registry) WorkFetchBranch(node, repo string, task int64, branch, tip string) (why string, left bool) {
+	params := map[string]any{"repo": repo, "handoff_task": task, "branch": branch, "tip": tip}
+	why, got := r.fetchWhy(node, params, "handed-off", fmt.Sprintf("waiting for a direct link to the main computer to bring T%d's branch", task))
+	answer, _ := got["branch"].(string)
+	return why, answer == "left"
 }

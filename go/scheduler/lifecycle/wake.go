@@ -629,6 +629,14 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 		if desk != "" {
 			wt = desk
 		}
+		// The repository is there now: a task whose branch has not reached this machine waits, its start given back, and the wake that
+		// brings the branch (its fetch ends in ActNow) starts it.
+		// A person's wake or restart goes on, the task left out of its prompt.
+		if w := m.Delivery.BranchWait(m.Q, agent); w != "" && !o.Person && restartedBy == "" {
+			m.undoStart(started)
+			m.wakeDropped(agent, w)
+			return false, w
+		}
 	}
 	cold := at.to == "" && s.Why == freshTooBig
 	if cold && cause == "" {

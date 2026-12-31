@@ -24,7 +24,7 @@ func (p *Parts) workspaceCopies(cfg Config) *wscopy.Copier {
 				cfg.Log("workspace copy agents: %v", err)
 				return
 			}
-			p.ActNow(agents...)
+			p.ActNow(append(agents, p.copier.Askers(workspace, node)...)...)
 		}
 		if pl, ok := placerOf(cfg); ok {
 			pl.Copies = p.copier
