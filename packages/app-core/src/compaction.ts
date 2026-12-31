@@ -4,6 +4,7 @@
 // @sort-keys
 const causes: Record<string, string> = {
   cache_expired: 'cache expired',
+  compact_asked: '', // the person's own press gives no reason
   context_full: 'context was full',
   crash_recovery: 'recovered from a crash',
   handoff: 'context was getting full',

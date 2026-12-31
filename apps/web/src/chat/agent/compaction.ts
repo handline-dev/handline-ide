@@ -1,19 +1,17 @@
 import { useAgents, usePending, useServes, useWrite } from '@handline/app-data';
 
-/** Where a compaction stands, for the turn's row: `writing` from the ask, `fresh` when a finished task starts a new session for the next one, (the daemon waits for the turn to end) while the agent writes its handoff, `starting`
+/** Where a compaction stands, for the turn's row: `writing` from the ask (the daemon waits for the turn to end) and while the agent writes its handoff, `starting`
  * while the new one comes up; null when none. */
-export function useCompacting(agent: string): 'writing' | 'fresh' | 'starting' | null {
+export function useCompacting(agent: string): 'writing' | 'starting' | null {
   const a = useAgents().data?.agents.find((x) => x.key === agent);
   const asked = usePending('session.compact').some((p) => p.agent === agent);
   if (a?.handoff?.phase === 'starting' || (!asked && a?.state === 'starting')) return 'starting';
-  if (!asked && a?.handoff?.phase === 'writing' && a.handoff.cause === 'task_done') return 'fresh';
   if (asked || a?.handoff?.phase === 'writing') return 'writing';
   return null;
 }
 
 export const COMPACTING_WORDS = {
-  writing: 'Getting ready to compact…',
-  fresh: 'Starting fresh for the next task…',
+  writing: 'Summarizing the conversation…',
   starting: 'Waking up again…',
 } as const;
 

@@ -1,7 +1,7 @@
 // The chat foot's one slot, over the message box: the requests that wait on the viewer, or the turn's dots (and what the agent waits on).
 // One AnimatePresence, so a sent message turns the panel into the dots where it stood, with no gap above, and back.
 import { footShownOf } from '@handline/app-core/agents';
-import { restartingLine } from '@handline/app-core/shared';
+import { restartingLine, summarizingLine } from '@handline/app-core/shared';
 import { useAgents } from '@handline/app-data';
 import { AnimatePresence } from 'framer-motion';
 import { BarView, useAgentBar } from '#src/chat/agent/AgentBar.tsx';
@@ -22,7 +22,9 @@ export function FootSlot({ agent, turnRunning }: { agent: string; turnRunning: b
   const compacting = useCompacting(agent);
   const switching = useSwitchLock(agent);
   const restart =
-    (compacting ? COMPACTING_WORDS[compacting] : switching) ?? (view?.handoff && restarting(view) ? restartingLine(view.handoff) : null);
+    summarizingLine(view?.handoff) ??
+    (compacting ? COMPACTING_WORDS[compacting] : switching) ??
+    (view?.handoff && restarting(view) ? restartingLine(view.handoff) : null);
   const hold = useHoldLine(agent);
   // A move kept for the turn's end, or a turn held off, is the bar's now, so its row is not drawn too.
   const shown = !view?.pending_move && !(view?.held_on != null && view.held_on.silent_since !== null);

@@ -3,7 +3,7 @@ import { Hourglass, Pause } from 'lucide-react';
 import { useAccounts, useAgentDetail, useAgents, useNameOf } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { AgentView } from '@handline/client';
-import { type Activity, activityOf, loginExpired } from '@handline/app-core/shared';
+import { type Activity, activityOf, loginExpired, summarizingLine } from '@handline/app-core/shared';
 import { holdLine, markActOf, restarting, waitsOf } from '#src/layout/agentList.ts';
 import { WaitsFoot } from '#src/chat/agent/WaitsList.tsx';
 import { useAskPins } from '#src/chat/agent/AskPins.tsx';
@@ -51,7 +51,8 @@ export function useHoldLine(agent: string) {
 }
 
 /** A closed agent a message woke, until the message is typed: who, and the daemon's step. */
-const wakingLine = (a: Parameters<typeof holdLine>[0], name: string) => [`Waking ${name}…`, holdLine(a)].filter(Boolean).join(' · ');
+const wakingLine = (a: Parameters<typeof holdLine>[0], name: string) =>
+  [`Waking ${name}…`, summarizingLine(a.handoff) ? null : holdLine(a)].filter(Boolean).join(' · ');
 
 /** Over a task's comment box while its holder wakes for the comment: the chat foot's mark and words. */
 export function WakeLine({ agent }: { agent: string }) {

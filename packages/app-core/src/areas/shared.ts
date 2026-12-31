@@ -12,6 +12,7 @@ export {
   maybeRanNote,
   restartingLine,
   sideOf,
+  summarizingLine,
   tickLevel,
 } from '#src/chat.ts';
 export { BANG_FROM, type RunOutcome, bangOf, commandOf, commandRisk, commandSteps, runCommand, runLine, runOutcome } from '#src/command.ts';

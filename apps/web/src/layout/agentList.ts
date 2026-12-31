@@ -1,7 +1,7 @@
-import { type Activity, activityOf, type AgentLike, restartingLine } from '@handline/app-core/shared';
+import { type Activity, activityOf, type AgentLike, restartingLine, summarizingLine } from '@handline/app-core/shared';
 import { onViewer, type Waited } from '#src/ui/waitWords.ts';
 
-// The handoffs that are restarts; one for a full context or a move has its own line in the chat.
+// The handoffs that are restarts; one for a full context has summarizingLine, a move its own line in the chat.
 const RESTARTS = new Set(['settings_applied', 'restart', 'chat_continued']);
 /** Whether a restart is under way: from the setting's change until the new session is up. */
 export const restarting = (a: Pick<AgentLike, 'handoff'>): boolean => !!a.handoff && RESTARTS.has(a.handoff.cause);
@@ -12,6 +12,9 @@ export function holdLine(a: Parameters<typeof activityOf>[0] & { needs_you?: { s
   // A restart says so from the setting's change until the new session is up, while its mark shows it working.
   if (a.handoff && restarting(a)) return restartingLine(a.handoff);
   const act = activityOf(a);
+  // A summary under way, unless the person is needed or it is stopped: those keep their own words.
+  const summarizing = act !== 'you' && act !== 'held' && act !== 'error' ? summarizingLine(a.handoff) : null;
+  if (summarizing) return summarizing;
   if (act === 'waking') return a.status?.text.trim() || null; // the daemon's own words: Starting in a moment, Starting
   if (act !== 'you' && act !== 'held' && act !== 'error') return null;
   const tasks = a.status?.reason === 'task' ? a.status.tasks : [];

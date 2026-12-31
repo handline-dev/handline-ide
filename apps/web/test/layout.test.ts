@@ -379,7 +379,10 @@ describe('holdLine', () => {
     expect(holdLine(waiting)).toBe('Waiting for its turn to end, then restarts: model changed');
     const starting = { state: 'idle', has_dialog: false, handoff: { ...h, phase: 'starting' as const } };
     expect(holdLine(starting)).toBe('Starting a new session to restart: model changed');
-    expect(holdLine({ ...starting, handoff: { ...starting.handoff, cause: 'context_full' } })).toBeNull();
+    expect(holdLine({ ...starting, handoff: { ...starting.handoff, cause: 'context_full' } })).toBe(
+      'Context full · starting again from the summary…',
+    );
+    expect(holdLine({ ...starting, handoff: { ...starting.handoff, cause: 'move' } })).toBeNull();
   });
   it("a starting agent shows the daemon's own words with the waking mark", async () => {
     const { activityOf } = await import('@handline/app-core/shared');

@@ -13,6 +13,7 @@ import {
   unblockedStart,
   maybeRanNote,
   restartingLine,
+  summarizingLine,
 } from '#src/chat.ts';
 import { Store } from '#src/store.ts';
 
@@ -198,6 +199,17 @@ test('the live restart line says what happens now first, then why', () => {
   );
   assert.equal(restartingLine({ cause: 'restart', phase: 'starting' }), 'Starting a new session to restart: restart asked');
   assert.equal(restartingLine({ cause: 'chat_continued', phase: 'starting' }), 'Starting a new session to restart: taking over a chat');
+});
+
+test('the summarizing line names its cause and phase, and is silent otherwise', () => {
+  assert.equal(summarizingLine({ cause: 'context_full', phase: 'writing' }), 'Context full · summarizing the conversation…');
+  assert.equal(summarizingLine({ cause: 'context_full', phase: 'starting' }), 'Context full · starting again from the summary…');
+  assert.equal(summarizingLine({ cause: 'compact_asked', phase: 'writing' }), 'Summarizing the conversation…');
+  assert.equal(summarizingLine({ cause: 'compact_asked', phase: 'starting' }), 'Starting again from the summary…');
+  assert.equal(summarizingLine({ cause: 'task_done', phase: 'starting' }), 'Starting fresh for the next task…');
+  assert.equal(summarizingLine({ cause: 'context_full', phase: 'waiting' }), null);
+  assert.equal(summarizingLine({ cause: 'restart', phase: 'starting' }), null);
+  assert.equal(summarizingLine(null), null);
 });
 
 test("a task handed to an agent is drawn as the board's delivery, never as the person's own message", () => {

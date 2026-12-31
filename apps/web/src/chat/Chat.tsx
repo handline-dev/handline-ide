@@ -4,7 +4,7 @@ import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
 import { agentTerminal } from '@handline/app-core/agents';
 import { knownUpTo, lastSaidBy, screenToOpen } from '@handline/app-core/chat';
-import { turnMinutes, restartingLine } from '@handline/app-core/shared';
+import { turnMinutes, restartingLine, summarizingLine } from '@handline/app-core/shared';
 import {
   useAgentDetail,
   useAgents,
@@ -261,7 +261,9 @@ function Stream({
   const compacting = useCompacting(agent);
   const switching = useSwitchLock(agent);
   const restart =
-    (compacting ? COMPACTING_WORDS[compacting] : switching) ?? (view?.handoff && restarting(view) ? restartingLine(view.handoff) : null);
+    summarizingLine(view?.handoff) ??
+    (compacting ? COMPACTING_WORDS[compacting] : switching) ??
+    (view?.handoff && restarting(view) ? restartingLine(view.handoff) : null);
   const now = useNow();
   // A running turn shows in its own last row (spinner and minutes); the foot keeps dots only until that row exists.
   const live = chat.working.turn_running && !restart ? turnMinutes(chat.working.since, now) : undefined;

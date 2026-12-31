@@ -1,4 +1,4 @@
-import { ago, until, listedModel, modelWord } from '@handline/app-core/shared';
+import { ago, until, listedModel, modelWord, summarizingLine } from '@handline/app-core/shared';
 import { useAgentDetail, useAgentOptions, useAgentStrip, useAgents, usePending, useServes } from '@handline/app-data';
 import { FoldVertical } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
@@ -24,7 +24,10 @@ export function ContextRing({ agent }: { agent: string }) {
   const compactNow = useCompactNow(agent);
   const now = useNow(30_000);
   const compacting = useCompacting(agent);
-  const waiting = useAgents().data?.agents.find((a) => a.key === agent)?.compact_waiting_since ?? null;
+  const view = useAgents().data?.agents.find((a) => a.key === agent);
+  // The chat's line without its `Context full · `: the ring already shows it.
+  const said = summarizingLine(view?.handoff)?.replace(/^Context full · ./, (m) => m.slice(-1).toUpperCase());
+  const waiting = view?.compact_waiting_since ?? null;
   const chosen = (Number(detail?.settings?.context_k) || 0) * 1000 || null;
   const current = useReadWith({ agent, chosen, at: read.dataUpdatedAt, stale: read.isStale });
   if (!detail) return null;
@@ -51,7 +54,7 @@ export function ContextRing({ agent }: { agent: string }) {
       }
     >
       <div className="flex min-w-64 flex-col gap-2 px-2 pt-1 pb-2">
-        {(over || waiting) && (
+        {!compacting && (over || waiting) && (
           <p className="text-xs text-warning-text">{`Compacts when this turn ends${waiting ? ` · waited ${ago(waiting, now)}` : ''}`}</p>
         )}
         {used != null && <ContextLine used={used} limit={limit} over={over} />}
@@ -62,7 +65,7 @@ export function ContextRing({ agent }: { agent: string }) {
       {compacting ? (
         <p className="flex h-7 items-center gap-2 px-2 text-sm text-muted">
           <FoldVertical size={14} className="animate-pulse" />
-          {COMPACTING_WORDS[compacting]}
+          {said ?? COMPACTING_WORDS[compacting]}
         </p>
       ) : (
         compactNow && (

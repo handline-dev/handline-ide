@@ -193,6 +193,15 @@ export function restartingLine(h: { cause: string; phase: HandoffPhase; settings
   return `${what}${h.phase === 'waiting' ? ', then restarts' : ' to restart'}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`;
 }
 
+/** The waiting line while a conversation is summarized, or started fresh for the next task; null for a wait for the turn's end and any other cause. */
+export function summarizingLine(h: { cause: string; phase: HandoffPhase } | null | undefined): string | null {
+  if (!h || h.phase === 'waiting') return null;
+  const writing = h.phase === 'writing';
+  if (h.cause === 'context_full') return `Context full · ${writing ? 'summarizing the conversation' : 'starting again from the summary'}…`;
+  if (h.cause === 'compact_asked') return writing ? 'Summarizing the conversation…' : 'Starting again from the summary…';
+  return h.cause === 'task_done' ? 'Starting fresh for the next task…' : null;
+}
+
 const GIST: [RegExp, string][] = [
   [/^(sudo\s+)?cp\b/, 'Copies files'],
   [/^(sudo\s+)?mv\b/, 'Moves files'],
