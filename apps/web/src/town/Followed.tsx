@@ -5,7 +5,7 @@ import type { Founder } from '#src/town/founder.tsx';
 import type { Look } from '#src/town/lookAround.ts';
 import { useEvening } from '#src/town/daylight.ts';
 import { EVENING_YARD, lawnAt } from '#src/town/palette.ts';
-import { placementOf, type Placement, type Room } from '#src/town/pan.ts';
+import { coversToShow, placementOf, type Placement, type Room } from '#src/town/pan.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 import type { Pair } from '#src/town/zoom.ts';
 
@@ -35,25 +35,38 @@ function placingOf() {
   };
 }
 
-/** How much of the pane's left and right edges an open window covers, eased as the window comes and goes, so the camera centres on what is
- *  left beside it without the view jumping; `moved` is called at each step. */
-function useCovered(target: Pair, moved: () => void) {
+/** How long the view takes to move for a window. */
+const GLIDE_MS = 700;
+
+/** How much of the pane's left and right edges the camera centres beside, gliding there far slower than a window opens: a view that moved
+ *  with the window made the founder queasy. `moved` is called at each step. */
+function useCovered(target: Pair, moved: () => void, measured: boolean) {
   const now = useRef<Pair>(target);
+  // The pane's first measure says where the camera is from the start: a room come into with a window open does not glide.
+  const placed = useRef(false);
   const heard = useEffectEvent(moved);
   const [left, right] = target;
   useLayoutEffect(() => {
+    if (!measured) return;
+    if (!placed.current) {
+      placed.current = true;
+      now.current = [left, right];
+      return heard();
+    }
+    const [l, r] = now.current;
+    if (l === left && r === right) return;
     let id = 0;
+    const start = performance.now();
     const step = () => {
-      const [l, r] = now.current;
-      const next: Pair = [l + (left - l) * 0.3, r + (right - r) * 0.3];
-      const done = Math.abs(left - next[0]) < 0.5 && Math.abs(right - next[1]) < 0.5;
-      now.current = done ? [left, right] : next;
+      const t = Math.min(1, (performance.now() - start) / GLIDE_MS);
+      const k = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
+      now.current = [l + (left - l) * k, r + (right - r) * k];
       heard();
-      if (!done) id = requestFrame(step);
+      if (t < 1) id = requestFrame(step);
     };
     id = requestFrame(step);
     return () => cancelFrame(id);
-  }, [left, right]);
+  }, [left, right, measured]);
   return now;
 }
 
@@ -92,7 +105,9 @@ export function Followed(props: {
   const [pw, ph] = props.size;
   const [placing] = useState(placingOf);
   const placeAgain = useRef<() => void>(() => {});
-  const covered = useCovered(still ? [0, 0] : (props.covers ?? [0, 0]), () => placeAgain.current());
+  const asked = still ? ([0, 0] as Pair) : (props.covers ?? ([0, 0] as Pair));
+  // While arranging the camera holds a point of the room beside the panel, however much room is left.
+  const covered = useCovered(props.hold ? asked : coversToShow(asked, pw), () => placeAgain.current(), pw > 0);
   const box = useRef<HTMLDivElement>(null);
   const heard = useEffectEvent((eye: number) => props.onEye?.(eye));
   const roomNow = useEffectEvent(() => props.newest?.room() ?? room);

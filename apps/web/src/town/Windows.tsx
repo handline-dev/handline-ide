@@ -342,11 +342,13 @@ export function TownWindows({
   const sheet = narrow && w.right;
   return (
     <TownShown.Provider value={shown}>
+      {/* Clipped, not hidden: a window still sliding in hangs over the edge, and focus or a scroll into view inside it would
+          scroll a hidden overflow and shove the whole town sideways. */}
       <div
         ref={area}
         {...{ [DROP_AREA]: '' }}
         onPointerDownCapture={placing.notePress}
-        className={`relative flex min-h-0 min-w-0 flex-1 overflow-hidden ${narrow ? 'flex-col' : ''}`}
+        className={`relative flex min-h-0 min-w-0 flex-1 overflow-clip ${narrow ? 'flex-col' : ''}`}
       >
         {/* A press moving over the picture would select every name on it, and a tab dragged then would carry them. */}
         <Picture handlers={sceneDrop.handlers} onPress={() => setOnMap(true)}>

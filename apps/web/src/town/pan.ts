@@ -150,3 +150,12 @@ export function placementOf({
 
 /** How what was placed from a camera `d` metres back leans, drawn `scale` times as big, its rows moving `side` (view.ts) a metre. */
 export const leanBy = ([a, b]: Pair, d: number, scale: number): LeanBy => ({ skew: d * b, shift: d * a * scale });
+
+/** How far the pane's middle stays clear of a window before the view has to move for it, in px. */
+const CLEAR_OF = 120;
+
+/** What of an open window's `covers` (left, right) the camera has to answer to in a pane `pw` wide: none while the middle, where the
+ *  founder stands, is clear of both, so a window coming or going leaves the view still. */
+export function coversToShow(covers: Pair, pw: number): Pair {
+  return Math.max(...covers) <= pw / 2 - CLEAR_OF ? [0, 0] : covers;
+}

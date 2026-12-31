@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitAround, followedOf, followOf, leaned, litFrame, placementOf, roomFit } from '#src/town/pan.ts';
+import { coversToShow, fitAround, followedOf, followOf, leaned, litFrame, placementOf, roomFit } from '#src/town/pan.ts';
 import { aimOf, xAt } from '#src/town/aim.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { fittedRoom } from '#src/town/fit.ts';
@@ -233,5 +233,15 @@ describe('aimOf', () => {
     const still = (): [number, number] => [500 - 3 * 100, 0];
     expect(aimOf({ place: still, middle, pane: 1000, scale: 1, span: [0, 20], from: 0 }).eye).toBe(3);
     expect(aimOf({ place: still, middle, pane: 1000, scale: 1, span: [0, 0], from: 0 }).eye).toBe(0);
+  });
+});
+
+describe('coversToShow', () => {
+  it('leaves the view still while the middle is clear of both windows', () => {
+    expect(coversToShow([0, 600], 1920)).toEqual([0, 0]);
+    expect(coversToShow([600, 600], 1920)).toEqual([0, 0]);
+  });
+  it('gives the covers a window takes past the middle', () => {
+    expect(coversToShow([0, 600], 1280)).toEqual([0, 600]);
   });
 });
