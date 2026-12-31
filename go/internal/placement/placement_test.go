@@ -52,6 +52,7 @@ type heard struct {
 	cpu, agentCPU float64
 	free          int64
 	sessions      int
+	pressure      int
 }
 
 // rig is a master m0 ("Mac mini") and a runner r1 ("MacBook Air"), both On and linked, the workspace shop on the master and its agent
@@ -79,7 +80,7 @@ func rig(t *testing.T) (*Placer, *Room, func(node string, h heard)) {
 		if h.free == 0 {
 			h.free = 8 * gb
 		}
-		b := runner.Beat{Version: "v1", Load: runner.Load{Cores: 4, CPU: new(h.cpu), AgentsCPU: new(h.agentCPU * float64(h.sessions)), RAMFree: h.free,
+		b := runner.Beat{Version: "v1", Load: runner.Load{Pressure: h.pressure, Cores: 4, CPU: new(h.cpu), AgentsCPU: new(h.agentCPU * float64(h.sessions)), RAMFree: h.free,
 			RAMTotal: 16 * gb, AgentsRSS: gb * int64(h.sessions)},
 			Has: runner.Has{CLIs: []string{"claude"}}, Accounts: []runner.BeatAccount{{Name: "k1", Email: "a@x", Dir: "accounts/k1"}}}
 		for i := 0; i < h.sessions; i++ {
@@ -90,7 +91,7 @@ func rig(t *testing.T) (*Placer, *Room, func(node string, h heard)) {
 	hear("r1", heard{cpu: 10})
 	here := &Room{Cores: 4, CPU: 20, RAMFree: 8 * gb, RAMTotal: 16 * gb}
 	reg.Own = func() runner.Beat {
-		return runner.Beat{Version: "v1", Has: runner.Has{CLIs: []string{"claude"}}, Load: runner.Load{Cores: here.Cores, CPU: &here.CPU, AgentsCPU: &here.AgentsCPU,
+		return runner.Beat{Version: "v1", Has: runner.Has{CLIs: []string{"claude"}}, Load: runner.Load{Pressure: here.Pressure, Cores: here.Cores, CPU: &here.CPU, AgentsCPU: &here.AgentsCPU,
 			AgentsRSS: here.AgentsRSS, RAMFree: here.RAMFree, RAMTotal: here.RAMTotal}}
 	}
 	p := &Placer{DB: d, Reg: reg}
@@ -380,6 +381,45 @@ func TestAMachineWithNoLimitSetIsBusyAtNinety(t *testing.T) {
 		if held := p.Held("bob"); held.First().IsBusy() != at.busy {
 			t.Errorf("limit %v at %v%% CPU: held %q, want busy %v", at.limit, at.cpu, held.Text(), at.busy)
 		}
+	}
+}
+
+// A machine under memory pressure is busy as one at its CPU limit is, at warning and at critical: the same wait, which a person passes.
+// A normal level frees the start, and a runner that sends no level holds nothing.
+func TestAMachineUnderMemoryPressureIsBusy(t *testing.T) {
+	p, here, hear := rig(t)
+	working(t, p, "m0")
+	for level, busy := range map[int]bool{0: false, 1: false, 2: true, 4: true} {
+		here.Pressure = level
+		if held := p.Held("bob"); held.First().IsBusy() != busy {
+			t.Errorf("level %d: held %q, want busy %v", level, held.Text(), busy)
+		}
+	}
+	here.Pressure = 2
+	if _, held := p.Where("bob"); held.Text() != busyText("Mac mini is under memory pressure") || held.HoldsAll() {
+		t.Fatalf("held %q", held.Text())
+	}
+	p.Passes = func(agent string) bool { return agent == "bob" }
+	if _, held := p.Where("bob"); !held.None() {
+		t.Fatalf("a person's pass: %q", held.Text())
+	}
+	p.Placed("bob", !opened)
+	p.Passes = nil
+	here.Pressure = 1
+	if _, held := p.Where("bob"); !held.None() {
+		t.Fatalf("back to normal: %q", held.Text())
+	}
+	p.Placed("bob", !opened)
+
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
+	working(t, p, "r1")
+	hear("r1", heard{cpu: 10, pressure: 2})
+	if why := lacks(t, p, "bob"); why != "MacBook Air is under memory pressure" {
+		t.Fatalf("a runner's level: %q", why)
+	}
+	hear("r1", heard{cpu: 10})
+	if held := p.Held("bob"); len(held) > 0 {
+		t.Fatalf("a runner that sends no level: %q", held.Text())
 	}
 }
 

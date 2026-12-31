@@ -19,17 +19,19 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // Before a machine has an open session to average, a session picked for it counts as one core busy and this much memory.
 const newSessionRSS = int64(1) << 30
 
 // Room is a machine's load now: the sessions on it, its cores; the CPU every process uses and its agents' part (percent of the whole machine, the
-// load list's figure); its agents' memory, and its free and total memory, in bytes.
+// load list's figure); its agents' memory, and its free and total memory, in bytes; its memory pressure (sysres.Machine.Pressure).
 type Room struct {
 	Sessions, Cores              int
 	CPU, AgentsCPU               float64
 	AgentsRSS, RAMFree, RAMTotal int64
+	Pressure                     int
 }
 
 // Placer places agents.
@@ -309,8 +311,8 @@ func (p *Placer) lacking(node string, n need, b runner.Beat, heard bool) nodes.W
 	return why
 }
 
-// full is why node is at its CPU limit, "" when it has room or none of its agents is mid-turn: a machine with no agent working never holds
-// a start, so a program of the person's own never stalls the agents alone.
+// full is why node is busy (under memory pressure, or at its CPU limit), "" when it has room or none of its agents is mid-turn: a machine
+// with no agent working never holds a start, so a program of the person's own never stalls the agents alone.
 func (p *Placer) full(node string) string {
 	cpu := p.cpuLimit(node)
 	working, _ := db.MidTurnOn(p.DB, node, node == p.Reg.Self) // a read that fails counts none working, which holds nothing
@@ -321,14 +323,20 @@ func (p *Placer) full(node string) string {
 	if err != nil {
 		return "its load could not be read: " + err.Error()
 	}
+	if r.Pressure >= sysres.PressureWarning {
+		return underPressure
+	}
 	if r.CPU >= float64(cpu) {
 		return atLimit
 	}
 	return ""
 }
 
-// atLimit is why a machine at its CPU limit takes no new session.
-const atLimit = "it is at its CPU limit"
+// Why a busy machine takes no new session.
+const (
+	atLimit       = "it is at its CPU limit"
+	underPressure = "it is under memory pressure"
+)
 
 // CPULimits are the CPU limits a machine takes (the cpu_limit_pct setting), in percent of the whole machine.
 var CPULimits = []int64{25, 50, 75, 90}
@@ -347,7 +355,7 @@ func (p *Placer) cpuLimit(node string) int {
 func (p *Placer) room(node string) (Room, error) {
 	b := p.Reg.LoadOn(node)
 	measured := len(b.Sessions) // the sessions the load was measured with
-	r := Room{Sessions: measured, Cores: b.Load.Cores, CPU: orIdle(b.Load.CPU), AgentsCPU: orIdle(b.Load.AgentsCPU), AgentsRSS: b.Load.AgentsRSS, RAMFree: b.Load.RAMFree, RAMTotal: b.Load.RAMTotal}
+	r := Room{Sessions: measured, Cores: b.Load.Cores, CPU: orIdle(b.Load.CPU), AgentsCPU: orIdle(b.Load.AgentsCPU), AgentsRSS: b.Load.AgentsRSS, RAMFree: b.Load.RAMFree, RAMTotal: b.Load.RAMTotal, Pressure: b.Load.Pressure}
 	if node != p.Reg.Self { // a runner's newest heartbeat may be older than a session opened there
 		if err := p.DB.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM node_sessions WHERE node = ?", node).Scan(&r.Sessions); err != nil {
 			return r, err

@@ -138,3 +138,29 @@ func TestTheMastersBlockersChangingTellNodesChangedOnce(t *testing.T) {
 	paused.Store(false)
 	tells("changed and back between two looks, with a read in between", 1, "")
 }
+
+// The level the master's own sampler reads reaches its placement: under memory pressure a machine under its CPU limit is busy, and a
+// normal level again tells that it no longer is.
+func TestTheMastersMemoryPressureIsItsLoad(t *testing.T) {
+	d, burn := aloneMaster(t)
+	var level atomic.Int32 // set before the next sample: the daemon's own sampler is held in its first
+	d.load.Machine = func() (sysres.Machine, error) { return sysres.Machine{Pressure: int(level.Load())}, nil }
+	rows := func() (out string) {
+		for _, b := range d.readsEnv().NodeBlockers(d.nodes.Self, []string{"a1", "a2"}).([]placement.Blocker) {
+			if b.Kind == placement.BlockLoad {
+				out += b.Text
+			}
+		}
+		return out
+	}
+	level.Store(2)
+	burn(10)
+	if got := rows(); got != "Under memory pressure" {
+		t.Fatalf("at warning: %q", got)
+	}
+	level.Store(1)
+	burn(10)
+	if got := rows(); got != "" {
+		t.Fatalf("normal again: %q", got)
+	}
+}

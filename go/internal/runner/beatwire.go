@@ -115,6 +115,8 @@ type Load struct {
 	RAMFree   int64    `json:"ram_free"`
 	// AgentsRSS is the memory its sessions' process trees use.
 	AgentsRSS int64 `json:"agents_rss"`
+	// Pressure is sysres.Machine.Pressure; 0 from a runner that is older than the field or not on macOS.
+	Pressure int `json:"mem_pressure,omitempty"`
 }
 
 // BeatSession is a session the runner holds: its agent, terminal, and the servers its agent's processes listen on, lowest port first.

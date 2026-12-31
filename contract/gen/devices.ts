@@ -106,7 +106,7 @@ export type Node = {
   on: boolean;
   /** What stops agents starting there, by the same check that places them, beyond its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Apart from the copy row, which any machine holding work not copied yet has, empty for a machine not heard from and for a machine other than the master with no workspace on it (workspaces 0), where no agent starts. */
   blockers: {
-    /** What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; version, it runs another Handline version than the master; copy, commits made there are only on that machine until it can be copied from (it is offline, on the relay, or held on cellular data or Low Data Mode); account, none of the accounts they may use can start there; load, it is at its CPU limit; moving, their workspace is moving to another machine. */
+    /** What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; version, it runs another Handline version than the master; copy, commits made there are only on that machine until it can be copied from (it is offline, on the relay, or held on cellular data or Low Data Mode); account, none of the accounts they may use can start there; load, it is at its CPU limit or under memory pressure; moving, their workspace is moving to another machine. */
     kind: "login" | "cli" | "version" | "copy" | "account" | "load" | "moving";
     /** The reason in a few words. */
     text: string;
@@ -545,7 +545,7 @@ export interface DevicesMethods {
   platform?: string;
   /** The machine's boot: another one means it restarted. */
   boot?: string;
-  /** cores, cpu_pct and agents_cpu_pct (what every process and its sessions' process trees use, in percent of the whole machine), ram_total, ram_free and agents_rss (what its sessions' process trees use), as the runner read them. cpu_pct and agents_cpu_pct are absent when the runner has no reading yet. */
+  /** cores, cpu_pct and agents_cpu_pct (what every process and its sessions' process trees use, in percent of the whole machine), ram_total, ram_free and agents_rss (what its sessions' process trees use), and mem_pressure (macOS's memory pressure level: 1 normal, 2 warning, 4 critical; absent off macOS), as the runner read them. cpu_pct and agents_cpu_pct are absent when the runner has no reading yet. */
   load?: { [key: string]: unknown };
   /** Each session it holds: agent and handle. */
   sessions?: { [key: string]: unknown }[];

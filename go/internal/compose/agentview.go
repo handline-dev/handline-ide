@@ -156,10 +156,10 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 }
 
 // Holds is every condition that holds agent's next start or delivery now, first the one a person clears first: the pause or no device
-// On, its machine (off, offline, unfit, no login, moving, at its CPU limit), the account or slot its wake would land on, then the tasks
+// On, its machine (off, offline, unfit, no login, moving, busy), the account or slot its wake would land on, then the tasks
 // its current task waits on. It reads state at each ask and keeps no wait of its own, so when it is empty the normal start runs as if
 // nothing had held it; every start, delivery and view asks this one (a source added to the gate or to the wake wall is in it). A person's
-// message passes the pause and the CPU limit (Manager.Holds). row is the agent's state, nil when it has none.
+// message passes the pause and a busy machine (Manager.Holds). row is the agent's state, nil when it has none.
 func (lc *Lifecycle) Holds(q db.Q, agent string, row *db.AgentState) (hold.List, error) {
 	return lc.holdsOn(lc.Launch, q, agent, row)
 }

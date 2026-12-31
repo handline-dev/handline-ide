@@ -7,8 +7,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// thisMachine reads RAM from hw.memsize and vm_stat (free is the free, inactive and speculative pages, which macOS hands out on demand)
-// and the load from vm.loadavg.
+// thisMachine reads RAM from hw.memsize and vm_stat (free is the free, inactive and speculative pages, which macOS hands out on demand),
+// the memory pressure level from the kernel and the load from vm.loadavg.
 func thisMachine() (Machine, error) {
 	var m Machine
 	total, err := unix.SysctlUint64("hw.memsize")
@@ -16,6 +16,9 @@ func thisMachine() (Machine, error) {
 		return m, err
 	}
 	m.RAMTotal = int64(total)
+	if level, err := unix.SysctlUint32("kern.memorystatus_vm_pressure_level"); err == nil {
+		m.Pressure = int(level)
+	}
 	out, err := exec.Command("vm_stat").Output()
 	if err != nil {
 		return m, err

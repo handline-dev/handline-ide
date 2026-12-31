@@ -273,7 +273,7 @@ func (r *Runner) beat() (map[string]any, map[string]session) {
 
 // LoadOf is the machine m with the CPU and the agents' memory of procs' newest sample.
 func LoadOf(m sysres.Machine, procs *procload.Tracker) Load {
-	l := Load{Cores: m.Cores, RAMTotal: m.RAMTotal, RAMFree: m.RAMFree}
+	l := Load{Cores: m.Cores, RAMTotal: m.RAMTotal, RAMFree: m.RAMFree, Pressure: m.Pressure}
 	_, rss := procs.AgentsMemory()
 	for _, n := range rss {
 		l.AgentsRSS += n

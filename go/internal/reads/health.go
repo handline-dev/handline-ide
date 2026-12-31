@@ -132,13 +132,13 @@ func (h Health) view() map[string]any {
 	return v
 }
 
-// machineWait is an agent whose start its machine's CPU limit holds now: the machine's own words and its node id.
+// machineWait is an agent whose start its busy machine holds now: the machine's own words and its node id.
 type machineWait struct{ cause, machine string }
 
 // needSaid is a need's health line and the node id of its machine, "" for none.
 type needSaid struct{ line, machine string }
 
-// healthIn is what DaemonHealth is made from: the pause's text ("" for none), the needs, and in name order the agents a CPU limit holds
+// healthIn is what DaemonHealth is made from: the pause's text ("" for none), the needs, and in name order the agents a busy machine holds
 // and the waiting agents' status reasons.
 type healthIn struct {
 	paused  string
@@ -147,7 +147,7 @@ type healthIn struct {
 	waiting []string
 }
 
-// healthOf is DaemonHealth: held for the first cause that holds work back, else ok. A CPU limit holds only while it holds a start, and
+// healthOf is DaemonHealth: held for the first cause that holds work back, else ok. A busy machine holds only while it holds a start, and
 // its line counts the agents it holds on the first one's machine.
 func healthOf(in healthIn) Health {
 	switch {

@@ -11,7 +11,7 @@ import (
 	"github.com/handline/handline/go/kit/hold"
 )
 
-// PassFor is how long a force start lets an agent past its machine's CPU limit: long enough for the start it asked for.
+// PassFor is how long a force start lets an agent past its busy machine: long enough for the start it asked for.
 const PassFor = 2 * time.Minute
 
 // Gate is the hold on an agent's next start. Reasons is every reason that holds it now (the pause, no device On, its machine), read again
@@ -31,7 +31,7 @@ func (g *Gate) now() time.Time {
 	return time.Now()
 }
 
-// Held is every reason a new start for agent must wait, none when it may go: a nil gate holds nothing. A machine at its CPU limit is left
+// Held is every reason a new start for agent must wait, none when it may go: a nil gate holds nothing. A busy machine is left
 // out while a force start's pass lasts.
 func (g *Gate) Held(agent string) hold.List {
 	if g == nil || g.Reasons == nil {
@@ -44,7 +44,7 @@ func (g *Gate) Held(agent string) hold.List {
 	return list
 }
 
-// Passed is whether a force start lets agent past its machine's CPU limit now.
+// Passed is whether a force start lets agent past its busy machine now.
 func (g *Gate) Passed(agent string) bool {
 	if g == nil {
 		return false
@@ -55,7 +55,7 @@ func (g *Gate) Passed(agent string) bool {
 	return ok && g.now().Before(until)
 }
 
-// Pass lets agent's next start past its machine's CPU limit (a person's force start).
+// Pass lets agent's next start past its busy machine (a person's force start).
 func (g *Gate) Pass(agent string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

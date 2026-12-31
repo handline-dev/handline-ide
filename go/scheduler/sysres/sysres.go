@@ -14,7 +14,12 @@ type Machine struct {
 	Load1                      float64
 	Cores                      int
 	DiskFree, DiskTotal        int64
+	// Pressure is how macOS judges the memory: 1 normal, PressureWarning, 4 critical; 0 elsewhere.
+	Pressure int
 }
+
+// PressureWarning is the lowest Pressure at which the machine is short of memory.
+const PressureWarning = 2
 
 // Read measures this machine's RAM and load once; its cores are counted even when the rest cannot be read.
 func Read() (Machine, error) {

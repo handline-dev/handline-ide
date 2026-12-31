@@ -29,9 +29,9 @@ const (
 	NotLoggedIn Kind = "not_logged_in"
 	// NoAccount: logged in there, but on no account the agent may start on now (paused, another person's, its workspace's rule).
 	NoAccount Kind = "no_account"
-	// CPULimit: its device is at its CPU limit; a person's force start passes this one.
+	// CPULimit: its device is busy, at its CPU limit or under memory pressure; a person's force start passes this one.
 	CPULimit Kind = "cpu_limit"
-	// DevicesBusy: every device that would take the task is at its CPU limit; a person's force start passes this one.
+	// DevicesBusy: every device that would take the task is busy, as CPULimit says it; a person's force start passes this one.
 	DevicesBusy Kind = "devices_busy"
 	// DevicesPicked: every device of the person's takes their tasks only when picked, and none is shared with them.
 	DevicesPicked Kind = "devices_picked"
@@ -127,7 +127,7 @@ func (r Reason) HoldsAll() bool { return r.OnMachine() }
 // IsPause is whether r is the founder's pause.
 func (r Reason) IsPause() bool { return r.Kind == Paused }
 
-// IsBusy is whether r is a CPU limit, of one device or of every one that would take the task.
+// IsBusy is whether r is a busy wait, of one device or of every one that would take the task.
 func (r Reason) IsBusy() bool { return r.Kind == CPULimit || r.Kind == DevicesBusy }
 
 // List is every reason that holds an agent now, in the order of the kinds above.

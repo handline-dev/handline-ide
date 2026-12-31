@@ -24,7 +24,7 @@ const (
 )
 
 // candidate is a device on the list, with what stops it taking the task now: blocked for what a person fixes (it is offline, lacks the CLI
-// or the copy), loggedOut for a login, full for its CPU limit, which passes by itself.
+// or the copy), loggedOut for a login, full for being busy, which passes by itself.
 type candidate struct {
 	node                              string
 	step, sessions                    int

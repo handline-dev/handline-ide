@@ -45,7 +45,7 @@ main computer.
    or a browser joins too.
 2. **Shared or not** is the one thing a device's person sets about whose work it takes (Shared, below). A machine has no
    On or Off: what stops a start on it is that it is offline, on a Handline too old or too new, without the login or CLI,
-   out of usage, or at its CPU limit. The main computer's own sessions are taken back only when its device is revoked, its
+   out of usage, or busy. The main computer's own sessions are taken back only when its device is revoked, its
    person leaves the team, or a person moves its workspace off it while it is offline (section 3).
 3. **Starts held:** the daemon alone decides whether work can start anywhere and says why not in one place,
    `daemon.status` `starts_held`: `hold` while new work is paused (`daemon.pause`, the owner's). A waiting agent's status
@@ -55,7 +55,7 @@ main computer.
    newest heartbeat, the main computer's own as any other's; `devices.list` keeps only what was paired. `blockers` is the answer
    placement gives each agent whose workspace is there, one row a reason with the agents it stops: no login of their
    vendor, their CLI not installed, a Handline too old (or too new) for the main computer's, none of their accounts able to start, the
-   CPU limit, a move under way; and commits not copied to the main computer yet. A row that stops every agent of the team says so (`all`).
+   CPU limit or memory pressure, a move under way; and commits not copied to the main computer yet. A row that stops every agent of the team says so (`all`).
 5. **Accounts:** a runner uses the accounts logged in on it; the main computer's logins are never copied. An account
    logged in on two devices is one account, and its sessions on both count. A Claude login is known by its email; a Codex
    login's is not read, so the app logs each account in to a folder of its own there, and one made on the machine by hand
@@ -106,6 +106,8 @@ main computer.
    a device with none set, set by its person (the `cpu_limit_pct` setting; an agent's change takes the founder's OK). Nothing
    new starts on a machine at or over it (section 7). A device that is not shared also says where it comes for its own
    person's tasks (the `own_tasks` setting, section 7).
+   A Mac also takes nothing new while macOS says its memory is under pressure (the warning or critical level of
+   `kern.memorystatus_vm_pressure_level`, the yellow or red graph in Activity Monitor). There is no setting for it.
 
 ## 2. Agents and sessions
 
@@ -218,8 +220,8 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   Another person's device that is not shared is never on the list, the workspace's machine included, and neither is a
   device that is not shared and set to `picked`. A shared device's `own_tasks` counts for nothing. Within a step, one
   holding the workspace goes first, then the least busy; a device can start it while it is online, has the CLI and their
-  account's login, holds the workspace or can get a copy, and is under its CPU limit. When none can, the task waits and
-  keeps no device, and the first that can takes it: `devices_busy` when one is stopped only by its CPU limit (a person's
+  account's login, holds the workspace or can get a copy, and is not busy. When none can, the task waits and
+  keeps no device, and the first that can takes it: `devices_busy` when one is stopped only by being busy (a person's
   message or force start passes it), `devices_picked` when their devices take tasks only when picked,
   `devices_closed` when no device is open to them, else the reason of the first on the list, naming it (a login there
   clears "no login there": the start gate reads the reported logins each time). The workspace's own machine, taken at the
@@ -232,11 +234,12 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   folder that has no remote cannot be copied, so such a machine is not picked. An agent's project (`DiskOf`, the worktree pool's repo)
   is the machine and folder of its open task, else its workspace's.
 - **When it waits:** while that machine is Off, offline (no link), or lacks what the agent needs (none of its accounts
-  logged in there, its vendor's CLI not installed), the start waits and the agent's status names the machine. At or over
-  its CPU limit it waits too, but only while an agent on that machine is mid-turn or a start was just picked for it, and a
+  logged in there, its vendor's CLI not installed), the start waits and the agent's status names the machine. While it is
+  busy (at or over its CPU limit, or a Mac under memory pressure) it waits too, but only while an agent on that machine is mid-turn or a start was just picked for it, and a
   person's force start or message passes that hold. A turn for a session already open is never held. CPU busy is every process's CPU over the machine's cores (`procload`), from
   the main computer's own sampler and each runner's heartbeat; a session picked for a machine whose terminal is not open yet
-  counts as using what its open sessions use on average. Running work is never stopped.
+  counts as using what its open sessions use on average. The memory
+  pressure level (`sysres`) comes the same way; a runner too old to send it, and a Linux machine, hold nothing by it. Running work is never stopped.
 - An agent's own tools (MCP servers, build tools) are never checked per device: a session gets the shared MCP config as
   it is, and a server whose program is missing there does not start. `hl browser` and `hl sim` ship with Handline, and
   Handline installs its own skills into the shared skills folder every account sees, which runners receive.

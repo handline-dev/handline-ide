@@ -274,7 +274,7 @@ export type DaemonKeepAwake = {
   since?: Timestamp;
 };
 
-/** The machine's state in one line. held, the first that applies: the founder's pause (daemon.pause); a machine's CPU limit holding an agent's start now (status reason load), with the count of the agents it holds there in text; any needs_you item; any agent whose status reason is full or wall, with the count in text. ok when nothing holds. status.changed is told within 10 s of a change of level or text. */
+/** The machine's state in one line. held, the first that applies: the founder's pause (daemon.pause); a busy machine holding an agent's start now (status reason load), with the count of the agents it holds there in text; any needs_you item; any agent whose status reason is full or wall, with the count in text. ok when nothing holds. status.changed is told within 10 s of a change of level or text. */
 export type DaemonHealth = {
   /** held: something holds new work back now. ok: nothing does. A client with no connection shows down itself; the daemon never says it. */
   level: "ok" | "held";
@@ -282,9 +282,9 @@ export type DaemonHealth = {
   text: string;
   /** When this level began; started_at when it has not changed since the start. */
   since: Timestamp;
-  /** What holds, for held: pause, the founder's pause; machine, a machine's CPU limit holds a start (machine names it); need, a needs_you item; account, agents wait for an account. Absent for ok and on a daemon that does not serve it. */
+  /** What holds, for held: pause, the founder's pause; machine, a busy machine holds a start (machine names it); need, a needs_you item; account, agents wait for an account. Absent for ok and on a daemon that does not serve it. */
   kind?: "pause" | "machine" | "need" | "account";
-  /** For kind machine: the node id of the machine whose CPU limit holds the start. For kind need: the node id of the machine the need is on (a low disk, or slowness). */
+  /** For kind machine: the node id of the busy machine that holds the start. For kind need: the node id of the machine the need is on (a low disk, or slowness). */
   machine?: NodeRef;
   /** For kinds machine and account: how many agents that hold keeps back now. Absent otherwise. */
   count?: number;

@@ -416,7 +416,7 @@
           "load",
           "moving"
          ],
-         "description": "What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; version, it runs another Handline version than the master; copy, commits made there are only on that machine until it can be copied from (it is offline, on the relay, or held on cellular data or Low Data Mode); account, none of the accounts they may use can start there; load, it is at its CPU limit; moving, their workspace is moving to another machine."
+         "description": "What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; version, it runs another Handline version than the master; copy, commits made there are only on that machine until it can be copied from (it is offline, on the relay, or held on cellular data or Low Data Mode); account, none of the accounts they may use can start there; load, it is at its CPU limit or under memory pressure; moving, their workspace is moving to another machine."
         },
         "text": {
          "type": "string",
@@ -3074,7 +3074,7 @@
      "required": false,
      "schema": {
       "type": "object",
-      "description": "cores, cpu_pct and agents_cpu_pct (what every process and its sessions' process trees use, in percent of the whole machine), ram_total, ram_free and agents_rss (what its sessions' process trees use), as the runner read them. cpu_pct and agents_cpu_pct are absent when the runner has no reading yet."
+      "description": "cores, cpu_pct and agents_cpu_pct (what every process and its sessions' process trees use, in percent of the whole machine), ram_total, ram_free and agents_rss (what its sessions' process trees use), and mem_pressure (macOS's memory pressure level: 1 normal, 2 warning, 4 critical; absent off macOS), as the runner read them. cpu_pct and agents_cpu_pct are absent when the runner has no reading yet."
      }
     },
     {

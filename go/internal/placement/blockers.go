@@ -35,7 +35,7 @@ type Blocker struct {
 // The kinds of Blocker besides nodes' own.
 const (
 	BlockCLI    = "cli"
-	BlockLoad   = "load"   // its CPU limit, which passes by itself
+	BlockLoad   = "load"   // busy (its CPU limit or memory pressure), which passes by itself
 	BlockMoving = "moving" // the agents' workspace is moving, which ends by itself
 	BlockCopy   = "copy"   // commits made there the main computer does not hold yet: no start is stopped, the work is only there
 )
@@ -53,7 +53,7 @@ func (p *Placer) Blockers(node string, team []string) []Blocker {
 		return rows.list
 	}
 	open := p.withSession()
-	var held map[string]bool // by agent, whose start the CPU limit holds now
+	var held map[string]bool // by agent, whose start the busy machine holds now
 	p.mu.Lock()
 	full := ""
 	if p.Reg.State(node).Up {
@@ -134,12 +134,12 @@ func (p *Placer) uncopied(node string) string {
 	return ""
 }
 
-// loadHeld is the agents whose start the CPU limit holds now, by key: those whose served status says so, which the status bar counts.
+// loadHeld is the agents whose start a busy machine holds now, by key: those whose served status says so, which the status bar counts.
 func (p *Placer) loadHeld() map[string]bool {
 	out := map[string]bool{}
 	statuses, err := teams.AgentStatuses(p.DB)
 	if err != nil {
-		p.log("placement: which agents the CPU limit holds could not be read: %v", err)
+		p.log("placement: which agents a busy machine holds could not be read: %v", err)
 	}
 	for agent, st := range statuses {
 		if st.Reason == status.Load || st.Reason == status.DevicesBusy {
