@@ -30,6 +30,7 @@ import { viewAfterLater } from '#src/later-view.ts';
 import { APP_WRITES, RpcError, SETTINGS, type WriteKind } from '@handline/client';
 import { officeVersion } from '#src/office-version.ts';
 import { keyOf, qk } from '#src/reads.ts';
+import { peopleWrites } from '#src/people-writes.ts';
 import { placeWrites } from '#src/place-writes.ts';
 import { rowWrites } from '#src/row-writes.ts';
 import { runWrites } from '#src/run-writes.ts';
@@ -317,6 +318,7 @@ export const patches: Record<string, Patch> = {
   ...runWrites,
   ...placeWrites,
   ...deviceWrites,
+  ...peopleWrites,
   ...rowWrites,
   ...groupWrites,
   ...tasks,
