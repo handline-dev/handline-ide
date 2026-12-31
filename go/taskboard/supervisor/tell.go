@@ -62,6 +62,9 @@ func requestIDs(rs []*db.Request) []int64 {
 // delivered before the send (it closes withdraw/replace's race) and put back as owed when the send fails. aheadOf is the open head the
 // batch is queued behind; parked says so, else it is a "send now" request jumping that head.
 func (e *Env) tellBatch(q db.Q, agent string, batch []*db.Request, depth int, aheadOf *db.Request, parked bool) bool {
+	lock := e.sendLock(agent)
+	lock.Lock()
+	defer lock.Unlock()
 	var live []*db.Request
 	for _, r := range batch {
 		if must(db.MarkDelivered(q, r.ID)) { // else retired in the gap since it was listed
@@ -80,7 +83,7 @@ func (e *Env) tellBatch(q db.Q, agent string, batch []*db.Request, depth int, ah
 	}
 	text = e.arrivalLine(q, agent, text, batchOps(live)...)
 	// Held behind a running turn: a task batch does not interrupt it. The ledger holds the operation, so a retry writes nothing.
-	state, _ := e.sendOnce(q, agent, requestOp(requestIDs(live)...), text, delivery.Queue)
+	state, _ := e.sendOnceLocked(q, agent, requestOp(requestIDs(live)...), text, delivery.Queue)
 	if state == NotSent {
 		for _, r := range live {
 			check(db.ClearDelivered(q, r.ID))

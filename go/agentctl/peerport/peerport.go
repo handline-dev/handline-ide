@@ -192,7 +192,7 @@ func (p *Port) deliver(ctx context.Context, agent string, j job) {
 		}
 		return
 	}
-	p.failed(agent, j.op, res.Why, res.Kind != peerinbox.NoSocket && (!j.typed || res.Attempts > 0))
+	p.failed(agent, j.op, res.Why, res.Written)
 }
 
 func (p *Port) failed(agent, op, why string, written bool) {

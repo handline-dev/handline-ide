@@ -105,6 +105,10 @@ func (e *Env) sendOnce(q db.Q, agent, op, text string, d delivery.Delivery) (Sen
 	lock := e.sendLock(agent)
 	lock.Lock()
 	defer lock.Unlock()
+	return e.sendOnceLocked(q, agent, op, text, d)
+}
+
+func (e *Env) sendOnceLocked(q db.Q, agent, op, text string, d delivery.Delivery) (SendState, string) {
 	key := ledgerKey(agent, op)
 	if v := must(db.Cursor(q, key)); v != 0 {
 		return SendStateFromCursor(v), ""
@@ -305,17 +309,30 @@ func actedOn(q db.Q, op string) bool {
 	return len(rids) > 0
 }
 
-// SessionNotDelivered is what a terminal agent's peer inbox calls when a message is not in its transcript after the resend (written: it
-// was written at least once; else nothing was, the session having no inbox to write to). Like a message lost with its session it is
-// unknown and not written again (the sender is told), and the agent needs a person: the event is the IDE's cue. Nothing is typed at its
-// terminal. The ledger, the event and the sender's note are one transaction; the telling follows the commit.
+// SessionNotDelivered settles a failed send. A request known not to have been written is owed again; a possibly written message remains
+// unknown and is not sent twice. Its ledger, event and sender's note are recorded together.
 func (e *Env) SessionNotDelivered(agent, op, why string, written bool) (err error) {
 	defer Catch(&err)
+	var rids []int64
+	if !written {
+		lock := e.sendLock(agent)
+		lock.Lock()
+		rids = ridsOfOp(op)
+		lock.Unlock() // wait until the send's records have been written
+	}
 	tx := must(e.DB.Begin())
 	defer tx.Rollback()
 	key := ledgerKey(agent, op)
 	if must(db.Cursor(tx, key)) != sendWritten { // not a message that was out and unconfirmed: nothing to settle
 		return nil
+	}
+	if !written && len(rids) != 0 {
+		check(db.ClearCursor(tx, key))
+		for _, rid := range rids {
+			e.oweAgain(tx, agent, rid)
+			check(db.ForgetToldAhead(tx, agent, rid))
+		}
+		return tx.Commit()
 	}
 	check(moveLedger(tx, key, sendWritten, sendUnknown))
 	must(db.AddEvent(tx, agent, "needs_you", db.KV{K: "reason", V: "a message was not delivered: " + why}, db.KV{K: "op", V: op}))
@@ -365,6 +382,14 @@ func (e *Env) tellStructured(q db.Q, row *db.Request, d delivery.Delivery) (what
 	if why := e.handingOff(q, agent, requestOp(rid)); why != "" {
 		return "queued - " + why, nil
 	}
+	lock := e.sendLock(agent)
+	lock.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			lock.Unlock()
+		}
+	}()
 	if !must(db.MarkDelivered(q, rid)) {
 		return "withdrawn first", nil
 	}
@@ -384,7 +409,7 @@ func (e *Env) tellStructured(q db.Q, row *db.Request, d delivery.Delivery) (what
 		}
 	}
 	text = e.arrivalLine(q, agent, text, requestOp(rid))
-	state, why := e.sendOnce(q, agent, requestOp(rid), text, d)
+	state, why := e.sendOnceLocked(q, agent, requestOp(rid), text, d)
 	switch state {
 	case NotSent:
 		check(db.ClearDelivered(q, rid))
@@ -401,6 +426,8 @@ func (e *Env) tellStructured(q db.Q, row *db.Request, d delivery.Delivery) (what
 	must(db.AddEvent(q, agent, "notified", db.KV{K: "request_id", V: rid}, db.KV{K: "more_waiting", V: 0}))
 	if state == Confirmed {
 		check(db.MarkLanded(q, rid))
+		lock.Unlock()
+		locked = false
 		e.FinishSay(q, row) // a say that was only written can still be taken back, with its confirm
 	}
 	e.log("  %s: told about request %d at once", agent, rid)

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/handline/handline/go/agentctl/delivery"
 )
 
 // Kind is how a delivery ended.
@@ -37,6 +39,7 @@ type Result struct {
 	Why      string
 	ID       string
 	Attempts int
+	Written  bool // a write was made or may have been partly made
 	// Await, set on Queued, waits up to QueuedWait for the transcript to show the message and says whether it did.
 	Await func(ctx context.Context) bool
 }
@@ -239,7 +242,11 @@ func (s *Sender) Deliver(ctx context.Context, sess Session, text string, from Fr
 			return res
 		}
 		res.Attempts++
-		if err := s.write(sess, body); err != nil {
+		err := s.write(sess, body)
+		if err == nil || errors.Is(err, errWrite) {
+			res.Written = true
+		}
+		if err != nil {
 			res.Why = err.Error()
 			switch {
 			case err == errDial:
@@ -501,9 +508,11 @@ func (s *Sender) Type(ctx context.Context, sess Session, text string, typeIn fun
 	tr := newTail(sess)
 	res := Result{Attempts: 1}
 	if err := typeIn(text); err != nil {
+		res.Written = !errors.Is(err, delivery.ErrNotWritten)
 		res.Kind, res.Why, res.Attempts = NotDelivered, err.Error(), 0
 		return res
 	}
+	res.Written = true
 	match := typedRecord(text, endsWith) // only records after the typing are read, so one that ends with it is it
 	seen, queued, err := s.wait(ctx, tr, match)
 	switch {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/agent/codex"
+	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/inputhold"
@@ -64,27 +65,27 @@ func (p *Parts) pasteIn(agent, text string) error {
 func (p *Parts) typeMessage(agent, text string, paste, requireEmpty bool) error {
 	hold := lock.TakeTerminal(p.home, agent)
 	if hold == nil {
-		return errors.New(sessionrpc.TypingElsewhere)
+		return delivery.BeforeWrite(errors.New(sessionrpc.TypingElsewhere))
 	}
 	defer hold.Release()
 	if why := p.typeable(agent); why != "" {
-		return errors.New(why)
+		return delivery.BeforeWrite(errors.New(why))
 	}
 	handle, err := db.Terminal(p.db, agent)
 	if err != nil {
-		return err
+		return delivery.BeforeWrite(err)
 	}
 	if requireEmpty {
 		store := inputhold.Store{DB: p.db}
 		holders, err := store.View(agent)
 		if err != nil {
-			return err
+			return delivery.BeforeWrite(err)
 		}
 		if holders[0]["kind"] != "daemon" {
-			return errors.New("its terminal input is held")
+			return delivery.BeforeWrite(errors.New("its terminal input is held"))
 		}
 		if draft, known := p.LC.term.ComposerOnScreen(handle); !known || draft != "" {
-			return errors.New("its composer is not confirmed empty")
+			return delivery.BeforeWrite(errors.New("its composer is not confirmed empty"))
 		}
 	}
 	var ok bool

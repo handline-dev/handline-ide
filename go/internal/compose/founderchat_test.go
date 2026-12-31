@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,9 +11,11 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/agent/codex"
+	"github.com/handline/handline/go/agentctl/delivery"
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/lock"
 )
 
 // The founder's words are typed even while a person or device holds the input (the founder's own app takes it with a click), but never at
@@ -29,6 +32,15 @@ func TestTheFoundersWordsAreTypedAtAHeldTerminalButNotAtAShell(t *testing.T) {
 	tr.Hook("alice", "Stop", map[string]any{}, time.Now().Unix())
 	if why := p.typeable("alice"); why != "" {
 		t.Fatalf("an idle session: %q", why)
+	}
+	held := lock.TakeTerminal(p.home, "alice")
+	if held == nil {
+		t.Fatal("could not hold terminal")
+	}
+	err := p.typeIn("alice", "Carry on")
+	held.Release()
+	if !errors.Is(err, delivery.ErrNotWritten) || len(ft.sent) != 0 {
+		t.Fatalf("terminal lock refusal: %v, %v", err, ft.sent)
 	}
 	now := time.Now().Unix()
 	p.db.Exec("INSERT INTO input_holders(agent, kind, name, since, last_typed) VALUES('alice', 'person', 'phone', ?, ?)", now, now)

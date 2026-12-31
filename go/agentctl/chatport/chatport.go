@@ -606,7 +606,8 @@ func (p *Port) release(a string) {
 	p.mu.Unlock()
 	for _, h := range next {
 		if _, err := p.Send(a, h.op, h.text, delivery.Now); err != nil {
-			p.failed(a, h.op, err.Error(), false)
+			const written = false
+			go p.failed(a, h.op, err.Error(), written)
 		}
 	}
 }

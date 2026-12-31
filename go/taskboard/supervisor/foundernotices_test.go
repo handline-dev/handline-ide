@@ -31,6 +31,12 @@ func TestAFoundersLostMessageIsKeptAsAWarningAndSaysNothing(t *testing.T) {
 		r.must(r.SessionNotDelivered(r.k(("bob")), op, "no inbox", written))
 		raw, ok, err := db.Meta(r.DB, fmt.Sprintf("%s%d", db.LostMessagePrefix, rid))
 		r.must(err)
+		if !written {
+			if ok {
+				t.Fatalf("unwritten message warned: %q", raw)
+			}
+			continue
+		}
 		var u db.Undelivered
 		if !ok || json.Unmarshal([]byte(raw), &u) != nil || u.Agent != r.k((r.k("bob"))) || u.At == 0 ||
 			strings.HasPrefix(u.Why, "was not written") == written {

@@ -2,6 +2,7 @@ package chatport
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,6 +47,52 @@ func (e *events) has(f func() bool) bool {
 }
 
 func setup(t *testing.T) (*Port, *events, string) { return setupAsking(t, nil) }
+
+func TestFailedSendDoesNotWaitForHeldFailureCallback(t *testing.T) {
+	entered := make(chan string, 1)
+	release := make(chan struct{})
+	p := &Port{
+		Chat:   func(string) agent.Chat { return claudecode.Driver{} },
+		Socket: func(string) string { return "socket" },
+		Write:  func(string, []byte) error { return errors.New("offline") },
+		OnFailed: func(_, op, _ string, _ bool) {
+			entered <- op
+			<-release
+		},
+	}
+	p.mu.Lock()
+	s := p.state("a")
+	s.watching = true
+	s.active["previous"] = true
+	p.mu.Unlock()
+	if _, err := p.Send("a", "held", "waiting", delivery.Queue); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	delete(s.active, "previous")
+	p.mu.Unlock()
+	returned := make(chan error, 1)
+	go func() { _, err := p.Send("a", "now", "message", delivery.Now); returned <- err }()
+	select {
+	case err := <-returned:
+		if err == nil {
+			t.Fatal("write succeeded")
+		}
+	case <-time.After(time.Second):
+		close(release)
+		t.Fatal("Send waited on the held callback")
+	}
+	select {
+	case op := <-entered:
+		if op != "held" {
+			t.Fatalf("failed operation %q", op)
+		}
+	case <-time.After(time.Second):
+		close(release)
+		t.Fatal("held failure was not reported")
+	}
+	close(release)
+}
 
 // setupAsking starts a holder over the fake CLI and a port reading it, with ask answering its tool asks.
 func setupAsking(t *testing.T, ask func(context.Context, string, agent.Event) (agent.AskAnswer, bool)) (*Port, *events, string) {

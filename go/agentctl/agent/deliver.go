@@ -56,7 +56,8 @@ type DeliverEnv struct {
 	Where func(agent string) (Place, error)
 	// From names who wrote the message op to agent; "" is the daemon.
 	From func(agent, op string) string
-	// OnDelivered is called once the session shows op; OnFailed when it did not (written says whether the message was written at all).
+	// OnDelivered is called once the session shows op; OnFailed when it did not (written says whether it may have been written).
+	// OnFailed is never called on the goroutine executing Send.
 	OnDelivered func(agent, op string)
 	OnFailed    func(agent, op, why string, written bool)
 	// Typed says op is typed into the agent's terminal instead. Typeable is "" when it may be now, else why not; TypeIn types text

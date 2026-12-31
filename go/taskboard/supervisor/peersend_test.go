@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -14,21 +15,25 @@ import (
 	"github.com/handline/handline/go/agentctl/peerport"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/lock"
 )
 
 // fakeInbox is the peer inbox: it keeps what it was given and answers outcome.
 type fakeInbox struct {
-	mu      sync.Mutex
-	texts   []string
-	ids     []string // the message id each Deliver was given, as it begins
-	outcome peerinbox.Result
-	gate    chan struct{} // when set, a Deliver waits for it to close
-	entered int
+	mu       sync.Mutex
+	texts    []string
+	ids      []string // the message id each Deliver was given, as it begins
+	outcome  peerinbox.Result
+	gate     chan struct{} // when set, a Deliver waits for it to close
+	entered  int
+	sessions []int
+	accepted []string
 }
 
-func (f *fakeInbox) Deliver(_ context.Context, _ peerinbox.Session, text string, _ peerinbox.From, id string) peerinbox.Result {
+func (f *fakeInbox) Deliver(_ context.Context, session peerinbox.Session, text string, _ peerinbox.From, id string) peerinbox.Result {
 	f.mu.Lock()
 	f.entered++
+	f.sessions = append(f.sessions, session.PID)
 	f.ids = append(f.ids, id)
 	f.mu.Unlock()
 	if f.gate != nil {
@@ -37,6 +42,9 @@ func (f *fakeInbox) Deliver(_ context.Context, _ peerinbox.Session, text string,
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.texts = append(f.texts, text)
+	if f.outcome.Kind == peerinbox.Delivered {
+		f.accepted = append(f.accepted, text)
+	}
 	return f.outcome
 }
 
@@ -44,16 +52,20 @@ func (*fakeInbox) Watch(context.Context, peerinbox.Session, string, time.Time) (
 	return false, false
 }
 
-func (f *fakeInbox) Type(_ context.Context, _ peerinbox.Session, text string, typeIn func(string) error) peerinbox.Result {
+func (f *fakeInbox) Type(_ context.Context, session peerinbox.Session, text string, typeIn func(string) error) peerinbox.Result {
 	f.mu.Lock()
 	f.entered++
+	f.sessions = append(f.sessions, session.PID)
 	f.mu.Unlock()
 	if err := typeIn(text); err != nil {
-		return peerinbox.Result{Kind: peerinbox.NotDelivered, Why: err.Error()}
+		return peerinbox.Result{Kind: peerinbox.NotDelivered, Why: err.Error(), Written: !errors.Is(err, delivery.ErrNotWritten)}
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.texts = append(f.texts, "typed: "+text)
+	if f.outcome.Kind == peerinbox.Delivered {
+		f.accepted = append(f.accepted, text)
+	}
 	return f.outcome
 }
 
@@ -146,6 +158,76 @@ func TestATerminalAgentIsToldThroughItsInboxAndTheTranscriptLandsIt(t *testing.T
 	}
 }
 
+func TestRefusedMessageIsOwedToTheNextSession(t *testing.T) {
+	for _, founder := range []bool{false, true} {
+		t.Run(map[bool]string{false: "agent", true: "founder"}[founder], func(t *testing.T) {
+			r, inbox := peerRig(t, peerinbox.Result{Kind: peerinbox.NotDelivered, Why: "busy"})
+			port := r.Agents.(*peerport.Port)
+			var session atomic.Int32
+			session.Store(7)
+			port.Find = func(string) (peerinbox.Session, error) { return peerinbox.Session{PID: int(session.Load())}, nil }
+			requester := r.k("alice")
+			var terminal *lock.Hold
+			if founder {
+				requester = r.k("human")
+				port.Typed = func(string, string) bool { return true }
+				port.Typeable = func(string) string { return "" }
+				terminal = lock.TakeTerminal(r.home, r.k("bob"))
+				if terminal == nil {
+					t.Fatal("could not hold the terminal")
+				}
+				defer terminal.Release()
+				port.TypeIn = func(agent, _ string) error {
+					held := lock.TakeTerminal(r.home, agent)
+					if held == nil {
+						return delivery.BeforeWrite(errors.New("busy"))
+					}
+					held.Release()
+					return nil
+				}
+			}
+			rid := r.ask(requester, r.k("bob"), "retry me", "say")
+			_, err := r.TellNow(r.DB, rid)
+			r.must(err)
+			eventually(t, func() bool {
+				row, _ := db.GetRequest(r.DB, rid)
+				return inbox.enteredCount() == 1 && !row.DeliveredAt.Valid && !row.TypedAt.Valid
+			})
+			inbox.mu.Lock()
+			inbox.outcome = peerinbox.Result{Kind: peerinbox.Delivered, Written: true}
+			inbox.mu.Unlock()
+			if terminal != nil {
+				terminal.Release()
+			}
+			session.Store(8)
+			r.must(db.SetTerminal(r.DB, r.k("bob"), "%new", "/w/bob"))
+			_, err = r.TellNow(r.DB, rid)
+			r.must(err)
+			eventually(t, func() bool { row, _ := db.GetRequest(r.DB, rid); return row.LandedAt.Valid })
+			_, _ = r.TellNow(r.DB, rid)
+			if inbox.enteredCount() != 2 {
+				t.Fatalf("attempts: %d", inbox.enteredCount())
+			}
+			inbox.mu.Lock()
+			defer inbox.mu.Unlock()
+			if len(inbox.sessions) != 2 || inbox.sessions[0] != 7 || inbox.sessions[1] != 8 || len(inbox.accepted) != 1 {
+				t.Fatalf("sessions %v; accepted %v", inbox.sessions, inbox.accepted)
+			}
+		})
+	}
+}
+
+func TestUndeliveredSweepTriesARefusedMessageOnce(t *testing.T) {
+	r, inbox := peerRig(t, peerinbox.Result{Kind: peerinbox.NotDelivered, Why: "busy"})
+	r.ask(r.k("alice"), r.k("bob"), "retry later", "say")
+	r.must(r.TellUndelivered(r.DB, r.k("bob")))
+	eventually(t, func() bool { return inbox.enteredCount() == 1 })
+	time.Sleep(100 * time.Millisecond)
+	if inbox.enteredCount() != 1 {
+		t.Fatalf("one sweep made %d attempts", inbox.enteredCount())
+	}
+}
+
 func TestATaskQueuedForATerminalAgentGoesThroughTheInboxOnce(t *testing.T) {
 	r, in := peerRig(t, peerinbox.Result{Kind: peerinbox.Delivered})
 	rid := r.ask(r.k("human"), r.k(("bob")), "ship it", "task")
@@ -161,7 +243,7 @@ func TestATaskQueuedForATerminalAgentGoesThroughTheInboxOnce(t *testing.T) {
 }
 
 func TestAMessageTheTranscriptNeverShowsNeedsAPersonAndIsNotWrittenAgain(t *testing.T) {
-	r, in := peerRig(t, peerinbox.Result{Kind: peerinbox.NotDelivered, Why: "not in the receiver's transcript", Attempts: 2})
+	r, in := peerRig(t, peerinbox.Result{Kind: peerinbox.NotDelivered, Why: "not in the receiver's transcript", Attempts: 2, Written: true})
 	rid := r.ask(r.k("alice"), r.k(("bob")), "psst", "say")
 	if _, err := r.TellNow(r.DB, rid); err != nil {
 		t.Fatal(err)
@@ -215,6 +297,21 @@ func TestAMessageNeverWrittenSaysSoAndOneWrittenAndUnseenSaysItMayHaveBeenRead(t
 		eventually(t, func() bool { return in.enteredCount() == 1 })
 		r.must(r.SessionNotDelivered(r.k("bob"), op, "no inbox", written))
 		var n int
+		if !written {
+			row, err := db.GetRequest(r.DB, rid)
+			r.must(err)
+			if row.DeliveredAt.Valid || row.TypedAt.Valid {
+				t.Fatalf("not owed again: %+v", row)
+			}
+			if cursor, _ := db.Cursor(r.DB, ledgerKey(r.k("bob"), op)); cursor != 0 {
+				t.Fatalf("ledger: %d", cursor)
+			}
+			r.must(r.row("SELECT count(*) FROM events WHERE agent = 'bob' AND kind = 'needs_you'").Scan(&n))
+			if n != 0 {
+				t.Fatalf("needs-you events: %d", n)
+			}
+			continue
+		}
 		pattern := "%was not written to its session (no inbox): it was not read. It is not sent again; send it again.%"
 		if written {
 			pattern = "%transcript never showed it (no inbox): it may or may not have been read. It is not sent again; ask " + addr.Ref(r.k("bob")) + " whether it saw it%"

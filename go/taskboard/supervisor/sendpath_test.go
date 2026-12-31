@@ -83,6 +83,51 @@ func TestTellNowWritesOnceToAStructuredSession(t *testing.T) {
 	}
 }
 
+func TestRefusedWriteWaitsForTellingRecords(t *testing.T) {
+	for _, transaction := range []bool{false, true} {
+		t.Run(map[bool]string{false: "database", true: "transaction"}[transaction], func(t *testing.T) {
+			r, agents := structuredRig(t)
+			rid := r.ask(r.k("alice"), r.k("bob"), "retry me", "say")
+			finished := make(chan error, 1)
+			started := make(chan struct{})
+			agents.onSend = func() {
+				go func() {
+					close(started)
+					const written = false
+					finished <- r.SessionNotDelivered(r.k("bob"), requestOp(rid), "busy", written)
+				}()
+				<-started
+				time.Sleep(50 * time.Millisecond)
+			}
+			var query db.Q = r.DB
+			if transaction {
+				tx, err := r.DB.Begin()
+				r.must(err)
+				query = tx
+				defer func() { _ = tx.Rollback() }()
+			}
+			_, err := r.TellNow(query, rid)
+			r.must(err)
+			if transaction {
+				r.must(query.(interface{ Commit() error }).Commit())
+			}
+			select {
+			case err := <-finished:
+				r.must(err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("refusal did not settle")
+			}
+			row, err := db.GetRequest(r.DB, rid)
+			r.must(err)
+			cursor, err := db.Cursor(r.DB, ledgerKey(r.k("bob"), requestOp(rid)))
+			r.must(err)
+			if row.DeliveredAt.Valid || row.TypedAt.Valid || cursor != 0 {
+				t.Fatalf("request %+v, ledger %d", row, cursor)
+			}
+		})
+	}
+}
+
 func TestSendOnceNeverWritesAnOperationTwice(t *testing.T) {
 	r, fa := structuredRig(t)
 	for i := 0; i < 3; i++ {

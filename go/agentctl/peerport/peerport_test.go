@@ -80,7 +80,7 @@ func waitFor(t *testing.T, ev *events, n int) []string {
 }
 
 func TestMessagesToOneAgentGoOutInOrderAndEachOutcomeComesBack(t *testing.T) {
-	in, ev := &fakeInbox{outcome: map[string]peerinbox.Result{"two": {Kind: peerinbox.NotDelivered, Why: "not in the receiver's transcript"}}}, &events{}
+	in, ev := &fakeInbox{outcome: map[string]peerinbox.Result{"two": {Kind: peerinbox.NotDelivered, Why: "not in the receiver's transcript", Written: true}}}, &events{}
 	p := rigOf(in, ev)
 	for _, m := range []string{"one", "two", "three"} {
 		rc, err := p.Send("bob", "op-"+m, m, delivery.Now)

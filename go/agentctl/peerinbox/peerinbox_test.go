@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/handline/handline/go/agentctl/delivery"
 )
 
 const (
@@ -272,7 +274,23 @@ func TestNoSocket(t *testing.T) {
 		return nil, errors.New("dial unix /tmp/cc-socks/42.sock: connect: no such file")
 	}
 	res := r.s.Deliver(context.Background(), r.sess, "hello", From{}, "")
-	if res.Kind != NoSocket || res.Attempts != 1 {
+	if res.Kind != NoSocket || res.Attempts != 1 || res.Written {
+		t.Fatalf("result %+v", res)
+	}
+}
+
+func TestDisconnectedAfterFirstWriteIsStillWritten(t *testing.T) {
+	r := newRig(t)
+	var calls int
+	r.s.Dial = func(address string) (net.Conn, error) {
+		calls++
+		if calls > 1 {
+			return nil, errors.New("offline")
+		}
+		return r.dial(address)
+	}
+	res := r.s.Deliver(context.Background(), r.sess, "hello", From{}, "")
+	if res.Kind != NoSocket || !res.Written {
 		t.Fatalf("result %+v", res)
 	}
 }
@@ -572,6 +590,13 @@ func TestAPromptThatCouldNotBeTypedIsNotDelivered(t *testing.T) {
 	res := r.s.Type(context.Background(), r.sess, "hi", func(string) error { return errors.New("a dialog is open on its screen") })
 	if res.Kind != NotDelivered || res.Attempts != 0 || res.Why != "a dialog is open on its screen" {
 		t.Fatalf("%+v", res)
+	}
+	if !res.Written {
+		t.Fatal("an unclassified error may have written input")
+	}
+	res = r.s.Type(context.Background(), r.sess, "hi", func(string) error { return delivery.BeforeWrite(errors.New("busy")) })
+	if res.Written || res.Why != "busy" {
+		t.Fatalf("pre-write refusal: %+v", res)
 	}
 	if res = r.s.Type(context.Background(), r.sess, "hi", func(string) error { return nil }); res.Kind != NotDelivered || res.Attempts != 1 {
 		t.Fatalf("typed and never shown: %+v", res)

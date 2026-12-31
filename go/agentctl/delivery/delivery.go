@@ -4,8 +4,20 @@ package delivery
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 )
+
+// ErrNotWritten marks a refusal made before any input was sent.
+var ErrNotWritten = errors.New("nothing was written")
+
+type notWritten struct{ error }
+
+func (e notWritten) Is(target error) bool { return target == ErrNotWritten }
+func (e notWritten) Unwrap() error        { return e.error }
+
+// BeforeWrite preserves the refusal's words while marking it as safe to retry.
+func BeforeWrite(err error) error { return notWritten{err} }
 
 // Delivery says what a message does when a turn is running: Now steers it into the running turn (priority "now"); Queue holds it
 // until the turn ends.
