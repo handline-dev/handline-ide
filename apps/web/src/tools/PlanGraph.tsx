@@ -8,7 +8,9 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { FaceName } from '#src/ui/Face.tsx';
 import { PanZoom } from '#src/ui/PanZoom.tsx';
 import { Covers } from '#src/tools/coversWord.tsx';
-import { MOST_SUBTASKS } from '#src/tools/planRows.ts';
+import { groupOf, MOST_SUBTASKS, TONE } from '#src/tools/planRows.ts';
+import type { Word } from '#src/tools/storyWords.ts';
+import { look } from '#src/ui/taskLook.tsx';
 
 type Graph = ReturnType<typeof taskGraph>;
 
@@ -16,7 +18,8 @@ const BOX = { w: 200, h: 96 };
 /** The graph's height at 100%, past which it opens fitted. */
 const MAX_H = 480;
 
-export function PlanGraph({ parent, coversOf }: { parent: number; coversOf: (id: number) => number[] | undefined }) {
+export function PlanGraph(props: { parent: number; coversOf: (id: number) => number[] | undefined; word: (t: Task) => Word }) {
+  const { parent, coversOf, word } = props;
   const me = useMe();
   const kids = [...(useTasks({ parent, all: true, limit: MOST_SUBTASKS }).data?.items ?? [])].sort((a, b) => a.id - b.id);
   const g = taskGraph(kids, { me, closed: true, size: BOX });
@@ -46,13 +49,16 @@ export function PlanGraph({ parent, coversOf }: { parent: number; coversOf: (id:
         ))}
       </svg>
       {g.nodes.map((n) => (
-        <Node key={n.id} n={n} t={byId.get(n.id)!} covers={coversOf(n.id)} />
+        <Node key={n.id} n={n} t={byId.get(n.id)!} covers={coversOf(n.id)} word={word(byId.get(n.id)!)} />
       ))}
     </PanZoom>
   );
 }
 
-function Node({ n, t, covers }: { n: GraphNode; t: Task; covers?: number[] }) {
+function Node({ n, t, covers, word }: { n: GraphNode; t: Task; covers?: number[]; word: Word }) {
+  const me = useMe();
+  const Mark = look(t, me).icon;
+  const text = t.state === 'done' ? 'Merged' : word.text;
   return (
     <button
       type="button"
@@ -60,8 +66,13 @@ function Node({ n, t, covers }: { n: GraphNode; t: Task; covers?: number[] }) {
       style={{ left: n.x, top: n.y, width: n.w, height: n.h }}
       className={`absolute flex flex-col gap-1 rounded-md border border-border bg-bg p-3 text-left hover:bg-hover/30 ${t.state === 'draft' ? 'border-dashed' : ''}`}
     >
-      <span className="line-clamp-2 shrink-0 text-sm text-fg">
-        <span className="text-muted">T{n.id}</span> {n.title}
+      <span className="flex shrink-0 gap-1.5 text-sm">
+        <span className={`flex h-5 shrink-0 items-center ${TONE[groupOf(t, word)]}`} title={text} role="img" aria-label={text}>
+          <Mark size={14} />
+        </span>
+        <span className={`line-clamp-2 min-w-0 ${t.state === 'done' ? 'text-muted' : 'text-fg'}`}>
+          <span className="text-muted">T{n.id}</span> {n.title}
+        </span>
       </span>
       <span className="mt-auto flex items-center justify-between gap-2">
         <FaceName who={t.to} className="min-w-0 truncate text-xs text-muted" />

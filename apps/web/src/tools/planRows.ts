@@ -15,6 +15,7 @@ export type PlanRow = PlanStep | { kind: 'merged'; n: number; steps: PlanStep[] 
 
 const ORDER: Group[] = ['merged', 'you', 'working', 'waiting', 'draft'];
 
+export const TONE = { merged: 'text-muted', you: 'text-warning-text', working: 'text-success', waiting: 'text-muted', draft: 'text-muted' };
 export function groupOf(t: Task, w: Word): Group {
   if (t.state === 'done') return 'merged';
   if (w.kind === 'you') return 'you';

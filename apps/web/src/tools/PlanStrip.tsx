@@ -11,7 +11,7 @@ import { useLost } from '#src/connection/lost.ts';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { useKept } from '@handline/app-react';
-import { MOST_SUBTASKS, planHead, planRows, OPEN_UP_TO, type PlanRow } from '#src/tools/planRows.ts';
+import { MOST_SUBTASKS, TONE, planHead, planRows, OPEN_UP_TO, type PlanRow } from '#src/tools/planRows.ts';
 import { useRun } from '#src/tools/RunPlan.tsx';
 import { PlanGraph } from '#src/tools/PlanGraph.tsx';
 import { DoneLines, openLines } from '#src/tools/DoneLines.tsx';
@@ -22,7 +22,6 @@ import { Face, FaceName } from '#src/ui/Face.tsx';
 import { look, STATE } from '#src/ui/taskLook.tsx';
 import type { Work } from '#src/tools/WorkLines.tsx';
 
-const TONE = { merged: 'text-muted', you: 'text-warning-text', working: 'text-success', waiting: 'text-muted', draft: 'text-muted' };
 /** A new tab shows the rows, not the graph. */
 const GRAPH_FIRST = false;
 
@@ -92,7 +91,11 @@ export function PlanStrip({ t, waited = [], work = [] }: { t: TaskDetail; waited
       <div className="grid" style={{ gridTemplateRows: isOpen ? '1fr' : '0fr', transition: 'grid-template-rows 200ms ease' }}>
         <div className="min-h-0 overflow-hidden" inert={!isOpen}>
           {t.lines && <DoneLines lines={t.lines} titles={new Map(t.subtasks.map((x) => [x.id, x.title]))} />}
-          {graph ? <PlanGraph parent={t.id} coversOf={coversOf} /> : <Rows rows={rows} coversOf={coversOf} waited={waited} work={work} />}
+          {graph ? (
+            <PlanGraph parent={t.id} coversOf={coversOf} word={word} />
+          ) : (
+            <Rows rows={rows} coversOf={coversOf} waited={waited} work={work} />
+          )}
         </div>
       </div>
     </section>

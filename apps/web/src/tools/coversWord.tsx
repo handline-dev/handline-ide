@@ -8,7 +8,7 @@ export function Covers({ covers, className = '' }: { covers?: number[]; classNam
     return (
       <span className={`flex shrink-0 items-center gap-1 text-xs text-warning-text ${className}`}>
         <TriangleAlert size={12} />
-        No line
+        No story line
       </span>
     );
   return (
