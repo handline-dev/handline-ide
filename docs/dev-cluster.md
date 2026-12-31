@@ -14,9 +14,10 @@ Go tests get the same through `internal/clustertest`: `clustertest.Start(t, opts
 
 `HANDLINE_RIG=1 tools/test-go.sh ./internal/clustertest -run TestRigRows -v` (skipped without `HANDLINE_RIG=1`; the nightly run sets it) runs every row of `rigRows` (`go/internal/clustertest/rig_test.go`) on
 a cluster of its own and prints a table of the row, its status and what it saw; `HANDLINE_RIG_TABLE=<file>` writes the table there too.
-Each device runs a stand-in `claude` that keeps its conversations under its own account folder, refuses a `--resume` of one it does not
-have (as the real one does), opens a turn, takes the task it is told of and stays idle. Its starts are in `<root>/starts/<agent>.starts`,
-one line each, the config folder first, so a row can tell which device a start ran on.
+Each device runs a stand-in `claude` (`go/internal/clustertest/rigclaude`) that keeps its conversations under its own account folder,
+refuses a `--resume` of one it does not have (as the real one does), opens a session with a peer inbox and a transcript, takes the messages
+sent to it, and reads what its launch prompt names. A row can ask it to die at its next start (`rig.flag`). Its starts, ends and taken-in
+messages are in `<root>/starts/<agent>.*`, so a row can tell which device a start ran on.
 
 A row is a name, a function that makes the situation and says what it saw, and `known`: a text its failure shows on main today. A row with `known`
 set turns red when it passes or fails any other way, so the mark goes with the fix. To add one, add an entry to `rigRows` using `newRig`, `newTask` and `movedTo`.
