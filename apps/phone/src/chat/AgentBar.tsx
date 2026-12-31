@@ -15,6 +15,7 @@ import {
   useHelperStart,
   usePending,
   useRead,
+  useStartNow,
   useTask,
   useUnstall,
   useWrite,
@@ -57,7 +58,6 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
   // useAgents leaves helpers out; the one bar a helper's chat has is its own start.
   const helper = useRead('agents.list', {}).data?.agents.find((x) => x.key === agent && x.hired_from);
   const starting = useHelperStart(helper);
-  const current = useTask(listed?.task?.id ?? 0, { enabled: !!listed?.task }).data;
   const a = listed ?? helper;
   const accounts = useAccounts().data?.accounts;
   const now = useNow();
@@ -65,7 +65,8 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
   const device = useAgentDevice(agent);
   const [dismissed, setDismissed] = useState('');
   const [dismissedTask, setDismissedTask] = useState<number | null>(null);
-  const { at, loginOn } = useAgentPlace(agent);
+  const { at, loginOn, task: ownTask } = useAgentPlace(agent);
+  const own = useTask(ownTask ?? 0, { enabled: ownTask !== undefined }).data;
   const context: BarContext = {
     account: (name) => accountLabel(accounts, name),
     tool: toolName,
@@ -91,25 +92,31 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
     a,
     bar: a === helper && !starting.start ? null : agentBarOf(a, { ...context, pausedTitle }),
     at,
-    startTask: starting.task ?? current,
+    startTask: starting.task ?? own,
     dismiss: () => setDismissed(a.move_failed?.at ?? ''),
     dismissTaskMove: () => setDismissedTask(moved?.kind === 'failed' ? moved.action : null),
   };
 }
 
+/** A start passes no account's limit: another account does. */
+const atLimit = (bar: Said) => bar.kind === 'limit';
+
 export type BarState = ReturnType<typeof useAgentBar>;
 
 export function BarView({ agent, state }: { agent: string; state: BarState }) {
   const { bar } = state;
-  const { words, over } = useRunsOver([bar?.subject, bar?.reason, ...(bar?.actions ?? [])].join('|'), !!bar?.actions.length);
+  const offered = useStartNow(state.startTask) !== null;
+  // A start the reader is not offered draws nothing, so it takes no room beside the words.
+  const actions = bar?.actions.filter((action) => action !== 'start_on' || offered || atLimit(bar)) ?? [];
+  const { words, over } = useRunsOver([bar?.subject, bar?.reason, ...actions].join('|'), actions.length > 0);
   if (!bar) return null;
   // Beside two buttons there is no room for the task: they go under it, as under any words they would squeeze.
-  const below = over || (bar.tasks.length > 0 && bar.actions.length > 1);
+  const below = over || (bar.tasks.length > 0 && actions.length > 1);
   // Words beside a button are whole to be measured.
-  const whole = WHOLE.has(bar.kind) || (bar.actions.length > 0 && !below);
+  const whole = WHOLE.has(bar.kind) || (actions.length > 0 && !below);
   // When a limit ends is on the Account page.
   const reason = bar.kind === 'limit' ? null : bar.reason;
-  const buttons = bar.actions.map((action) => <Action key={action} action={action} agent={agent} state={state} bar={bar} />);
+  const buttons = actions.map((action) => <Action key={action} action={action} agent={agent} state={state} bar={bar} />);
   return (
     <Bar
       tone={bar.tone}
@@ -148,9 +155,8 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
     return <Pill primary label={login.accounts.length ? 'Log in' : 'Add account'} onPress={() => nav.navigate('Login', { need: login })} />;
   if (action === 'login') return <AccountsPill label="Log in" />;
   if (action === 'accounts') return <AccountsPill />;
-  // A start passes no account's limit.
-  const limited = action === 'start_on' && bar.kind === 'limit';
-  if (limited || action === 'switch' || action === 'switch_tool') return <ChangeAccountPill agent={agent} />;
+  if ((action === 'start_on' && atLimit(bar)) || action === 'switch' || action === 'switch_tool')
+    return <ChangeAccountPill agent={agent} />;
   if (action === 'move_now' && a.pending_move)
     return (
       <Pill
