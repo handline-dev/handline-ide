@@ -108,12 +108,12 @@ func TestDrainClosesSessionThatOpenedWhileWaitingForTerminal(t *testing.T) {
 				return nil, false
 			}
 		},
-		Close: func(string) (bool, string) {
+		Close: func(string) error {
 			if locked {
 				t.Error("close holds terminal")
 			}
 			session.Store(false)
-			return true, ""
+			return nil
 		},
 		Gone: func(Plan) (bool, error) { return true, nil },
 		LetGo: func(string) (bool, string) {
@@ -160,7 +160,7 @@ func TestDrainClosesCopiesAndLetsGoBeforeFencing(t *testing.T) {
 		TakeTerminal: freeTerminal,
 		Picking:      func(string) bool { picks++; return picks == 1 }, Alive: func(string) bool { return true }, Idle: func(string) bool { return true },
 		Gone:  func(Plan) (bool, error) { return true, nil },
-		Close: func(string) (bool, string) { add("close"); return true, "" }, LetGo: func(string) (bool, string) { add("let go"); return true, "" },
+		Close: func(string) error { add("close"); return nil }, LetGo: func(string) (bool, string) { add("let go"); return true, "" },
 		Fence: func(string) (func(), error) { add("fence"); return func() { add("unfence") }, nil }, Poll: time.Millisecond,
 	}
 	release, err := d.Drain(Plan{Agent: "a1"}, func() error {
@@ -182,7 +182,7 @@ func TestDrainRefusesALocalStrayBeforeCopy(t *testing.T) {
 	d := Drainer{
 		Hold: func(Plan) bool { return true }, Unhold: func(Plan) {}, Picking: func(string) bool { return false },
 		TakeTerminal: freeTerminal,
-		Alive:        func(string) bool { return true }, Idle: func(string) bool { return true }, Close: func(string) (bool, string) { return true, "" },
+		Alive:        func(string) bool { return true }, Idle: func(string) bool { return true }, Close: func(string) error { return nil },
 		Gone: func(Plan) (bool, error) { return false, nil },
 	}
 	release, err := d.Drain(Plan{Agent: "a1"}, func() error { copied = true; return nil })
@@ -200,7 +200,7 @@ func TestDrainKeepsSessionWhenItsSourceCannotBeCopied(t *testing.T) {
 		TakeTerminal: freeTerminal,
 		Alive:        func(string) bool { return true }, Idle: func(string) bool { return true },
 		BeforeClose: func(Plan) error { return want },
-		Close:       func(string) (bool, string) { closed = true; return true, "" },
+		Close:       func(string) error { closed = true; return nil },
 	}
 	release, err := d.Drain(Plan{Agent: "a1"}, func() error { t.Fatal("copied"); return nil })
 	if !errors.Is(err, want) || closed || release == nil {

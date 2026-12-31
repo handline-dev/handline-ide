@@ -137,7 +137,7 @@ export const RUNS_ON_SEEDS: Record<string, (d: FakeDaemon) => void> = {
       agent: 'studio.search',
       title: 'Search in long chats',
       device: MACBOOK,
-      move: { stage: 'reading', failed: 'Handline restarted during task move.' },
+      move: { stage: 'reading', failed: 'Handline restarted during the move' },
     });
     works(d, { id: 9630, agent: 'studio.billing', title: 'Totals on the invoice page', device: MINI, ...atLimit() });
     seedQueued(d);

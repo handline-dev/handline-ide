@@ -61,6 +61,7 @@ type Mover struct {
 	Ports   Ports
 	Now     func() time.Time
 	Go      func(func())
+	Log     func(string, ...any) // takes the words of a failure that its person is not shown
 	mu      sync.Mutex
 	steps   sync.WaitGroup
 	stopped atomic.Bool
@@ -85,6 +86,10 @@ func (m *Mover) Start(in Request) (actions.Row, error) {
 	}
 	plan, err := m.Ports.Prepare(in)
 	if err != nil {
+		var failed *taskwrites.MoveFailure
+		if errors.As(err, &failed) {
+			err = failed.Err // the caller is told the refusal itself
+		}
 		return actions.Row{}, err
 	}
 	if in.Agent == "" && (plan.Move.Task != in.Task || plan.Move.From != in.From) || plan.Move.Person != in.Person {
@@ -142,7 +147,7 @@ func (m *Mover) sent(in Request) (actions.Row, bool, error) {
 // settle records a choice that moves nothing and ends its action at once.
 func (m *Mover) settle(id int64, plan Plan) {
 	if err := m.commit(id, plan, nil); err != nil {
-		_, _ = actions.End(m.DB, id, actions.Failed, err.Error(), m.now())
+		m.fail(id, err)
 		return
 	}
 	m.Ports.Finished(plan, taskwrites.DeviceMoved{Holder: plan.Agent})
@@ -182,7 +187,7 @@ func (m *Mover) commit(id int64, plan Plan, out *taskwrites.DeviceMoved) error {
 }
 
 // ErrChanged is a drain that found the agent's task changed by the turn it waited out: the move is planned again.
-var ErrChanged = errors.New("the task changed while the agent finished its turn")
+var ErrChanged = failure("the task changed while it finished its turn", errors.New("the task changed while the agent finished its turn"))
 
 // replans bounds how often one move is planned again.
 const replans = 3
@@ -195,7 +200,7 @@ func (m *Mover) run(id int64, in Request, plan Plan) {
 		in.Again = true
 		next, err := m.Ports.Prepare(in)
 		if err != nil {
-			_, _ = actions.End(m.DB, id, actions.Failed, err.Error(), m.now())
+			m.fail(id, err)
 			return
 		}
 		if next.Settled {
@@ -204,14 +209,21 @@ func (m *Mover) run(id int64, in Request, plan Plan) {
 		}
 		plan = next
 	}
-	_, _ = actions.End(m.DB, id, actions.Failed, ErrChanged.Error(), m.now())
+	m.fail(id, ErrChanged)
+}
+
+// fail ends action id with why in the person's words, and logs err as it was said.
+func (m *Mover) fail(id int64, err error) {
+	if m.Log != nil {
+		m.Log("device move, action %d: %v", id, err)
+	}
+	_, _ = actions.End(m.DB, id, actions.Failed, said(err), m.now())
 }
 
 // attempt carries plan out, and is true when it must be planned again.
 func (m *Mover) attempt(id int64, plan Plan) (again bool) {
-	fail := func(err error) { _, _ = actions.End(m.DB, id, actions.Failed, err.Error(), m.now()) }
 	if err := actions.Stage(m.DB, id, "draining", m.now()); err != nil {
-		fail(err)
+		m.fail(id, err)
 		return false
 	}
 	var note string
@@ -235,12 +247,12 @@ func (m *Mover) attempt(id int64, plan Plan) (again bool) {
 		return true
 	}
 	if err != nil {
-		fail(err)
+		m.fail(id, err)
 		return false
 	}
 	plan.Move.Note = note
 	if err = m.Ports.CheckTarget(plan); err != nil {
-		fail(err)
+		m.fail(id, err)
 		return false
 	}
 	plan.Move.At = m.now()
@@ -249,7 +261,7 @@ func (m *Mover) attempt(id int64, plan Plan) (again bool) {
 		out.Holder = plan.Agent
 	}
 	if err = m.commit(id, plan, &out); err != nil {
-		fail(err)
+		m.fail(id, err)
 		return false
 	}
 	m.Ports.Committed(plan)

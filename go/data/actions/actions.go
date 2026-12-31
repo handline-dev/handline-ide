@@ -328,7 +328,11 @@ func FailRunning(q db.Q, now int64, except ...string) error {
 		if contains(except, p.kind) {
 			continue
 		}
-		if _, err := End(q, p.id, Failed, "Handline restarted during "+strings.ReplaceAll(p.kind, "_", " ")+".", now); err != nil {
+		said := "Handline restarted during " + strings.ReplaceAll(p.kind, "_", " ") + "."
+		if p.kind == KindTaskMove || p.kind == KindAgentDeviceMove {
+			said = "Handline restarted during the move"
+		}
+		if _, err := End(q, p.id, Failed, said, now); err != nil {
 			return err
 		}
 	}

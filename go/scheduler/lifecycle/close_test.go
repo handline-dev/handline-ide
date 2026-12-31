@@ -71,24 +71,25 @@ func TestACloseIsHeldByATurnADialogOrBackgroundWork(t *testing.T) {
 		bg     string
 		person bool
 		why    string // "" is closed
+		cause  CloseCause
 	}{
 		"an unread screen, waiting on a word, a person asks": {status: "waiting", dialog: unread, person: true},
-		"a dialog, a person asks":                            {status: "idle", dialog: modal, person: true, why: "a dialog is open on its screen: Pick a theme"},
-		"idle":                                {status: "idle"},
-		"a turn":                              {status: "busy", busy: true, why: "mid-turn"},
-		"a turn its file does not say":        {status: "unknown", busy: true, why: "its turn was not seen to end"},
-		"a dialog":                            {status: "idle", dialog: modal, why: "a dialog is open on its screen: Pick a theme"},
-		"background work":                     {status: "idle", bg: "1 shell", why: "background work is running (1 shell)"},
-		"an unread screen, idle by its file":  {status: "idle", dialog: unread},
-		"an unread screen, waiting on a word": {status: "waiting", dialog: unread, why: "its screen could not be read"},
+		"a dialog, a person asks":                            {status: "idle", dialog: modal, person: true, why: "a dialog is open on its screen: Pick a theme", cause: CloseDialog},
+		"idle":                                               {status: "idle"},
+		"a turn":                                             {status: "busy", busy: true, why: "mid-turn", cause: CloseWorking},
+		"a turn its file does not say":                       {status: "unknown", busy: true, why: "its turn was not seen to end", cause: CloseWorking},
+		"a dialog":                                           {status: "idle", dialog: modal, why: "a dialog is open on its screen: Pick a theme", cause: CloseDialog},
+		"background work":                                    {status: "idle", bg: "1 shell", why: "background work is running (1 shell)", cause: CloseBackground},
+		"an unread screen, idle by its file":                 {status: "idle", dialog: unread},
+		"an unread screen, waiting on a word":                {status: "waiting", dialog: unread, why: "its screen could not be read", cause: CloseDialog},
 	} {
 		m, _, tm := newManager(t)
 		sessionUp(m, tm).status = c.status
 		tm.busy, tm.dialog, tm.bgWork = c.busy, c.dialog, c.bg
 		check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
-		ok, said, err := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{Person: c.person})
-		if err != nil || ok != (c.why == "") || !strings.Contains(said, c.why) || tm.closedPane != ok {
-			t.Errorf("%s: %v %q %v, terminal closed %v", name, ok, said, err, tm.closedPane)
+		ok, said, cause, err := m.CloseAgentCause("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{Person: c.person})
+		if err != nil || ok != (c.why == "") || !strings.Contains(said, c.why) || cause != c.cause || tm.closedPane != ok {
+			t.Errorf("%s: %v %q %d %v, terminal closed %v", name, ok, said, cause, err, tm.closedPane)
 		}
 	}
 }

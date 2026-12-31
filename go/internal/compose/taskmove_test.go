@@ -70,7 +70,7 @@ func TestMoveReadsStartAfterTheMoveWasPrepared(t *testing.T) {
 	registry.Self = "main"
 	ports := &taskMovePorts{p: p, reg: registry, placer: moveTestPlacer{}}
 	ports.policy = testMovePolicy(p.db)
-	held := proposalwrites.HeldPorts{Alive: func(string) bool { return false }, Idle: func(string) bool { return true }, Close: func(string) (bool, string) { return true, "" }}
+	held := proposalwrites.HeldPorts{Alive: func(string) bool { return false }, Idle: func(string) bool { return true }}
 	p.held.Store(&held)
 	var run func()
 	mover := taskmove.Mover{DB: p.db, Ports: ports, Go: func(f func()) { run = f }}

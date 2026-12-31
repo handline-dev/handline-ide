@@ -12,7 +12,7 @@ import (
 const longWait = 24 * time.Hour
 
 // ErrStray means a local session is still running outside its closed terminal.
-var ErrStray = errors.New("a second session is still running outside its terminal; end it, then move again")
+var ErrStray = failure(SaidNotEnded, errors.New("a second session is still running outside its terminal; end it, then move again"))
 
 // Drainer holds one agent while its old session closes and its last commit is copied.
 type Drainer struct {
@@ -23,7 +23,7 @@ type Drainer struct {
 	Alive        func(string) bool
 	Idle         func(string) bool
 	Gone         func(Plan) (bool, error)
-	Close        func(string) (bool, string)
+	Close        func(string) error
 	BeforeClose  func(Plan) error
 	LetGo        func(string) (bool, string)
 	Fence        func(string) (func(), error)
@@ -36,7 +36,8 @@ type Drainer struct {
 // Drain keeps the hold and fence until the caller releases them after its transaction.
 func (d Drainer) Drain(plan Plan, copyWork func() error) (func(), error) {
 	if !d.Hold(plan) {
-		return nil, fmt.Errorf("the task or its workspace is moving already")
+		const moving = "the task or its workspace is moving already"
+		return nil, failure(moving, errors.New(moving))
 	}
 	var unfence func()
 	var unlock func()
@@ -59,10 +60,12 @@ func (d Drainer) Drain(plan Plan, copyWork func() error) (func(), error) {
 	}
 	if !plan.SourceOffline {
 		if ok, said := d.LetGo(plan.Agent); !ok {
-			return release, fmt.Errorf("the agent could not let go: %s", said)
+			return release, failure(SaidNotEnded, fmt.Errorf("the agent could not let go: %s", said))
 		}
 	}
-	unfence, err = d.Fence(plan.Agent)
+	if unfence, err = d.Fence(plan.Agent); err != nil {
+		err = failure(SaidWorking, err) // a write of its is still on the way
+	}
 	return release, err
 }
 
@@ -82,10 +85,11 @@ func (d Drainer) closeSource(plan Plan) (func(), error) {
 	lost := func() bool { return d.Lost != nil && d.Lost(plan) }
 	for !plan.SourceOffline && (d.Picking(plan.Agent) || d.Alive(plan.Agent) && !d.Idle(plan.Agent)) {
 		if lost() {
-			return nil, errors.New("its device went offline")
+			const offline = "its device went offline"
+			return nil, failure(offline, errors.New(offline))
 		}
 		if over() {
-			return nil, fmt.Errorf("the agent is still working; move it again when it finishes")
+			return nil, stillWorking()
 		}
 		time.Sleep(poll)
 	}
@@ -95,7 +99,7 @@ func (d Drainer) closeSource(plan Plan) (func(), error) {
 				return unlock, nil
 			}
 			if over() {
-				return nil, fmt.Errorf("the agent is starting; move it again in a moment")
+				return nil, failure("it is still starting", errors.New("the agent is starting; move it again in a moment"))
 			}
 			time.Sleep(poll)
 		}
@@ -110,7 +114,7 @@ func (d Drainer) closeSource(plan Plan) (func(), error) {
 	for d.Picking(plan.Agent) || d.Alive(plan.Agent) && !d.Idle(plan.Agent) {
 		unlock()
 		if over() {
-			return nil, fmt.Errorf("the agent is still working; move it again when it finishes")
+			return nil, stillWorking()
 		}
 		time.Sleep(poll)
 		unlock, err = take()
@@ -129,8 +133,8 @@ func (d Drainer) closeSource(plan Plan) (func(), error) {
 		}
 	}
 	if hadSession {
-		if ok, said := d.Close(plan.Agent); !ok {
-			return nil, fmt.Errorf("the agent could not close: %s", said)
+		if err := d.Close(plan.Agent); err != nil {
+			return nil, fmt.Errorf("the agent could not close: %w", err)
 		}
 		unlock, err = take()
 		if err != nil {
@@ -145,4 +149,8 @@ func (d Drainer) closeSource(plan Plan) (func(), error) {
 		return unlock, ErrStray
 	}
 	return unlock, nil
+}
+
+func stillWorking() error {
+	return failure(SaidWorking, errors.New("the agent is still working; move it again when it finishes"))
 }

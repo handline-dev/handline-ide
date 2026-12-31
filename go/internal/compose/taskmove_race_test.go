@@ -79,7 +79,6 @@ func TestMoveDoesNotCloseAgentAfterTaskChangesHands(t *testing.T) {
 	registry := nodes.New(p.db, p.home)
 	registry.Self = "main"
 	ports := &taskMovePorts{p: p, reg: registry, placer: placer}
-	closed := false
 	idleCalls := 0
 	held := proposalwrites.HeldPorts{Alive: func(string) bool { return true }, Idle: func(string) bool {
 		idleCalls++
@@ -90,15 +89,15 @@ func TestMoveDoesNotCloseAgentAfterTaskChangesHands(t *testing.T) {
 			return false
 		}
 		return true
-	}, Close: func(string) (bool, string) { closed = true; return true, "" }}
+	}}
 	p.held.Store(&held)
 	plan := taskmove.Plan{Agent: agent, Move: taskwrites.DeviceMove{Task: task, Holder: agent, From: "main"}}
 	release, err := ports.Drain(plan, func() error { return nil })
 	if release != nil {
 		release()
 	}
-	if err == nil || closed || placer.held.Load() {
-		t.Fatalf("stale move: err %v, closed %v, held %v", err, closed, placer.held.Load())
+	if err == nil || err.Error() != "the task moved already" || placer.held.Load() {
+		t.Fatalf("stale move: err %v, held %v", err, placer.held.Load())
 	}
 }
 
@@ -183,7 +182,7 @@ func TestMoveWaitsForHeldTakeAtBeforePinning(t *testing.T) {
 					}
 					return nodes.Share{Mode: config.ShareTeam, Person: "p1"}, nil
 				}, Takes: func(string) hold.Reason { return hold.Reason{} }}
-				held := proposalwrites.HeldPorts{Alive: func(string) bool { return false }, Idle: func(string) bool { return true }, Close: func(string) (bool, string) { return true, "" }}
+				held := proposalwrites.HeldPorts{Alive: func(string) bool { return false }, Idle: func(string) bool { return true }}
 				p.held.Store(&held)
 				wakeDone := make(chan error, 1)
 				go func() { _, err := lc.Manager.StartForWork(agent); wakeDone <- err }()
@@ -304,7 +303,7 @@ func TestStoppedRunnerMoveRefusesEveryRetryWhenCopyCannotReachIt(t *testing.T) {
 	registry.Hear("runner", runner.Beat{Wire: runner.WireStoppedWork}, time.Now())
 	ports := &taskMovePorts{p: p, reg: registry, placer: moveTestPlacer{}}
 	ports.policy = testMovePolicy(p.db)
-	held := proposalwrites.HeldPorts{Alive: func(string) bool { return false }, Idle: func(string) bool { return true }, Close: func(string) (bool, string) { return true, "" }}
+	held := proposalwrites.HeldPorts{Alive: func(string) bool { return false }, Idle: func(string) bool { return true }}
 	p.held.Store(&held)
 	mover := taskmove.Mover{DB: p.db, Ports: ports}
 	for _, request := range []string{"first", "retry"} {

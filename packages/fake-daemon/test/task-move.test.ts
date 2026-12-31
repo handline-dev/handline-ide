@@ -119,10 +119,10 @@ test('a failed move keeps the machine and says why; a new request tries again', 
   const { client, daemon, move, ended } = await started();
   const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.row.online !== false)!.node;
   daemon.admin.shares.set({ key: 'share', node: to }, 'team', daemon.admin.personOfNode(to)!);
-  daemon.tasks.deviceMoves.failNext = 'the agent is still working; move it again when it finishes';
+  daemon.tasks.deviceMoves.failNext = 'it is still working';
   const { action } = await move(to, 'r1');
   const failed = await ended();
-  assert.equal(failed.last_action?.said, 'the agent is still working; move it again when it finishes');
+  assert.equal(failed.last_action?.said, 'it is still working');
   assert.equal(failed.device, 'm-fake');
   await assert.rejects(client.call('action.cancel', { id: action.id, request_id: 'c1' }), /Already failed/);
   await move(to, 'r2');

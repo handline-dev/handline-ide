@@ -201,7 +201,14 @@ func (p Policy) CheckTarget(plan Plan) error {
 		return rpc.Refused("That machine is not shared with you.", "device", "")
 	}
 	if why := p.Takes(plan.Move.To); !why.None() {
-		return rpc.Refused(why.Clause(), "device", "")
+		refused := rpc.Refused(why.Clause(), "device", "")
+		switch why.Version { // the reason itself may quote the device's build error
+		case hold.VersionOlder:
+			return failure(why.Name+" needs a Handline update", refused)
+		case hold.VersionNewer:
+			return failure("this main computer needs a Handline update", refused)
+		}
+		return refused
 	}
 	if p.WorkspaceWhy != nil {
 		why, err := p.WorkspaceWhy(plan.Agent, plan.Move.To)
@@ -217,8 +224,8 @@ func (p Policy) CheckTarget(plan Plan) error {
 		if err != nil {
 			return err
 		}
-		if why != "" {
-			return rpc.Refused(why, "device", "")
+		if why != "" { // a menu's label, so a clause of a move's words starts it in lower case
+			return failure(lowerFirst(why), rpc.Refused(why, "device", ""))
 		}
 	}
 	return nil

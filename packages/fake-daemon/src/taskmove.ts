@@ -22,7 +22,7 @@ const holderOf = (t: Row): string => t.acting ?? t.to;
 export class FakeTaskMoves {
   /** How long each stage of a move is held. */
   stepMs = 500;
-  /** A test or seed puts the reason the next move fails with while draining, as "the agent is still working; …". */
+  /** A test or seed puts the reason the next move fails with while draining, as "it is still working". */
   failNext: string | null = null;
   /** What a running task's move finds uncommitted on an online source: whether any edits come along, and the files left behind.
    * A test or seed puts null for edits that could not be taken. */
