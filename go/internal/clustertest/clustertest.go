@@ -73,6 +73,9 @@ func Start(t testing.TB, o Opts) *cluster.Cluster {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if root, err = filepath.EvalSymlinks(root); err != nil { // a device reports the folders it made by their real path
+		t.Fatal(err)
+	}
 	c, err := cluster.Start(cluster.Opts{Bin: bin, RunnerBin: o.RunnerBin, Root: root, Runners: o.Runners, Flags: o.Flags,
 		Env: o.Env})
 	t.Cleanup(func() {

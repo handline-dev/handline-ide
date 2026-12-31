@@ -184,18 +184,20 @@ func PortFree(addr string) bool {
 func (n *Node) env() []string {
 	var out []string
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "HANDLINE_") {
+		if !strings.HasPrefix(kv, "HANDLINE_") && !strings.HasPrefix(kv, "HOME=") {
 			out = append(out, kv)
 		}
 	}
-	out = append(out, "HANDLINE_HOME="+n.Home, "HANDLINE_TMUX_SOCKET="+n.tmux(), "HANDLINE_BIN="+filepath.Join(n.o.Bin, "hl"),
+	// HOME is the node's own user home too: what a tool or a stand-in CLI keeps under it (its config, its conversations) is not found by
+	// another node, as it is not on two machines.
+	out = append(out, "HOME="+n.UserHome(), "HANDLINE_HOME="+n.Home, "HANDLINE_TMUX_SOCKET="+n.tmux(), "HANDLINE_BIN="+filepath.Join(n.o.Bin, "hl"),
 		"HANDLINE_TEST_ROOT="+n.UserHome(), "HANDLINE_MACHINE_ID="+n.tmux()) // sysres.MachineIDEnv: each node a machine of its own
 	return append(out, n.o.Env...)
 }
 
-// UserHome is the user home of the node's processes, under the cluster's root: their protected stores stay there, never in the
-// real ~/.config/handline/protected another run's check compares.
-func (n *Node) UserHome() string { return filepath.Join(n.o.Root, "user") }
+// UserHome is the user home of the node's processes, one for each node under the cluster's root as each machine has its own disk: their
+// protected stores stay there, never in the real ~/.config/handline/protected another run's check compares.
+func (n *Node) UserHome() string { return filepath.Join(n.o.Root, "user", n.Name) }
 
 // store is the node's protected store.
 func (n *Node) store() *protected.Store {

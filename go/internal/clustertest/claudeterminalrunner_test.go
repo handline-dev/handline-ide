@@ -20,6 +20,7 @@ case "$1" in
 esac
 [ -n "$HANDLINE_AGENT" ] || exit 0
 r='%s'
+PATH="%s:$PATH"
 s="s-$HANDLINE_AGENT"
 t="$r/$s.jsonl"
 : > "$t"
@@ -43,7 +44,7 @@ func TestAClaudeTerminalSessionOnARunnerIsTypedAtAndConfirmed(t *testing.T) {
 	t.Parallel()
 	root := skewRoot(t)
 	o := onlyCLIs(t, silentCLI, "claude")
-	put(t, o.Flags[1], fmt.Sprintf(typingClaude, root), 0o755)
+	put(t, o.Flags[1], fmt.Sprintf(typingClaude, root, Build(t)), 0o755)
 	c := Start(t, o)
 	r := c.Runners[0]
 	node := joined.NodeIDOf(r.Home)

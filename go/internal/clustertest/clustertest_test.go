@@ -37,7 +37,7 @@ func TestAMasterAndARunnerStartJoined(t *testing.T) {
 	if len(nodes) != 2 || row["on"] != true || row["person"] == nil {
 		t.Fatalf("listed: %v", nodes)
 	}
-	if _, err := os.Stat(protected.RootUnder(filepath.Join(filepath.Dir(r.Home), "user"), r.Home)); err != nil {
+	if _, err := os.Stat(protected.RootUnder(r.UserHome(), r.Home)); err != nil {
 		t.Fatalf("the runner's protected store is not under the cluster's root: %v", err)
 	}
 	if err := r.Kill(); err != nil || r.Running() {

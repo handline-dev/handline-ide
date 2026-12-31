@@ -8,11 +8,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
-	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/storetest"
@@ -33,24 +31,7 @@ func TestAMoveOffAStoppedRunnerClonesTheRemoteAndTakesItsSessionsBack(t *testing
 	}
 	defer os.RemoveAll(root)
 	root, _ = filepath.EvalSymlinks(root)
-	git := func(dir string, args ...string) { t.Helper(); gitIn(t, dir, args...) }
-	served := filepath.Join(root, "served")
-	git(root, "init", "-q", "--bare", "-b", "main", filepath.Join(served, "shop.git"))
-	src := filepath.Join(root, "src")
-	git(root, "clone", "-q", filepath.Join(served, "shop.git"), src)
-	git(src, "commit", "-q", "--allow-empty", "-m", "first")
-	git(src, "push", "-q", "origin", "HEAD:main")
-	port, err := cluster.FreePort()
-	if err != nil {
-		t.Fatal(err)
-	}
-	daemon := exec.Command("git", "daemon", "--export-all", "--reuseaddr", "--listen=127.0.0.1", fmt.Sprintf("--port=%d", port),
-		"--base-path="+served, served)
-	daemon.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // git runs git-daemon beneath it: the whole group is stopped
-	if err := daemon.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = syscall.Kill(-daemon.Process.Pid, syscall.SIGKILL); _ = daemon.Wait() }()
+	url := serveRepo(t, root, "shop")
 
 	q, err := sql.Open("sqlite", "file:"+paths.DBFile(c.Master.Home)+"?_pragma=busy_timeout(5000)") // the daemon writes it too
 	if err != nil {
@@ -59,7 +40,7 @@ func TestAMoveOffAStoppedRunnerClonesTheRemoteAndTakesItsSessionsBack(t *testing
 	defer q.Close()
 	master, runner := joined.NodeIDOf(c.Master.Home), joined.NodeIDOf(c.Runners[0].Home)
 	folder := filepath.Join(root, "shop")
-	origins, _ := json.Marshal(map[string]string{folder: fmt.Sprintf("git://127.0.0.1:%d/shop.git", port)})
+	origins, _ := json.Marshal(map[string]string{folder: url})
 	for _, s := range []storetest.Stmt{
 		storetest.Q("INSERT INTO workspaces(id, name, folder, created_at, machine, origins) VALUES(90, 'shop', ?, 1, ?, ?)", folder, runner, origins),
 		storetest.Q("INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(90, 90, 'bob', 'p1', 1)"),
