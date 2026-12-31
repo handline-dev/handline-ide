@@ -279,6 +279,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		pl.Passes = gate.Passed
 		m.CannotStart = pl.CannotStart
 		m.Refuses = pl.Refuses
+		m.ConversationElsewhere = pl.ConversationElsewhere
 		pl.FolderGone = lifecycle.GoneFolder(roster)
 		m.Relocates = pl.Relocates
 	}

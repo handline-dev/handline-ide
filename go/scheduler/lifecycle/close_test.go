@@ -69,8 +69,11 @@ func TestACloseIsHeldByATurnADialogOrBackgroundWork(t *testing.T) {
 		busy   bool
 		dialog *term.Blocker
 		bg     string
+		person bool
 		why    string // "" is closed
 	}{
+		"an unread screen, waiting on a word, a person asks": {status: "waiting", dialog: unread, person: true},
+		"a dialog, a person asks":                            {status: "idle", dialog: modal, person: true, why: "a dialog is open on its screen: Pick a theme"},
 		"idle":                                {status: "idle"},
 		"a turn":                              {status: "busy", busy: true, why: "mid-turn"},
 		"a turn its file does not say":        {status: "unknown", busy: true, why: "its turn was not seen to end"},
@@ -83,7 +86,7 @@ func TestACloseIsHeldByATurnADialogOrBackgroundWork(t *testing.T) {
 		sessionUp(m, tm).status = c.status
 		tm.busy, tm.dialog, tm.bgWork = c.busy, c.dialog, c.bg
 		check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
-		ok, said, err := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{})
+		ok, said, err := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{Person: c.person})
 		if err != nil || ok != (c.why == "") || !strings.Contains(said, c.why) || tm.closedPane != ok {
 			t.Errorf("%s: %v %q %v, terminal closed %v", name, ok, said, err, tm.closedPane)
 		}

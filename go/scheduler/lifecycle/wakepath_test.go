@@ -25,6 +25,7 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 		movedTo        string
 		kind           string // of the noted handoff, "" for context
 		tool           bool   // its tool changed since its last session
+		elsewhere      bool   // its next session opens on a machine without the conversation
 		why, cause     string
 	}{
 		{name: "no session", why: ""},
@@ -41,6 +42,8 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 		{name: "a move carries it", session: "s", full: true, owed: true, ctx: big, movedTo: "b"},
 		{name: "a move carries it past a fresh restart and a note", session: "s", restartFresh: true, noteWait: true, movedTo: "b"},
 		{name: "another tool", session: "s", warm: true, tool: true, why: freshTool},
+		{name: "another device", session: "s", warm: true, elsewhere: true, why: freshElsewhere},
+		{name: "a move to another device starts fresh too", session: "s", warm: true, elsewhere: true, movedTo: "b", why: freshElsewhere},
 		{name: "a note owed before another tool", session: "s", noteWait: true, tool: true, why: freshHandoff, cause: "context_full"},
 	} {
 		m, _, _ := newManager(t)
@@ -49,6 +52,7 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 		if c.tool {
 			m.ToolMoved = func(string) (string, string) { return "claude", "codex" }
 		}
+		m.ConversationElsewhere = func(string) bool { return c.elsewhere }
 		closedOn(t, m, c.session, "")
 		if c.noteWait {
 			ok(t, db.MarkNoteWait(m.Q, "a", cmp.Or(c.kind, "context"), m.now()))

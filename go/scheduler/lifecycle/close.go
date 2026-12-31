@@ -65,7 +65,9 @@ type CloseOpts struct {
 	Force, Discard bool
 	// StopSubagents ends a session whose own subagents run past its turn, and them with it: a person's restart.
 	StopSubagents bool
-	restart       *owedRestart // the restart this close is for, nil for none
+	// Person is a close a person asked for: a screen that shows neither a turn nor a dialog (it cannot be read) does not hold it.
+	Person  bool
+	restart *owedRestart // the restart this close is for, nil for none
 }
 
 func (m *Manager) cacheExpiredAt(agent, session string, now int64) bool {
@@ -663,7 +665,7 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 		}
 	}
 	if live || o.Fresh || ending {
-		c := CloseOpts{Force: o.Force, StopSubagents: o.Person, Discard: o.Fresh, restart: restart}
+		c := CloseOpts{Force: o.Force, StopSubagents: o.Person, Person: o.Person, Discard: o.Fresh, restart: restart}
 		if o.Fresh && !ending {
 			ok, said, err = m.CloseFresh(agent, st, c)
 		} else {
@@ -845,7 +847,7 @@ func (m *Manager) endHeld(agent string, o CloseOpts) string {
 	if !idle && !m.Term.WaitIdle(handle) {
 		return "its turn was not seen to end; not closing"
 	}
-	if d := m.Term.DialogUp(handle); d != nil && (!idle || d.Kind != term.Unreadable) {
+	if d := m.Term.DialogUp(handle); d != nil && (!idle || d.Kind != term.Unreadable) && (!o.Person || d.Kind != term.Unreadable) {
 		return d.Reason() + "; not ending the session under it"
 	}
 	now := m.now()

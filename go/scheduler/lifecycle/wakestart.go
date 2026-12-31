@@ -7,12 +7,13 @@ import (
 
 // Why a closed agent's wake starts a new session though one was recorded.
 const (
-	freshRestart  = "restart_fresh"   // a restart that asked for a new conversation
-	freshHandoff  = "handoff_owed"    // a close while its handoff's note wait counted
-	freshContext  = "context_full"    // the closed session is at the agent's context limit
-	freshNextTask = "next_task"       // woken for a task its session does not go on into
-	freshTooBig   = "too_big_to_read" // its cache cannot serve the resume and its context is past ResumeMaxContext
-	freshTool     = "tool_changed"    // its tool changed since: a session is never resumed across tools
+	freshRestart   = "restart_fresh"   // a restart that asked for a new conversation
+	freshHandoff   = "handoff_owed"    // a close while its handoff's note wait counted
+	freshContext   = "context_full"    // the closed session is at the agent's context limit
+	freshNextTask  = "next_task"       // woken for a task its session does not go on into
+	freshTooBig    = "too_big_to_read" // its cache cannot serve the resume and its context is past ResumeMaxContext
+	freshTool      = "tool_changed"    // its tool changed since: a session is never resumed across tools
+	freshElsewhere = "other_device"    // its next session opens on a machine that does not hold the conversation
 )
 
 // start is how a closed agent's wake begins: Session is the session it closed with, resumed when Why is "", else the one its handoff
@@ -71,6 +72,8 @@ func (m *Manager) freshOrResume(agent string, row *db.AgentState, o WakeOpts, re
 		s.Why = freshHandoff
 	case s.Session != "" && m.toolMoved(agent):
 		s.Why = freshTool
+	case s.Session != "" && m.ConversationElsewhere != nil && m.ConversationElsewhere(agent):
+		s.Why = freshElsewhere
 	case o.MovedTo != "":
 	case restartFresh && s.Session != "":
 		s.Why = freshRestart

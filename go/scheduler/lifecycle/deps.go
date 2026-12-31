@@ -233,6 +233,9 @@ type Manager struct {
 	CannotStart func(agent string) hold.Reason
 	// Refuses is why agent's machine would open no session for it now (placement.Placer.Refuses); nil refuses none.
 	Refuses func(agent string) hold.Reason
+	// ConversationElsewhere is whether agent's next session opens on a machine other than the one its last conversation ran on, which has
+	// no copy of it: the wake starts fresh from the handoff record. nil is never.
+	ConversationElsewhere func(agent string) bool
 	// Relocates is whether agent's open session is on a machine its task may not start on (placement.Placer.Relocates); nil is never.
 	Relocates func(agent string) bool
 	// PassLoad lets agent's next session past its machine's CPU limit (loadgate.Gate.Pass), so the launch keeps a start's choice to go
