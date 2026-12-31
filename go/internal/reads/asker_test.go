@@ -176,7 +176,7 @@ func TestATaskGetFindsTheTasksEventsByIndexNotAScanOfEveryEvent(t *testing.T) {
 		plan = append(plan, r.str("detail"))
 	}
 	all := strings.Join(plan, "\n")
-	if !strings.Contains(all, "events_kind_task") || slices.Contains(plan, "SCAN events") {
+	if !strings.Contains(all, "events_task") || slices.Contains(plan, "SCAN events") {
 		t.Fatalf("%s", all)
 	}
 }

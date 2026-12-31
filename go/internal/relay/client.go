@@ -160,7 +160,8 @@ func (l *Listener) Addr() net.Addr { return Addr{Device: "relay"} }
 // said the last token expired, so one kept by a skewed clock is not given again. connected, when set, sees the accepted token before
 // serving and returns the cleanup for that link. log says why a link ended or could not be made.
 func Keep(base string, token func(expired bool) (string, error), key Keypair, ln *Listener, stop <-chan struct{}, log func(string, ...any), connected func(string) func()) {
-	wait, renew := time.Second, false
+	var retry backoff
+	renew := false
 	for {
 		tok, err := token(renew)
 		var l *Link
@@ -168,6 +169,7 @@ func Keep(base string, token func(expired bool) (string, error), key Keypair, ln
 			l, err = Dial(base, tok)
 		}
 		renew = false
+		var lasted time.Duration
 		if err == nil {
 			disconnect := func() {}
 			if connected != nil {
@@ -185,19 +187,36 @@ func Keep(base string, token func(expired bool) (string, error), key Keypair, ln
 			}
 			disconnect()
 			err = l.Err()
-			if time.Since(up) > time.Minute {
-				wait = time.Second
-			}
-			if renew = expired(err); renew {
-				wait = time.Second
-			}
+			lasted = time.Since(up)
+			renew = expired(err)
 		}
+		wait := retry.after(lasted, renew)
 		log("relay: %v; connecting again in %s", err, wait)
 		select {
 		case <-stop:
 			return
 		case <-time.After(wait):
 		}
-		wait = min(wait*2, time.Minute)
 	}
+}
+
+// backoff is how long Keep waits before it connects again: longer each time it fails, up to a minute, and from the start again after a
+// link that was up for longer than that.
+type backoff struct {
+	next time.Duration
+	// renewed is whether an expiry has already gone on at once: a relay that calls each new token expired is asked no faster for it.
+	renewed bool
+}
+
+// after is the wait after a link that was up for lasted (0: none was made), expired when the relay ended it for its token.
+func (b *backoff) after(lasted time.Duration, expired bool) time.Duration {
+	if lasted > time.Minute {
+		*b = backoff{}
+	}
+	if expired && !b.renewed {
+		b.next, b.renewed = 0, true
+	}
+	wait := max(b.next, time.Second)
+	b.next = min(wait*2, time.Minute)
+	return wait
 }

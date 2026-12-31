@@ -56,12 +56,14 @@ func NoteFounderNotice(q Q, n FounderNotice) error {
 // boardTellKinds are the events the board writes when it tells someone about a task: telling is not the task moving.
 const boardTellKinds = "('child_result_told', 'task_deliver_refused', 'task_timeout_exceeded', 'delivery_missed', 'notice_untold')"
 
+const taskMovedSQL = "SELECT EXISTS(SELECT 1 FROM events WHERE ts >= ? AND kind NOT IN " + boardTellKinds + " AND " +
+	"CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END = ?) " +
+	"OR EXISTS(SELECT 1 FROM task_comments WHERE task_id = ? AND created_at >= ?)"
+
 // TaskMovedSince is whether task tid has moved from the second after at: an event about it that is not the board telling, or a comment.
 func TaskMovedSince(q Q, tid, at int64) (bool, error) {
 	var moved bool
-	err := q.QueryRow("SELECT EXISTS(SELECT 1 FROM events WHERE ts >= ? AND kind NOT IN "+boardTellKinds+" AND "+
-		"CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END = ?) "+
-		"OR EXISTS(SELECT 1 FROM task_comments WHERE task_id = ? AND created_at >= ?)", at+1, tid, tid, at+1).Scan(&moved)
+	err := q.QueryRow(taskMovedSQL, at+1, tid, tid, at+1).Scan(&moved)
 	return moved, err
 }
 

@@ -1,6 +1,7 @@
 package db
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/kit/sqltext"
@@ -116,5 +117,29 @@ func TestAnAgentNoticeIsOverWhenTheAgentActsNotWhenTheBoardWritesAboutIt(t *test
 	}
 	if _, ok, _ := Meta(q, FounderNoticePrefix+"bob:background_prompted"); ok {
 		t.Fatal("a notice that is over is dropped, so it cannot come back")
+	}
+}
+
+// Whether a task moved is asked on every read that builds the warnings, so it reads that task's events and not every event.
+func TestTaskMovedSinceReadsOneTasksEventsByIndex(t *testing.T) {
+	rows, err := open(t).Query("EXPLAIN QUERY PLAN "+taskMovedSQL, 1, 1, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if all := strings.Join(plan, "\n"); !strings.Contains(all, "events_task") || strings.Contains(all, "SCAN events") {
+		t.Fatal(all)
 	}
 }

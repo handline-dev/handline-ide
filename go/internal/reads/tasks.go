@@ -24,13 +24,8 @@ import (
 
 const eventTask = "CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END"
 
-// everyKind is every event kind, found by one index seek per kind: a query on eventTask that names no kind puts "kind IN everyKind"
-// in front of it, so events_kind_task answers it instead of a scan that reads every event's payload.
-const everyKind = "(WITH RECURSIVE k(kind) AS (SELECT MIN(kind) FROM events UNION ALL SELECT (SELECT MIN(kind) FROM events WHERE kind > k.kind) " +
-	"FROM k WHERE k.kind IS NOT NULL) SELECT kind FROM k)"
-
 // taskEventsSQL is every event of one task, oldest first: task.get's events.
-const taskEventsSQL = "SELECT id, ts, agent, kind, payload FROM events WHERE kind IN " + everyKind + " AND " + eventTask + " = ? ORDER BY id"
+const taskEventsSQL = "SELECT id, ts, agent, kind, payload FROM events WHERE " + eventTask + " = ? ORDER BY id"
 
 // duration is the spec's Duration in the largest whole unit: 2h, 90m, 1d.
 func duration(secs int64) string {
