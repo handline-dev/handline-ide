@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { HeldLine } from '#src/chat/agent/HeldLine.tsx';
 import { SwitchPick } from '#src/chat/agent/SwitchPick.tsx';
 import { useNeedsLogin } from '#src/chat/agent/HoldBar.tsx';
 import { SetGoingButton, useLimitContext } from '#src/chat/agent/SetGoing.tsx';
@@ -68,11 +69,7 @@ export function useAgentBar(agent: string) {
   const [dismissedTaskMove, dismissTaskMove] = usePersisted(`bar/dismissed-task-move/${agent}`, '');
   const [dismissedMove, dismissMove] = usePersisted(`bar/dismissed-move/${agent}`, '');
   const loginExpired = useNeedsLogin(a);
-  const heldTask = a?.status?.reason === 'paused' ? (a.status.tasks[0] ?? null) : null;
-  const pausedTitle = useTask(heldTask ?? 0, { enabled: heldTask !== null }).data?.title ?? null;
-  if (!a) return { a, bar: null, at: null, dismissMove: () => undefined, dismissTaskMove: () => undefined };
   const context: BarContext = {
-    name: a.name,
     ...limit,
     tool: (vendor) => vendorOf(vendor).name,
     loginExpired,
@@ -82,13 +79,17 @@ export function useAgentBar(agent: string) {
     place: at?.place ?? null,
     loginOn,
     dismissedTaskMove: dismissedTaskMove ? Number(dismissedTaskMove) : null,
-    pausedTitle,
+    pausedTitle: null,
     ago: (seconds) => agoOrDate(new Date(seconds * 1000).toISOString(), now),
   };
+  // The bar says which task it names; its title is read, then the bar is said with it.
+  const namedTask = a ? (agentBarOf(a, context)?.task ?? null) : null;
+  const pausedTitle = useTask(namedTask ?? 0, { enabled: namedTask !== null }).data?.title ?? null;
+  if (!a) return { a, bar: null, at: null, dismissMove: () => undefined, dismissTaskMove: () => undefined };
   const failed = at?.place.state?.kind === 'failed' ? at.place.state.action : null;
   return {
     a,
-    bar: agentBarOf(a, context),
+    bar: agentBarOf(a, { ...context, pausedTitle }),
     at,
     dismissMove: () => dismissMove(a.move_failed?.at ?? ''),
     dismissTaskMove: () => dismissTaskMove(String(failed ?? '')),
@@ -109,10 +110,16 @@ export function BarView({ agent, state }: { agent: string; state: ReturnType<typ
       <span className="grid size-4 shrink-0 place-items-center">
         <Mark bar={bar} />
       </span>
-      <span className="min-w-0 flex-1 truncate">
-        <span>{bar.subject}</span>
-        {bar.reason && <span className="text-muted">{` · ${bar.reason}`}</span>}
-      </span>
+      {bar.tasks.length > 0 ? (
+        <span className="min-w-0 flex-1">
+          <HeldLine bar={bar} />
+        </span>
+      ) : (
+        <span className="min-w-0 flex-1 truncate">
+          <span>{bar.subject}</span>
+          {bar.reason && <span className="text-muted">{` · ${bar.reason}`}</span>}
+        </span>
+      )}
       {bar.actions.length > 0 && (
         <span className="flex shrink-0 items-center gap-2">
           {bar.actions.map((action) => (

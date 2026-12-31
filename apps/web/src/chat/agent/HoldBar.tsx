@@ -24,7 +24,7 @@ function jobsLine(a: { background?: unknown[] }, act: string | null) {
 }
 
 /** A wait by design, for the foot's dots row while the turn is still: its mark and its line; null when the card says it. */
-export function useHoldLine(agent: string) {
+export function useHoldLine(agent: string, { named = false }: { named?: boolean } = {}) {
   const a = useAgents().data?.agents.find((x) => x.key === agent);
   const me = useMe();
   const nameOf = useNameOf();
@@ -37,7 +37,7 @@ export function useHoldLine(agent: string) {
     (a.status?.reason === 'retry'
       ? null
       : act === 'waking'
-        ? wakingLine(a, nameOf(agent))
+        ? wakingLine(a, named ? nameOf(agent) : null)
         : a.status?.reason === 'load'
           ? null // the bar over the message box says it
           : (holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
@@ -50,13 +50,13 @@ export function useHoldLine(agent: string) {
   return { act, line: (<Linked text={line} />) as ReactNode };
 }
 
-/** A closed agent a message woke, until the message is typed: who, and the daemon's step. */
-const wakingLine = (a: Parameters<typeof holdLine>[0], name: string) =>
-  [`Waking ${name}…`, summarizingLine(a.handoff) ? null : holdLine(a)].filter(Boolean).join(' · ');
+/** A closed agent a message woke, until the message is typed: who (where its own chat does not already say), and the daemon's step. */
+const wakingLine = (a: Parameters<typeof holdLine>[0], name: string | null) =>
+  [name ? `Waking ${name}…` : 'Waking…', summarizingLine(a.handoff) ? null : holdLine(a)].filter(Boolean).join(' · ');
 
 /** Over a task's comment box while its holder wakes for the comment: the chat foot's mark and words. */
 export function WakeLine({ agent }: { agent: string }) {
-  const hold = useHoldLine(agent);
+  const hold = useHoldLine(agent, { named: true });
   if (hold?.act !== 'waking') return null;
   return (
     <span role="status" className="flex items-center gap-2 text-xs text-muted">

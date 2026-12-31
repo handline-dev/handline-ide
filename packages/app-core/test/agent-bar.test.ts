@@ -6,7 +6,6 @@ import type { TaskPlace } from '#src/task-place.ts';
 
 const since = '2026-01-01T00:00:00Z';
 const ctx: BarContext = {
-  name: 'lead',
   account: (n) => n,
   tool: (v) => v,
   loginExpired: false,
@@ -29,7 +28,7 @@ test('nothing stops or holds a working agent', () => {
 
 test('a failed start is a stop with Restart and the daemon words', () => {
   const b = agentBarOf(view({ state: 'stalled', needs_you: need('start_failed', { text: "Couldn't start: exited with code 1." }) }), ctx);
-  assert.deepEqual([b?.tone, b?.subject, b?.reason, b?.actions], ['stop', "lead didn't start", 'exited with code 1', ['retry']]);
+  assert.deepEqual([b?.tone, b?.subject, b?.reason, b?.actions], ['stop', "Didn't start", 'exited with code 1', ['retry']]);
 });
 
 test('a start-up dialog has no button; no account to run it goes to Accounts', () => {
@@ -87,7 +86,7 @@ test('a pause is a wait bar naming its first task, with Run this one and Resume 
     [
       'wait',
       'paused',
-      'lead paused',
+      'Paused',
       'T12 Fix login and 2 more', // local-ref-ok
       12,
       ['run_one', 'resume_all'],
@@ -116,10 +115,7 @@ const placed = (state: TaskPlace['state'], { canMove = true, held = state } = {}
 test('a login missing on a machine of the team is one bar for every agent that waits for it', () => {
   const bar = (others: number) => agentBarOf(view({ needs_login: login }), { ...ctx, loginOn: { device: 'Studio', others } });
   assert.deepEqual([bar(2)?.tone, bar(2)?.subject, bar(2)?.actions], ['wait', 'Not logged in on Studio', ['login']]);
-  assert.deepEqual(
-    [bar(2)?.reason, bar(1)?.reason, bar(0)?.reason],
-    ['lead and 2 more agents wait for it', 'lead and 1 more agent wait for it', 'lead waits for it'],
-  );
+  assert.deepEqual([bar(2)?.reason, bar(1)?.reason, bar(0)?.reason], ['2 more agents wait for it', '1 more agent waits for it', null]);
   assert.equal(kind(view({ needs_login: { ...login, accounts: [] } }), { loginOn: { device: 'Studio', others: 0 } }), 'connect');
   assert.equal(kind(view({ needs_login: login })), 'login');
 });
@@ -148,7 +144,15 @@ test('the task of an agent says where it waits, moves or did not move', () => {
 test('a start held for the CPU limit is a wait bar with Start now', () => {
   const a = view({ status: { reason: 'load', text: 'Waiting: mini is at its CPU limit.' } as AgentView['status'] });
   const bar = agentBarOf(a, { ...ctx, device: 'mini' });
-  assert.deepEqual([bar?.tone, bar?.subject, bar?.reason, bar?.actions], ['wait', 'mini is at its CPU limit', 'lead waits', ['start_now']]);
+  assert.deepEqual(
+    [bar?.tone, bar?.subject, bar?.reason, bar?.actions],
+    ['wait', 'mini is at its CPU limit', 'starts when it calms down', ['start_now']],
+  );
+  const held = agentBarOf({ ...a, task: { id: 7, title: 'Audit' } }, { ...ctx, device: 'mini', pausedTitle: 'Audit' });
+  assert.deepEqual([held?.reason, held?.task], ['T7 Audit', 7]);
+  const status = { ...a.status!, tasks: [8, 7] };
+  const several = agentBarOf({ ...a, status }, { ...ctx, device: 'mini', pausedTitle: 'Sweep' });
+  assert.deepEqual([several?.reason, several?.task, several?.tasks], ['T8 Sweep and 1 more', 8, [8, 7]]);
 });
 
 test('a start held for memory pressure says so', () => {

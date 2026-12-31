@@ -34,8 +34,12 @@ export type AgentBar = {
   since: string | null;
   /** The daemon's raw words behind the stop, for the record in the stream. */
   detail: string | null;
-  /** The task a pause holds first (Run this one runs it), else null. */
+  /** The task a pause holds first (Run this one runs it), or the first that waits for a busy device; else null. */
   task: number | null;
+  /** That task's title, once read. */
+  title: string | null;
+  /** Every task the pause or the busy device holds, the one that starts first on top. */
+  tasks: number[];
 };
 
 /** What shows in the one slot over the message box: one thing at a time, in this order. */
@@ -51,7 +55,6 @@ export function footShownOf(input: { bar: AgentBar | null; pins: boolean; turn: 
 
 /** What the screen knows that the agent view does not carry: names, the account that wants a login. */
 export type BarContext = {
-  name: string;
   /** A person's name for an account, and for a tool. */
   account: (name: string) => string;
   tool: (vendor: string) => string;
@@ -62,7 +65,7 @@ export type BarContext = {
   /** Names the view does not carry: the workspace's device and the workspace. */
   device: string | null;
   workspace: string | null;
-  /** The title of the first task a pause holds. */
+  /** The title of the task the bar names (its `task`), null until the screen has read it. */
   pausedTitle: string | null;
   /** The failed move the person closed (its time), so its bar stays away. */
   dismissedMove: string | null;
@@ -88,6 +91,8 @@ const bar = (tone: BarTone, kind: string, subject: string, over: Partial<AgentBa
   since: null,
   detail: null,
   task: null,
+  title: null,
+  tasks: [],
   ...over,
 });
 
@@ -106,7 +111,7 @@ function loginOnOf(a: AgentView, c: BarContext): AgentBar | null {
   if (move) return move;
   const { device, others } = c.loginOn;
   const more = others === 1 ? '1 more agent' : `${others} more agents`;
-  const waiting = others > 0 ? `${c.name} and ${more} wait for it` : `${c.name} waits for it`; // copy-ok: the agreed words
+  const waiting = others > 0 ? `${more} ${others === 1 ? 'waits' : 'wait'} for it` : null; // copy-ok: the agreed words
   return bar('wait', 'login_on', `Not logged in on ${device}`, {
     reason: waiting,
     actions: ['login'],
@@ -143,51 +148,59 @@ function stopOf(a: AgentView, c: BarContext, act: string | null): AgentBar | nul
   const login = a.needs_login;
   if (login) {
     const tool = c.tool(login.vendor);
-    if (login.tool_missing) return bar('stop', 'install', `${c.name} needs ${tool}`, { actions: ['install'] });
-    if (!login.accounts.length)
-      return bar('stop', 'connect', `${c.name} runs on ${tool}`, { reason: 'not connected', actions: ['connect'] });
-    return bar('stop', 'login', `${c.name} needs your ${tool} account`, { actions: ['login'] });
+    if (login.tool_missing) return bar('stop', 'install', `Needs ${tool}`, { actions: ['install'] });
+    if (!login.accounts.length) return bar('stop', 'connect', `Runs on ${tool}`, { reason: 'not connected', actions: ['connect'] });
+    return bar('stop', 'login', `Needs your ${tool} account`, { actions: ['login'] });
   }
   const need = a.needs_you?.source === 'daemon' ? a.needs_you : null;
   const base = need ? { since: need.since, detail: need.detail ?? null } : {};
   const said = need?.text ? plain(need.text).replace(/^could(?: not|n't) start:\s*/i, '') : null;
   if (need && act) {
     if (need.kind === 'start_failed' || need.kind === 'no_session')
-      return bar('stop', 'start_failed', `${c.name} didn't start`, { ...base, reason: said, actions: ['retry'] });
+      return bar('stop', 'start_failed', "Didn't start", { ...base, reason: said, actions: ['retry'] });
     if (need.kind === 'stuck')
-      return bar('stop', 'stuck', `${c.name} stopped answering`, { ...base, reason: said ?? "Restarts didn't help", actions: ['retry'] });
+      return bar('stop', 'stuck', 'Stopped answering', { ...base, reason: said ?? "Restarts didn't help", actions: ['retry'] });
     if (need.kind === 'credits')
-      return bar('stop', 'no_account', `No account can run ${c.name}`, { ...base, reason: said, actions: ['accounts'] });
-    // The words are the agreed copy: the subject names the agent and what it is stuck at.
+      return bar('stop', 'no_account', 'No account can run this agent', { ...base, reason: said, actions: ['accounts'] });
     if (need.kind === 'trust' || need.kind === 'dialog')
-      // eslint-disable-next-line handline/copy
-      return bar('stop', 'dialog', `${c.name} is stuck at a start-up dialog`, { ...base, reason: said });
+      return bar('stop', 'dialog', 'Stuck at a start-up dialog', { ...base, reason: said });
   }
   if (c.loginExpired && !need)
     return bar('stop', 'login_expired', 'Login expired', { reason: a.account ? c.account(a.account) : null, actions: ['login'] });
   // A stall the daemon raised no need for: what gets it going is the same try again.
-  if (setGoingOf(a, act ?? '', { login: false }) === 'retry')
-    return bar('stop', 'stuck', `${c.name} stopped answering`, { actions: ['retry'] });
+  if (setGoingOf(a, act ?? '', { login: false }) === 'retry') return bar('stop', 'stuck', 'Stopped answering', { actions: ['retry'] });
   return null;
 }
 
+/** The tasks a pause or a busy device holds; under a busy device with none named, the current one. */
+function heldTasksOf(a: AgentView): number[] {
+  const reason = a.status?.reason;
+  if (reason !== 'paused' && reason !== 'load') return [];
+  const named = a.status?.tasks ?? [];
+  return named.length || reason === 'paused' || !a.task ? named : [a.task.id];
+}
+
+/** The parts of a bar that names held tasks: `reason` is them in one string, for a screen that draws no more. */
+function held(ids: number[], title: string | null): Pick<AgentBar, 'reason' | 'task' | 'title' | 'tasks'> {
+  const [first, ...rest] = ids;
+  const more = rest.length ? ` and ${rest.length} more` : '';
+  return { reason: `T${first} ${title ?? ''}${more}`.trim(), task: first ?? null, title, tasks: ids };
+}
+
 function waitOf(a: AgentView, c: BarContext): AgentBar | null {
-  const paused = a.status?.reason === 'paused' ? a.status.tasks : [];
-  if (paused.length > 0) {
-    const more = paused.length - 1;
-    return bar('wait', 'paused', `${c.name} paused`, {
-      reason: `T${paused[0]} ${c.pausedTitle ?? ''}${more > 0 ? ` and ${more} more` : ''}`.trim(),
-      task: paused[0],
-      actions: ['run_one', 'resume_all'],
-    });
-  }
+  const ids = heldTasksOf(a);
+  if (a.status?.reason === 'paused' && ids.length > 0)
+    return bar('wait', 'paused', 'Paused', { ...held(ids, c.pausedTitle), actions: ['run_one', 'resume_all'] });
   if (a.status?.reason === 'load') {
     // One reason for both holds: only the daemon's words say which.
     const why = a.status.text.includes('under memory pressure') ? 'under memory pressure' : 'at its CPU limit';
-    return bar('wait', 'load', `${c.device ?? 'Device'} is ${why}`, { reason: `${c.name} waits`, actions: ['start_now'] });
+    return bar('wait', 'load', `${c.device ?? 'Device'} is ${why}`, {
+      ...(ids.length ? held(ids, c.pausedTitle) : { reason: 'starts when it calms down' }),
+      actions: ['start_now'],
+    });
   }
   if (a.seat_wait === 'machine_off')
-    return bar('wait', 'seat_machine', `${c.device ?? 'Device'} unavailable`, { reason: `${c.name} starts when it is back` });
+    return bar('wait', 'seat_machine', `${c.device ?? 'Device'} unavailable`, { reason: 'starts when it is back' });
   if (a.seat_wait === 'not_allowed')
     return bar('wait', 'seat_allowed', `None of your accounts allowed ${c.workspace ? `in ${c.workspace}` : 'here'}`);
   const move = a.pending_move;

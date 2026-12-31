@@ -84,7 +84,7 @@ export function ChatLine({
   if (e.kind === 'item' && e.item.stopped)
     return (
       <motion.div data-id={key} {...fade}>
-        <StoppedLine agent={agent} stopped={e.item.stopped} />
+        <StoppedLine stopped={e.item.stopped} />
       </motion.div>
     );
   if (e.kind === 'item' && e.item.account_moved)

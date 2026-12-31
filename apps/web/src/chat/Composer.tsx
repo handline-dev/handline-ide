@@ -24,7 +24,7 @@ import { readDropped } from '#src/ui/fileDrop.tsx';
 import { takesFocus } from '#src/chat/focusAsked.ts';
 import { useFitHeight } from '#src/ui/useFitHeight.ts';
 import { useHoldToTalk } from '#src/chat/voice/HoldToTalk.tsx';
-import { keptState, useNameOf, useTagOf } from '@handline/app-data';
+import { keptState } from '@handline/app-data';
 import { useShortcut, useShortcutButton, type ShortcutId } from '#src/ui/shortcut.ts';
 import { WINDOW } from '#src/ui/windows.ts';
 
@@ -67,7 +67,7 @@ export function Composer({
   locked?: boolean;
   /** A row at the top of the box (what the message replies to); the box takes focus when it comes. */
   above?: ReactNode;
-  /** The box's hint when empty; `Message <agent>` by default. */
+  /** The box's hint when empty; `Message` by default. */
   placeholder?: string;
   /** What `/` offers at the start of the line; `@` offers the agents always. */
   commands?: Command[];
@@ -102,9 +102,6 @@ export function Composer({
   useEffect(() => (box.current ? takesFocus(agent, box.current) : undefined), [agent]);
   const talk = useHoldToTalk({ box, draft, setDraft });
   const suggest = useSuggest({ draft, setDraft, commands, first: mentionFirst, people: mentionPeople, home: agent });
-  const tag = useTagOf()(agent);
-  const name = useNameOf()(agent);
-  const word = tag === name ? tag : `helper ${tag}`;
   // A command keeps its `!` in the draft, first, whatever came before it; the box shows it as the chip.
   const bash = draft.startsWith('!');
   const write = (v: string) => setDraft(/^\s+!/.test(v) ? v.trimStart() : v);
@@ -265,7 +262,7 @@ export function Composer({
           onKeyDown={handleComposerKey}
           onKeyUp={talk.onKeyUp}
           rows={1}
-          placeholder={bash ? `A command for ${word}'s terminal` : (placeholder ?? `Message ${word}`)}
+          placeholder={bash ? 'A command for the terminal' : (placeholder ?? 'Message')}
           className={`scrollbar-auto max-h-60 min-h-7 flex-1 resize-none bg-transparent py-0.5 pr-2 text-fg outline-none placeholder:text-muted ${bash ? 'font-mono text-sm' : 'text-base'}`}
         />
       </div>

@@ -17,7 +17,6 @@ import {
   useVerbRun,
   useChatRows,
   useDraft,
-  useTagOf,
 } from '@handline/app-data';
 import { VERBS } from '@handline/app-core/chat';
 import { useNearEnd } from '@handline/app-react/near-end';
@@ -116,6 +115,8 @@ export function Chat({ agent }: { agent: string }) {
   const [reply, setReply] = useKept<Reply | null>('reply', null);
   const alongside = useAlongside(agent);
   const row = useAgents().data?.agents.find((a) => a.key === agent);
+  // While it waits for a busy device the bar names the task, so the strip does not show it a second time.
+  const strip = row?.status?.reason === 'load' ? [] : alongside;
   // The stream's scroll hears of a send through this, once the stream is drawn.
   const stream = useRef<StreamHandle>(null);
   const prompt = useAgentDetail(agent).data?.prompt;
@@ -123,7 +124,6 @@ export function Chat({ agent }: { agent: string }) {
   // A reply or an attachment makes the message one the daemon holds, not the question's answer (chat.send).
   const attached = attach.uploads.length + attach.folders.length + attach.marked.count > 0;
   const answers = asking && !reply && !attached;
-  const tagOf = useTagOf();
   const [questionAway, setQuestionAway] = useState(false);
   // The stream says whether the turn's own last row shows it running, so the foot's dots are not drawn twice.
   const [turnRow, setTurnRow] = useState(false);
@@ -191,12 +191,12 @@ export function Chat({ agent }: { agent: string }) {
                   onStop={stop}
                   commands={commands}
                   focusOn={reply}
-                  placeholder={answers ? `Answer ${tagOf(agent)}…` : undefined}
+                  placeholder={answers ? 'Answer' : undefined}
                   above={
-                    alongside.length || reply || (asking && questionAway) ? (
+                    strip.length || reply || (asking && questionAway) ? (
                       <>
                         {asking && questionAway && <AnsweringLine agent={agent} onJump={() => stream.current?.toQuestion()} />}
-                        {alongside.length > 0 && <AlongsideStrip running={alongside} />}
+                        {strip.length > 0 && <AlongsideStrip running={strip} />}
                         {reply && (
                           <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
                             <CornerDownRight size={14} className="shrink-0" />

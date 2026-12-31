@@ -1,4 +1,4 @@
-import { useAgentDetail, useChatActions, useNameOf } from '@handline/app-data';
+import { useAgentDetail, useChatActions } from '@handline/app-data';
 import { clockTime } from '@handline/app-core/shared';
 import { ArrowUp, X } from 'lucide-react';
 import { Ago } from '#src/ui/Ago.tsx';
@@ -9,8 +9,7 @@ import { Ticks } from '#src/chat/Ticks.tsx';
 /** What a held message waits for: an open Allow or Deny, else the agent's turn. */
 function useWaitsFor(agent: string): string {
   const prompt = useAgentDetail(agent).data?.prompt;
-  const nameOf = useNameOf();
-  return prompt?.kind === 'permission' ? 'Waits for Allow or Deny' : `Waits for ${nameOf(agent)}'s turn`;
+  return prompt?.kind === 'permission' ? 'Waits for Allow or Deny' : 'Waits for the turn';
 }
 
 /** Under a message of mine the agent does not have yet: its one tick, always shown at the bubble's edge, what it waits for as the

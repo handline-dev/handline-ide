@@ -54,7 +54,6 @@ export function useAgentBar(agent: string) {
   if (!a) return { a, bar: null, spare: null, at: null, dismiss: () => undefined, dismissTaskMove: () => undefined };
   const spare = a.limit_wait ? (switchRows(accounts ?? [], a.limit_wait, now).find((r) => !r.current) ?? null) : null;
   const context: BarContext = {
-    name: a.name,
     account: (name) => accountLabel(accounts, name),
     tool: toolName,
     loginExpired: loginExpired(a, accounts),
