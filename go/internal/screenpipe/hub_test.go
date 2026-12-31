@@ -697,7 +697,7 @@ func TestAWebTabIsHeldOutsideAWatchAndToldWhereTheAgentLooks(t *testing.T) {
 	if w.hub.HeldTab("a1") != "Ron" {
 		t.Fatal("not held")
 	}
-	if err := w.hub.GiveBackTab("a1", w.src.Release); err != nil {
+	if err := w.hub.GiveBackTab("a1", 0, w.src.Release); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, released := w.src.counts(); released != 1 {
@@ -721,7 +721,7 @@ func TestAWebTabsHoldAndTheOwnBrowsersEndApart(t *testing.T) {
 	result(t, p.call("screen.attach", `"agent":"a1","source":"browser"`))
 	result(t, p.call("screen.take", page+req()))
 	w.hub.HoldTab("a1", "Ron", 0) // local-ref-ok: a made-up holder
-	if err := w.hub.GiveBackTab("a1", nil); err != nil {
+	if err := w.hub.GiveBackTab("a1", 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := refusal(a.call("screen.act", `"source":"browser","kind":"read"`)); got == "" {
@@ -782,7 +782,7 @@ func TestAWebTabHasOneHolderInTheAppAndInAWatch(t *testing.T) {
 	if got := refusal(p.call("screen.input", page+click+req())); got != "" {
 		t.Fatalf("the holder's input from a watch: %q", got)
 	}
-	if err := w.hub.GiveBackTab("a1", nil); err != nil {
+	if err := w.hub.GiveBackTab("a1", 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	w.hub.HoldTab("a1", "Someone", 0)
@@ -793,7 +793,7 @@ func TestAWebTabHasOneHolderInTheAppAndInAWatch(t *testing.T) {
 	if w.hub.HeldTab("a1") != "Someone" {
 		t.Fatal("leaving the watch gave back a hold taken in the app")
 	}
-	if err := w.hub.GiveBackTab("a1", nil); err != nil {
+	if err := w.hub.GiveBackTab("a1", 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	result(t, p.call("screen.attach", page))

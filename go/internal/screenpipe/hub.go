@@ -80,6 +80,9 @@ type Hub struct {
 	needs   map[key]*need     // the browsers whose agent waits for a person's login
 	conns   map[*rpc.Conn]map[key]bool
 
+	// looked is called between a leaving watcher's look at a hold and its give-back; only tests set it.
+	looked func()
+
 	// tabMu keeps TabHolder's calls in the order of the holds they tell.
 	tabMu sync.Mutex
 
@@ -269,10 +272,18 @@ func (h *Hub) HeldTab(agent string) string {
 	return held[0].name
 }
 
-// GiveBackTab ends a person's hold of the agent's web tab once release has emptied the password fields they typed into; a nil release
-// empties nothing, for a page that is gone or that the agent left. A hold of the agent's own browser stays.
-func (h *Hub) GiveBackTab(agent string, release func() error) error {
-	return h.giveBackWith(webTab(agent), release)
+// GiveBackTab ends a person's hold of the agent's web tab, the one of use (TabUse), once release has emptied the password fields they
+// typed into; a nil release empties nothing, for a page that is gone. A hold of another tab, or of the agent's own browser, stays.
+func (h *Hub) GiveBackTab(agent string, use uint64, release func() error) error {
+	k := webTab(agent)
+	h.mu.Lock()
+	h.init()
+	hd := h.holds[k]
+	h.mu.Unlock()
+	if hd == nil || hd.tabUse != use {
+		return nil
+	}
+	return h.giveBackOf(k, hd, release)
 }
 
 // GiveBackLeftTab ends a hold of a web tab the agent no longer uses: there is no page left to empty or give back. It may run late, so

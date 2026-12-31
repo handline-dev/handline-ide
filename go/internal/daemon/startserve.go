@@ -124,8 +124,8 @@ func (d *Daemon) wireTerminals() {
 			return node, node != "" && (d.nodes.Direct(node) || d.nodes.IsLinked(node) && d.relayPagesAvailable())
 		},
 		Hold: d.screens.HoldTab,
-		Continue: func(agent, endpoint string) error {
-			return d.screens.GiveBackTab(agent, func() error { return browser.EmptyTyped(endpoint) })
+		Continue: func(agent, endpoint string, use uint64) error {
+			return d.screens.GiveBackTab(agent, use, func() error { return browser.EmptyTyped(endpoint) })
 		},
 		Unhold:   d.screens.GiveBackLeftTab,
 		Empty:    browser.EmptyTyped,

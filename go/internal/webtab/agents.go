@@ -20,12 +20,12 @@ type Hooks struct {
 	// Runner is the node an agent runs on, "" for this machine, and whether its link can carry a page. A runner
 	// with a link that cannot carry pages uses its own browser.
 	Runner func(agent string) (node string, pages bool)
-	// Hold pauses the agent's page for the person named. Continue gives it back once the password fields they typed into on the page
-	// at endpoint are emptied; Unhold gives it back with nothing to empty, the agent having left the tab. use is TabUse of the tab they
+	// Hold pauses the agent's page for the person named. Continue gives the hold of the tab's use back once the password fields they
+	// typed into on the page at endpoint are emptied; Unhold gives it back with nothing to empty, the agent having left the tab. use is TabUse of the tab they
 	// paused it in; Unhold may run after the agent has another tab, whose hold it leaves.
 	// These three are the hold of the web tab alone: a hold of the agent's own browser is another, which none of them ends.
 	Hold     func(agent, name string, use uint64)
-	Continue func(agent, endpoint string) error
+	Continue func(agent, endpoint string, use uint64) error
 	Unhold   func(agent string)
 	// Empty empties the password fields a person typed into on the page at endpoint: before an agent is given a page that was not its own.
 	Empty func(endpoint string) error
@@ -890,14 +890,14 @@ func (t *Tabs) cont(c *rpc.Conn, p map[string]any) (any, error) {
 		return map[string]any{"accepted": true, "said": "given back"}, nil
 	}
 	t.mu.Lock()
-	user, cur := t.users[tab], t.tabs[tab]
+	user, cur, use := t.users[tab], t.tabs[tab], t.uses[tab]
 	t.mu.Unlock()
 	if user != "" && t.Hooks.Continue != nil {
-		if err := t.Hooks.Continue(user, cur.endpoint); err != nil {
+		if err := t.Hooks.Continue(user, cur.endpoint, use); err != nil {
 			return nil, refusedState("the password fields typed into could not be emptied; the page is still yours: try again")
 		}
 		t.mu.Lock()
-		if t.taken[tab] && t.users[tab] == user { // a hold of it ended, its page emptied just now
+		if t.taken[tab] && t.users[tab] == user && t.uses[tab] == use { // a hold of it ended, its page emptied just now
 			delete(t.taken, tab)
 			delete(t.pending, tab)
 		}

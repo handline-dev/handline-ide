@@ -25,8 +25,9 @@ type channel struct {
 
 	mu       sync.Mutex
 	src      Source
-	started  bool // Start succeeded: Stop is the stopper's to call
-	tab      bool // the source is the app's web tab the agent drove when it started
+	started  bool   // Start succeeded: Stop is the stopper's to call
+	tab      bool   // the source is the app's web tab the agent drove when it started
+	tabUse   uint64 // Hub.TabUse of that tab then
 	stopped  bool
 	watchers map[*rpc.Conn]*watcher
 	last     *Frame
@@ -91,8 +92,12 @@ func (h *Hub) start(k key, ch *channel) {
 	src, err := h.source(k)
 	if err == nil {
 		_, tab := src.(TabSource)
+		use := uint64(0)
+		if tab {
+			use = h.tabUse(k.agent)
+		}
 		ch.mu.Lock()
-		ch.src, ch.tab = src, tab
+		ch.src, ch.tab, ch.tabUse = src, tab, use
 		ch.mu.Unlock()
 		if p, ok := src.(PasskeySource); ok {
 			p.Passkeys(ch.notePasskey)
@@ -322,6 +327,11 @@ func (ch *channel) stop() {
 func (h *Hub) drop(k key, ch *channel) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.dropLocked(k, ch)
+}
+
+// dropLocked is drop under h.mu.
+func (h *Hub) dropLocked(k key, ch *channel) bool {
 	if h.chans[k] != ch {
 		return false
 	}
@@ -337,11 +347,16 @@ func (h *Hub) drop(k key, ch *channel) bool {
 // ended is a watch that ended, gone when its source went away: its watchers are told, and a gone own source is no longer open. A
 // relayed one can say so twice.
 func (h *Hub) ended(k key, ch *channel, gone bool) {
-	dropped := h.drop(k, ch)
+	// Looked at as the watch is taken out, before its watchers hear of the end: another's take after it is another hold, which stays.
+	h.mu.Lock()
+	hd, tabHold := h.holds[k], h.holds[webTab(k.agent)]
+	dropped := h.dropLocked(k, ch)
+	h.mu.Unlock()
 	ch.stop()
 	ch.mu.Lock()
-	own := gone && !ch.tab // a web tab's end leaves the agent's own browser as it was
+	wasTab, use := ch.tab, ch.tabUse
 	ch.mu.Unlock()
+	own := gone && !wasTab // a web tab's end leaves the agent's own browser as it was
 	if !dropped {
 		h.mu.Lock()
 		none := h.chans[k] == nil
@@ -356,16 +371,20 @@ func (h *Hub) ended(k key, ch *channel, gone bool) {
 	if own {
 		h.closed(k)
 	}
-	if err := h.giveBack(k); err != nil {
-		h.logf("screen: %s's %s ended while held, and what the holder typed could not be cleared: %v", k.agent, k.source, err)
+	if hd != nil {
+		h.mu.Lock()
+		now := h.chans[k]
+		h.mu.Unlock()
+		if err := h.giveBackOf(k, hd, func() error { return h.release(k, now, notTab) }); err != nil {
+			h.logf("screen: %s's %s ended while held, and what the holder typed could not be cleared: %v", k.agent, k.source, err)
+		}
 	}
-	h.mu.Lock()
-	tab := h.holds[webTab(k.agent)]
-	h.mu.Unlock()
-	if k.source == "browser" && tab != nil && tab.watched { // taken in the watch that ended: emptied while the tab is still the agent's
-		if err := h.giveBackWith(webTab(k.agent), func() error { return h.release(k, nil, true) }); err != nil {
+	// A hold of the tab this watch showed, taken in a watch: emptied while the tab is still the agent's. One of another use of a tab is
+	// not this watch's to end.
+	if wasTab && tabHold != nil && tabHold.watched && tabHold.tabUse == use && use == h.tabUse(k.agent) {
+		if err := h.giveBackOf(webTab(k.agent), tabHold, func() error { return h.release(k, nil, asTab) }); err != nil {
 			h.logf("screen: %s's web tab was given back with what its holder typed: %v", k.agent, err)
-			_ = h.giveBackWith(webTab(k.agent), nil)
+			_ = h.giveBackOf(webTab(k.agent), tabHold, nil)
 		}
 		h.changed(k.agent)
 	}
@@ -409,8 +428,11 @@ func (h *Hub) leave(c *rpc.Conn, k key) {
 		hk, hd = tk, h.holds[tk]
 	}
 	h.mu.Unlock()
+	if h.looked != nil {
+		h.looked()
+	}
 	if w != nil && !stillWatches && hd != nil && hd.name == w.name {
-		if err := h.giveBackWith(hk, func() error { return h.release(k, ch, hk != k) }); err != nil {
+		if err := h.giveBackOf(hk, hd, func() error { return h.release(k, ch, hk != k) }); err != nil {
 			h.logf("screen: %s stopped watching %s's %s and it stays held: %v", w.name, k.agent, k.source, err)
 		}
 	}
@@ -449,16 +471,8 @@ func (h *Hub) release(k key, ch *channel, tab bool) error {
 	return nil
 }
 
-// giveBack ends k's hold once what its holder typed is cleared (a hold that cannot be cleared stays): watchers are told, and an agent
-// turned away meanwhile hears it may go on.
-func (h *Hub) giveBack(k key) error {
-	h.mu.Lock()
-	ch := h.chans[k]
-	h.mu.Unlock()
-	return h.giveBackWith(k, func() error { return h.release(k, ch, false) })
-}
-
-// giveBackWith is giveBack clearing with release; a nil release clears nothing (the page is gone).
+// giveBackWith ends k's hold once release has cleared what its holder typed (a hold that cannot be cleared stays): watchers are told,
+// and an agent turned away meanwhile hears it may go on. A nil release clears nothing (the page is gone).
 func (h *Hub) giveBackWith(k key, release func() error) error {
 	return h.giveBackOf(k, nil, release)
 }

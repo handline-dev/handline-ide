@@ -198,7 +198,7 @@ func TestAPagesHoldThatEndsIsToldWithItsHolder(t *testing.T) {
 		t.Fatal("the give back was not told")
 	}
 	w.hub.HoldTab("a1", "Ann", 0)
-	if err := w.hub.GiveBackTab("a1", nil); err != nil {
+	if err := w.hub.GiveBackTab("a1", 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-gave; got != "a1 Ann" {
