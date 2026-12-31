@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/hold"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
@@ -151,6 +152,69 @@ func (p *changingPorts) Prepare(in Request) (Plan, error) {
 }
 
 func (*changingPorts) Drain(Plan, func() error) (func(), error) { return func() {}, ErrChanged }
+
+// Automatic off a lost device moves only work that is there; with none it moves nothing, a free device or not.
+func TestAutomaticOffALostDeviceMovesOnlyWorkThatIsThere(t *testing.T) {
+	const task = "INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(1, 'work', 'a1', 'p1', 1, 'old')"
+	const open = "INSERT INTO agent_state(agent, state, updated, node, terminal) VALUES('a1', 'IDLE', 1, 'old', 'old:pane')"
+	for _, c := range []struct {
+		name  string
+		setup []sqltext.SQL
+		free  string
+		moves bool
+	}{
+		{name: "nothing there, a free device", free: "new"},
+		{name: "nothing there, none free"},
+		{name: "a session open there with no folder", setup: []sqltext.SQL{open}},
+		{name: "a task not begun", setup: []sqltext.SQL{task}},
+		{name: "a task not begun, a session open there", setup: []sqltext.SQL{task, open}},
+		{name: "a begun task", free: "new", moves: true, setup: []sqltext.SQL{task,
+			"INSERT INTO task_refs(task, claim, ref, started_at) SELECT id, claim, 'r', 1 FROM tasks"}},
+		{name: "edits that may stay", free: "new", moves: true, setup: []sqltext.SQL{open, "UPDATE agent_state SET worktree = '/work'"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			q, p := agentRig(t)
+			p.Offline = func(string) (string, bool) { return "", false }
+			p.Takes = func(node string) hold.Reason {
+				if node == "old" {
+					return hold.Reason{Kind: hold.DeviceOffline}
+				}
+				return hold.Reason{}
+			}
+			p.Automatic = func(string, int64, string) (string, error) { return c.free, nil }
+			p.DropSession = nodes.DropTaskSession
+			p.Self = "main"
+			for _, statement := range c.setup {
+				storetest.Exec(t, q, statement)
+			}
+			if len(c.setup) > 0 && c.setup[0] == task {
+				if err := db.SetCurrentTask(q, "a1", 1, taskCurrent); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := team.SetAgentDevicePick(q, "a1", "old"); err != nil {
+				t.Fatal(err)
+			}
+			in := Request{Agent: "a1", Person: "p1", From: "old", To: Automatic, RequestID: "one"}
+			if c.moves {
+				plan, err := p.PrepareAgent(in)
+				if err != nil || plan.Settled || plan.Move.To != "new" {
+					t.Fatalf("work there moves: %+v %v", plan, err)
+				}
+				return
+			}
+			m := &Mover{DB: q, Ports: &policyPorts{p: p}}
+			row, err := m.Start(in)
+			if err != nil || row.State != actions.Done || pickOf(t, q) != "" || team.HasTerminal(q, "a1") {
+				t.Fatalf("%+v %v, pick %q, session open %v", row, err, pickOf(t, q), team.HasTerminal(q, "a1"))
+			}
+			var kept int
+			if err := q.QueryRow("SELECT COUNT(*) FROM tasks WHERE device IS NOT NULL").Scan(&kept); err != nil || kept != 0 {
+				t.Fatalf("tasks still kept on a device: %d %v", kept, err)
+			}
+		})
+	}
+}
 
 // policyPorts prepares by the policy, for choices that move nothing.
 type policyPorts struct {

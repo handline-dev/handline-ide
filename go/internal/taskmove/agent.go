@@ -83,6 +83,13 @@ func (p Policy) PrepareAgent(in Request) (Plan, error) {
 		if !at.offline {
 			return p.settled(in, at, "")
 		}
+		work, err := p.workThere(in.Agent, task)
+		if err != nil {
+			return Plan{}, err
+		}
+		if !work {
+			return p.letGo(in, at)
+		}
 		var id int64
 		if task != nil {
 			id = task.ID
@@ -127,6 +134,51 @@ func (p Policy) settled(in Request, at agentAt, pick string) (Plan, error) {
 			return db.ClearTaskDevice(tx, task.ID, task.Device.String)
 		}
 		return db.KeepTaskDeviceBy(tx, task.ID, task.Device.String, "")
+	}
+	return plan, nil
+}
+
+// workThere is whether a move would carry anything: a task that has begun, or with none, edits that may stay (agent.places).
+func (p Policy) workThere(agent string, task *db.Task) (bool, error) {
+	if task != nil {
+		unstarted, err := workrefs.Unstarted(p.DB, task.ID, task.Claim)
+		return !unstarted, err
+	}
+	if !team.HasTerminal(p.DB, agent) {
+		return false, nil
+	}
+	return p.hasFolder(agent)
+}
+
+// letGo is Automatic off a lost device with no work there: beside the pick it takes away the device its unstarted task keeps and a
+// session still recorded on a lost device, so the next start is placed by the start order. It moves nothing.
+func (p Policy) letGo(in Request, at agentAt) (Plan, error) {
+	plan, err := p.settled(in, at, "")
+	if err != nil {
+		return Plan{}, err
+	}
+	node, err := team.SessionNodeOf(p.DB, in.Agent)
+	if err != nil {
+		return Plan{}, err
+	}
+	lost, err := p.Gone(node)
+	if err != nil {
+		return Plan{}, err
+	}
+	task, settle := at.task, plan.Apply
+	plan.Apply = func(tx *sql.Tx) error {
+		if err := settle(tx); err != nil {
+			return err
+		}
+		if task != nil && task.Device.String != "" { // settled keeps it while a session is open there
+			if err := db.ClearTaskDevice(tx, task.ID, task.Device.String); err != nil {
+				return err
+			}
+		}
+		if lost && node != p.Self {
+			return p.DropSession(tx, in.Agent, node)
+		}
+		return nil
 	}
 	return plan, nil
 }

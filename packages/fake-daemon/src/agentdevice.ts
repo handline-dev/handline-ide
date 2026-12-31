@@ -75,6 +75,25 @@ export function agentDeviceMove(call: MoveCall): { accepted: boolean; action: La
     if (to === 'automatic') moves.picks.delete(key);
     else moves.picks.set(key, to);
   };
+  // Automatic off a lost device moves only work that is there; with none the next start is placed anew.
+  const work = task ? task.state !== 'queued' : session.open;
+  if (to === 'automatic' && offline(call, current) && !work) {
+    keep();
+    moves.chosen.delete(task?.id ?? 0);
+    if (task) task.device = null;
+    session.open = false;
+    session.node = undefined;
+    if (task) {
+      moves.begin(task.id, current, key);
+      moves.end(task.id, { state: 'done', said: '' });
+      tasks.touch(task.id);
+    } else {
+      moves.beginAgent(key, current);
+      moves.endAgent(key, { state: 'done', said: '' });
+    }
+    call.agentChanged(session);
+    return { accepted: true, action: moves.agentLast(key, task?.id)! };
+  }
   if (task) {
     // An agent holding a task moves that task: one task_move on it, and the pick follows when the move ends well.
     const { action } = moveTask({ ...call, p: { task: task.id, from: current, to, request_id: p.request_id } });

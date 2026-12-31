@@ -379,3 +379,17 @@ test('an agent holding a task moves it as one task_move, and a resent request re
   assert.equal((await client.call('agent.places', { agent: holder })).picked, to);
   client.close();
 });
+
+test('Automatic off an offline device moves nothing when no work is there', async () => {
+  const { client, daemon, holder } = await queued();
+  const agent = daemon.sessions.get(holder)!;
+  Object.assign(agent.fx, { task: null });
+  Object.assign(agent, { open: false, node: 'n-old' });
+  const lost = await client.call('agent.places', { agent: holder });
+  assert.equal(lost.current, 'n-old');
+  const { action } = await client.call('agent.device.move', { agent: holder, from: 'n-old', to: 'automatic', request_id: 'l1' });
+  assert.equal(action.state, 'done');
+  const after = await client.call('agent.places', { agent: holder });
+  assert.deepEqual([after.picked, after.chosen, after.current !== 'n-old'], [null, false, true]);
+  client.close();
+});
