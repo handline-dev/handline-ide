@@ -124,17 +124,11 @@ func HeldOtherTask(q Q, agent string, tid int64) (bool, error) {
 func MoveRequester(requester, queuedBy, caller string) string {
 	if requester == NoticeRequester {
 		requester = queuedBy
-		if requester == "" || requester == NoticeRequester {
+		if requester == "" {
 			requester = caller
 		}
 	}
 	return requester
-}
-
-// ReplaceSystemQueueRequester keeps a queued task's caller when a daemon delivery is moved.
-func ReplaceSystemQueueRequester(q Q, tid int64, caller string) error {
-	_, err := q.Exec("UPDATE tasks SET queued_by = ? WHERE id = ? AND queued_by = ?", caller, tid, NoticeRequester)
-	return err
 }
 
 // LiveDelivery is the request that asks owner to do the task (the latest task delivery to that owner, queued or

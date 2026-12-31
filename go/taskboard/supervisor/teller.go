@@ -367,8 +367,6 @@ func (e *Env) sendMovedTask(q db.Q, tid int64, old, by string) {
 			e.noteRefusal(q, owner, tid, msg, nil)
 		}
 		must(db.SetTaskQueued(q, tid, asker)) // the tick tries again, with the title
-	} else if row.QueuedBy.String == db.NoticeRequester {
-		check(db.ReplaceSystemQueueRequester(q, tid, by))
 	}
 	if changed, _, err := e.AdvanceCurrentTask(q, owner); err != nil {
 		panic(dbFailure{err})

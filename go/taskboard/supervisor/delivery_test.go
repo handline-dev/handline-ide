@@ -441,23 +441,6 @@ func TestMovedDaemonDeliveryUsesTheQueuedRequester(t *testing.T) {
 	}
 }
 
-func TestMovingAnUnsentDaemonQueuedTaskUsesTheCaller(t *testing.T) {
-	r := newRig(t)
-	old, target, caller := r.k("bob"), r.k("alice"), r.k("alice")
-	tid, err := db.NewTask(r.DB, "work", old, caller, 0, db.DefaultPriority, "", 0, "")
-	r.must(err)
-	_, err = db.SetTaskQueued(r.DB, tid, db.NoticeRequester)
-	r.must(err)
-	_, err = r.exec("UPDATE tasks SET owner = ? WHERE id = ?", target, tid)
-	r.must(err)
-	r.sendMovedTask(r.DB, tid, old, caller)
-	row, err := db.GetTask(r.DB, tid)
-	r.must(err)
-	if row.QueuedBy.String != caller {
-		t.Fatalf("queued by %q", row.QueuedBy.String)
-	}
-}
-
 func TestAMovedTaskToldInABatchWaitsForItsFreshSession(t *testing.T) {
 	r := newRig(t)
 	agent := r.k("bob")
