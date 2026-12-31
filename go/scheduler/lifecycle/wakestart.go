@@ -37,6 +37,10 @@ func (m *Manager) owedNote(agent string, row *db.AgentState, o WakeOpts) noteOwe
 	if waits || o.MovedTo != "" {
 		check(db.ClearNoteWait(m.Q, agent))
 	}
+	// A context that filled up is called full, whoever also asked to compact it. Read here, before the session's id is let go.
+	if waits && kind == states.CompactAskedKind && m.Handoff.ContextFull(m.Q, agent, row.ResumeSession.String) {
+		kind = "context"
+	}
 	return noteOwed{owes: waits && o.MovedTo == "", kind: kind}
 }
 
@@ -56,8 +60,11 @@ func (m *Manager) takeHandoffOwed(agent string, row *db.AgentState) *db.AgentSta
 func (m *Manager) freshOrResume(agent string, row *db.AgentState, o WakeOpts, restartFresh, warm bool, note noteOwed) start {
 	s := start{Session: row.ResumeSession.String, Warm: warm}
 	largeContext := func() bool { return m.carried(agent, s.Session) == "" }
-	if note.owes && note.kind == "context" {
+	switch {
+	case note.owes && note.kind == "context":
 		s.Cause = "context_full"
+	case note.owes && note.kind == states.CompactAskedKind:
+		s.Cause = states.CompactAskedKind
 	}
 	switch {
 	case note.owes:

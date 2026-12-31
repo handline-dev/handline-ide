@@ -676,7 +676,7 @@
        },
        "cause": {
         "type": "string",
-        "description": "Why the conversation began. Words the daemon writes: `launch` (first start of a spawned agent), `start` (work arrived for a closed agent), `wake` (a closed agent woken), `restart`, `fresh close` (the old conversation was closed and not resumed; the one word with a space), `move` (to another account), `handoff` (folded into a handoff), `chat_continued` (the agent took over a chat of the person's), and, where the daemon knows it, `context_full`, `settings_applied`, `crash_recovery`, `cache_expired` (the agent's prompt cache had lapsed, so the new conversation began from its handoff; its line is dated just before the message that woke it). Open set: a client draws a word it does not know as text. Absent from a daemon that does not serve it."
+        "description": "Why the conversation began. Words the daemon writes: `launch` (first start of a spawned agent), `start` (work arrived for a closed agent), `wake` (a closed agent woken), `restart`, `fresh close` (the old conversation was closed and not resumed; the one word with a space), `move` (to another account), `handoff` (folded into a handoff), `chat_continued` (the agent took over a chat of the person's), and, where the daemon knows it, `context_full`, `compact_asked` (a person or an agent asked for a compaction and the context was not full), `settings_applied`, `crash_recovery`, `cache_expired` (the agent's prompt cache had lapsed, so the new conversation began from its handoff; its line is dated just before the message that woke it). Open set: a client draws a word it does not know as text. Absent from a daemon that does not serve it."
        },
        "resumed": {
         "type": "boolean",

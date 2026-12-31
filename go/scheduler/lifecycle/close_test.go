@@ -499,8 +499,28 @@ func TestCompactWritesTheAskForAnOpenAgentMidTurnAndRestartsAClosedOneFresh(t *t
 	if _, _, asked, _ := db.LastEvent(m.Q, "c", states.CompactAskedKind); asked {
 		t.Fatal("a closed agent has no turn to wait for")
 	}
-	if _, p, ok, _ := db.LastEvent(m.Q, "c", RestartOwedKind); !ok || p["fresh"] != true || p["by"] != actor.OwnerKey {
+	if _, p, ok, _ := db.LastEvent(m.Q, "c", RestartOwedKind); !ok || p["fresh"] != true || p["by"] != actor.OwnerKey || p["cause"] != states.CompactAskedKind {
 		t.Fatalf("restarted fresh: %v %v", ok, p)
+	}
+	m.Handoff = fakeHandoff{full: true}
+	ok(t, db.SetTerminal(m.Q, "full", "t3", "/wt"))
+	ok(t, db.SetClosed(m.Q, "full", "sess-10"))
+	if ok, said, err := m.Compact("full", SessionStatus{}, ""); err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if _, p, _, _ := db.LastEvent(m.Q, "full", RestartOwedKind); p["cause"] != "context_full" {
+		t.Fatalf("a full context asked to compact is still full: %v", p)
+	}
+	m.Handoff = fakeHandoff{}
+	ok(t, db.SetTerminal(m.Q, "parked", "t4", "/wt"))
+	ok(t, db.SetClosed(m.Q, "parked", ""))
+	_, err := db.AddEvent(m.Q, "parked", "park", db.KV{K: "kind", V: "context"})
+	ok(t, err)
+	if ok, said, err := m.Compact("parked", SessionStatus{}, ""); err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if _, p, _, _ := db.LastEvent(m.Q, "parked", RestartOwedKind); p["cause"] != "context_full" {
+		t.Fatalf("handed off as full before the ask: %v", p)
 	}
 }
 
@@ -525,6 +545,7 @@ func TestAWakeNobodyGaveACauseSaysWhatEndedTheLastSession(t *testing.T) {
 		{"plain", "wake", nil},
 		{"fresh", "fresh close", []db.KV{{K: "fresh_close"}}},
 		{"full", "context_full", []db.KV{{K: "park", V: "context"}}},
+		{"asked", states.CompactAskedKind, []db.KV{{K: "park", V: states.CompactAskedKind}}},
 		{"task", "task_done", []db.KV{{K: "park", V: states.FreshTaskKind}}},
 		{"walled", "wake", []db.KV{{K: "park", V: "usage"}}},
 	} {

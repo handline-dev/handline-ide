@@ -439,6 +439,10 @@ func TestWakePromptByCase(t *testing.T) {
 	if !strings.HasPrefix(got, "Your context was full, so this is a fresh session.") || strings.Contains(got, "could not be resumed") {
 		t.Fatalf("a context-full start says why it is fresh: %q", got)
 	}
+	got, _ = m.WakePrompt("a", freshStart, WakePromptIn{WasClosed: true, CompactAsked: true})
+	if !strings.HasPrefix(got, "A compaction was asked for, so this is a fresh session.") || strings.Contains(got, "context was full") {
+		t.Fatalf("an asked compaction is not called a full context: %q", got)
+	}
 }
 
 // A fresh session with no record is pointed at its transcript, each open task it acts on and its inbox.

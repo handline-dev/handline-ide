@@ -504,7 +504,7 @@ func (v *Mover) performHandoff(agent string, t HandoffTrigger, dest string) (boo
 		}
 		v.log("  %s: %s fired - deferring, waits for %s", agent, t.Kind, logged)
 		check(db.MarkDeferred(m.Q, agent, now))
-		if t.Kind == "context" {
+		if t.Kind == "context" || t.Kind == states.CompactAskedKind {
 			check(db.MarkCompactDue(m.Q, agent, now, v.compactAtTaskEnd(agent) && m.turnRunning(agent)))
 		}
 		v.deferredSaving(agent, t.Kind, dest, waits)

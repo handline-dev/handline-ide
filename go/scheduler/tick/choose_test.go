@@ -3,6 +3,8 @@ package tick
 import (
 	"strings"
 	"testing"
+
+	"github.com/handline/handline/go/data/states"
 )
 
 func TestChooseTriggerWeighsTheReasonsInOrder(t *testing.T) {
@@ -25,9 +27,10 @@ func TestChooseTriggerWeighsTheReasonsInOrder(t *testing.T) {
 		{"the trigger beats fresh", triggerInput{Eval: fired, FreshDue: true}, true, "context", "full"},
 		{"the note is written", triggerInput{NoteKept: true, NoteKind: "cache"}, true, "cache", "note is written"},
 		{"the note is still held", triggerInput{NoteKept: true, NoteHeld: true}, false, "", ""},
-		{"a compact ask", triggerInput{CompactBy: "ron"}, true, "context", "compact asked by ron"},
-		{"the trigger beats a compact ask", triggerInput{Eval: Trigger{true, "usage", "wall"}, CompactBy: "ron"}, true, "usage", "wall"},
-		{"a compact ask beats fresh", triggerInput{CompactBy: "ron", FreshDue: true}, true, "context", "compact asked"},
+		{"a compact ask", triggerInput{CompactBy: "boss"}, true, states.CompactAskedKind, "compact asked by boss"},
+		{"a full context beats a compact ask", triggerInput{Eval: Trigger{true, "context", "full"}, CompactBy: "boss"}, true, "context", "full"},
+		{"the trigger beats a compact ask", triggerInput{Eval: Trigger{true, "usage", "wall"}, CompactBy: "boss"}, true, "usage", "wall"},
+		{"a compact ask beats fresh", triggerInput{CompactBy: "boss", FreshDue: true}, true, states.CompactAskedKind, "compact asked"},
 		{"fresh beats the note", triggerInput{FreshDue: true, NoteKept: true, NoteKind: "cache"}, true, FreshKind, "fresh session"},
 	} {
 		got := chooseTrigger(c.in)

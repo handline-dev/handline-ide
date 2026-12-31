@@ -3,6 +3,8 @@ package tick
 import (
 	"fmt"
 	"strings"
+
+	"github.com/handline/handline/go/data/states"
 )
 
 // triggerInput is what chooseTrigger judges: the reading's own trigger, and the other reasons to hand an agent off that the tick finds
@@ -21,7 +23,7 @@ type triggerInput struct {
 
 // chooseTrigger is the reason the agent is handed off now, Fired false for none. A turn that ended on the usage limit means the agent is
 // at the wall whatever the reading says (it can lag, or be the other window): it moves the same way a trigger would. An agent a person
-// asked to compact, or one between tasks that starts fresh after each, is handed off the way a full context is. A handoff that asked for the agent's note goes on once the note's turn is over: the reading that fired it may
+// asked to compact, or one between tasks that starts fresh after each, is handed off the way a full context is, under its own kind. A handoff that asked for the agent's note goes on once the note's turn is over: the reading that fired it may
 // not be trusted yet.
 func chooseTrigger(in triggerInput) Trigger {
 	trig := in.Eval
@@ -37,7 +39,7 @@ func chooseTrigger(in triggerInput) Trigger {
 		trig = Trigger{true, kind, fmt.Sprintf("turn ended on its usage limit: %s (read from %s)", in.AtWall.Text, src)}
 	}
 	if !trig.Fired && in.CompactBy != "" {
-		trig = Trigger{true, "context", "compact asked by " + in.CompactBy}
+		trig = Trigger{true, states.CompactAskedKind, "compact asked by " + in.CompactBy}
 	}
 	if !trig.Fired && in.FreshDue {
 		trig = Trigger{true, FreshKind, "its task is done and it starts a fresh session after each"}

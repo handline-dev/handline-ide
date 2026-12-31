@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 )
@@ -44,31 +45,35 @@ func doingTask(t *testing.T, g *termMoveRig, agent string) int64 {
 }
 
 func TestACompactDeferredBehindATurnHoldsMessagesUntilItRunsOnlyWithTheSetting(t *testing.T) {
-	for _, on := range []bool{false, true} {
+	for _, c := range []struct {
+		kind string
+		on   bool
+	}{{"context", false}, {"context", true}, {states.CompactAskedKind, true}} {
+		on := c.on
 		g := newTermMoveRig(t)
 		if on {
 			setConfig(t, g, "compact_at_task_end: true\n")
 		}
 		g.run.status = "busy"
-		if ok, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: "context", Reason: "full"}, ""); !ok || err != nil {
+		if ok, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: c.kind, Reason: "full"}, ""); !ok || err != nil {
 			t.Fatal(ok, err)
 		}
 		late := g.m.now() + db.NoteWaitStaleS + 1
 		if held, _ := db.RestartHeld(g.m.Q, "a", late); held != on {
-			t.Fatalf("on %v: held past the ceiling %v", on, held)
+			t.Fatalf("%s on %v: held past the ceiling %v", c.kind, on, held)
 		}
 		if since, _ := db.CompactDueSince(g.m.Q, "a"); since == 0 {
-			t.Fatalf("on %v: the deferred compact keeps no time", on)
+			t.Fatalf("%s on %v: the deferred compact keeps no time", c.kind, on)
 		}
 		g.run.status = "idle"
-		if ok, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: "context", Reason: "full"}, ""); !ok || err != nil {
+		if ok, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: c.kind, Reason: "full"}, ""); !ok || err != nil {
 			t.Fatal(ok, err)
 		}
 		if held, _ := db.RestartHeld(g.m.Q, "a", late); held {
-			t.Fatalf("on %v: held after the compact ran", on)
+			t.Fatalf("%s on %v: held after the compact ran", c.kind, on)
 		}
 		if since, _ := db.CompactDueSince(g.m.Q, "a"); since != 0 {
-			t.Fatalf("on %v: the due mark outlived the compact", on)
+			t.Fatalf("%s on %v: the due mark outlived the compact", c.kind, on)
 		}
 	}
 }

@@ -25,7 +25,7 @@ func askCompact(t *testing.T, tk *Tick, agent string, at int64) {
 	}
 }
 
-func TestACompactAskIsHandedOffAsAFullContextUntilAHandoffOrANewSessionFollows(t *testing.T) {
+func TestACompactAskIsHandedOffUnderItsOwnKindUntilAHandoffOrANewSessionFollows(t *testing.T) {
 	tk, w := newWorld(t)
 	w.performOK = true
 	startAt(t, tk, "a", 8_000, false)
@@ -35,7 +35,7 @@ func TestACompactAskIsHandedOffAsAFullContextUntilAHandoffOrANewSessionFollows(t
 		t.Fatal(err)
 	}
 	startAt(t, tk, "a", 9_200, true)
-	if actions := supervise(tk, "a"); !w.did("handoff a context") || !has(actions, "a: handoff (context)") {
+	if actions := supervise(tk, "a"); !w.did("handoff a compact_asked") || !has(actions, "a: handoff (compact_asked)") {
 		t.Fatalf("%v %v", w.calls, actions)
 	}
 	if got := compactAsked(tk.Q, "a"); got != "founder" {
@@ -62,7 +62,7 @@ func TestACompactAskIsSpentByAHandoffOrASessionAfterIt(t *testing.T) {
 		askCompact(t, tk, "a", 9_000)
 		mutate(tk)
 		supervise(tk, "a")
-		if w.did("handoff a context") {
+		if w.did("handoff a compact_asked") {
 			t.Errorf("%s: handed off", name)
 		}
 	}
@@ -120,7 +120,7 @@ func TestAFullContextWaitsWhileItsCompactWaitsForTheTaskButAPersonsAskDoesNot(t 
 		t.Fatalf("handed off while its task is in progress: %v %v", w.calls, actions)
 	}
 	askCompact(t, tk, "a", tk.Now())
-	if supervise(tk, "a"); !w.did("handoff a context") {
+	if supervise(tk, "a"); !w.did("handoff a context") { // a full context is called full, whoever asked too
 		t.Fatalf("a person's compact waited for the task: %v", w.calls)
 	}
 	tk, w = newWorld(t)

@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"cmp"
 	"strings"
 	"testing"
 
@@ -22,7 +23,8 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 		owed, warm     bool
 		ctx            int64
 		movedTo        string
-		tool           bool // its tool changed since its last session
+		kind           string // of the noted handoff, "" for context
+		tool           bool   // its tool changed since its last session
 		why, cause     string
 	}{
 		{name: "no session", why: ""},
@@ -30,6 +32,8 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 		{name: "cache past", session: "s", why: freshTooBig},
 		{name: "restart fresh", session: "s", restartFresh: true, full: true, why: freshRestart},
 		{name: "handoff owed", session: "s", noteWait: true, full: true, why: freshHandoff, cause: "context_full"},
+		{name: "compact asked, note owed", session: "s", noteWait: true, kind: states.CompactAskedKind, why: freshHandoff, cause: states.CompactAskedKind},
+		{name: "compact asked and full, note owed", session: "s", noteWait: true, kind: states.CompactAskedKind, full: true, why: freshHandoff, cause: "context_full"},
 		{name: "context full", session: "s", full: true, owed: true, why: freshContext, cause: "context_full"},
 		{name: "next task", session: "s", owed: true, ctx: big, why: freshNextTask, cause: states.FreshTaskKind},
 		{name: "too big to read", session: "s", ctx: big, why: freshTooBig},
@@ -47,7 +51,7 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 		}
 		closedOn(t, m, c.session, "")
 		if c.noteWait {
-			ok(t, db.MarkNoteWait(m.Q, "a", "context", m.now()))
+			ok(t, db.MarkNoteWait(m.Q, "a", cmp.Or(c.kind, "context"), m.now()))
 		}
 		row, _ := db.GetAgentState(m.Q, "a")
 		o := WakeOpts{MovedTo: c.movedTo}

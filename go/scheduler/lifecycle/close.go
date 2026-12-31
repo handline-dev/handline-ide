@@ -599,7 +599,13 @@ func (m *Manager) Compact(agent string, st SessionStatus, by string) (ok bool, s
 		return false, "it has never been started", nil
 	}
 	if isClosed(row) {
-		return m.RestartAgent(agent, st, RestartOpts{Fresh: true, By: by})
+		cause := states.CompactAskedKind
+		// Full by its session, or already handed off as full, which lets the session's id go.
+		session := row.ResumeSession.String
+		if m.wakeCause(agent, row, "") == "context_full" || session != "" && m.Handoff.ContextFull(m.Q, agent, session) {
+			cause = "context_full"
+		}
+		return m.RestartAgent(agent, st, RestartOpts{Fresh: true, By: by, Cause: cause})
 	}
 	if row.State == states.Handoff {
 		return false, "it is mid-handoff", nil
