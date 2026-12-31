@@ -77,7 +77,13 @@ export class FakeTaskMoves {
     this.actions.stage('task_move', `t${task}`, stage);
   }
 
+  /** What a pick does when the move of this task ends well: it runs before the action reads done, so no read sees a done move without it. */
+  readonly whenDone = new Map<number, () => void>();
+
   end(task: number, outcome: { state: 'done' | 'failed'; said: string }): void {
+    const follow = this.whenDone.get(task);
+    this.whenDone.delete(task);
+    if (outcome.state === 'done') follow?.();
     this.actions.end('task_move', `t${task}`, outcome);
   }
 

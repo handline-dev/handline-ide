@@ -78,10 +78,11 @@ export function agentDeviceMove(call: MoveCall): { accepted: boolean; action: La
   if (task) {
     // An agent holding a task moves that task: one task_move on it, and the pick follows when the move ends well.
     const { action } = moveTask({ ...call, p: { task: task.id, from: current, to, request_id: p.request_id } });
+    moves.whenDone.set(task.id, keep);
     const follow = () => {
       const last = moves.last(task.id);
+      if (last?.id === action.id && last.state === 'done' && moves.whenDone.delete(task.id)) keep(); // it ended before the pick was kept
       if (last?.id === action.id && last.state === 'running') return void setTimeout(follow, moves.stepMs).unref();
-      if (last?.id === action.id && last.state === 'done') keep();
       call.agentChanged(session);
     };
     follow();
