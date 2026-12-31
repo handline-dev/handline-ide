@@ -8,6 +8,7 @@ import { useNow } from '@handline/app-react';
 import type { RequestsDecision } from '@handline/client';
 import { PROPOSAL_ICON } from '#src/requests/EndedBar.tsx';
 import { Face } from '#src/ui/Face.tsx';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -80,9 +81,9 @@ export function DecidedRow({ d }: { d: RequestsDecision }) {
       )}
       <View style={s.words}>
         <View style={s.meta}>
-          <Txt kind="meta" tone="muted" numberOfLines={1} style={s.shrink}>
+          <NameTxt known={!who} width={104} kind="meta" tone="muted" numberOfLines={1} style={s.shrink}>
             {`${name}${agoOrDate(d.at, now)}`}
-          </Txt>
+          </NameTxt>
           {d.new && <View style={[s.dot, { backgroundColor: theme.accent }]} />}
         </View>
         <Txt kind="head" numberOfLines={1}>

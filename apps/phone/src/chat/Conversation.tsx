@@ -20,6 +20,7 @@ import {
   useChatReadMarks,
   useChatRows,
   useDirectory,
+  useDirectoryReady,
   useUnreadStart,
   useNameOf,
   usePromptAnswer,
@@ -71,6 +72,7 @@ export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
   const prompt = useAgentDetail(agent).data?.prompt;
   const a = usePromptAnswer(agent, prompt ?? NONE);
   const tag = useTagOf()(agent);
+  const named = useDirectoryReady();
   const state = useAgentBar(agent);
   const live = useChat(agent).working.turn_running;
   // One thing at a time over the box: a stop, else what asks the person, else a wait, else the turn.
@@ -96,7 +98,7 @@ export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
         )
       }
       barUp={shown === 'stop'}
-      placeholder={prompt.kind === 'permission' ? undefined : `Answer ${tag}…`}
+      placeholder={prompt.kind === 'permission' ? undefined : named ? `Answer ${tag}…` : 'Answer…'}
     />
   );
 }
@@ -122,6 +124,7 @@ function Talk({
   const run = useVerbRun(agent);
   const name = useTagOf()(agent);
   const nameOf = useNameOf();
+  const named = useDirectoryReady();
   const dir = useDirectory();
   const theme = useTheme();
   // The message the next one answers, picked by Reference: kept like the unsent words when the chat is left.
@@ -210,7 +213,7 @@ function Talk({
         )
       }
       // A reply is a message the agent gets, not the answer to its question.
-      placeholder={(!reply && placeholder) || `Message ${name === nameOf(agent) ? name : `helper ${name}`}`}
+      placeholder={(!reply && placeholder) || (named ? `Message ${name === nameOf(agent) ? name : `helper ${name}`}` : 'Message')}
       stop={live && (() => run(VERBS.interrupt))}
       onSend={post}
     />

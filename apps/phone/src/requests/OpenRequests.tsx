@@ -7,6 +7,7 @@ import { progressLine, progressMark, useDirectory } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { EndedRequest, InProgressRequest } from '@handline/client';
 import { MarkOf } from '#src/task/State.tsx';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -18,6 +19,8 @@ export function OpenRowView({ r }: { r: InProgressRequest }) {
   const now = useNow(60_000);
   const workspace = dir.workspaces.find((w) => w.key === r.workspace)?.name ?? r.workspace;
   const { text, stop } = progressLine(r, (agent) => nameOf(dir, agent));
+  const bare = progressLine(r, () => '');
+  const unnamed = bare.text === text && bare.stop?.text === stop?.text;
   const line = [text, stop?.text].filter(Boolean).join(' · ');
   return (
     <Pressable
@@ -35,9 +38,9 @@ export function OpenRowView({ r }: { r: InProgressRequest }) {
             {r.title}
           </Txt>
           {!!workspace && (
-            <Txt kind="meta" tone="muted" numberOfLines={1} style={s.workspace}>
+            <NameTxt width={48} kind="meta" tone="muted" numberOfLines={1} style={s.workspace}>
               {workspace}
-            </Txt>
+            </NameTxt>
           )}
           {!!r.since && (
             <Txt kind="meta" tone="muted" style={s.figures}>
@@ -45,14 +48,14 @@ export function OpenRowView({ r }: { r: InProgressRequest }) {
             </Txt>
           )}
         </View>
-        <Txt kind="sub" tone="muted" numberOfLines={2}>
+        <NameTxt known={unnamed} width="64%" kind="sub" tone="muted" numberOfLines={2}>
           {!!text && stop ? `${text} · ` : text}
           {stop && (
             <Txt kind="sub" style={{ color: stop.red ? theme.block : theme.muted }}>
               {stop.text}
             </Txt>
           )}
-        </Txt>
+        </NameTxt>
       </View>
     </Pressable>
   );
@@ -87,9 +90,9 @@ export function EndedRowView({ r }: { r: EndedRequest }) {
             {agoOrDate(r.at, now)}
           </Txt>
         </View>
-        <Txt kind="sub" tone="muted" numberOfLines={1}>
+        <NameTxt width="64%" kind="sub" tone="muted" numberOfLines={1}>
           {`${nameOf(dir, r.by)} · ${line}`}
-        </Txt>
+        </NameTxt>
       </View>
     </Pressable>
   );

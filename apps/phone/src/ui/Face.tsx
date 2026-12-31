@@ -3,10 +3,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Animated, StyleSheet, Text, View } from 'react-native';
 import { lookKey, looksOf } from '@handline/app-core/look';
 import { ACTIVITY_WORD, activityOf, type Activity } from '@handline/app-core/shared';
-import { useAgents, useNameOf, useOwnerOf } from '@handline/app-data';
+import { useAgents, useDirectoryReady, useNameOf, useOwnerOf } from '@handline/app-data';
 import { useMe, useRest } from '@handline/app-react';
 import type { AgentLook } from '@handline/client';
 import { faceOf, faceReady } from '#src/ui/faces.ts';
+import { SkeletonMark } from '#src/ui/Skeleton.tsx';
 import { useTheme, type Theme } from '#src/ui/theme.ts';
 
 /** A state's dot colour; its word always stands beside it. */
@@ -14,7 +15,7 @@ export const dotColour = (act: Activity, t: Theme): string =>
   act === 'working' || act === 'waking' ? t.ok : act === 'you' ? t.wait : act === 'error' ? t.block : t.idle;
 
 /** Someone's face: an agent's head as Town draws it, a person's initial in a circle. `who` is their key; a helper draws as its agent.
- *  An agent's face carries its state as a dot at the bottom right; a person's has none. */
+ *  An agent's face carries its state as a dot at the bottom right; a person's has none. Until who is who is read, a grey circle. */
 export function Face({ who, size = 40 }: { who: string; size?: number }) {
   const key = useOwnerOf()(who);
   const agents = useAgents().data?.agents;
@@ -22,6 +23,8 @@ export function Face({ who, size = 40 }: { who: string; size?: number }) {
   const agent = agents?.find((a) => a.key === key);
   const rest = useRest(agent ? activityOf(agent) : 'asleep', agent?.cache_until);
   const act = agent ? rest : null;
+  const known = useDirectoryReady() && !!agents;
+  if (!known) return <SkeletonMark size={size} />;
   return (
     <View style={{ width: size, height: size }}>
       {look ? <Head key={lookKey(look)} look={look} size={size} /> : <Initial who={key} size={size} />}

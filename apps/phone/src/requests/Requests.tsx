@@ -38,6 +38,7 @@ import { CancelLogin, LoginButton } from '#src/login/LoginCard.tsx';
 import { picturesOf } from '#src/task/taskPictures.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Face } from '#src/ui/Face.tsx';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { Thumbs } from '#src/ui/Pictures.tsx';
 import { Waiting } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
@@ -260,7 +261,7 @@ function Row({ p, group, off }: { p: RequestsViewRow; group?: { kind: string; ro
       <View style={requestLayout.words}>
         <View style={s.meta}>
           <View style={s.byline}>
-            <Txt
+            <NameTxt
               kind="meta"
               tone="muted"
               numberOfLines={1}
@@ -270,7 +271,7 @@ function Row({ p, group, off }: { p: RequestsViewRow; group?: { kind: string; ro
               accessibilityLabel={who ? `Chat with ${asker}` : undefined}
             >
               {asker}
-            </Txt>
+            </NameTxt>
             <Txt kind="meta" tone="muted" numberOfLines={1}>
               {off ? ` · until ${laterWhen(off, now.valueOf())}` : ` · ${agoOrDate(p.last_at, now)}`}
             </Txt>

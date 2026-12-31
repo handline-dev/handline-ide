@@ -25,6 +25,7 @@ import { TaskFacts } from '#src/task/TaskFacts.tsx';
 import { waitWhy } from '#src/task/waitWhy.ts';
 import { AgentLink } from '#src/ui/AgentLink.tsx';
 import { Face } from '#src/ui/Face.tsx';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { Spinning } from '#src/ui/Spinning.tsx';
 import { useTheme, wash } from '#src/ui/theme.ts';
 import { LINE_HEIGHT, Txt } from '#src/ui/Txt.tsx';
@@ -99,9 +100,9 @@ export function State({ t, who }: { t: TaskDetail; who: string | null }) {
             </Txt>
             <AgentLink who={who} style={[s.fact, s.name]}>
               <Face who={who} size={16} />
-              <Txt kind="sub" tone="muted" numberOfLines={1} style={s.name}>
+              <NameTxt known={isPerson(who, me)} kind="sub" tone="muted" numberOfLines={1} style={s.name}>
                 {isPerson(who, me) ? 'You' : tagOf(who)}
-              </Txt>
+              </NameTxt>
             </AgentLink>
           </>
         )}
@@ -135,9 +136,9 @@ function Work({ w, own }: { w: ProgressWork; own: boolean }) {
   const nav = useNavigation();
   const { fontScale } = useWindowDimensions();
   const note = (
-    <Txt kind="sub" tone="muted" style={w.red && { color: theme.block }}>
+    <NameTxt kind="sub" tone="muted" style={w.red && { color: theme.block }}>
       {w.note}
-    </Txt>
+    </NameTxt>
   );
   if (own) return note;
   return (

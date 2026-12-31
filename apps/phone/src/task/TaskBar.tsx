@@ -5,6 +5,7 @@ import { Alert, Keyboard, StyleSheet, View } from 'react-native';
 import { answeredAsks, foundersTurn, isChanging, runsAtOnce, SEND_BACK, turnReply } from '@handline/app-core/tasks';
 import {
   useCommentReach,
+  useDirectoryReady,
   useDraft,
   useNameOf,
   usePendingVerdicts,
@@ -37,6 +38,7 @@ export const taskBox = (task: number) => `task:${task}`;
 export function TaskBar({ t }: { t: TaskDetail }) {
   const me = useMe();
   const nameOf = useNameOf();
+  const named = useDirectoryReady();
   const theme = useTheme();
   const [writing, setWriting] = useState<'comment' | 'back' | 'approve' | null>(null);
   // Answered, the box takes the place of the buttons at once; an Undo brings them back.
@@ -59,7 +61,8 @@ export function TaskBar({ t }: { t: TaskDetail }) {
   if (writing === 'back' && isReady) return <SendBackBox t={t} close={close} />;
   if (writing === 'approve' && isReady) return <ApproveBox t={t} close={close} />;
   if (writing || !(isReady || draft)) {
-    const placeholder = (writing && !storyDrafts) || !turn ? `Comment to ${nameOf(t.to)}` : `Your answer to ${nameOf(turn.by)}`;
+    const [what, whom] = (writing && !storyDrafts) || !turn ? ['Comment', t.to] : ['Your answer', turn.by];
+    const placeholder = named ? `${what} to ${nameOf(whom)}` : what;
     return (
       <CommentBox
         t={t}

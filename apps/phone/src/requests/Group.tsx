@@ -26,6 +26,7 @@ import { ItemShape, requestLayout } from '#src/requests/Shapes.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { NoteBox } from '#src/ui/NoteBox.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
 import { useTheme } from '#src/ui/theme.ts';
@@ -196,7 +197,7 @@ function Body(a: { kind: string; members: RequestsViewRow[]; opened: ReadonlySet
           </Txt>
           <Pressable style={s.who} disabled={!who} onPress={who ? () => nav.navigate('Chat', { agent: who }) : undefined}>
             {who && <Face who={who} size={20} />}
-            <Txt tone="muted">{`${asker}${first ? ` · ${agoOrDate(first.last_at, now)}` : ''}`}</Txt>
+            <NameTxt width={128} tone="muted">{`${asker}${first ? ` · ${agoOrDate(first.last_at, now)}` : ''}`}</NameTxt>
           </Pressable>
         </View>
         {first?.proposal?.reason && <Markdown text={first.proposal.reason} />}
@@ -236,9 +237,9 @@ function Line({ p, on, fresh, end, flip }: { p: RequestsViewRow; on: boolean; fr
       <View style={s.lead}>{lead}</View>
       <View style={s.words}>
         <View style={s.who}>
-          <Txt bold={!grey} tone={grey ? 'muted' : undefined}>
+          <NameTxt width={104} bold={!grey} tone={grey ? 'muted' : undefined}>
             {nameOf(p.agent ?? '')}
-          </Txt>
+          </NameTxt>
           {fresh && !end && (
             <Txt kind="meta" bold style={{ color: theme.link }}>
               New

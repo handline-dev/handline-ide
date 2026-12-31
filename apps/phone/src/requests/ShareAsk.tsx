@@ -15,6 +15,7 @@ import { shareEnd, shareKey, sharesDecided, type ShareEnd } from '#src/requests/
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
 import { SkeletonLine, SkeletonMark } from '#src/ui/Skeleton.tsx';
 import { SIDE } from '#src/ui/theme.ts';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { Txt } from '#src/ui/Txt.tsx';
 
 export type ShareAsk = Methods['device.share_asks']['result']['asks'][number];
@@ -48,7 +49,7 @@ export function ShareRow({ a }: { a: ShareAsk }) {
   const keeps = devices?.find((d) => d.id === a.device)?.master;
   // eslint-disable-next-line handline/copy -- the agreed words, as the ask's own screen says it
   const line = keeps ? 'Teammates’ agents can run on it too' : 'Copies everyone’s chats and team data';
-  return <DeviceAskRow row={shareKey(a.device)} by={by} title={titleOf(a)} of={{ line: devices && line }} />;
+  return <DeviceAskRow row={shareKey(a.device)} by={by} byPerson title={titleOf(a)} of={{ line: devices && line }} />;
 }
 
 /** An answered ask under Decided. */
@@ -57,7 +58,7 @@ export function ShareDecidedRow({ e }: { e: ShareEnd }) {
   const nameOf = useNameOf();
   const by = [e.person && nameOf(e.person), agoOrDate(e.at, now)].filter(Boolean).join(' · ');
   const end = { icon: e.approved ? Check : X, word: e.approved ? 'Approved' : 'Denied', ok: e.approved };
-  return <DeviceAskRow row={shareKey(e.device)} by={by} title={titleOf(e)} of={{ end }} />;
+  return <DeviceAskRow row={shareKey(e.device)} by={by} byPerson={!!e.person} title={titleOf(e)} of={{ end }} />;
 }
 
 function Ended({ approved, by, at }: { approved: boolean; by: string; at: string }) {
@@ -156,9 +157,9 @@ function Asker({ person, at }: { person: string | null; at?: string }) {
   const nameOf = useNameOf();
   if (!person) return null;
   return (
-    <Txt kind="sub" tone="muted" style={[s.center, s.asker]}>
+    <NameTxt width={128} kind="sub" tone="muted" style={[s.center, s.asker]}>
       {at ? `${nameOf(person)} asks · ${agoOrDate(at, now)}` : `${nameOf(person)} asked`}
-    </Txt>
+    </NameTxt>
   );
 }
 

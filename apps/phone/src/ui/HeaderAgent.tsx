@@ -4,6 +4,7 @@ import { useAgents, useNameOf, useTagOf } from '@handline/app-data';
 import { useActivity } from '#src/chat/Agents.tsx';
 import { BarButton } from '#src/ui/BarButton.tsx';
 import { Face } from '#src/ui/Face.tsx';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -37,9 +38,15 @@ export function HeaderAgent({
               </Txt>
             </View>
           )}
-          <Txt kind="head" numberOfLines={1} style={s.name}>
-            {who ? tagOf(who) : 'Handline'}
-          </Txt>
+          {who ? (
+            <NameTxt width={104} kind="head" numberOfLines={1} style={s.name}>
+              {tagOf(who)}
+            </NameTxt>
+          ) : (
+            <Txt kind="head" numberOfLines={1} style={s.name}>
+              Handline
+            </Txt>
+          )}
         </View>
         <View style={s.line}>
           <Txt kind="meta" tone="muted" numberOfLines={1}>

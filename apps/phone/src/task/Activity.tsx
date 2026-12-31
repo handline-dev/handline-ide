@@ -3,7 +3,7 @@ import { Check, CircleDot, CircleHelp, Hand, Pencil, Play, Send, Trash2, Undo2, 
 import { StyleSheet, View } from 'react-native';
 import { verdictWord } from '@handline/app-core/tasks';
 import { agoOrDate, isPerson, runCommand, runOutcome } from '@handline/app-core/shared';
-import { useNameOf } from '@handline/app-data';
+import { useDirectoryReady, useNameOf } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
 import { Command, ProposalBar } from '#src/requests/ProposalAsk.tsx';
 import { taskLayout } from '#src/task/Shape.tsx';
@@ -13,7 +13,9 @@ import { Face } from '#src/ui/Face.tsx';
 import { FileLinks } from '#src/ui/FileLinks.tsx';
 import { Fold } from '#src/ui/Fold.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { Thumbs } from '#src/ui/Pictures.tsx';
+import { SkeletonBar } from '#src/ui/Skeleton.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -27,6 +29,7 @@ export function Activity({ i, asks, brief }: { i: ThreadItem; asks: boolean; bri
 function Event({ i, brief }: { i: ThreadItem; brief?: boolean }) {
   const theme = useTheme();
   const now = useNow();
+  const named = useDirectoryReady();
   const Icon = EVENT_ICON[i.icon ?? 'CircleDot'];
   const showNote = brief || i.icon === 'Hand' || i.icon === 'Check' || i.icon === 'Trash2';
   return (
@@ -36,11 +39,15 @@ function Event({ i, brief }: { i: ThreadItem; brief?: boolean }) {
       </View>
       <View style={taskLayout.said}>
         <Txt kind="sub" tone="muted" style={taskLayout.line}>
-          {namesIn(i.line, i.names).map((x, at) => (
-            <Txt key={at} kind="sub" tone="muted" bold={x.name}>
-              {x.text}
-            </Txt>
-          ))}
+          {namesIn(i.line, i.names).map((x, at) =>
+            x.name && !named && x.text !== 'You' ? (
+              <SkeletonBar key={at} width={72} height={12} />
+            ) : (
+              <Txt key={at} kind="sub" tone="muted" bold={x.name}>
+                {x.text}
+              </Txt>
+            ),
+          )}
           <Txt kind="meta" tone="muted">{`  ${agoOrDate(i.at, now)}`}</Txt>
         </Txt>
         {showNote && !!i.note.trim() && <Markdown text={i.note} />}
@@ -63,9 +70,9 @@ function Said({ i, asks }: { i: ThreadItem; asks: boolean }) {
       <View style={taskLayout.said}>
         <View style={s.by}>
           <AgentLink who={i.who} style={s.shrink}>
-            <Txt kind="head" numberOfLines={1}>
+            <NameTxt known={isPerson(i.who, me)} kind="head" numberOfLines={1}>
               {isPerson(i.who, me) ? 'You' : nameOf(i.who)}
-            </Txt>
+            </NameTxt>
           </AgentLink>
           <Txt kind="meta" tone="muted">
             {agoOrDate(i.at, now)}

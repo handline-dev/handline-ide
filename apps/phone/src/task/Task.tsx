@@ -30,6 +30,7 @@ import { AgentLink } from '#src/ui/AgentLink.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { SendBox } from '#src/marks/held.ts';
 import { FilesOf, Markdown } from '#src/ui/Markdown.tsx';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -181,9 +182,9 @@ function BarTitle({ title, who }: { title: string; who: string | null }) {
       {who && (
         <AgentLink inBar who={who} style={s.barWho}>
           <Face who={who} size={14} />
-          <Txt kind="meta" tone="muted" numberOfLines={1} style={s.whoName}>
+          <NameTxt kind="meta" tone="muted" numberOfLines={1} style={s.whoName}>
             {tagOf(who)}
-          </Txt>
+          </NameTxt>
         </AgentLink>
       )}
     </View>

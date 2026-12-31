@@ -31,6 +31,7 @@ import { requestLayout } from '#src/requests/Shapes.tsx';
 import { ChangeLoading, TextChange } from '#src/requests/TextChange.tsx';
 import { Button, TextButton } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { Pager } from '#src/ui/Pictures.tsx';
 import { NoteBox } from '#src/ui/NoteBox.tsx';
 import { useTheme } from '#src/ui/theme.ts';
@@ -78,9 +79,9 @@ export function ProposalAsk(a: { p: Proposal; worktrees: Worktrees; pick?: (w: W
         </View>
         <View style={s.fill}>
           <Txt kind="title">{words.decided(p)}</Txt>
-          <Txt kind="sub" tone="muted">
+          <NameTxt known={!asker} width={128} kind="sub" tone="muted">
             {[asker && `${nameOf(asker)} asks`, agoOrDate(p.created, now)].filter(Boolean).join(' · ')}
-          </Txt>
+          </NameTxt>
         </View>
       </View>
       {p.reason && (

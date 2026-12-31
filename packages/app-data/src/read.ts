@@ -91,7 +91,8 @@ export function DirectoryScope({ children }: { children?: ReactNode }) {
   const agents = agentsRead.data;
   const people = peopleRead.data;
   const workspaces = workspacesRead.data?.workspaces;
-  const ready = agentsRead.isSuccess && peopleRead.isSuccess && workspacesRead.isSuccess;
+  // By what is held, not by the last read: a later one that failed leaves the names as they were.
+  const ready = !!agents && !!people && !!workspaces;
   const order = useRead('prefs.get', {}, { enabled, select: orderOf }).data;
   const queries = useQueryClient();
   const { daemon } = useData();

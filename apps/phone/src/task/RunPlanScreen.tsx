@@ -9,6 +9,7 @@ import type { Task, TaskDetail } from '@handline/client';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Face } from '#src/ui/Face.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { NoteBox } from '#src/ui/NoteBox.tsx';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
 import { SwipeRow } from '#src/ui/SwipeRow.tsx';
@@ -203,9 +204,11 @@ function Row({ d, open, skipped, leftBehind, toggle, change }: RowProps) {
           T{d.id} ·
         </Txt>
         <Face who={d.to} size={18} />
-        <Txt kind="meta" tone="muted" style={s.fill} numberOfLines={1}>
-          {nameOf(d.to)}
-        </Txt>
+        <View style={s.fill}>
+          <NameTxt kind="meta" tone="muted" numberOfLines={1}>
+            {nameOf(d.to)}
+          </NameTxt>
+        </View>
         {status}
       </View>
     </View>

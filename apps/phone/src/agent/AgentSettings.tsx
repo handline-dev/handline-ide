@@ -20,6 +20,7 @@ import { CostGroups } from '#src/agent/CostGroup.tsx';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
 import type { Screens } from '#src/shell/nav.ts';
 import { Face } from '#src/ui/Face.tsx';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { SIDE } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -62,7 +63,9 @@ function Top({ agent }: { agent: string }) {
   return (
     <View style={s.top}>
       <Face who={agent} size={72} />
-      <Txt kind="title">{nameOf(agent)}</Txt>
+      <NameTxt width={128} kind="title">
+        {nameOf(agent)}
+      </NameTxt>
       <Txt tone="muted">{[workspace, device && `On ${device}`].filter(Boolean).join(' · ')}</Txt>
     </View>
   );

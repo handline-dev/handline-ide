@@ -9,6 +9,7 @@ import type { TaskDetail } from '@handline/client';
 import { setAssignTo } from '#src/task/assignTo.ts';
 import { Face } from '#src/ui/Face.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { Txt } from '#src/ui/Txt.tsx';
 
 const AT = /(?:^|\s)@(?<q>[\w.-]*)$/;
@@ -81,9 +82,9 @@ export function AssignLine({ t, to, reach }: { t: TaskDetail; to: string | null;
       )}
       <View style={s.reach}>
         <Eye size={13} color={theme.muted} />
-        <Txt kind="meta" tone="muted" numberOfLines={1}>
+        <NameTxt kind="meta" tone="muted" numberOfLines={1}>
           {reach.map(nameOf).join(', ')}
-        </Txt>
+        </NameTxt>
       </View>
     </View>
   );

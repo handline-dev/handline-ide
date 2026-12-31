@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, TextButton } from '#src/ui/Button.tsx';
 import { SkeletonLine } from '#src/ui/Skeleton.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
+import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { Txt } from '#src/ui/Txt.tsx';
 
 /** The laptop where an agent's face goes, in a light accent circle. */
@@ -25,12 +26,14 @@ type RowProps = {
   row: string;
   /** Who or what asks, and when. */
   by: string;
+  /** `by` has a person's name in it. */
+  byPerson?: boolean;
   title: string;
   /** `line`: what waiting it says under the title, undefined while that loads; `end`: how it ended instead. */
   of: { line: string | undefined } | { end: AskEnd };
 };
 
-export function DeviceAskRow({ row, by, title, of }: RowProps) {
+export function DeviceAskRow({ row, by, byPerson, title, of }: RowProps) {
   const nav = useNavigation();
   const theme = useTheme();
   const end = 'end' in of ? of.end : null;
@@ -45,9 +48,9 @@ export function DeviceAskRow({ row, by, title, of }: RowProps) {
       <MacIcon />
       <View style={s.words}>
         <View style={s.meta}>
-          <Txt kind="meta" tone="muted" numberOfLines={1} style={s.shrink}>
+          <NameTxt known={!byPerson} width={104} kind="meta" tone="muted" numberOfLines={1} style={s.shrink}>
             {by}
-          </Txt>
+          </NameTxt>
           {!end && (
             <View style={[s.mark, { backgroundColor: theme.accentWash }]}>
               <Txt kind="meta" bold style={{ color: theme.link }}>
