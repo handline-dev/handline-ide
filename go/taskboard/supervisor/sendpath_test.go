@@ -160,6 +160,28 @@ func TestSendOnceNotSentWhenNoSessionOrWriteFails(t *testing.T) {
 	}
 }
 
+func TestFailedStructuredWriteLeavesTheMessageQueuedForRetry(t *testing.T) {
+	r, sessions := structuredRig(t)
+	rid := r.ask(r.k("alice"), r.k("bob"), "see image", "say")
+	sessions.fail = errors.New("attachment transfer failed")
+	got, err := r.TellNow(r.DB, rid)
+	r.must(err)
+	if !strings.HasPrefix(got, "queued") || len(sessions.sent) != 0 {
+		t.Fatalf("%q %+v", got, sessions.sent)
+	}
+	row, err := db.GetRequest(r.DB, rid)
+	r.must(err)
+	if row.DeliveredAt.Valid {
+		t.Fatal("failed message was marked delivered")
+	}
+	sessions.fail = nil
+	got, err = r.TellNow(r.DB, rid)
+	r.must(err)
+	if got != "sent" || len(sessions.sent) != 1 || !strings.Contains(sessions.sent[0].text, "see image") {
+		t.Fatalf("%q %+v", got, sessions.sent)
+	}
+}
+
 func TestAWrittenMessageThatLosesItsSessionIsUnknownAndTold(t *testing.T) {
 	r, fa := structuredRig(t)
 	rid := r.ask(r.k("alice"), r.k(("bob")), "psst", "say")

@@ -28,6 +28,7 @@ type Runners interface {
 	SessionsOn(node string) (map[string]string, error)
 	Stream(node, method string, params map[string]any, on func(map[string]any), ended func()) (reply map[string]any, id string, stop func(), err error)
 	Call(node, method string, params map[string]any) (map[string]any, error)
+	ChatLineForRunner(node, line string) (string, error)
 	// Quick is Call with a short wait, for a read made every tick.
 	Quick(node, method string, params map[string]any) (map[string]any, error)
 }
@@ -267,7 +268,23 @@ func (r *relay) client(c net.Conn) {
 	case req.Attach != nil:
 		r.read(c, br, *req.Attach, attachedRead)
 	case req.Write != nil:
-		answer(c, r.tell("runner.chat.write", map[string]any{"holder": r.name, "line": *req.Write}))
+		gone := make(chan struct{})
+		go func() {
+			defer close(gone)
+			_, _ = br.ReadByte()
+		}()
+		line, err := r.m.Runners.ChatLineForRunner(r.node, *req.Write)
+		if err == nil {
+			select {
+			case <-gone:
+				c.Close()
+				return
+			default:
+				answer(c, r.tell("runner.chat.write", map[string]any{"holder": r.name, "line": line}))
+				return
+			}
+		}
+		answer(c, holder.Reply{Err: err.Error()})
 	case req.Close:
 		answer(c, r.tell("runner.chat.close", map[string]any{"holder": r.name}))
 	case req.Identify:

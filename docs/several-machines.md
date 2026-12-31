@@ -118,7 +118,7 @@ leaves the edits there and does not stop the task moving. The task note and the 
 ## 2. Agents and sessions
 
 An agent (name, role, memory, handoff, place in the team) lives on the main computer. Its sessions open on its workspace's
-machine and nowhere else (section 7); an agent on no workspace's roster runs on the main computer. Attachments are fetched from the main computer when an agent opens one. The simulators and emulators an
+machine and nowhere else (section 7); an agent on no workspace's roster runs on the main computer. Attachments are sent with the message that names them. The simulators and emulators an
 agent booted on a machine shut down 10 minutes after its last session there, unless a person watches one. The
 app attaches to a runner's terminal through the main computer, which relays the bytes.
 

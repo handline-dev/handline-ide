@@ -33,6 +33,8 @@ type fakeRunners struct {
 	n       int
 }
 
+func (f *fakeRunners) ChatLineForRunner(node, line string) (string, error) { return line, nil }
+
 func (f *fakeRunners) Linked() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

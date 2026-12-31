@@ -164,14 +164,39 @@ func (r *Registry) forRunner(node, text string) (string, error) {
 	if !strings.Contains(text, r.Home) {
 		return text, nil
 	}
-	home, err := r.runnerHome(node)
+	value, err := r.valueForRunner(node, text)
 	if err != nil {
 		return "", err
 	}
-	if err := r.sendNamed(node, text); err != nil {
+	return value.(string), nil
+}
+
+// valueForRunner sends named attachments before translating paths in decoded text.
+func (r *Registry) valueForRunner(node string, value any) (any, error) {
+	home, err := r.runnerHome(node)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.sendNamed(node, value); err != nil {
+		return nil, err
+	}
+	return homefiles.Swap(value, r.Home, home), nil
+}
+
+// ChatLineForRunner prepares a JSON line for a runner before its holder receives it.
+func (r *Registry) ChatLineForRunner(node, line string) (string, error) {
+	dec := json.NewDecoder(strings.NewReader(line))
+	dec.UseNumber()
+	var value any
+	if err := dec.Decode(&value); err != nil {
 		return "", err
 	}
-	return swap(text, r.Home, home), nil
+	value, err := r.valueForRunner(node, value)
+	if err != nil {
+		return "", err
+	}
+	encoded, err := json.Marshal(value)
+	return string(encoded), err
 }
 
 // answerFor is a forwarded call's answer as the agent on node (whose home is home) is told it: its paths node's, the attachments it
