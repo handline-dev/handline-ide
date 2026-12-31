@@ -4,6 +4,7 @@ import { useRef, useState, type RefObject } from 'react';
 import { InCluster, useClusterName, useJoined, useOnline, useOwnJoined, type Joined } from '#src/connection/clusters.tsx';
 import { useAlone, useDevices } from '#src/settings/data/devices.ts';
 import { openSettings } from '#src/settings/open.ts';
+import { SharedMark } from '#src/settings/SharedMark.tsx';
 import { DeviceList } from '#src/sidebar/DeviceList.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { leaveCluster as leave } from '#src/connection/join.tsx';
@@ -21,7 +22,10 @@ export function ClusterButton({ host, dot, bar }: { host: string; dot: string; b
     <button type="button" className="flex w-44 shrink-0 items-center gap-2 text-left hover:text-fg">
       <span className={`size-2 shrink-0 rounded-full ${dot}`} />
       <Laptop size={14} className="shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <span className="truncate">{name}</span>
+        <SharedMark node={here?.node?.id} iconOnly />
+      </span>
       {joined.length > 0 && (
         <span className="flex shrink-0 items-center gap-1" aria-label={`${joined.length} joined`}>
           <Network size={12} />

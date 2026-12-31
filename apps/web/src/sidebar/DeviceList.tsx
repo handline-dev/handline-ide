@@ -1,5 +1,5 @@
 // The device chip's list: each computer of the cluster with its state (its name opens its page), then Connect a device and the Cluster page.
-import { MoreHorizontal, Plus, Server, TriangleAlert } from 'lucide-react';
+import { MoreHorizontal, Plus, Server, TriangleAlert, Users } from 'lucide-react';
 import { KIND_ICON } from '#src/settings/DeviceControls.tsx';
 import { othersDevice, useDevices, toFix, type DeviceRow } from '#src/settings/data/devices.ts';
 import { CpuMenu } from '#src/settings/CpuMenu.tsx';
@@ -7,11 +7,15 @@ import { PersonMark } from '#src/settings/MachineItem.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { SharedMark } from '#src/settings/SharedMark.tsx';
+import { ShareWaiting } from '#src/settings/ShareRow.tsx';
+import { useShare } from '#src/settings/data/share.ts';
+import { Toggle } from '#src/ui/Toggle.tsx';
 
 export function DeviceList({ close }: { close: () => void }) {
   const q = useDevices();
   const rows = q.rows.filter((r) => r.runner);
   const alone = rows.length <= 1;
+  const here = rows.find((r) => r.here);
   const connect = () => {
     close();
     void openPairSheet();
@@ -34,6 +38,7 @@ export function DeviceList({ close }: { close: () => void }) {
           }}
         />
       ))}
+      {!alone && here?.node && here.mine && <ShareHere row={here} close={close} />}
       <div className="my-1 border-t border-border" />
       <button type="button" onClick={connect} className="flex h-8 items-center gap-2 rounded-md px-2 text-left text-fg hover:bg-hover/30">
         <Plus size={14} className="shrink-0 text-muted" />
@@ -50,6 +55,30 @@ export function DeviceList({ close }: { close: () => void }) {
         </button>
       )}
     </div>
+  );
+}
+
+/** This Mac's Share, the switch its page has; its window opens over the closed list. */
+function ShareHere({ row, close }: { row: DeviceRow; close: () => void }) {
+  const share = useShare(row);
+  const turn = (next: boolean) => {
+    close();
+    share.turn(next);
+  };
+  return (
+    <>
+      <div className="my-1 border-t border-border" />
+      <div className="flex h-8 items-center gap-2 px-2 text-fg">
+        <Users size={14} className="shrink-0 text-muted" />
+        <span className="flex-1">Share this Mac</span>
+        <Toggle label="Share this Mac" on={share.on} disabled={share.disabled} onChange={turn} />
+      </div>
+      {share.waiting && (
+        <div className="pb-1.5 pr-2 pl-7.5 text-xs text-muted">
+          <ShareWaiting />
+        </div>
+      )}
+    </>
   );
 }
 
