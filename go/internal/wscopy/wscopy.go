@@ -29,7 +29,7 @@ type Copier struct {
 	// Name is a machine's name as people read it.
 	Name func(node string) string
 	// Link is what stands for node's connection now (nil with none; its own value for each new connection). A failed copy is tried again when
-	// the connection it failed on is replaced or the workspace's remotes change: no clock decides it.
+	// the connection it failed on is replaced, the workspace's remotes change, or its retry wait expires.
 	Link   func(node string) any
 	Now    func() time.Time
 	Log    func(format string, a ...any)
@@ -50,6 +50,8 @@ type try struct {
 	basis   string
 	link    any
 	running bool
+	retryAt time.Time
+	delay   time.Duration
 }
 
 // basisOf is what a copy of ws is cloned from, as one string that changes when a remote does.
@@ -215,7 +217,7 @@ func (c *Copier) Sweep() error {
 			t = &try{folders: map[string]string{}}
 			c.tries[w] = t
 		}
-		due := !t.running && (t.err == "" || t.basis != c.basisOf(w.Workspace) || t.link != c.link(w.Node))
+		due := !t.running && (t.err == "" || t.basis != c.basisOf(w.Workspace) || t.link != c.link(w.Node) || !c.now().Before(t.retryAt))
 		if due {
 			t.running = true
 		}
@@ -227,7 +229,7 @@ func (c *Copier) Sweep() error {
 	return nil
 }
 
-// copy clones every folder of w's workspace on w.Node and records the copy; a failure is kept for Wait and tried again when the machine's connection is replaced or the remotes change.
+// copy clones every folder of w's workspace on w.Node and records the copy; failures are retried with a growing wait.
 func (c *Copier) copy(w want, t *try) {
 	basis, link := c.basisOf(w.Workspace), c.link(w.Node)
 	err := c.clone(w, t)
@@ -235,11 +237,21 @@ func (c *Copier) copy(w want, t *try) {
 	t.running = false
 	if err != nil {
 		t.err, t.basis, t.link = oneLine(err), basis, link
+		if t.delay == 0 {
+			t.delay = time.Minute
+		} else if t.delay < time.Hour {
+			t.delay *= 2
+			if t.delay > time.Hour {
+				t.delay = time.Hour
+			}
+		}
+		t.retryAt = c.now().Add(t.delay)
 		c.mu.Unlock()
 		c.log("wscopy: %s on %s: %v", fmt.Sprint(w.Workspace), w.Node, err)
 		return
 	}
 	t.err = ""
+	t.delay = 0
 	c.mu.Unlock()
 	if c.Copied != nil {
 		c.Copied(w.Workspace, w.Node)
