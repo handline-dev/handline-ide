@@ -1,4 +1,5 @@
 import { createStore } from '#src/persist/store.ts';
+import { leaving } from '#src/ui/leave.ts';
 
 /** Where Settings opens: a section, and in it one account, agent or device. Without it, the section it was last on. */
 export const SECTIONS = [
@@ -38,6 +39,7 @@ const open = createStore(false);
 /** Where it was last opened and a count of the openings, so one while it is open goes to its new target; `first`: the count it came up at. */
 const openings = createStore<{ to: SettingsTarget; n: number; first: number }>({ to: {}, n: 0, first: 0 });
 export const openSettings = (to: SettingsTarget = {}) => {
+  leaving();
   const { n, first } = openings.get();
   openings.set({ to, n: n + 1, first: open.get() ? first : n + 1 });
   open.set(true);

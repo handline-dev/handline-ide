@@ -1,5 +1,6 @@
 import { closeSettings } from '#src/settings/open.ts';
 import { MAC } from '#src/ui/keys.ts';
+import { leaving } from '#src/ui/leave.ts';
 // Where the app opens a tab: here, beside (a split to the right, or the pane next to it when there is a split already) or below (a
 // split down). What an element does to ask for one is openable.tsx.
 import { createContext, useContext, useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
@@ -48,6 +49,7 @@ export const setShownWorkspace = (open: Open) => {
 const onScreen =
   <A extends unknown[]>(to: (...a: A) => void) =>
   (...a: A) => {
+    leaving();
     closeSettings();
     to(...a);
   };
@@ -126,5 +128,8 @@ export function useOpenTab(): Open {
   const pane = useContext(PaneOpen);
   const detail = useContext(InDetail);
   const open: Open = pane ?? onScreen((opens, how, made) => (over[over.length - 1] ?? shown)(opens, how, made));
-  return (opens, how, made) => open(opens, howIn(how, { detail, opens }), made);
+  return (opens, how, made) => {
+    leaving();
+    open(opens, howIn(how, { detail, opens }), made);
+  };
 }

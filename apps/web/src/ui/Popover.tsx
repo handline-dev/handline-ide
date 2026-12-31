@@ -1,5 +1,6 @@
 import { Popover as P } from '@base-ui/react/popover';
-import type { ReactElement, ReactNode, RefObject } from 'react';
+import { useState, type ReactElement, type ReactNode, type RefObject } from 'react';
+import { closesOnLeave } from '#src/ui/leave.ts';
 
 type Side = 'top' | 'bottom' | 'left' | 'right';
 type Align = 'start' | 'center' | 'end';
@@ -16,7 +17,8 @@ export function PopoverArrow() {
   );
 }
 
-/** A panel anchored to `trigger`. Opens on click, closes on outside click or Escape, keeps to the viewport. */
+/** A panel anchored to `trigger`. Opens on click, closes on outside click, Escape or a press in it that goes elsewhere, keeps to the
+ *  viewport. */
 export function Popover({
   trigger,
   side = 'bottom',
@@ -39,8 +41,14 @@ export function Popover({
   corner?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
+  const [own, setOwn] = useState(false);
+  // A caller may only listen (no `open`): the panel then keeps its own state and tells it.
+  const change = (next: boolean) => {
+    setOwn(next);
+    onOpenChange?.(next);
+  };
   return (
-    <P.Root open={open} onOpenChange={onOpenChange && ((o) => onOpenChange(o))}>
+    <P.Root open={open ?? own} onOpenChange={change}>
       <P.Trigger
         render={trigger}
         className={corner ? '-mx-1 rounded px-1 data-[popup-open]:bg-selected data-[popup-open]:text-fg' : undefined}
@@ -55,7 +63,7 @@ export function Popover({
           collisionAvoidance={corner ? { side: 'none', align: 'shift', fallbackAxisSide: 'none' } : undefined}
           className={over ? 'z-60' : 'z-50'}
         >
-          <P.Popup className={`${floatingSurface} text-sm`}>
+          <P.Popup className={`${floatingSurface} text-sm`} {...closesOnLeave(() => change(false))}>
             <div className={`p-3 ${corner ? 'max-h-(--available-height) overflow-y-auto' : ''}`}>{children}</div>
             <PopoverArrow />
           </P.Popup>

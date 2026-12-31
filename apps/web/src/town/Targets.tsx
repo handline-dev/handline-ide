@@ -14,6 +14,7 @@ import { chatOf, withAgent, workspaceOf } from '#src/layout/kinds.tsx';
 import { SetGoingButton, useSetGoing } from '#src/chat/agent/SetGoing.tsx';
 import { dragsOpen } from '#src/ui/dnd.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
+import { closesOnLeave } from '#src/ui/leave.ts';
 import { floatingSurface } from '#src/ui/Popover.tsx';
 import { useFounder, type Founder } from '#src/town/founder.tsx';
 import { asksOf, tipOf } from '#src/town/marks.ts';
@@ -133,7 +134,7 @@ function PersonTarget({
           collisionPadding={8}
           className={`z-50 ${takes ? 'pointer-events-auto' : 'pointer-events-none'}`}
         >
-          <P.Popup className={`${floatingSurface} p-1 ${used ? 'transition-none' : ''}`}>
+          <P.Popup className={`${floatingSurface} p-1 ${used ? 'transition-none' : ''}`} {...closesOnLeave(() => setResting(false))}>
             <PersonCard
               person={person}
               look={face}

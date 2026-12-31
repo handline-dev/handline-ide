@@ -2,7 +2,7 @@
 // HQ, their names and, over one on the phone, the phone.
 import { Popover as P } from '@base-ui/react/popover';
 import { Smartphone } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { lookOf } from '@handline/app-core/look';
 import { PersonWaitsCard } from '#src/settings/PersonWaits.tsx';
 import type { Ground } from '#src/town/founder.tsx';
@@ -14,12 +14,14 @@ import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
 import { figureSpan, type Box } from '#src/town/people.ts';
 import { headOver, STANDING } from '#src/town/poses.ts';
 import { boxOn, WalkerName } from '#src/town/walking.tsx';
+import { closesOnLeave } from '#src/ui/leave.ts';
 import { floatingSurface } from '#src/ui/Popover.tsx';
 
 /** What takes the click on one of them: their card, never a chat. */
 export function OtherTarget({ person, ...place }: { person: Person } & ComponentProps<'button'>) {
+  const [open, setOpen] = useState(false);
   return (
-    <P.Root>
+    <P.Root open={open} onOpenChange={(next) => setOpen(next)}>
       <P.Trigger
         render={
           <button
@@ -32,7 +34,7 @@ export function OtherTarget({ person, ...place }: { person: Person } & Component
       />
       <P.Portal>
         <P.Positioner side="right" align="start" sideOffset={6} collisionPadding={8} className="z-50">
-          <P.Popup className={`${floatingSurface} p-1`}>
+          <P.Popup className={`${floatingSurface} p-1`} {...closesOnLeave(() => setOpen(false))}>
             <PersonWaitsCard person={person.key} />
           </P.Popup>
         </P.Positioner>

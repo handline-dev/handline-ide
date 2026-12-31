@@ -13,6 +13,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { closesOnLeave } from '#src/ui/leave.ts';
 import { floatingSurface } from '#src/ui/Popover.tsx';
 
 /** Closes the hover card it is called in: a row that hands on to something of its own (a modal). */
@@ -87,6 +88,7 @@ export function HoverCard({
           <P.Popup
             ref={popup}
             onClick={pinInside}
+            {...closesOnLeave(close)}
             className={`${floatingSurface} ${over ? 'w-(--anchor-width) overflow-hidden' : 'min-w-48 p-1'}`}
           >
             <CloseCard.Provider value={close}>{children}</CloseCard.Provider>

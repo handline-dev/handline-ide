@@ -12,7 +12,7 @@ export function UpdateBar({ share = 0, wait = false, restarting = false }: { sha
       progress={wait ? 0 : restarting ? 1 : share}
       icon={wait ? undefined : <Spinner />}
       aria-live="polite"
-      className={`w-36 min-w-0 shrink! ${wait ? 'text-muted!' : ''}`}
+      className={`w-36 min-w-0 shrink! gap-1.5! px-2! ${wait ? 'text-muted!' : ''}`}
     >
       <span className="truncate tabular-nums">{word}</span>
     </Button>

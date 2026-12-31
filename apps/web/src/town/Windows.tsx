@@ -26,6 +26,7 @@ import { atTop, SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGri
 import { useLooseKeys } from '#src/town/windowKeys.ts';
 import { useOpenSide } from '#src/town/openSide.ts';
 import { useWindowWalk } from '#src/town/windowWalk.ts';
+import { leaving } from '#src/ui/leave.ts';
 import {
   closedIn,
   columnIn,
@@ -149,6 +150,7 @@ export function TownWindows({
   };
   /** The keys go to the window what is asked comes up in, from the nearby window too. */
   const keysTo = ({ opens, from }: Asked) => {
+    leaving();
     setWant({ opens, from });
     nearHold(false);
     setOnMap(false);
@@ -215,10 +217,9 @@ export function TownWindows({
     const gap = state[side]?.hidden ? 0 : GAP;
     return { left: side === 'left' ? r.left + gap : r.right - gap - wide, top: r.top + GAP, width: wide, height: r.height - 2 * GAP };
   };
-  const near = nearTab.near;
+  const { near, floats: nearUp } = nearTab;
   const nearSide = narrow ? 'right' : near.side;
   const nearWidth = near.width;
-  const nearUp = nearTab.floats;
   /** The room for a new column at `edge` of `pane`, where the pane has none and its window can widen; `tabs`: what is carried there. */
   const columnAt = (pane: string, edge: Edge, tabs: TabMove | null) => {
     const side = sideOf(w, pane);
