@@ -641,3 +641,39 @@ func TestAnAutoModeRefusalIsRecordedWithoutItsInput(t *testing.T) {
 		t.Errorf("the tool input leaked: %s", payload)
 	}
 }
+
+// Claude Code hands a subagent's report to the session as a message and the Agent call's own answer only says so: the pointer is not kept
+// as the answer, and the report the subagent ended with is, whichever of the two hooks comes first.
+func TestAFreshEyesRunKeepsTheReportAndNotThePointer(t *testing.T) {
+	h := testRecorder(t)
+	h.Subagent = func(_, _ string, _ SubagentCall) (string, error) { return "", nil }
+	if _, err := h.DB.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, delivered_at) VALUES(1, 't', 'w', 'x', 1, 5)"); err != nil {
+		t.Fatal(err)
+	}
+	h.FreshEyes = func(agent, session, id string, pictures []string) error {
+		return fresheyes.RecordStart(h.DB, agent, session, id, pictures, 10)
+	}
+	if _, err := h.subagentStart(&rpc.Conn{}, map[string]any{"agent": "w", "session_id": "s", "subagent_type": "ui-fresh-eyes", "tool_use_id": "toolu_1", "pictures": []any{"aa"}}); err != nil {
+		t.Fatal(err)
+	}
+	record := func(kind string, data map[string]any) {
+		t.Helper()
+		if _, err := h.record(&rpc.Conn{}, map[string]any{"agent": "w", "kind": kind, "at": json.Number("11"), "data": data, "request_id": "r-" + kind}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pointer := `This agent's report was delivered to you as a message from "a1" (its SubagentHandback call). Read it there; it is not repeated here.`
+	record("PostToolUse", map[string]any{"tool_name": "Agent", "tool_use_id": "toolu_1", "tool_response": pointer})
+	if runs, _ := fresheyes.Runs(h.DB, "w", 1); len(runs) != 0 {
+		t.Fatalf("the pointer was kept as the answer: %+v", runs)
+	}
+	record("SubagentStop", map[string]any{"session_id": "s", "agent_type": "ui-fresh-eyes", "last_assistant_message": "The sheet reads clearly."})
+	runs, err := fresheyes.Runs(h.DB, "w", 1)
+	if err != nil || len(runs) != 1 || runs[0].Answer != "The sheet reads clearly." {
+		t.Fatalf("%+v %v", runs, err)
+	}
+	record("SubagentStop", map[string]any{"session_id": "s", "agent_type": "Explore", "last_assistant_message": "not a fresh-eyes run"})
+	if n := count(t, h.DB, "SELECT COUNT(*) FROM fresh_eyes_runs WHERE answer = 'not a fresh-eyes run'"); n != 0 {
+		t.Fatal("another type's report was kept")
+	}
+}

@@ -39,15 +39,36 @@ func RecordStart(q db.Q, agent, session, toolUseID string, pictures []string, at
 // RecordAnswer keeps the answer of agent's fresh-eyes run toolUseID; a call that is no run of it moves nothing, and a run is
 // answered once.
 func RecordAnswer(q db.Q, agent, toolUseID, answer string) error {
-	answer = strings.TrimSpace(answer)
-	if r := []rune(answer); len(r) > freshEyesAnswerRunes {
-		answer = string(r[:freshEyesAnswerRunes])
-	}
-	if answer == "" {
+	if answer = cleanAnswer(answer); answer == "" {
 		return nil
 	}
 	_, err := q.Exec("UPDATE fresh_eyes_runs SET answer = ? WHERE agent = ? AND tool_use_id = ? AND answer = ''", answer, agent, toolUseID)
 	return err
+}
+
+// RecordReport keeps the report a fresh-eyes subagent ended with (its SubagentStop's last message) on the newest run of agent's session
+// that has no answer: Claude Code hands the report to the session as a message, and the Agent call's own answer only says so.
+func RecordReport(q db.Q, agent, session, report string) error {
+	if report = cleanAnswer(report); report == "" {
+		return nil
+	}
+	_, err := q.Exec("UPDATE fresh_eyes_runs SET answer = ? WHERE id = (SELECT id FROM fresh_eyes_runs WHERE agent = ? AND session = ? AND answer = '' ORDER BY id DESC LIMIT 1)", report, agent, session)
+	return err
+}
+
+// pointer is how the Agent call's answer begins when the report went to the session as a message: it holds no report.
+const pointer = "This agent's report was delivered to you as a message"
+
+// cleanAnswer is answer as it is kept: trimmed and cut, "" when it is the pointer to a report that came another way.
+func cleanAnswer(answer string) string {
+	answer = strings.TrimSpace(answer)
+	if strings.HasPrefix(answer, pointer) {
+		return ""
+	}
+	if r := []rune(answer); len(r) > freshEyesAnswerRunes {
+		answer = string(r[:freshEyesAnswerRunes])
+	}
+	return answer
 }
 
 // Runs are agent's answered fresh-eyes runs started at or after task tid was delivered, newest first; none while it was not.

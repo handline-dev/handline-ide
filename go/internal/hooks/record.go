@@ -168,6 +168,13 @@ func (h *Recorder) record(c *rpc.Conn, params map[string]any) (any, error) {
 	if kind == "PostToolUse" && h.Forward == nil && h.DB != nil {
 		h.keepFreshEyesAnswer(agent, data)
 	}
+	if kind == "SubagentStop" && h.Forward == nil && h.DB != nil && data["agent_type"] == fresheyes.Type {
+		report, _ := data["last_assistant_message"].(string)
+		session, _ := data["session_id"].(string)
+		if err := fresheyes.RecordReport(h.DB, agent, session, report); err != nil && h.Log != nil {
+			h.Log("%s: the fresh-eyes report was not kept: %v", agent, err)
+		}
+	}
 	if nudge != "" {
 		return map[string]any{"nudge": nudge}, nil
 	}

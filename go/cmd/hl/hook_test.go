@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/agent/codex"
@@ -517,5 +518,23 @@ func TestPictureSumsHashThePicturesAPromptNames(t *testing.T) {
 	h := func(s string) string { x := sha256.Sum256([]byte(s)); return hex.EncodeToString(x[:]) }
 	if len(got) != 2 || got[0] != h("one") || got[1] != h("two") {
 		t.Fatalf("%v", got)
+	}
+}
+
+// An Agent call's start is asked again while the daemon does not answer, and given up on after the tries.
+func TestAnAgentCallsStartIsAskedAgainWhileTheDaemonRestarts(t *testing.T) {
+	asked := 0
+	res, err := untilAnswered(func() (map[string]any, error) {
+		if asked++; asked < 3 {
+			return nil, errors.New("the daemon is starting")
+		}
+		return map[string]any{"ok": true}, nil
+	}, 4, time.Millisecond)
+	if err != nil || res["ok"] != true || asked != 3 {
+		t.Fatalf("%v %v after %d calls", res, err, asked)
+	}
+	asked = 0
+	if _, err := untilAnswered(func() (map[string]any, error) { asked++; return nil, errors.New("away") }, 4, time.Millisecond); err == nil || asked != 4 {
+		t.Fatalf("a daemon that stays away: %v after %d calls", err, asked)
 	}
 }

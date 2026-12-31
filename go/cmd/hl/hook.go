@@ -202,7 +202,7 @@ func subagentStart(c *hlclient.Client, agent, tool string, raw map[string]any) s
 			params["pictures"] = pictureSums(prompt)
 		}
 	}
-	res, err := quick.Call("subagent.start", params)
+	res, err := untilAnswered(func() (map[string]any, error) { return quick.Call("subagent.start", params) }, subagentStartTries, subagentStartPause)
 	if err != nil {
 		return ""
 	}
@@ -411,4 +411,22 @@ func originGit(dir string, args ...string) string {
 		return ""
 	}
 	return string(out)
+}
+
+// subagentStartTries and subagentStartPause are how long an Agent call's start is asked again while the daemon does not answer: a run that
+// begins as the daemon restarts is kept (a fresh-eyes run is its record's only start), and a daemon that stays away holds the call back no
+// longer than a few seconds, then lets it through as before.
+const (
+	subagentStartTries = 4
+	subagentStartPause = time.Second
+)
+
+// untilAnswered is call's answer, asked again after pause up to tries times in all while it fails.
+func untilAnswered(call func() (map[string]any, error), tries int, pause time.Duration) (map[string]any, error) {
+	res, err := call()
+	for i := 1; err != nil && i < tries; i++ {
+		time.Sleep(pause)
+		res, err = call()
+	}
+	return res, err
 }
