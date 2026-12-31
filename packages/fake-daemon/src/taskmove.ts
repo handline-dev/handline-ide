@@ -24,6 +24,9 @@ export class FakeTaskMoves {
   stepMs = 500;
   /** A test or seed puts the reason the next move fails with while draining, as "the agent is still working; …". */
   failNext: string | null = null;
+  /** What a running task's move finds uncommitted on an online source: whether any edits come along, and the files left behind.
+   * A test or seed puts null for edits that could not be taken. */
+  edits: MoveEdits | null = { carried: true, left: [] };
   private actions = new FakeActions();
   private tasks = new Map<number, number>(); // action id -> task
 
@@ -62,6 +65,20 @@ export class FakeTaskMoves {
     if (task === undefined) return undefined;
     return this.actions.dismiss(id) === 'running' ? 'running' : task;
   }
+}
+
+export type MoveEdits = { carried: boolean; left: string[] };
+
+/** The daemon's words for what became of the source's uncommitted edits; null when they could not be taken. */
+function editsNote(edits: MoveEdits | null, source: string): string {
+  if (!edits) return `Uncommitted edits stay on ${source}.`;
+  const { carried, left } = edits;
+  if (!left.length) return carried ? `Uncommitted edits came along from ${source}.` : 'There were no uncommitted edits to carry.';
+  const named = left.slice(0, 5).map((file) => JSON.stringify(file));
+  const names = named.join(', ') + (left.length > 5 ? ` and ${left.length - 5} more` : '');
+  return carried
+    ? `Uncommitted edits came along from ${source} except ${names}, which stay there.`
+    : `Uncommitted edits ${names} stay on ${source}.`;
 }
 
 /** A task's runs_on and last_action, on its list row, change notice and detail, as the daemon puts them on all three. */
@@ -177,7 +194,8 @@ function commit(call: MoveCall, id: number, plan: MovePlan) {
   if (!still) throw new Error('the task moved already');
   const name = (node: string) => admin.moveSide(node)?.name ?? node;
   const note =
-    `Moved from ${name(from)} to ${name(to)} to run on ${person}. Uncommitted edits stay on ${name(from)}.` +
+    `Moved from ${name(from)} to ${name(to)} to run on ${person}. ` +
+    editsNote(offline ? null : tasks.deviceMoves.edits, name(from)) +
     (offline ? ` Its commits stay on ${name(from)}.` : '');
   tasks.deviceMoves.stage(id, 'done');
   tasks.deviceMoves.end(id, { state: 'done', said: note });

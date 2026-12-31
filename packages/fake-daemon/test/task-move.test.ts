@@ -84,12 +84,35 @@ test('a move runs as one action and changes the machine only when it ends', asyn
   assert.equal(done.device, to);
   assert.equal(done.runs_on?.device, to);
   assert.equal(await agentOn(), to);
-  assert.match(done.comments.at(-1)!.text, /^Moved from mac to .* Uncommitted edits stay on mac\.$/);
+  assert.match(done.comments.at(-1)!.text, /^Moved from mac to .* Uncommitted edits came along from mac\.$/);
   await until(() => stages.includes('done'));
   assert.deepEqual([...new Set(stages)], ['wait', 'draining', 'reading', 'done']);
   await client.call('action.dismiss', { action: first.action.id, request_id: 'd1' });
   assert.equal((await get()).last_action, undefined);
   client.close();
+});
+
+test('a move says what became of the uncommitted edits', async () => {
+  const many = ['.env', 'a', 'b', 'c', 'd', 'e'];
+  for (const [edits, said] of [
+    [{ carried: false, left: [] }, 'There were no uncommitted edits to carry.'],
+    [
+      { carried: true, left: many },
+      'Uncommitted edits came along from mac except ".env", "a", "b", "c", "d" and 1 more, which stay there.',
+    ],
+    [{ carried: false, left: ['.env'] }, 'Uncommitted edits ".env" stay on mac.'],
+    [null, 'Uncommitted edits stay on mac.'],
+  ] as const) {
+    const { client, daemon, move, ended } = await started();
+    const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.row.online !== false)!.node;
+    daemon.admin.shares.set({ key: 'share', node: to }, 'team', daemon.admin.personOfNode(to)!);
+    daemon.tasks.deviceMoves.edits = edits && { carried: edits.carried, left: [...edits.left] };
+    await move(to, 'r1');
+    const done = await ended();
+    assert.ok(done.last_action?.said?.endsWith(` ${said}`), done.last_action?.said ?? '');
+    assert.equal(done.comments.at(-1)!.text, done.last_action?.said);
+    client.close();
+  }
 });
 
 test('a failed move keeps the machine and says why; a new request tries again', async () => {
@@ -140,6 +163,7 @@ test("another person's take over of an offline machine's task hands it to their 
   assert.equal(daemon.sessions.get(moved.acting!)?.fx.task?.id, TASK);
   assert.equal(daemon.sessions.get(holder)?.fx.task, null);
   assert.equal(moved.runs_on?.person, 'p2');
+  assert.match(moved.last_action?.said ?? '', / Uncommitted edits stay on (.+)\. Its commits stay on \1\.$/);
   client.close();
 });
 
