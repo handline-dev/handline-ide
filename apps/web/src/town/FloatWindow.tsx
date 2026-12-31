@@ -10,13 +10,10 @@ import { EDGE, GAP, type Side, type Win } from '#src/town/windows.ts';
 import { CARRIED } from '#src/layout/paneGrip.tsx';
 import { LeavesWhole } from '#src/ui/Grow.tsx';
 import type { Shift } from '#src/town/carryWindow.ts';
+import { useArrive } from '#src/town/arrive.tsx';
 
-/** How far a closed window sits off its place toward its side, and how blurred, in px. */
-const [SHUT_BY, SHUT_BLUR] = [36, 12];
 /** How far past its side a window slid away goes, its shadow out of view too, in px. */
 const AWAY_BY = 48;
-/** Open: no blur left at the end, as a filter would place its fixed children (the Quote button) by the window, not the viewport. */
-const OPEN = { opacity: 1, x: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none' } };
 
 export function FloatWindow({
   win,
@@ -43,6 +40,7 @@ export function FloatWindow({
   onDrag,
   onDragOff,
   cap,
+  there,
 }: {
   win: Win;
   side: Side;
@@ -80,6 +78,8 @@ export function FloatWindow({
   onDragOff: () => void;
   /** The most it is drawn at while the other window's edge pushes it. */
   cap: MotionValue<number>;
+  /** It was on screen already, as the nearby window: it does not come in. */
+  there: boolean;
 }) {
   // While its edge is dragged it follows the pointer by this, which draws without rendering the tabs again.
   const width = useMotionValue(wide);
@@ -101,17 +101,15 @@ export function FloatWindow({
   const mine = holds(win.root, focus);
   // The other window has the keys: this one draws in the unfocused colours, as a pane beside the focused one does.
   const away = !!focus && !mine;
-  const still = useReducedMotion();
-  // Opening, it comes in a little from its side out of a blur; closing, it goes back the same way, easing in so the start shows.
-  const shut = still ? { opacity: 0 } : { opacity: 0, x: (side === 'left' ? -1 : 1) * SHUT_BY, filter: `blur(${SHUT_BLUR}px)` };
+  const arrive = useArrive(side);
   return (
     <motion.div
       data-no-walk
       {...(carried ? { [CARRIED]: '' } : {})}
-      initial={shut}
-      animate={OPEN}
-      exit={{ ...shut, transition: { duration: 0.3, ease: [0.4, 0, 0.6, 1] } }}
-      transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}
+      initial={there ? false : arrive.shut}
+      animate={arrive.open}
+      exit={arrive.leave}
+      transition={arrive.transition}
       onPointerDownCapture={() => onFocus(focus && mine ? focus : panes(win.root)[0].id)}
       // A layer of its own, which the town moving under it does not paint again. By opacity, not transform: a fixed child (the Quote button)
       // stays placed by the viewport, but while it opens or closes.

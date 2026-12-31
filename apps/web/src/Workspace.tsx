@@ -41,7 +41,7 @@ export type Grip = (pane: Pane) => Omit<GripProps, 'label'> & { handle?: boolean
 export type IconFor = (opens: string | undefined) => ReactNode | undefined;
 
 /** Names as the agent's workspace reads them: its own agents by name alone, a seat with its number. */
-const useNamesHere = (agent: string | null) => useTagOf(useAgents().data?.agents.find((a) => a.key === agent)?.workspace);
+export const useNamesHere = (agent: string | null) => useTagOf(useAgents().data?.agents.find((a) => a.key === agent)?.workspace);
 
 /** `agent`: the agent's key with its cluster (`@c/bob`), the one an agent's kind asked for bare is opened naming. */
 

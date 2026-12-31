@@ -13,7 +13,7 @@ import { openTabsOf, useCarryOut } from '#src/layout/carry.ts';
 import type { Asked } from '#src/layout/webFrom.ts';
 import { PANE_PLACE, type Widen } from '#src/layout/paneGrip.tsx';
 import { fitsOnScreen, paneMin } from '#src/layout/paneMin.ts';
-import { CLOSED_KEPT, type Action, type Edge } from '#src/layout/tree.ts';
+import { CLOSED_KEPT, panes, type Action, type Edge } from '#src/layout/tree.ts';
 import { carriedTabs, DROP_AREA, halfAt, isTabDrag, readTabDrag, showBox, type TabMove } from '#src/ui/dnd.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { FloatWindow } from '#src/town/FloatWindow.tsx';
@@ -22,6 +22,8 @@ import { usePush } from '#src/town/pushWindow.ts';
 import { stacked } from '#src/town/columns.ts';
 import { NO_MOVE, useNearAlign, type NearMove } from '#src/town/nearAlign.ts';
 import { useNearTab, type NearUp } from '#src/town/nearTab.ts';
+import { usePinThen, type PinThen } from '#src/town/pinThen.ts';
+import { useWindowBoxes } from '#src/town/windowBoxes.ts';
 import { atTop, SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
 import { useLooseKeys } from '#src/town/windowKeys.ts';
 import { useOpenSide } from '#src/town/openSide.ts';
@@ -66,6 +68,8 @@ type Shown = {
   show: (opens: string, title: string, at?: { side?: Side; from?: string | null; tab?: string }) => void;
   /** `id`: the tab it is already, in the nearby window. */
   pin: (opens: string, title: string, at?: { side?: Side; id?: string }) => void;
+  /** Pins what the nearby window shows and goes on in the window it became (pinThen.ts). */
+  pinThen: PinThen;
   shows: (opens: string) => boolean;
   paneOf: (opens: string) => string | undefined;
   keeps: (opens: string) => boolean;
@@ -90,6 +94,7 @@ type Shown = {
 const TownShown = createContext<Shown>({
   show: () => {},
   pin: () => {},
+  pinThen: () => {},
   shows: () => false,
   paneOf: () => undefined,
   keeps: () => false,
@@ -114,6 +119,7 @@ export function ShownIn({ cluster, children }: { cluster: string; children: Reac
     ...up,
     show: (opens, title, how) => up.show(at(opens), title, how),
     pin: (opens, title, how) => up.pin(at(opens), title, how),
+    pinThen: (what, side, then) => up.pinThen({ ...what, opens: at(what.opens) }, side, then),
     shows: (opens) => up.shows(at(opens)),
     paneOf: (opens) => up.paneOf(at(opens)),
     keeps: (opens) => up.keeps(at(opens)),
@@ -171,9 +177,13 @@ export function TownWindows({
   const [lifted, setLifted] = useState<string | null>(null);
   // The window whose grip carries it follows the pointer, over the other one.
   const { carried, carry, move, shiftOf } = useCarry(keys);
+  // The tab last taken from the nearby window: the window it comes up in was on screen already.
+  const [fromNear, setFromNear] = useState('');
   const act = (wanted: WindowAction) => {
     const a = nearTab.through(wanted);
     if (!a) return;
+    // A fill is a place then a top: the window comes up after both.
+    if (a.type !== 'top') setFromNear(a.type === 'place' && 'opens' in a.what ? (a.what.id ?? '') : '');
     if (a.type === 'swap') setKeys((k) => ({ left: k.right, right: k.left }));
     const asked = a.type === 'tree' ? a.action : a;
     const grow = a.type === 'tree' ? growFor(a.action) : null;
@@ -195,28 +205,13 @@ export function TownWindows({
   };
   // A preview tab holding the keys has them in its window, which reopens a close itself.
   useLooseKeys({ reopen, on: !panesFocus || (nearKeys && !nearTab.preview) });
-  const rect = () => area.current?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1);
   const wides = widthsIn(width, w, min);
   const push = usePush({ width, w, min, act });
   // What floats over the town keeps clear of the windows at their own widths while one fills the room.
   const clearOf = w.fill ? widthsIn(width, unfilled(w), min) : wides;
   const [cleared, clearLeft] = useState(false);
   const coverOf = (side: Side) => (side === 'left' && cleared ? 0 : w[side]?.hidden ? EDGE : w[side] ? clearOf[side] + GAP : 0);
-  /** The box on screen of the window at `side` once what is carried is let go there. */
-  const boxOf = (side: Side) => {
-    const r = rect();
-    const tabs = carriedTabs();
-    const what: Moving = tabs ? { from: tabs.pane, tabs: tabs.tabs ?? [tabs.tab], shown: tabs.tab } : { opens: 'new', title: '' };
-    const wide = placedWidth({ width, w, min, side, what });
-    return { left: side === 'left' ? r.left + GAP : r.right - GAP - wide, top: r.top + GAP, width: wide, height: r.height - 2 * GAP };
-  };
-  /** The box on screen of the window at `side` as `state` draws it: a hidden one's edge in view. */
-  const boxIn = (state: Windows, side: Side) => {
-    const r = rect();
-    const wide = state[side]?.hidden ? EDGE : widthsIn(width, state, min)[side];
-    const gap = state[side]?.hidden ? 0 : GAP;
-    return { left: side === 'left' ? r.left + gap : r.right - gap - wide, top: r.top + GAP, width: wide, height: r.height - 2 * GAP };
-  };
+  const { rect, boxOf, boxIn } = useWindowBoxes({ area, width, w, min });
   const { near, floats: nearUp } = nearTab;
   const nearSide = narrow ? 'right' : near.side;
   const nearWidth = near.width;
@@ -319,6 +314,7 @@ export function TownWindows({
     if (paneShowing(w, { opens })) return open(opens, title);
     act({ type: 'place', what: { opens, title, id }, side });
   };
+  const pinThen = usePinThen({ w, pin, dispatch: tree, focus: setFocus });
   const pinTo: NearMove['pinTo'] = ({ opens, title, pane, id }) => act({ type: 'show', opens, title, pane, id });
   const placed = useNearAlign({ side: nearSide, width: nearWidth, narrow, coverOf, rect, pinTo, act });
   const rightCover = narrow ? 0 : Math.max(coverOf('right'), nearUp ? placed.coverAt('right') : 0);
@@ -326,6 +322,7 @@ export function TownWindows({
   const shown: Shown = {
     show: open,
     pin,
+    pinThen,
     shows: (opens) => !!paneShowing(w, { opens }),
     paneOf: (opens) => paneShowing(w, { opens })?.id,
     keeps: (opens) => holdsOpen(w, { opens }),
@@ -393,6 +390,7 @@ export function TownWindows({
                     onDrag={(px) => push.drag(side, px)}
                     onDragOff={() => push.off(side)}
                     cap={push.cap(side)}
+                    there={panes(win.root).some((p) => p.tabs.some((t) => t.id === fromNear))}
                   />
                 );
               })}

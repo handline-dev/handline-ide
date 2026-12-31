@@ -1,15 +1,16 @@
 // The nearby window: what the founder stopped beside (near.ts), a panel with no tab bar in the free place (a sheet on a phone), closed as
-// it walks off; its pin makes it a tab in a window that stays. What opens in it takes its place, a board's pick (HungTab.tsx) with Back.
+// it walks off; pinned, by its pin or a link pressed in it (nearGo.ts), it is a tab in a window that stays. A board's pick takes its place.
 // Enter while walking, or after a press in it, goes into its box (a pinned one's in its tab), Esc there back to walking; Esc while walking, or ×, shuts it for this stop.
 import { WindowNumber } from '#src/ui/KeyCap.tsx';
 import { FOCUSED, WINDOW } from '#src/ui/windows.ts';
 import { keyLabel, keysOf } from '@handline/app-core/shared';
 import type { AgentLook } from '@handline/client';
 import { ChevronLeft, Footprints, Pin, X } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
 import { agentOf, askedIn } from '#src/layout/screenLayout.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
+import { useNearGo } from '#src/town/nearGo.ts';
 import { PaneAgent, PaneFocused, TabClose, type Open } from '#src/layout/openTab.tsx';
 import { PANE_BAR, PANE_BODY, PaneGrip, CARRIED, type At } from '#src/layout/paneGrip.tsx';
 import { hideZone, showBox, showZone } from '#src/ui/dnd.tsx';
@@ -28,6 +29,7 @@ import { DESK_TITLE, deskTabId } from '#src/town/deskTab.ts';
 import { useLaidNear } from '#src/town/nearLaid.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { atTop, thrownUp } from '#src/town/windowGrip.tsx';
+import { Arriving } from '#src/town/arrive.tsx';
 
 /** What the founder is beside, kept as it walks; its person as `things` has it now. */
 export function useNear(founder: Founder, things: Near[]): Near | null {
@@ -68,7 +70,7 @@ export function NearWindow({
   looks: ReadonlyMap<string, AgentLook>;
   again: { key: string } | null;
 }) {
-  const { show, pin, shows, keeps, narrow, nearBox, nearUp, nearKeys, nearHold, nearMove, paneOf } = useTownShown();
+  const { show, shows, keeps, narrow, nearBox, nearUp, nearKeys, nearHold, nearMove, paneOf } = useTownShown();
   const [carried, setCarried] = useState(false);
   const [shift, setShift] = useState<At>({ x: 0, y: 0 });
   const here = useCluster();
@@ -165,13 +167,21 @@ export function NearWindow({
   }, [upKey]);
   // Pinned, the desk's page is done with for this stop, though a tab may have held it already.
   const deskPinned = () => desk && setShut(near.key);
-  const pinShown = () => {
-    if (!shown) return;
-    pin(bare!, shown.title, { side: nearBox.side, id: shown.id });
-    deskPinned();
-  };
+  const what = shown ? { opens: shown.opens, title: shown.title, id: shown.id } : null;
+  // At the end it is drawn at, where no window is beside it there.
+  const pinSide = nearBox.inset ? nearBox.side : nearBox.align;
+  const { kept, keptNow, pinShown, follow, choose } = useNearGo({ open, what, side: pinSide, desk, shut: () => setShut(near!.key) });
   useWalkKey('town.pin', pinShown, open);
-  if (!open || tabbed || !shown) return null;
+  // A phone's sheet comes with no motion, as its windows do.
+  const framed = (panel: ReactNode) =>
+    narrow ? (
+      panel
+    ) : (
+      <Arriving side={nearBox.align} instant={kept || tabbed}>
+        {panel}
+      </Arriving>
+    );
+  if (!open || tabbed || !shown) return framed(null);
   const p = near.person;
   const openHere = (opens: string, title: string, from?: string | null) => {
     show(opens, title, { side: nearBox.side, from });
@@ -186,8 +196,14 @@ export function NearWindow({
   const holding = `${near.key} ${picked?.opens ?? ''}`;
   const openFrom: Open = (opens, how, made) => {
     if (listed && how === 'here' && !keeps(opens)) return setPicked({ key: near.key, opens, title: labelOf(opens) });
-    openHere(opens, labelOf(opens), made?.from === undefined ? askedIn(opens, agent).from : made.from);
+    const to = opensIn(cluster, opens);
+    // Only a plain press pins: what opens beside (by a key, or by itself) leaves no window behind.
+    if (how && how !== 'here') return openHere(to, labelOf(opens), made?.from === undefined ? askedIn(to, agent).from : made.from);
+    follow(to, how, made);
   };
+  // A route replaced is the page's own doing, not a press.
+  const onChoose = (to: string, title: string, how?: { replace?: boolean }) =>
+    how?.replace ? openHere(opensIn(cluster, to), title) : choose(opensIn(cluster, to), title);
   const frame = narrow ? 'inset-x-0 bottom-0 h-1/2 border-t' : 'rounded-md border shadow-xl top-4 bottom-4';
   const placed = narrow ? undefined : { [nearBox.align]: nearBox.inset + GAP };
   // Over a tab bar, it is pinned there; over the town, it keeps the end of the free place nearer the pointer; anywhere else it goes back.
@@ -227,6 +243,7 @@ export function NearWindow({
     else if (bar) nearMove.pinTo({ opens: bare!, title: shown.title, pane: bar, id: shown.id });
     else if (end) return nearMove.set(end);
     else return;
+    keptNow();
     deskPinned();
   };
   const inside = focused === holding;
@@ -234,7 +251,7 @@ export function NearWindow({
     nearHold(true);
     setFocused(holding);
   };
-  return (
+  return framed(
     <div
       ref={root}
       data-no-walk
@@ -299,7 +316,7 @@ export function NearWindow({
                   cluster={cluster}
                   who={agentOf(bare!)}
                   onOpen={openFrom}
-                  onChoose={(opens, title) => openHere(opensIn(cluster, opens), title)}
+                  onChoose={onChoose}
                   onLeave={() => setShut(near.key)}
                 />
               </TabClose.Provider>
@@ -308,7 +325,7 @@ export function NearWindow({
         </div>
       </div>
       {!narrow && <TypeHint key={shown.id} root={root} inside={inside} />}
-    </div>
+    </div>,
   );
 }
 
