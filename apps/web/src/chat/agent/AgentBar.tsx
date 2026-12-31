@@ -92,7 +92,8 @@ export function useAgentBar(agent: string) {
     tool: (vendor) => vendorOf(vendor).name,
     loginExpired,
     dismissedMove: dismissedMove || null,
-    device: device?.name ?? null,
+    // A wait is on the device the session is on or was last on, which Automatic's next pick may not be.
+    device: pick?.device ?? device?.name ?? null,
     workspace: ws?.name ?? null,
     place: at?.place ?? null,
     // A waiting task's send says itself where it starts.

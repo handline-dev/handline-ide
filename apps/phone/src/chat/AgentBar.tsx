@@ -80,7 +80,8 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
     helperStart: starting.start,
     dismissedTaskMove: dismissedTask,
     vendorOf: (name) => accounts?.find((x) => x.name === name)?.vendor,
-    device: device?.name ?? null,
+    // A wait is on the device the session is on or was last on, which Automatic's next pick may not be.
+    device: pick?.device ?? device?.name ?? null,
     workspace: ws?.name ?? null,
     pausedTitle: null,
     clock: clockOrDay,

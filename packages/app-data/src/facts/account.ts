@@ -3,8 +3,9 @@ import { activityOf, foldSeats, type FoldedAgent } from '@handline/app-core/shar
 import { accountWindows, moveChoices, moveTarget, stopTime, windowRead } from '@handline/app-core/usage';
 import { useNow } from '@handline/app-react';
 import type { Account } from '@handline/client';
-import { loggedInOn, useAgentDevice, useMyAccounts } from '#src/login-need.ts';
+import { loggedInOn, useMyAccounts } from '#src/login-need.ts';
 import { useAccountUsage, useAccounts, useOutlook, useRead } from '#src/read.ts';
+import { useAgentDevice } from '#src/task-place.ts';
 
 const FIVE_HOURS = 5 * 3_600_000;
 

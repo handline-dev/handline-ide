@@ -9,7 +9,6 @@ import {
   useAgentContext,
   useAgentDetail,
   useAgentDevice,
-  useAgentDevicePick,
   useAgentMemory,
   useAgents,
   useLessons,
@@ -60,8 +59,7 @@ function Top({ agent }: { agent: string }) {
   const nameOf = useNameOf();
   const row = useAgents().data?.agents.find((a) => a.key === agent);
   const workspace = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === row?.workspace)?.name;
-  const work = useAgentDevice(agent)?.name;
-  const device = useAgentDevicePick(agent)?.name ?? work;
+  const device = useAgentDevice(agent)?.name;
   return (
     <View style={s.top}>
       <Face who={agent} size={72} />

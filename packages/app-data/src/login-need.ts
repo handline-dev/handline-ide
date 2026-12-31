@@ -47,17 +47,6 @@ export function taskDeviceOf(
   return task.isError ? null : undefined;
 }
 
-/** The device the agent's work is on: its task's, else its workspace's; undefined until it is read. */
-export function useAgentDevice(agent: string): Node | undefined {
-  const row = useAgents().data?.agents.find((a) => a.key === agent);
-  const workspaces = useRead('workspaces.list', {}).data?.workspaces;
-  const nodes = useRead('node.status', {}).data?.nodes;
-  const task = useTaskDevice(agent);
-  if (!row || !workspaces || task === undefined) return undefined;
-  const machine = task ?? workspaces.find((w) => w.key === row.workspace)?.machine;
-  return nodes?.find((n) => (machine ? n.id === machine : n.self));
-}
-
 /** What a need says of itself on the device `name`: a missing tool is to be installed first, else an account or its login is missing. */
 export function loginNeedText(need: LoginNeed, name: string): { missing: string; needs: string } {
   const tool = toolName(need.vendor);

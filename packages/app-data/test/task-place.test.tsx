@@ -2,8 +2,16 @@
 import type { AgentView, TaskDetail } from '@handline/client';
 import { act, Fragment } from 'react';
 import { afterEach, expect, it } from 'vitest';
-import { useAgentDevicePick, useAgentPlace, useHelperStart, useStartNow, useTaskPlace } from '#src/index.ts';
-import { mount, openStore, probe, stubClient, unmount, until } from '#test/harness.tsx';
+import {
+  useAgentDevice,
+  useAgentDevicePick,
+  useAgentPlace,
+  useHelperStart,
+  useMoveAccounts,
+  useStartNow,
+  useTaskPlace,
+} from '#src/index.ts';
+import { mount, openStore, probe, refuse, sleep, stubClient, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
 
@@ -285,4 +293,45 @@ it('says Automatic off a lost device is moving only when edits may stay there', 
   });
   await until(() => idle.get()?.retrying && edited.get()?.retrying, 'the presses');
   expect([idle.get()?.deviceMove, edited.get()?.deviceMove?.kind]).toEqual([null, 'moving']);
+});
+
+it('marks the accounts of an agent with no task by the logins of the device picked for it', async () => {
+  const account = (name: string, machines: string[]) => ({ name, label: name, vendor: 'claude', machines, login_state: 'ok', agents: [] });
+  const c = stubClient((m) => {
+    if (m === 'node.status') return { nodes: [node('main', 'mac'), node('mini', 'Mac mini')] };
+    if (m === 'people.list') return { people: [] };
+    if (m === 'agents.list') return { agents: [{ key: 'a1', name: 'idle', workspace: 'w' }], cursor: 1 };
+    if (m === 'workspaces.list') return { workspaces: [{ key: 'w', machine: 'main' }] };
+    if (m === 'accounts.list') return { accounts: [account('there', ['mini']), account('here', [])] };
+    if (m === 'agent.places')
+      return { current: 'mini', automatic: 'mini', chosen: true, can_move: true, edits_may_stay: false, places: [] };
+    return {};
+  });
+  const move = probe(() => {
+    const { device, listed, missing } = useMoveAccounts('a1', '');
+    return device && listed.length ? { device: device.id, missing: listed.filter(missing).map((a) => a.name) } : undefined;
+  });
+  await mount(openStore(c), move.node);
+  await until(() => move.get()?.device === 'mini', 'the picked device');
+  expect(move.get()?.missing).toEqual(['here']);
+});
+
+it("answers no device while the pick is being read, and the workspace's when that read fails", async () => {
+  let fail = (): void => undefined;
+  const read = new Promise((_, reject) => (fail = () => reject(refuse())));
+  const c = stubClient((m) => {
+    if (m === 'node.status') return { nodes: [node('main', 'mac'), node('mini', 'Mac mini')] };
+    if (m === 'people.list') return { people: [] };
+    if (m === 'agents.list') return { agents: [{ key: 'a1', name: 'idle', workspace: 'w' }], cursor: 1 };
+    if (m === 'workspaces.list') return { workspaces: [{ key: 'w', machine: 'main' }] };
+    if (m === 'agent.places') return read;
+    return {};
+  });
+  const device = probe(() => useAgentDevice('a1')?.id);
+  await mount(openStore(c), device.node);
+  await until(() => c.count('agent.places') && c.count('node.status') && c.count('workspaces.list'), 'the reads');
+  await sleep(20);
+  expect(device.get()).toBeUndefined();
+  await act(async () => fail());
+  await until(() => device.get() === 'main', "the workspace's device");
 });

@@ -4,10 +4,10 @@ import { choicesOf, heldBy, noRoomOf, sendOfTask, startChoicesOf, startFoot, sta
 import { useMe, useStore } from '@handline/app-react';
 import { useQueries } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { AgentView, TaskDetail } from '@handline/client';
+import type { AgentView, Node, TaskDetail } from '@handline/client';
 import { useData } from '#src/data-context.ts';
 import { useHoldNames } from '#src/hold-names.ts';
-import { toolName } from '#src/login-need.ts';
+import { toolName, useTaskDevice } from '#src/login-need.ts';
 import { keyOf } from '#src/reads.ts';
 import { useAgents, useDirectory, useRead, useTask, useTasks } from '#src/read.ts';
 import { usePending, useWrite } from '#src/write.ts';
@@ -146,6 +146,8 @@ export function useAgentDevicePick(agent: string) {
   const runs = chosen || stuck ? current : (places.automatic ?? current);
   return {
     name: runs ? nameOf(runs) : null,
+    /** The id of the device `name` says, '' where none is known. */
+    node: runs,
     /** The device its session is on, or was last on. */
     device: current ? nameOf(current) : null,
     chosen,
@@ -170,6 +172,23 @@ export function useAgentDevicePick(agent: string) {
     retrying: !!sent,
     refresh: () => void read.refetch(),
   };
+}
+
+/** The device `agent` is on: the one its pick names, else its task's, else its workspace's; undefined until it is read. */
+export function useAgentDevice(agent: string): Node | undefined {
+  const row = useAgents().data?.agents.find((a) => a.key === agent);
+  const workspaces = useRead('workspaces.list', {}).data?.workspaces;
+  const nodes = useRead('node.status', {}).data?.nodes;
+  const task = useTaskDevice(agent);
+  const picked = useAgentDevicePick(agent)?.node;
+  // With one device there is no pick to read; a read that failed leaves the task's and workspace's rule.
+  const picks = (nodes?.length ?? 0) > 1;
+  const reading = useRead('agent.places', { agent }, { enabled: picks }).isLoading;
+  if (reading) return undefined;
+  if (picked) return nodes?.find((n) => n.id === picked);
+  if (!row || !workspaces || task === undefined) return undefined;
+  const machine = task ?? workspaces.find((w) => w.key === row.workspace)?.machine;
+  return nodes?.find((n) => (machine ? n.id === machine : n.self));
 }
 
 /** The same for the task `agent` works on now, or the first no device starts, and the machine its login is missing on with how many other agents wait for that login. */
