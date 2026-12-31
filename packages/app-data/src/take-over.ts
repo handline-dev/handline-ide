@@ -20,7 +20,7 @@ export const tasksWait = (n: number): string => `${count(n, 'task')} ${n === 1 ?
 /** What taking work over from `device` can cost. */
 export const startsOver = (device: string): string =>
   // eslint-disable-next-line handline/copy -- the agreed words
-  `Uncommitted work on ${device} may be lost.`;
+  `Some work on ${device} may be lost.`;
 
 /** Why tasks did not move, `whys` one for each that did not: the reason, after how many when others moved. */
 function notMoved(whys: readonly string[], asked: number): string {

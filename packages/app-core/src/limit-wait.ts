@@ -18,20 +18,24 @@ export type LimitContext = {
 /** A tool as the line names it, short: the accounts are "Claude" accounts though the tool that runs them is Claude Code. */
 const toolBrand = (vendor: string): string => ({ claude: 'Claude', codex: 'Codex', opencode: 'OpenCode' })[vendor] ?? vendor;
 
-export function limitLine(w: LimitWait, c: LimitContext): { subject: string; reason: string | null; action: LimitAction | null } {
-  const own = `${c.account(w.account)} at its limit`;
+type LimitLine = { subject: string; reason: string | null; action: LimitAction | null };
+
+export function limitLine(w: LimitWait, c: LimitContext): LimitLine {
+  const line = (name: string, reason: string | null, action: LimitAction | null): LimitLine => ({
+    subject: `${name} is at its limit`, // copy-ok: the agreed words
+    reason,
+    action,
+  });
+  const own = c.account(w.account);
   const resets = w.until ? `resets ${c.clock(w.until)}` : null;
-  if (w.accounts.length) return { subject: own, reason: resets, action: 'switch' };
+  if (w.accounts.length) return line(own, resets, 'switch');
   const across: LimitAction | null = w.other_tools.length ? 'switch_tool' : null;
   const vendor = c.vendorOf(w.account);
   const first = w.first_reset;
   // Neither a pinned agent nor one whose other accounts are paused or logged out may say "every account".
-  if (!first || !vendor) return { subject: own, reason: resets, action: across };
-  return {
-    subject: `Every ${toolBrand(vendor)} account is at its limit`, // copy-ok: the agreed words
-    reason: first.until ? `${c.account(first.account)} resets ${c.clock(first.until)}` : null,
-    action: across ?? 'accounts',
-  };
+  if (!first || !vendor) return line(own, resets, across);
+  const reset = first.until ? `${c.account(first.account)} resets ${c.clock(first.until)}` : null;
+  return line(`Every ${toolBrand(vendor)} account`, reset, across ?? 'accounts');
 }
 
 /** The rows of the switch menu: the accounts of its tool a switch takes, then other tools', in the daemon's order, then the one it waits on. */

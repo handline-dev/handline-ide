@@ -205,11 +205,13 @@ export function choicesOf(o: {
 }
 
 /** Start now is offered for a task that waits to start and that the reader may send. */
-export const startOffered = (places: Places | undefined): places is Places & { wait_reason: string } =>
-  !!places?.wait_reason && places.can_move;
+const startOffered = (places: Places | undefined): places is Places & { wait_reason: string } => !!places?.wait_reason && places.can_move;
 
-/** The Start on menu: any shared device and each shared one, then the reader's own, those that cannot start it included. */
-export function startChoicesOf(o: { places: Places; nodes: readonly Node[]; me: string }): { shared: RunOnChoice[]; own: RunOnChoice[] } {
+/** The Start on menu: any shared device and each shared one, then the reader's own, those that cannot start it included, with why the task
+ * waits. Null where Start now is not offered. */
+export function startChoicesOf(o: { places: Places | undefined; nodes: readonly Node[]; me: string }) {
+  if (!startOffered(o.places)) return null;
+  const { wait_reason: reason, shared: pick } = o.places;
   const rows = o.places.places.flatMap((p) => {
     const node = o.nodes.find((n) => n.id === p.node);
     if (!node || (!p.shared && node.person !== o.me)) return [];
@@ -225,7 +227,7 @@ export function startChoicesOf(o: { places: Places; nodes: readonly Node[]; me: 
     };
     return [choice];
   });
-  const least = o.places.shared ? o.nodes.find((n) => n.id === o.places.shared)?.name : undefined;
+  const least = pick ? o.nodes.find((n) => n.id === pick)?.name : undefined;
   const any: RunOnChoice[] = least
     ? [
         {
@@ -240,7 +242,7 @@ export function startChoicesOf(o: { places: Places; nodes: readonly Node[]; me: 
         },
       ]
     : [];
-  return { shared: [...any, ...rows.filter((r) => r.shared)], own: rows.filter((r) => !r.shared) };
+  return { reason, shared: [...any, ...rows.filter((r) => r.shared)], own: rows.filter((r) => !r.shared) };
 }
 
 /** The note under the Start on menu. `ran` is the device the task ran on before, whose uncommitted edits stay there. */

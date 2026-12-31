@@ -38,6 +38,8 @@ export type Screens = {
   AssignTo: { task: number; now?: boolean };
   /** The devices to run a task on, a sheet. */
   RunOn: { task: number };
+  /** The devices to start a waiting task on, a sheet. */
+  StartOn: { task: number };
   /** The Run window of a story's drafts. */
   RunPlan: { task: number };
   /** A file's change in `task`, or the file itself as `agent` has it. */

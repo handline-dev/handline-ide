@@ -1,20 +1,12 @@
 // Where a task runs and where the reader may move it, for its screen and its agent's chat.
-import type { BarContext, HelperStart } from '@handline/app-core/agents';
-import {
-  choicesOf,
-  noRoomOf,
-  sendOfTask,
-  startChoicesOf,
-  startFoot,
-  startOffered,
-  startWords,
-  taskPlaceOf,
-} from '@handline/app-core/tasks';
+import type { BarContext } from '@handline/app-core/agents';
+import { choicesOf, heldBy, noRoomOf, sendOfTask, startChoicesOf, startFoot, startWords, taskPlaceOf } from '@handline/app-core/tasks';
 import { useMe, useStore } from '@handline/app-react';
 import { useQueries } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { AgentView, TaskDetail } from '@handline/client';
 import { useData } from '#src/data-context.ts';
+import { useHoldNames } from '#src/hold-names.ts';
 import { toolName } from '#src/login-need.ts';
 import { keyOf } from '#src/reads.ts';
 import { useAgents, useDirectory, useRead, useTask, useTasks } from '#src/read.ts';
@@ -204,18 +196,17 @@ export function useStartNow(task: TaskDetail | undefined) {
   const read = useRead('task.places', { task: task?.id ?? 0 }, { enabled: waits, refetchMs: 10_000 });
   const write = useWrite('task.move', String(task?.id ?? 0));
   const sent = usePending('task.move').some((p) => p.task === task?.id);
-  const places = read.data;
+  const menu = nodes ? startChoicesOf({ places: read.data, nodes, me }) : null;
   const underWay = sent || task?.last_action?.state === 'running';
-  const ready = !!task && !!nodes && waits;
-  if (!ready || underWay || !startOffered(places)) return null;
+  const offered = !!menu && waits && !underWay;
+  if (!task || !nodes || !offered) return null;
   const helperOwn = !!agent?.hired_from && agent.task?.id === task.id;
   // A task no device starts is the agent's own to start: it goes to the picked device itself, with no helper.
   const agentOwn = !!agent?.status?.reason.startsWith('devices_') && agent.status.tasks?.[0] === task.id;
   const ran = nodes.find((n) => n.id === task.device)?.name ?? null;
   return {
-    reason: places.wait_reason,
     helperOwn,
-    ...startChoicesOf({ places, nodes, me }),
+    ...menu,
     foot: startFoot({ agent: agent?.name ?? '', own: helperOwn || agentOwn, ran }),
     start: (to: string) => write.mutate({ task: task.id, from: task.device ?? '', to }),
     refresh: () => void read.refetch(),
@@ -225,7 +216,7 @@ export function useStartNow(task: TaskDetail | undefined) {
 export type StartNow = NonNullable<ReturnType<typeof useStartNow>>;
 
 /** A send of a waiting task, as a chat tells it: under way, or failed there. */
-function useSend(task: TaskDetail | undefined): { failed: boolean; device: string; why: string } | null {
+export function useSend(task: TaskDetail | undefined): { failed: boolean; device: string; why: string } | null {
   const nodes = useRead('node.status', {}).data?.nodes;
   const send = task ? sendOfTask(task) : null;
   if (!send) return null;
@@ -246,14 +237,18 @@ export function useNoRoom(agent: string): NoRoom | undefined {
 }
 
 /** The start of the task a helper holds and has not started, for its chat's bar; `task` is what Start now sends. */
-export function useHelperStart(helper: AgentView | undefined): { start: HelperStart | null; task: TaskDetail | undefined } {
+export function useHelperStart(helper: AgentView | undefined): { start: BarContext['helperStart']; task: TaskDetail | undefined } {
   const dir = useDirectory();
+  const names = useHoldNames();
   const task = useTask(helper?.task?.id ?? 0, { enabled: !!helper?.task }).data;
   const offer = useStartNow(helper ? task : undefined);
   const sentTask = useSentTask(task);
   const send = useSend(sentTask);
   if (!helper) return { start: null, task };
-  if (!send) return { start: offer?.helperOwn ? { kind: 'waiting', why: startWords(dir, offer.reason) } : null, task };
+  if (!send) {
+    const by = heldBy(task?.waiting?.cause, names);
+    return { start: offer?.helperOwn ? { kind: 'waiting', why: startWords(dir, offer.reason), by } : null, task };
+  }
   const { failed, device, why } = send;
   return { start: failed ? { kind: 'failed', device, why: startWords(dir, why) } : { kind: 'sent', device }, task };
 }

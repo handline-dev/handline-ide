@@ -28,7 +28,7 @@ test('the tasks refused stay, with how many and why, and one refusal does not st
 
 test('the words count the tasks', () => {
   expect([tasksWait(1), tasksWait(2)]).toEqual(['1 task waits', '2 tasks wait']);
-  expect(startsOver('Air')).toBe('Uncommitted work on Air may be lost.');
+  expect(startsOver('Air')).toBe('Some work on Air may be lost.');
 });
 
 test('a refusal goes when another device is picked, not when the same one is, and a pick during a move does nothing', async () => {

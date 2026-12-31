@@ -123,7 +123,7 @@ test('a login missing on a machine of the team is one bar for every agent that w
 test('the task of an agent says where it waits, moves or did not move', () => {
   const bar = (o: Partial<BarContext>) => agentBarOf(view({}), { ...ctx, ...o });
   const offline = bar(placed({ kind: 'offline', since: null }));
-  assert.deepEqual([offline?.subject, offline?.reason, offline?.actions], ["Ben's Air is offline", 'the task waits there', ['take_over']]);
+  assert.deepEqual([offline?.subject, offline?.reason, offline?.actions], ["Ben's Air is offline", null, ['take_over']]);
   assert.deepEqual(bar(placed({ kind: 'offline', since: null }, { canMove: false }))?.actions, []);
   const moving = bar(placed({ kind: 'moving', to: 'Mac mini', stage: 'reading' }));
   assert.deepEqual([moving?.tone, moving?.subject, moving?.reason], ['busy', 'Moving to Mac mini', 'checking its branch']);
@@ -146,7 +146,7 @@ test('a start held for the CPU limit is a wait bar with Start now', () => {
   const bar = agentBarOf(a, { ...ctx, device: 'mini' });
   assert.deepEqual(
     [bar?.tone, bar?.subject, bar?.reason, bar?.actions],
-    ['wait', 'mini is at its CPU limit', 'starts when it calms down', ['start_now']],
+    ['wait', 'mini is busy', 'starts when it calms down', ['start_now']],
   );
   const held = agentBarOf({ ...a, task: { id: 7, title: 'Audit' } }, { ...ctx, device: 'mini', pausedTitle: 'Audit' });
   assert.deepEqual([held?.reason, held?.task], ['T7 Audit', 7]);
@@ -160,14 +160,14 @@ test('a task no device starts says why, with Start now for the task the daemon n
     const bar = agentBarOf(view({ status: { reason, text: '', tasks: [9, 12] } as unknown as AgentView['status'] }), ctx);
     return [bar?.tone, bar?.subject, bar?.reason, bar?.actions, bar?.task, bar?.tasks];
   };
-  assert.deepEqual(said('devices_busy'), ['wait', 'Waiting to start', 'every device is busy', ['start_on'], 9, []]);
+  assert.deepEqual(said('devices_busy'), ['wait', 'Every device is busy', null, ['start_on'], 9, []]);
   assert.deepEqual(said('devices_picked'), ['wait', 'Waiting to start', 'no device starts your tasks by itself', ['start_on'], 9, []]);
   assert.deepEqual(said('devices_closed'), ['wait', 'Waiting to start', 'no device is open to you', [], 9, []]);
 });
 
-test('a start held for memory pressure says so', () => {
+test('a start held for memory pressure is a busy device too', () => {
   const a = view({ status: { reason: 'load', text: 'Waiting: mini is under memory pressure.' } as AgentView['status'] });
-  assert.equal(agentBarOf(a, { ...ctx, device: 'mini' })?.subject, 'mini is under memory pressure');
+  assert.equal(agentBarOf(a, { ...ctx, device: 'mini' })?.subject, 'mini is busy');
 });
 
 test("the agent's own waiting task, sent to a device, says where it starts or that it did not", () => {
@@ -217,4 +217,16 @@ test('an account move picked after a device move failed takes its place', () => 
   const failed = { to: 'gamma', reason: 'r', at: later };
   assert.equal(kind({ ...stalled, move_failed: failed }, { deviceMove }), 'move_failed');
   assert.equal(kind({ ...stalled, move_failed: { ...failed, at: since } }, { deviceMove: moveFailed(later) }), 'task_move_failed');
+});
+
+test('a helper that waits says the cause and what gets past it, else the words of the daemon', () => {
+  const said = (kind?: 'busy' | 'offline' | 'limit') => {
+    const by = kind ? { kind, says: 'mini is so' } : null;
+    const bar = agentBarOf(view({}), { ...ctx, helperStart: { kind: 'waiting', why: 'accounts over pace', by } });
+    return [bar?.kind, bar?.subject, bar?.reason, bar?.actions];
+  };
+  assert.deepEqual(said('busy'), ['load', 'mini is so', null, ['start_on']]);
+  assert.deepEqual(said('offline'), ['device_offline', 'mini is so', null, ['start_on']]);
+  assert.deepEqual(said('limit'), ['limit', 'mini is so', null, ['start_on']]);
+  assert.deepEqual(said(), ['start_wait', 'Waiting to start', 'accounts over pace', ['start_on']]);
 });

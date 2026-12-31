@@ -22,7 +22,7 @@ export function OfflineRow({ p, device, off }: { p: RequestsViewRow; device: Off
     <LaterSwipe p={p} off={off}>
       {(menu) => (
         <NeedRow icon={CloudOff} title={p.title} line={line} onPress={open} onLongPress={menu}>
-          <Button label="Take over" icon={ArrowLeftRight} tone="primary" onPress={open} />
+          <Button label="Change device" icon={ArrowLeftRight} tone="primary" onPress={open} />
         </NeedRow>
       )}
     </LaterSwipe>

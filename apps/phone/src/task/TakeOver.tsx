@@ -14,11 +14,11 @@ import { SIDE, useTheme, wash } from '#src/ui/theme.ts';
 import { notice } from '#src/ui/toasts.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-const LABEL = 'Take over';
+const LABEL = 'Change device';
 
 type TaskPlace = NonNullable<ReturnType<typeof useTaskPlace>>['place'];
 
-/** Opens the sheet that moves a task: Take over while its device is offline, where work may be lost, else Run on. */
+/** Opens the sheet that moves a task: Change device while its device is offline, where work may be lost, else Run on. */
 export function useMoveSheet() {
   const nav = useNavigation();
   return (task: number, place: TaskPlace) =>
@@ -54,12 +54,12 @@ export function TakeOver({ route }: StaticScreenProps<{ tasks: Waits }>) {
   const sheet = [s.sheet, { backgroundColor: theme.bg, maxHeight: height * 0.85 }];
   // With none left to list, the front says so, and one that comes back does not open the list by itself.
   if (listed && !choices?.length) setListed(false);
-  if (listed && choices?.length)
+  if (listed && all && choices?.length)
     return (
       <View style={sheet}>
         <SheetHead title="Run on" back={() => setListed(false)} />
         <ChoiceList
-          choices={choices}
+          choices={all}
           picked={picked}
           pick={(to) => {
             pick(to);
@@ -70,7 +70,7 @@ export function TakeOver({ route }: StaticScreenProps<{ tasks: Waits }>) {
     );
   return (
     <View style={sheet}>
-      <SheetHead title={`${LABEL} ${count(n, 'task')}`} close={() => nav.isFocused() && nav.goBack()} closeRight />
+      <SheetHead title={n > 1 ? `${LABEL} for ${count(n, 'task')}` : LABEL} close={() => nav.isFocused() && nav.goBack()} closeRight />
       <View style={s.where}>
         {failed ? (
           <View style={s.line}>

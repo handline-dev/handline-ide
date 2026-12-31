@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Methods, Node, TaskDetail } from '@handline/client';
-import { noRoomOf, sendOfTask, startChoicesOf, startOffered, startWords, taskPlaceOf } from '#src/task-place.ts';
+import { noRoomOf, sendOfTask, startChoicesOf, startWords, taskPlaceOf } from '#src/task-place.ts';
 
 const at = new Date();
 at.setHours(14, 2, 0, 0);
@@ -182,7 +182,7 @@ const startPlaces = {
 const startNodes = [node('mine', 'mac', { person: 'me' }), node('studio', 'Studio'), node('theirs', 'Air', { person: 'p2' })];
 
 test("Start on keeps a device that cannot start the task, and leaves out another person's unshared one", () => {
-  const { shared, own } = startChoicesOf({ places: startPlaces, nodes: startNodes, me: 'me' });
+  const { shared, own } = startChoicesOf({ places: startPlaces, nodes: startNodes, me: 'me' })!;
   assert.deepEqual(
     shared.map((c) => [c.to, c.unavailable, c.loginMissing]),
     [['studio', 'Not logged in', true]],
@@ -194,9 +194,10 @@ test("Start on keeps a device that cannot start the task, and leaves out another
 });
 
 test('Start now is offered only for a waiting task the reader may send', () => {
-  assert.equal(startOffered(startPlaces), true);
-  assert.equal(startOffered({ ...startPlaces, can_move: false }), false);
-  assert.equal(startOffered({ ...startPlaces, wait_reason: null }), false);
+  const menu = (over: object) => startChoicesOf({ places: { ...startPlaces, ...over }, nodes: startNodes, me: 'me' });
+  assert.equal(menu({})?.reason, 'Mac mini is at its CPU limit');
+  assert.equal(menu({ can_move: false }), null);
+  assert.equal(menu({ wait_reason: null }), null);
 });
 
 test('a sent waiting task shows where it goes, and why it did not start there', () => {

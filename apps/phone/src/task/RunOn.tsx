@@ -1,7 +1,7 @@
 // The sheet that picks the device a task runs on: a press on a row picks it, and the button below moves the task there.
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
-import { ArrowLeftRight, Check, KeyRound, Users, type LucideIcon } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { ArrowLeftRight, Check, CloudOff, KeyRound, Users, type LucideIcon } from 'lucide-react-native';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { pickable, useTask, useTaskPlace, type RunOn as Choices } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
@@ -15,20 +15,19 @@ export const hasChoices = (runOn: Choices, node: string): boolean =>
 
 export function RunOn({ route }: StaticScreenProps<{ task: number }>) {
   const nav = useNavigation();
-  const theme = useTheme();
   const task = useTask(route.params.task).data;
   const at = useTaskPlace(task);
-  const choices = at ? pickable([...at.runOn.shared, ...at.runOn.own]) : [];
-  const { height } = useWindowDimensions();
+  const all = at ? [...at.runOn.shared, ...at.runOn.own] : [];
+  const choices = pickable(all);
   // Kept from the first choices read: later ones move no check, and the button keeps its word while the sheet closes.
   const [start, setStart] = useState<{ to: string | undefined; label: string } | null>(null);
   const [pressed, setPressed] = useState<string | null>(null);
   // "Any shared device" may stand for the device the task is on, whose own row then moves nothing either.
   const stays = (c: Choices['shared'][number]) => c.current || c.to === at?.place.node;
   if (!start && at && choices.length > 0) {
-    // After a move that failed the task's own device is still a row; Take over starts on one that would move it.
+    // After a move that failed the task's own device is still a row; Change device starts on one that would move it.
     const takeOver = at.place.line?.action === 'take_over';
-    setStart({ to: choices.find((c) => (takeOver ? !stays(c) : c.current))?.to, label: takeOver ? 'Take over' : 'Move' });
+    setStart({ to: choices.find((c) => (takeOver ? !stays(c) : c.current))?.to, label: takeOver ? 'Change device' : 'Move' });
   }
   // One that dropped out is found no more, so nothing is picked.
   const picked = choices.find((c) => c.to === (pressed ?? start?.to));
@@ -44,24 +43,44 @@ export function RunOn({ route }: StaticScreenProps<{ task: number }>) {
     if (ended && nav.isFocused()) nav.goBack();
   }, [ended, nav]);
   return (
-    <View style={[s.sheet, { backgroundColor: theme.bg, maxHeight: height * 0.85 }]}>
-      <SheetHead title="Run on" close={close} closeRight />
-      <ChoiceList choices={choices} picked={picked?.to} pick={setPressed} />
-      {at && (
-        <Txt kind="sub" tone="muted">
-          {at.runOn.edits}
-        </Txt>
-      )}
+    <DeviceSheet
+      title="Run on"
+      close={close}
+      choices={choices.length ? all : []}
+      picked={picked?.to}
+      pick={setPressed}
+      foot={at?.runOn.edits}
+    >
       {start && choices.length > 0 && (
         <Button tone="primary" label={start.label} icon={ArrowLeftRight} disabled={!picked || stays(picked)} onPress={go} />
       )}
+    </DeviceSheet>
+  );
+}
+
+type Sheet = List & { title: string; close: () => void; foot: string | null | undefined; children: ReactNode };
+
+/** A sheet that picks a device: the devices, a note on what follows, then its button. */
+export function DeviceSheet({ title, close, foot, children, ...list }: Sheet) {
+  const theme = useTheme();
+  const { height } = useWindowDimensions();
+  return (
+    <View style={[s.sheet, { backgroundColor: theme.bg, maxHeight: height * 0.85 }]}>
+      <SheetHead title={title} close={close} closeRight />
+      <ChoiceList {...list} />
+      {!!foot && (
+        <Txt kind="sub" tone="muted">
+          {foot}
+        </Txt>
+      )}
+      {children}
     </View>
   );
 }
 
 type List = { choices: Choices['shared']; picked: string | undefined; pick: (to: string) => void };
 
-/** The devices, a check on the one picked; it scrolls when they are many. */
+/** The devices, a check on the one picked and the reason on one that cannot be; it scrolls when they are many. */
 export const ChoiceList = ({ choices, picked, pick }: List) => (
   // A view of its own: the native sheet moves and resizes a scroll view that is its direct child.
   <View style={s.list} collapsable={false}>
@@ -78,21 +97,24 @@ function Choice({ choice, on, pick }: { choice: Choices['shared'][number]; on: b
   const theme = useTheme();
   const now = choice.leastBusy && `${choice.leastBusy} now`;
   const shared = choice.shared && 'Shared';
-  const missing = choice.loginMissing && 'Not logged in';
+  const off = choice.unavailable;
+  const missing = !off && choice.loginMissing && 'Not logged in';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[choice.title, now, shared, missing].filter(Boolean).join(', ')}
-      accessibilityState={{ selected: on }}
+      accessibilityLabel={[choice.title, now, shared, missing, off].filter(Boolean).join(', ')}
+      accessibilityState={{ selected: on, disabled: !!off }}
+      disabled={!!off}
       onPress={pick}
       style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
     >
-      <Txt numberOfLines={1} style={s.name}>
+      <Txt numberOfLines={1} style={[s.name, !!off && s.dim]}>
         {choice.title}
       </Txt>
       {now && <Mark word={now} />}
-      {shared && <Mark icon={Users} size={14} word={shared} />}
+      {shared && <Mark icon={Users} size={14} word={shared} dim={!!off} />}
       {missing && <Mark icon={KeyRound} size={13} word={missing} tone="wait" />}
+      {off && <Mark icon={choice.offline ? CloudOff : choice.loginMissing ? KeyRound : undefined} size={13} word={off} />}
       {on && (
         <View style={s.check}>
           <Check size={22} color={theme.accent} />
@@ -108,15 +130,17 @@ export function Mark({
   size,
   word,
   tone = 'muted',
+  dim = false,
 }: {
   icon?: LucideIcon;
   size?: number;
   word: string;
   tone?: 'muted' | 'wait';
+  dim?: boolean;
 }) {
   const theme = useTheme();
   return (
-    <View style={s.mark}>
+    <View style={[s.mark, dim && s.dim]}>
       {Icon && <Icon size={size} color={theme[tone]} />}
       <Txt kind="meta" tone={tone}>
         {word}
@@ -131,5 +155,6 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, borderBottomWidth: StyleSheet.hairlineWidth },
   name: { flexShrink: 1 },
   mark: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  dim: { opacity: 0.45 },
   check: { marginLeft: 'auto' },
 });

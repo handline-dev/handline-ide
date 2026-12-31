@@ -6,7 +6,7 @@ import { SectionList, StyleSheet, View } from 'react-native';
 import { Pressable } from 'react-native';
 import { shortLength } from '@handline/app-core/shared';
 import { STATE_WORD, stateKey, timeLeft, turnChain, usdText } from '@handline/app-core/tasks';
-import { useLeaseWaits, useNameOf, useTagOf, useTasks } from '@handline/app-data';
+import { useAgents, useLeaseWaits, useNameOf, useTagOf, useTasks } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
 import type { Task } from '@handline/client';
 import { StateMark } from '#src/task/State.tsx';
@@ -154,12 +154,15 @@ export function TaskRow({ t, open }: { t: Task; open?: () => void }) {
   );
 }
 
-/** One muted line: time left and cost while doing; the turn chain or the run it waits for; else who it is from. */
+/** One muted line: time left and cost while doing; the turn chain or the run it waits for; that no helper has room; else who it is from. */
 function Line({ t }: { t: Task }) {
   const me = useMe();
   const nameOf = useNameOf();
   const now = useNow(60_000);
   const lease = useLeaseWaits().get(t.id);
+  const works = useAgents().data?.agents.find((a) => a.key === (t.acting ?? t.to))?.task?.id;
+  // Its agent is on another task, so only a helper could start it.
+  const noRoom = t.waiting?.on === 'full' && works !== undefined && works !== t.id;
   const key = stateKey(t, me);
   const left = t.time ? timeLeft(t.time, now).left : null;
   let text = '';
@@ -168,7 +171,8 @@ function Line({ t }: { t: Task }) {
     text = [time, (t.spent_usd ?? 0) > 0 ? usdText(t.spent_usd ?? 0) : ''].filter(Boolean).join(' · ');
   } else if (key === 'blocked') {
     text = lease?.kind === 'run' ? lease.run : turnChain(t, me, nameOf) || nameOf(t.from);
-  } else if (key !== 'done' && key !== 'failed' && key !== 'discarded') text = `From ${nameOf(t.from)}`;
+  } else if (noRoom) text = 'No room for a helper';
+  else if (key !== 'done' && key !== 'failed' && key !== 'discarded') text = `From ${nameOf(t.from)}`;
   if (!text) return null;
   return (
     <Txt kind="meta" tone="muted" numberOfLines={1}>

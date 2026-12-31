@@ -69,7 +69,7 @@ function Whole({ t }: { t: TaskDetail }) {
   ];
   const { list, grown } = useOwnLineShown(since, me);
   // The earlier lines open and close above the ask, which stays where it is on the screen: the list holds the first line from it
-  // on (the header is the list's first child).
+  // on (the header is the list's first child). Without an ask it holds nothing, so a row that comes to the header moves no title.
   const hold = 1 + shown.findIndex((x) => x.part === 'thread' && x.ask);
   const title = useTitleScrolledOut();
   useHeader(t, asked, title.past);
@@ -85,7 +85,7 @@ function Whole({ t }: { t: TaskDetail }) {
             // The throttled scroll events can end short of where the list stopped.
             onScrollEndDrag={title.scrolled}
             onMomentumScrollEnd={title.scrolled}
-            maintainVisibleContentPosition={{ minIndexForVisible: Math.max(0, hold) }}
+            maintainVisibleContentPosition={hold > 0 ? { minIndexForVisible: hold } : undefined}
             scrollEventThrottle={32}
             data={shown}
             keyExtractor={(x) =>

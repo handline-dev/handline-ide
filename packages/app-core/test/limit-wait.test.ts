@@ -23,7 +23,7 @@ const first_reset = { account: 'beta', until: since };
 
 test('an account with room is switched to; else the line says every account only when the daemon does', () => {
   assert.deepEqual(limitLine(wait({ accounts: ['beta'], other_tools: ['omega'] }), c), {
-    subject: 'alpha at its limit',
+    subject: 'alpha is at its limit',
     reason: 'resets 14:00',
     action: 'switch',
   });
@@ -33,7 +33,11 @@ test('an account with room is switched to; else the line says every account only
     action: 'accounts',
   });
   assert.equal(limitLine(wait({ first_reset, other_tools: ['omega'] }), c).action, 'switch_tool');
-  assert.deepEqual(limitLine(wait({ until: null }), c), { subject: 'alpha at its limit', reason: null, action: null });
+  assert.deepEqual(limitLine(wait({ until: null }), c), {
+    subject: 'alpha is at its limit',
+    reason: null,
+    action: null,
+  });
   assert.equal(limitLine(wait({ other_tools: ['omega'] }), c).action, 'switch_tool');
 });
 

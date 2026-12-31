@@ -4,7 +4,7 @@ import { activityOf } from '#src/activity.ts';
 import { limitLine } from '#src/limit-wait.ts';
 import { setGoingOf } from '#src/set-going.ts';
 import { canLogIn, moveStage, type TaskPlace } from '#src/task-place.ts';
-import { clockOrDay } from '#src/time.ts';
+import type { HeldBy } from '#src/wait-cause.ts';
 
 export type BarTone = 'stop' | 'wait' | 'busy';
 export type BarAction =
@@ -58,9 +58,9 @@ export function footShownOf(input: { bar: AgentBar | null; pins: boolean; turn: 
 }
 
 /** A helper's task before it works: waiting (the reader may start it on a device), sent to one, or not started there. Words are
- * ready to show. */
-export type HelperStart =
-  { kind: 'waiting'; why: string } | { kind: 'sent'; device: string } | { kind: 'failed'; device: string; why: string };
+ * ready to show; `by` is what holds it, where a person can get past that. */
+type HelperStart =
+  { kind: 'waiting'; why: string; by: HeldBy | null } | { kind: 'sent'; device: string } | { kind: 'failed'; device: string; why: string };
 
 /** What the screen knows that the agent view does not carry: names, the account that wants a login. */
 export type BarContext = {
@@ -141,12 +141,21 @@ function moveOverOf(a: AgentView, c: BarContext, stop: AgentBar): AgentBar | nul
   return { ...move, tone: failed ? 'stop' : move.tone, over: stop };
 }
 
+/** A start that failed on `device`, in the words of the chat and of the task's page. */
+export const startFailed = (at: { device: string; why: string }) => ({ says: `Did not start on ${at.device}`, reason: at.why || null });
+
 function helperStartOf(at: HelperStart): AgentBar {
   if (at.kind === 'sent') return bar('busy', 'starting_on', `Starting on ${at.device}`);
-  if (at.kind === 'failed')
-    return bar('wait', 'start_failed_on', `Did not start on ${at.device}`, { reason: at.why || null, actions: ['start_on'] });
-  return bar('wait', 'start_wait', 'Waiting to start', { reason: at.why, actions: ['start_on'] });
+  if (at.kind === 'failed') {
+    const { says, reason } = startFailed(at);
+    return bar('wait', 'start_failed_on', says, { reason, actions: ['start_on'] });
+  }
+  if (!at.by) return bar('wait', 'start_wait', 'Waiting to start', { reason: at.why, actions: ['start_on'] });
+  return bar('wait', HELD_KIND[at.by.kind], at.by.says, { actions: ['start_on'] });
 }
+
+/** The bar an agent has for the same cause. */
+const HELD_KIND = { busy: 'load', offline: 'device_offline', limit: 'limit' } as const;
 
 /** One login on a machine lets every agent that waits for it start there. A move, which takes the task away from there, goes first. */
 function loginOnOf(a: AgentView, c: BarContext): AgentBar | null {
@@ -186,10 +195,7 @@ function placeOf(c: BarContext): AgentBar | null {
   if (move) return move;
   const at = c.place?.held;
   if (at?.kind !== 'offline') return null;
-  return bar('wait', 'device_offline', `${c.place?.device} is offline`, {
-    reason: at.since ? `the task waits there since ${clockOrDay(at.since)}` : 'the task waits there',
-    actions: takeOver(c),
-  });
+  return bar('wait', 'device_offline', `${c.place?.device} is offline`, { actions: takeOver(c) });
 }
 
 function stopOf(a: AgentView, c: BarContext, act: string | null): AgentBar | null {
@@ -237,13 +243,14 @@ function held(ids: number[], title: string | null): Pick<AgentBar, 'reason' | 't
 
 /** Why no device starts a task by itself, by the daemon's reason. */
 const NO_DEVICE: Partial<Record<NonNullable<AgentView['status']>['reason'], string>> = {
-  devices_busy: 'every device is busy',
   // eslint-disable-next-line handline/copy -- the agreed words
   devices_picked: 'no device starts your tasks by itself',
   devices_closed: 'no device is open to you',
 };
 
 function waitOf(a: AgentView, c: BarContext): AgentBar | null {
+  if (a.status?.reason === 'devices_busy')
+    return bar('wait', 'load', 'Every device is busy', { actions: ['start_on'], task: a.status.tasks?.[0] ?? null });
   const noDevice = a.status && NO_DEVICE[a.status.reason];
   // A device is picked for the first task named. With none open to the reader there is nothing to pick.
   if (noDevice) {
@@ -254,9 +261,7 @@ function waitOf(a: AgentView, c: BarContext): AgentBar | null {
   if (a.status?.reason === 'paused' && ids.length > 0)
     return bar('wait', 'paused', 'Paused', { ...held(ids, c.pausedTitle), actions: ['run_one', 'resume_all'] });
   if (a.status?.reason === 'load') {
-    // One reason for both holds: only the daemon's words say which.
-    const why = a.status.text.includes('under memory pressure') ? 'under memory pressure' : 'at its CPU limit';
-    return bar('wait', 'load', `${c.device ?? 'Device'} is ${why}`, {
+    return bar('wait', 'load', `${c.device ?? 'Device'} is busy`, {
       ...(ids.length ? held(ids, c.pausedTitle) : { reason: 'starts when it calms down' }),
       actions: ['start_now'],
     });
