@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, Linking, StyleSheet, View } from 'react-native';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { givePort } from '@handline/app-data';
 import { Board } from '#src/shell/Board.tsx';
@@ -57,7 +58,9 @@ function useRemoved(): void {
 export function App() {
   return (
     <SafeAreaProvider>
-      <Root />
+      <KeyboardProvider>
+        <Root />
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

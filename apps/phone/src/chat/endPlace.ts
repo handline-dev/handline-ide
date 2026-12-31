@@ -9,7 +9,7 @@ export class EndPlace {
   moved = false;
   content = 0;
   private offset = 0;
-  private view = 0;
+  view = 0;
   private sized = 0;
   private jumping = false;
   /** What the person's finger does to the list: rests on it, moves it, or has let it go in motion. */

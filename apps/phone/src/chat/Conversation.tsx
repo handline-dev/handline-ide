@@ -1,6 +1,6 @@
 import { useIsFocused, useNavigation, type StaticScreenProps } from '@react-navigation/native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ContextType, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View, type TextInputInstance } from 'react-native';
 import { footShownOf } from '@handline/app-core/agents';
 import { drawsNothing, VERBS, type ChatRow } from '@handline/app-core/chat';
@@ -36,6 +36,7 @@ import { chatLayout, ChatShape } from '#src/chat/Shapes.tsx';
 import { LiveLine, WaitLine } from '#src/chat/Steps.tsx';
 import { FoldsOf } from '#src/chat/Unfold.tsx';
 import { UnreadLine } from '#src/chat/UnreadLine.tsx';
+import { RideTo, RidingScroll } from '#src/chat/RidingScroll.tsx';
 import { useFollowEnd } from '#src/chat/useFollowEnd.ts';
 import { useFront } from '#src/shell/front.ts';
 import { ServerRow } from '#src/page/ServerRow.tsx';
@@ -216,10 +217,11 @@ function Talk({
           <FilesOf.Provider value={files}>
             <ServerRow agent={agent} />
             {chat.status === 'ready' ? (
-              <FoldsOf.Provider value={folds}>
+              <ForLines folds={folds} rideTo={end.rideTo}>
                 <FlashList
                   // A tap at the top of the screen is not a wish to leave the newest lines.
                   scrollsToTop={false}
+                  renderScrollComponent={RidingScroll}
                   ref={list}
                   style={s.list}
                   data={rows}
@@ -279,7 +281,7 @@ function Talk({
                     </>
                   }
                 />
-              </FoldsOf.Provider>
+              </ForLines>
             ) : (
               <Waiting failed={chat.status === 'error'} retry={chat.refetch}>
                 <ChatShape />
@@ -290,6 +292,23 @@ function Talk({
         </SendBox.Provider>
       </Screen>
     </DropZone>
+  );
+}
+
+/** What the chat's list and its lines read from the chat. */
+function ForLines({
+  folds,
+  rideTo,
+  children,
+}: {
+  folds: ContextType<typeof FoldsOf>;
+  rideTo: ContextType<typeof RideTo>;
+  children: ReactNode;
+}) {
+  return (
+    <FoldsOf.Provider value={folds}>
+      <RideTo.Provider value={rideTo}>{children}</RideTo.Provider>
+    </FoldsOf.Provider>
   );
 }
 

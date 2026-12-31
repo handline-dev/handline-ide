@@ -4,6 +4,7 @@ import type { FlashListRef } from '@shopify/flash-list';
 import { useRef, useState, type RefObject } from 'react';
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { EndPlace } from '#src/chat/endPlace.ts';
+import { useRideKeyboard } from '#src/chat/useRideKeyboard.ts';
 
 /** How far from the newest line, in points, the way back to it shows. */
 const FAR = 120;
@@ -38,8 +39,11 @@ export function useFollowEnd<T>(
   const [foldedAt, setFoldedAt] = useState<string>();
   const far = away && (foldedAt === undefined || foldedAt !== newest);
   const loaded = useRef(false);
+  const ride = useRideKeyboard();
   const tell = () => {
-    setAway(place.fromEnd >= FAR);
+    // On its way to the end it is not away from it.
+    setAway(!place.following && place.fromEnd >= FAR);
+    ride.tell(place);
     hold(!place.following);
   };
   const jump = useRef(0);
@@ -61,6 +65,8 @@ export function useFollowEnd<T>(
     pull();
   };
   return {
+    /** Where the keyboard's move takes the list. */
+    rideTo: ride.to,
     /** The way back to the newest line shows. */
     far,
     /** To the newest line, and along with the ones after it. */

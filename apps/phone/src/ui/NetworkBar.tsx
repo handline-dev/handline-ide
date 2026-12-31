@@ -1,5 +1,5 @@
 import { Info } from 'lucide-react-native';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { motion } from '@handline/tokens';
@@ -45,11 +45,6 @@ const SIGN_IN =
   'Your Mac may be off or on another network.\n\nTo connect from anywhere, sign in on your Mac: Settings › Devices › Connect a device › Use it anywhere. Then open this app once on the same network.'; // copy-ok: the agreed words
 
 const DARK = '#1f2126';
-
-const Pushed = createContext(0);
-
-/** How far the bar pushes the screens down from the window's top: a keyboard's room is counted from there. */
-export const usePushedDown = () => useContext(Pushed);
 
 /** The one thin bar under the status bar, which takes its colour; `retry` runs the Retry of a Mac that does not answer, `device` its name once known,
  * `unreachable` that no address of it answered and this phone has no relay: a tap then says what to do. */
@@ -170,9 +165,7 @@ export function WithNetworkBar({ cluster, retry, children }: { cluster: string; 
         {last && <NetworkBar key={last} state={last} device={device} unreachable={unreachable} top={insets.top} retry={retry} />}
       </Animated.View>
       <SafeAreaInsetsContext.Provider value={on ? { ...insets, top: 0 } : insets}>
-        <Pushed.Provider value={on ? full : 0}>
-          <View style={s.fill}>{children}</View>
-        </Pushed.Provider>
+        <View style={s.fill}>{children}</View>
       </SafeAreaInsetsContext.Provider>
     </View>
   );
