@@ -20,7 +20,6 @@ export function pinnedPlaces(at: { scrolled: number; inset: number; viewHeight: 
   const { scrolled, inset, viewHeight, head, ys } = at;
   const seenTop = scrolled + inset;
   const seenBottom = scrolled + viewHeight;
-  const pastDone = ys.done >= 0 && seenTop >= ys.end;
   const places: Places = {
     progress: { y: AWAY, arrow: 'none' },
     turn: { y: AWAY, arrow: 'none' },
@@ -31,7 +30,7 @@ export function pinnedPlaces(at: { scrolled: number; inset: number; viewHeight: 
     const y = ys[section];
     const slot = places.covered.top;
     // Also at its slot exactly, where it covers the list's own header: the scroll bar starts under it there too.
-    if (y < 0 || pastDone || y > seenTop + slot + 0.5) return;
+    if (y < 0 || y > seenTop + slot + 0.5) return;
     places.covered.top = slot + head;
     places[section] = { y: inset + slot, arrow: rowsEnd >= 0 && rowsEnd <= seenTop + slot + head + 1 ? 'up' : 'none' };
   };

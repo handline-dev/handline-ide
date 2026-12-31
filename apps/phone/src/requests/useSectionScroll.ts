@@ -1,6 +1,6 @@
 // Where the sections of Requests sit in its list, and what that asks of the scroll: the list opens on Your turn; a request coming or going
 // above Your turn (or above Done, once Done is at the top) does not move what is in view; a header goes to its section's top.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FlatList } from 'react-native';
 import {
   runOnJS,
@@ -34,6 +34,18 @@ export function useSectionScroll(indexOfTurn: number, { hasProgress, hasDone }: 
     if (!hasDone) doneY.set(-1);
   }, [hasDone, doneY]);
   const content = useRef(0);
+  // The least height of the content: Your turn reaches its place at the top also when the rows from it down are few.
+  const [least, setLeast] = useState(0);
+  const leastNow = useRef(0);
+  // Kept here too: a shared value reads its old value until the UI thread has taken the new one.
+  const laid = useRef({ turn: -1, view: 0 });
+  const measure = (now: Partial<{ turn: number; view: number }>) => {
+    const { turn, view } = Object.assign(laid.current, now);
+    leastNow.current = hasProgress && turn >= 0 ? turn - HEAD_HEIGHT + view : 0;
+    setLeast(leastNow.current);
+  };
+  // A place the content does not reach until its new least height is laid out.
+  const owed = useRef<number | null>(null);
   const leadShown = useRef(0);
   const entry = useRef(true);
   const entering = useSharedValue(true);
@@ -56,6 +68,7 @@ export function useSectionScroll(indexOfTurn: number, { hasProgress, hasDone }: 
   const barProps = useAnimatedProps(() => ({ scrollIndicatorInsets: places.value.covered }));
   const scrollTo = (offset: number, motion: 'jump' | 'glide') => {
     const max = Math.max(-top(), content.current - viewHeight.value);
+    owed.current = motion === 'jump' && offset > max + 0.5 && offset <= leastNow.current - laid.current.view + 1 ? offset : null;
     list.current?.scrollToOffset({ offset: Math.min(Math.max(offset, -top()), max), animated: motion === 'glide' });
   };
   const toTurn = () => {
@@ -74,6 +87,7 @@ export function useSectionScroll(indexOfTurn: number, { hasProgress, hasDone }: 
   );
   const leaveEntry = () => {
     entry.current = false;
+    owed.current = null;
     entering.set(false);
   };
   /** A marker was laid out at `y`: what is in view stays where it is when the sections above it change height. */
@@ -83,7 +97,10 @@ export function useSectionScroll(indexOfTurn: number, { hasProgress, hasDone }: 
     if (mark === MARK.turn) leadShown.current = lead.value;
     if (mark === MARK.progress) ys.progress.set(y);
     if (mark === MARK.end) ys.end.set(y);
-    if (mark === MARK.turn) ys.turn.set(y);
+    if (mark === MARK.turn) {
+      ys.turn.set(y);
+      measure({ turn: y });
+    }
     if (mark === MARK.done) ys.done.set(y);
     if (mark === MARK.turn && entry.current) {
       toTurn();
@@ -117,7 +134,14 @@ export function useSectionScroll(indexOfTurn: number, { hasProgress, hasDone }: 
     marked,
     goTo,
     near,
-    onLayout: (height: number) => viewHeight.set(height),
-    onContent: (height: number) => void (content.current = height),
+    least,
+    onLayout: (height: number) => {
+      viewHeight.set(height);
+      measure({ view: height });
+    },
+    onContent: (height: number) => {
+      content.current = height;
+      if (owed.current !== null) scrollTo(owed.current, 'jump');
+    },
   };
 }

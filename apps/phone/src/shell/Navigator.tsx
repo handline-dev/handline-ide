@@ -22,6 +22,7 @@ import { PageScreen } from '#src/page/PageScreen.tsx';
 import { Attach } from '#src/chat/Attach.tsx';
 import { Group } from '#src/requests/Group.tsx';
 import { Item } from '#src/requests/Item.tsx';
+import { Decided, Later } from '#src/requests/LaterDecided.tsx';
 import { SettingsStack } from '#src/settings/SettingsStack.tsx';
 import { ChangeFiles } from '#src/task/ChangeFiles.tsx';
 import { ChangesScreen } from '#src/task/ChangesScreen.tsx';
@@ -70,6 +71,8 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
             <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
             <Stack.Screen name="Item" component={Item} options={{ title: '', animationTypeForReplace: 'push' }} />
             <Stack.Screen name="Group" component={Group} options={{ title: '' }} />
+            <Stack.Screen name="Later" component={Later} options={{ title: 'Later' }} />
+            <Stack.Screen name="Decided" component={Decided} options={{ title: 'Decided' }} />
             <Stack.Screen name="Chat" getId={({ params }) => params.agent} component={Conversation} options={{ title: '' }} />
             <Stack.Screen name="AgentTasks" getId={({ params }) => params.agent} component={AgentTasks} options={{ title: '' }} />
             <Stack.Screen name="AgentSettings" getId={({ params }) => params.agent} component={AgentSettings} options={{ title: '' }} />

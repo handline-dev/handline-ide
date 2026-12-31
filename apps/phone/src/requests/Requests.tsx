@@ -8,7 +8,6 @@ import { agoOrDate, count, findImageRefs, laterWhen, promptHead, previewText, YO
 import {
   agentsWait,
   requestsInProgress,
-  showMoreDecided,
   useDirectory,
   useLoginNeed,
   useNameOf,
@@ -18,15 +17,14 @@ import {
   type LoginNeed,
 } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
-import type { DeviceAsk, EndedRequest, InProgressRequest, RequestsDecision, RequestsViewRow } from '@handline/client';
+import type { DeviceAsk, EndedRequest, InProgressRequest, RequestsViewRow } from '@handline/client';
 import { LaterSwipe } from '#src/requests/LaterSwipe.tsx';
 import { NeedRow } from '#src/requests/NeedRow.tsx';
 import { OfflineRow } from '#src/requests/OfflineRow.tsx';
 import { AllAnswered } from '#src/requests/AllAnswered.tsx';
-import { MacDecidedRow, macKey, MacRow, useMacAsks } from '#src/requests/MacAsk.tsx';
-import { ShareDecidedRow, ShareRow, useSharesDecided, useSharesWaiting, type ShareAsk } from '#src/requests/ShareAsk.tsx';
-import { shareKey, type ShareEnd } from '#src/requests/shareAsks.ts';
-import { decidedKey, DecidedRow } from '#src/requests/Decided.tsx';
+import { macKey, MacRow, useMacAsks } from '#src/requests/MacAsk.tsx';
+import { ShareRow, useSharesWaiting, type ShareAsk } from '#src/requests/ShareAsk.tsx';
+import { shareKey } from '#src/requests/shareAsks.ts';
 import { EndedRowView, OpenRowView } from '#src/requests/OpenRequests.tsx';
 import { Cell, Marked, ScrollingList } from '#src/requests/LineCell.tsx';
 import { PinnedHeads } from '#src/requests/PinnedHeads.tsx';
@@ -36,51 +34,40 @@ import { requestLayout, RequestsShape } from '#src/requests/Shapes.tsx';
 import { isMark, MARK, useSectionScroll, type Mark } from '#src/requests/useSectionScroll.ts';
 import { CancelLogin, LoginButton } from '#src/login/LoginCard.tsx';
 import { picturesOf } from '#src/task/taskPictures.ts';
-import { Button } from '#src/ui/Button.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { NameTxt } from '#src/ui/NameTxt.tsx';
 import { Thumbs } from '#src/ui/Pictures.tsx';
 import { Waiting } from '#src/ui/Screen.tsx';
-import { SIDE, useTheme } from '#src/ui/theme.ts';
+import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 type Listed =
   | { group: { kind: string; rows: RequestsViewRow[] } }
   | { mac: DeviceAsk }
-  | { macDecided: DeviceAsk }
   | { share: ShareAsk }
-  | { shareDecided: ShareEnd }
   | { row: RequestsViewRow }
-  | { decided: RequestsDecision }
-  | { off: RequestsViewRow; at: LaterAt }
   | { open: InProgressRequest }
   | { ended: EndedRequest }
   | Mark
-  | 'later'
-  | 'decidedHead'
-  | 'allAnswered'
-  | 'more';
+  | 'allAnswered';
 const keyOf = (x: Listed) => {
   if (typeof x === 'string') return x;
-  if ('off' in x) return `later:${turnKey(x.off)}`;
   if ('open' in x) return `open:${x.open.task}`;
   if ('ended' in x) return `ended:${x.ended.task}`;
   if ('group' in x) return `group:${x.group.kind}`;
   if ('mac' in x) return macKey(x.mac);
-  if ('macDecided' in x) return macKey(x.macDecided);
   if ('share' in x) return shareKey(x.share.device);
-  if ('shareDecided' in x) return `decided:${shareKey(x.shareDecided.device)}`;
-  return 'row' in x ? turnKey(x.row) : decidedKey(x.decided);
+  return turnKey(x.row);
 };
 
-/** What the person's own requests are doing, what waits on them, and what ended that they have not opened; then what was put off and decided. */
+/** What the person's own requests are doing, what waits on them, and what ended that they have not opened. */
 export function Requests() {
   const r = useRequests();
   const theme = useTheme();
   const dir = useDirectory();
   const macs = useMacAsks();
-  const shares = { waiting: useSharesWaiting(), decided: useSharesDecided() };
-  const devicesWait = macs.waiting.length + shares.waiting.length;
+  const shares = useSharesWaiting();
+  const devicesWait = macs.waiting.length + shares.length;
   const [workspace, setWorkspace] = useState<string | null>(null);
   const inWorkspace = (agent: string | undefined, key?: string) =>
     !workspace || (key ?? dir.agents.find((a) => a.key === agent)?.workspace) === workspace;
@@ -91,12 +78,11 @@ export function Requests() {
   const body: Listed[] = [
     ...(allAnswered ? (['allAnswered'] as const) : []),
     ...macs.waiting.map((mac) => ({ mac })),
-    ...shares.waiting.map((share) => ({ share })),
+    ...shares.map((share) => ({ share })),
     ...foldTurn(turn.map((p) => ({ p, cluster: '' }))).map((f) =>
       'one' in f ? { row: f.one.p } : { group: { kind: f.kind, rows: f.rows.map((x) => x.p) } },
     ),
   ];
-  const decidedCount = r.decided.length + macs.settled.length + shares.decided.length;
   const listed: Listed[] = [
     ...(progress.length ? [MARK.progress] : []),
     ...progress.map((open) => ({ open })),
@@ -104,15 +90,8 @@ export function Requests() {
     ...body,
     ...(ended.length ? [MARK.done, ...ended.map((e) => ({ ended: e }))] : []),
     MARK.end,
-    ...(r.later.length ? (['later'] as const) : []),
-    ...r.later.map((l) => ({ off: l.p, at: l.at })),
-    ...(decidedCount ? (['decidedHead'] as const) : []),
-    ...macs.settled.map((macDecided) => ({ macDecided })),
-    ...shares.decided.map((shareDecided) => ({ shareDecided })),
-    ...r.decided.map((decided) => ({ decided })),
-    ...(r.decidedMore ? (['more'] as const) : []),
   ];
-  const { list, places, barProps, onLayout, onScroll, leaveEntry, marked, goTo, near, onContent } = useSectionScroll(
+  const { list, places, barProps, onLayout, onScroll, leaveEntry, marked, goTo, near, onContent, least } = useSectionScroll(
     listed.indexOf(MARK.turn),
     { hasProgress: progress.length > 0, hasDone: ended.length > 0 },
   );
@@ -165,6 +144,7 @@ export function Requests() {
             initialNumToRender={60}
             scrollEventThrottle={16}
             style={{ backgroundColor: theme.bg }}
+            contentContainerStyle={{ minHeight: least }}
             data={listed}
             keyExtractor={keyOf}
             renderItem={renderItem}
@@ -179,21 +159,11 @@ export function Requests() {
 
 function rowOf(item: Listed) {
   if (isMark(item)) return null;
-  if (item === 'more') return <ShowMore />;
-  if (item === 'later') return <Heading word="Later" />;
-  if (item === 'decidedHead') return <Heading word="Decided" />;
   if (item === 'allAnswered') return <AllAnswered />;
-  if ('off' in item) {
-    const device = item.off.offline_device;
-    return device ? <OfflineRow p={item.off} device={device} off={item.at} /> : <Row p={item.off} off={item.at} />;
-  }
   if ('group' in item) return <Row p={item.group.rows[0]} group={item.group} />;
   if ('mac' in item) return <MacRow a={item.mac} />;
-  if ('macDecided' in item) return <MacDecidedRow a={item.macDecided} />;
   if ('share' in item) return <ShareRow a={item.share} />;
-  if ('shareDecided' in item) return <ShareDecidedRow e={item.shareDecided} />;
   if ('open' in item || 'ended' in item) return null;
-  if (!('row' in item)) return <DecidedRow d={item.decided} />;
   if (item.row.login_need) return <LoginRow p={item.row} need={item.row.login_need} />;
   if (item.row.offline_device) return <OfflineRow p={item.row} device={item.row.offline_device} />;
   return <Row p={item.row} />;
@@ -215,24 +185,8 @@ export function useRowWords(): (p: RequestsViewRow) => { title: string; line: st
   };
 }
 
-/** More of what was decided: ten at a time, under the last one. */
-function ShowMore() {
-  const r = useRequests();
-  return <View style={s.more}>{r.loadingMore ? <ActivityIndicator /> : <Button label="Show more" onPress={showMoreDecided} />}</View>;
-}
-
-function Heading({ word }: { word: string }) {
-  const theme = useTheme();
-  return (
-    <View style={[s.heading, { borderColor: theme.line }]} accessibilityRole="header">
-      <Txt kind="sub" bold>
-        {word}
-      </Txt>
-    </View>
-  );
-}
-
-function Row({ p, group, off }: { p: RequestsViewRow; group?: { kind: string; rows: RequestsViewRow[] }; off?: LaterAt }) {
+/** `off`: put off, until then. */
+export function Row({ p, group, off }: { p: RequestsViewRow; group?: { kind: string; rows: RequestsViewRow[] }; off?: LaterAt }) {
   const nav = useNavigation();
   const theme = useTheme();
   const nameOf = useNameOf();
@@ -346,8 +300,6 @@ const s = StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   byline: { flexShrink: 1, flexDirection: 'row' },
   shrink: { flexShrink: 1 },
-  more: { paddingVertical: 16 },
-  heading: { paddingHorizontal: SIDE, paddingTop: 20, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   pictures: { paddingTop: 6 },
   running: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 50 },
   fill: { flex: 1 },

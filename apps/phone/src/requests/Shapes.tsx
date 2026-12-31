@@ -23,13 +23,16 @@ const ROWS = [
   [80, 60],
 ] as const;
 
-export function RequestsShape() {
+/** `headed`: under a section's header. */
+export function RequestsShape({ headed = true }: { headed?: boolean }) {
   const theme = useTheme();
   return (
     <View accessibilityLabel="Loading">
-      <View style={[s.head, { borderColor: theme.line }]}>
-        <SkeletonLine width={96} kind="sub" />
-      </View>
+      {headed && (
+        <View style={[s.head, { borderColor: theme.line }]}>
+          <SkeletonLine width={96} kind="sub" />
+        </View>
+      )}
       {ROWS.map(([title, line]) => (
         <View key={title} style={[requestLayout.row, { borderColor: theme.line }]}>
           <SkeletonMark size={40} />

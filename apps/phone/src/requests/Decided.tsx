@@ -1,4 +1,4 @@
-// What the person decided, under what waits on them: a task they answered, a proposal they settled, a warning they dismissed.
+// A row of what the person decided: a task they answered, a proposal they settled, a warning they dismissed.
 import { useNavigation } from '@react-navigation/native';
 import { Bell, Check, Undo2, X, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';

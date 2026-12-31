@@ -20,6 +20,9 @@ export type Screens = {
   Item: { row: string };
   /** The proposals of one kind waiting together, by their kind. */
   Group: { kind: string };
+  /** The requests put off, and what was decided. */
+  Later: undefined;
+  Decided: undefined;
   /** A chat, by its agent's key. */
   Chat: { agent: string };
   /** An agent's tasks by state, by its key. */

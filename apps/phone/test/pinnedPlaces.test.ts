@@ -16,10 +16,9 @@ test('at rest on Your turn both headers count as covered, so the scroll bar star
   expect(at(200).covered.top).toBe(80);
 });
 
-test('in Done all three stay, and none once Done has gone by', () => {
+test('in Done all three stay', () => {
   expect(at(1500).covered.top).toBe(120);
   expect(at(1500).done).toEqual({ y: 80, arrow: 'none' });
-  expect(at(2300).covered.top).toBe(0);
 });
 
 test('with nothing in progress Your turn is the first', () => {
