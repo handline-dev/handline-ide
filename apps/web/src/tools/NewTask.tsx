@@ -27,7 +27,7 @@ export function NewTaskButton({ agent, onGiven }: { agent: string | null; onGive
   const open = () =>
     void openModal<boolean>((close) => <NewTask agent={agent} here={here} close={close} />).then((given) => given && onGiven());
   return (
-    <Button size="md" variant="ghost" icon={<Plus size={14} />} className="ml-auto" onClick={open}>
+    <Button size="md" variant="ghost" icon={<Plus size={14} />} onClick={open}>
       New task
     </Button>
   );

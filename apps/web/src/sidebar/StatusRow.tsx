@@ -87,8 +87,8 @@ export function StatusRow() {
     >
       <ClusterButton bar={bar} host={s.host} dot={DOT[s.level]} />
       <ModeSwitch />
-      <span className="flex min-w-0 flex-1 items-center gap-3">
-        <span className="shrink-0">
+      <span className="flex min-w-3.5 flex-1 items-center gap-3">
+        <span className="flex min-w-3.5">
           <UsageNotice bar={bar} weeks={s.weeks} />
         </span>
         <span className="flex-1" />
@@ -168,7 +168,7 @@ function KeepAwakeButton({ s, busy, bar }: { s: ReturnType<typeof useStatusRow>;
         <button type="button" className="shrink-0" aria-label={`Keep awake: ${s.awake}${lit ? ', holding now' : ''}`} disabled={busy}>
           <span className={`flex items-center gap-1 ${lit ? 'text-fg' : ''}`}>
             <Coffee size={14} />
-            <span className="hidden @[28rem]:inline">{lit ? 'Awake' : 'Awake off'}</span>
+            <span className="hidden @[44rem]:inline">{lit ? 'Awake' : 'Awake off'}</span>
           </span>
         </button>
       }

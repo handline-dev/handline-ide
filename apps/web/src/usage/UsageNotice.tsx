@@ -61,9 +61,9 @@ function Waiting({ bar, agents }: { bar: RefObject<HTMLDivElement | null>; agent
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <button type="button" title={notice} className="flex items-center gap-1 tabular-nums text-warning-text hover:text-fg">
+        <button type="button" title={notice} className="flex max-w-full items-center gap-1 tabular-nums text-warning-text hover:text-fg">
           <TriangleAlert size={14} className="shrink-0" />
-          <span>{notice}</span>
+          <span className="truncate">{notice}</span>
         </button>
       }
     >

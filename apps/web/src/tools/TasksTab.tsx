@@ -23,6 +23,7 @@ import { useKept } from '@handline/app-react';
 import { DayReport } from '#src/tools/DayReport.tsx';
 import { usd } from '@handline/app-core/shared';
 import { NewTaskButton } from '#src/tools/NewTask.tsx';
+import { TasksFilter } from '#src/tools/TasksFilter.tsx';
 import { PersonFace } from '#src/settings/PersonFace.tsx';
 
 type Show = 'mine' | 'all' | 'own' | 'holds' | 'draft' | 'closed';
@@ -148,20 +149,17 @@ function Tasks({
     <ScrollFade keep={`tasks:${agent ?? ''}`} className="min-h-0 flex-1">
       <Page>
         <div className="flex flex-col gap-5 py-4">
-          <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none]">
-            {(named ? NAMED : SHOWS.filter((x) => x.key !== 'all' || shared)).map((x) => (
-              <Chip key={x.key} on={show === x.key} onClick={() => setShow(x.key)}>
-                {x.label}
-                {x.key === 'mine' && q?.data && here?.asked ? <span className="ml-1.5 text-accent tabular-nums">{mine}</span> : null}
-              </Chip>
-            ))}
-            {agent && (
-              <Chip on={only} onClick={() => setOnly(!only)}>
-                Assigned to {nameOf(agent)}
-              </Chip>
-            )}
-            <NewTaskButton agent={agent} onGiven={() => setShow(named ? 'holds' : 'mine')} />
-          </div>
+          <TasksFilter
+            filters={(named ? NAMED : SHOWS.filter((x) => x.key !== 'all' || shared)).map((x) => ({
+              key: x.key,
+              label: x.label,
+              count: x.key === 'mine' && q?.data && here?.asked ? mine : undefined,
+              on: show === x.key,
+              pick: () => setShow(x.key),
+            }))}
+            extra={agent ? { key: 'only', label: `Assigned to ${nameOf(agent)}`, on: only, pick: () => setOnly(!only) } : undefined}
+            action={<NewTaskButton agent={agent} onGiven={() => setShow(named ? 'holds' : 'mine')} />}
+          />
           {!agent && show === 'mine' && <DayReport />}
           {(!q || q.isPending) && <ListLoading label="Loading tasks" />}
           {q?.isError && <LoadFailed what="Tasks" retry={q.refetch} error={q.error} busy={q.isFetching} />}
@@ -221,19 +219,6 @@ function Tasks({
         </div>
       </Page>
     </ScrollFade>
-  );
-}
-
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`h-7 shrink-0 whitespace-nowrap rounded-md px-2.5 text-sm ${on ? 'bg-selected text-fg' : 'text-muted hover:bg-hover/30'}`}
-    >
-      {children}
-    </button>
   );
 }
 
