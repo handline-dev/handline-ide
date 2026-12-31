@@ -90,6 +90,19 @@ func (d *Daemon) reportOwnCLIs() {
 	}
 }
 
+// ownCLIVersions is the version of each CLI this machine starts, by vendor, the way a runner's heartbeat says them.
+func (d *Daemon) ownCLIVersions() map[string]string {
+	out := map[string]string{}
+	for _, t := range agent.Tools() {
+		if driver, ok := agent.New(t.Vendor, agent.Host{}); ok && filepath.IsAbs(driver.Binary()) {
+			if version := d.cliVersions.Of(driver.Binary()); version != "" {
+				out[t.Vendor] = version
+			}
+		}
+	}
+	return out
+}
+
 func (d *Daemon) vendorOfAgent(agent string) string {
 	if d.nodes.VendorOf != nil {
 		return d.nodes.VendorOf(agent)

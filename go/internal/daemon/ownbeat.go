@@ -26,6 +26,7 @@ type ownLook struct {
 	accounts []runner.BeatAccount
 	logins   map[string]bool // whether each account may start here, by its login alone
 	clis     []string
+	versions map[string]string // the version of each CLI, by vendor
 	battery  bool
 }
 
@@ -34,7 +35,7 @@ func (d *Daemon) ownBeat() runner.Beat {
 	b := d.ownLoad()
 	b.Version, b.Platform, b.App = d.nodes.Version, runner.Platform(), d.app.beat()
 	l := d.ownLook()
-	b.Accounts, b.Has.CLIs, b.Battery = l.accounts, l.clis, l.battery
+	b.Accounts, b.Has.CLIs, b.Has.CLIVersions, b.Battery = l.accounts, l.clis, l.versions, l.battery
 	return b
 }
 
@@ -80,6 +81,7 @@ func (d *Daemon) look() ownLook {
 	began := time.Now()
 	accts := team.Accounts{Home: d.cfg.Home}
 	now := ownLook{logins: map[string]bool{}, clis: runner.InstalledCLIs(), battery: runner.OnBattery()}
+	now.versions = d.ownCLIVersions()
 	for _, a := range paths.ListAccounts(d.cfg.Home) {
 		now.logins[a] = accts.MayStart(a)
 	}

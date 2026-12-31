@@ -83,6 +83,20 @@ func (r *Registry) Heard(node string) (b runner.Beat, at time.Time, ok bool) {
 	return h.beat, h.at, ok
 }
 
+// HeardNodes is every runner heard from since this master started, and the master itself, sorted.
+func (r *Registry) HeardNodes() []string {
+	r.mu.Lock()
+	out := []string{r.Self}
+	for node := range r.beats {
+		if node != r.Self {
+			out = append(out, node)
+		}
+	}
+	r.mu.Unlock()
+	slices.Sort(out)
+	return out
+}
+
 // LoadOn is node's load and sessions as its newest heartbeat says, the rest of which the master's own leaves out (OwnLoad).
 func (r *Registry) LoadOn(node string) runner.Beat {
 	if node == r.Self && r.OwnLoad != nil {
@@ -381,7 +395,7 @@ func (r *Registry) loginsMoved(before, now map[string]string) {
 // Why is why an agent cannot start on a machine: Text in words said of the machine, Kind what the app pairs with its fix, Vendor whose
 // login or CLI it is about, and Account the account it is about, with what keeps the agent off it in Cause (team.AccountOff) and Detail, and
 // Workspace the one whose rule does. The zero Why stops nothing.
-type Why struct{ Kind, Text, Vendor, Account, Cause, Workspace, Detail string }
+type Why struct{ Kind, Text, Vendor, Account, Cause, Workspace, Detail, Model, Old string }
 
 // The kinds of Why the registry gives.
 const (
@@ -420,7 +434,7 @@ func (r *Registry) AccountsWhy(agent, vendor, node string, b runner.Beat, heard 
 		}
 	}
 	if !heard || login.Text == "" {
-		return Why{Kind: WhyAccount, Text: "none of its accounts can start there", Account: off.Account, Cause: off.Cause, Detail: off.Why}
+		return Why{Kind: WhyAccount, Text: "none of its accounts can start there", Account: off.Account, Cause: off.Cause, Detail: off.Why, Model: off.Model}
 	}
 	return login
 }

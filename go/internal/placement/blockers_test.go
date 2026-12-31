@@ -197,3 +197,34 @@ func TestBlockersSayCommitsNotCopiedYet(t *testing.T) {
 		t.Fatalf("copied: %q", got)
 	}
 }
+
+// An account whose model list lacks the agent's model, on a machine whose CLI is older than one another machine offers the model with, says
+// to update it; with no newer CLI that has the model, it says what it said before.
+func TestBlockersSayAToolTooOldWhenANewerOneHasTheModel(t *testing.T) {
+	p, _, _ := rig(t)
+	all := mixed(t, p)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1' WHERE id = 1")
+	p.Reg.StartsOn = func(string, string) (bool, team.AccountOff) {
+		return false, team.AccountOff{Cause: team.OffNoModel, Why: "gpt-6 is not available there: Work", Account: "k1", Model: "gpt-6"}
+	}
+	hear := func(node, version string, models ...string) {
+		a := claude
+		a.Models = models
+		b := runner.Beat{Version: "v1", Has: runner.Has{CLIs: both, CLIVersions: map[string]string{"claude": version}}, Accounts: []runner.BeatAccount{a}}
+		if node == p.Reg.Self {
+			p.Reg.Own = func() runner.Beat { return b }
+			return
+		}
+		p.Reg.Hear(node, b, p.Reg.Now())
+	}
+	hear("r1", "2.1.0", "sonnet")
+	account := Blocker{Kind: nodes.WhyAccount, Text: "None of their accounts can start here", Detail: "Gpt-6 is not available there: Work", Account: "k1", Cause: "no_model", Agents: []string{"a1"}, All: true}
+	blocks(t, "no other machine", p.Blockers("r1", all)[:1], account)
+	hear("m0", "2.2.0", "sonnet")
+	blocks(t, "a newer CLI without the model", p.Blockers("r1", all)[:1], account)
+	hear("m0", "2.0.0", "gpt-6")
+	blocks(t, "a CLI with the model but not newer", p.Blockers("r1", all)[:1], account)
+	hear("m0", "2.2.0", "gpt-6")
+	blocks(t, "a newer CLI with the model", p.Blockers("r1", all)[:1],
+		Blocker{Kind: BlockOldCLI, Text: "Claude 2.1.0 is too old", Detail: "Cannot run gpt-6", Vendor: "claude", Account: "k1", Cause: "no_model", Agents: []string{"a1"}, All: true})
+}

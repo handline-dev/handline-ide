@@ -35,9 +35,10 @@ type Blocker struct {
 // The kinds of Blocker besides nodes' own.
 const (
 	BlockCLI    = "cli"
-	BlockLoad   = "load"   // busy (its CPU limit or memory pressure), which passes by itself
-	BlockMoving = "moving" // the agents' workspace is moving, which ends by itself
-	BlockCopy   = "copy"   // commits made there the main computer does not hold yet: no start is stopped, the work is only there
+	BlockOldCLI = "cli_old" // an account's model list lacks the agent's model, and a newer CLI on another machine has it
+	BlockLoad   = "load"    // busy (its CPU limit or memory pressure), which passes by itself
+	BlockMoving = "moving"  // the agents' workspace is moving, which ends by itself
+	BlockCopy   = "copy"    // commits made there the main computer does not hold yet: no start is stopped, the work is only there
 )
 
 // Blockers is what stops the agents of team, by key, on node: the answer each one's start gets (unfit, full, Hold), read as if the machine
@@ -63,7 +64,23 @@ func (p *Placer) Blockers(node string, team []string) []Blocker {
 	if full != "" {
 		held = p.loadHeld()
 	}
-	lacking := func(n need) nodes.Why { return p.lacking(node, n, b, heard) }
+	olds := map[[2]string]string{} // by vendor and model, what tooOld said, asked once for each
+	lacking := func(n need) nodes.Why {
+		why := p.lacking(node, n, b, heard)
+		if why.Cause == teams.OffNoModel {
+			key := [2]string{n.cli, why.Model}
+			old, asked := olds[key]
+			if !asked {
+				old = p.tooOld(node, n.cli, why.Model, b)
+				olds[key] = old
+			}
+			why.Old = old
+			if old != "" {
+				why.Vendor = n.cli
+			}
+		}
+		return why
+	}
 	var needs []need
 	whys := map[string]nodes.Why{} // of the agents read so far, by key
 	if full != "" {
@@ -223,6 +240,9 @@ func (r *blockers) row(why nodes.Why) *Blocker {
 	case nodes.WhyAccount:
 		b.Text, b.Detail = "None of their accounts can start here", sentence(why.Detail)
 		b.Account, b.Cause, b.Workspace = why.Account, why.Cause, why.Workspace
+		if why.Old != "" {
+			b.Kind, b.Text, b.Detail, b.Vendor = BlockOldCLI, why.Old, "Cannot run "+why.Model, why.Vendor
+		}
 	default:
 		b.Text = sentence(why.Text)
 	}

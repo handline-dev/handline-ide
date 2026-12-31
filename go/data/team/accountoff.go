@@ -1,8 +1,9 @@
 package team
 
 // AccountOff is what keeps an agent off Account, the nearest it has to one it may start on: Cause what the app picks its link by, and Why
-// in words. Cause is "" when it is none of those below, and all are "" when no account is known.
-type AccountOff struct{ Cause, Why, Account string }
+// in words. Cause is "" when it is none of those below, and all are "" when no account is known. Model is the model id the account lacks, on
+// OffNoModel only.
+type AccountOff struct{ Cause, Why, Account, Model string }
 
 // The causes of an AccountOff.
 const (

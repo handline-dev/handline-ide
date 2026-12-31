@@ -264,7 +264,12 @@ func (l *Launcher) StartsOn(agent, node string) (ok bool, off team.AccountOff) {
 	}
 	if pin := l.heldTo(m, agent, ForTheDaemon); pin != "" {
 		if out := l.usableWhy(m, agent, pin); out != "" {
-			return false, team.AccountOff{Cause: l.pinCause(m, agent, pin), Why: l.heldWhy(agent, pin, out), Account: pin}
+			cause := l.pinCause(m, agent, pin)
+			off := team.AccountOff{Cause: cause, Why: l.heldWhy(agent, pin, out), Account: pin}
+			if cause == team.OffNoModel {
+				off.Model = l.missingModel(m, agent, "", pin)
+			}
+			return false, off
 		}
 		return true, team.AccountOff{}
 	}
@@ -310,7 +315,7 @@ func (l *Launcher) nearest(m machine, agent, vendor string) (off team.AccountOff
 		if l.Ports.Vendors.AccountVendor(a) != vendor || !l.loggedInOn(m, a) {
 			continue
 		}
-		rank, cause, out := 0, team.OffPaused, "Paused"
+		rank, cause, out, model := 0, team.OffPaused, "Paused", ""
 		switch {
 		case others[a]:
 			rank, cause, out = 3, team.OffOtherPerson, "Another person's account"
@@ -319,10 +324,11 @@ func (l *Launcher) nearest(m machine, agent, vendor string) (off team.AccountOff
 		case isRefused(refused, a):
 			rank, cause, out = 1, team.OffNoCredits, "No usage credits for the model"
 		case l.missingModel(m, agent, "", a) != "":
-			rank, cause, out = 1, team.OffNoModel, l.missingModel(m, agent, "", a)+" is not available there"
+			model = l.missingModel(m, agent, "", a)
+			rank, cause, out = 1, team.OffNoModel, model+" is not available there"
 		}
 		if rank < best {
-			best, off = rank, team.AccountOff{Cause: cause, Why: out + ": " + l.Ports.Usage.Label(a), Account: a}
+			best, off = rank, team.AccountOff{Cause: cause, Why: out + ": " + l.Ports.Usage.Label(a), Account: a, Model: model}
 		}
 	}
 	return off

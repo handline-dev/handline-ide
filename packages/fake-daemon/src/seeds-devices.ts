@@ -257,6 +257,28 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     });
     d.spaces.putOn('handline', 'n-d-pro');
   },
+  /** An Air whose Codex is too old for its agents' model while the main computer's is newer (HANDLINE_FAKE_SEEDS=all,tool-too-old). */
+  'tool-too-old': (d) => {
+    const site = ['site', 'site.docs', 'site.web'];
+    siteOn(d, 'n-d-air', site);
+    d.admin.lend({
+      id: 'd-air',
+      name: 'MacBook Air',
+      kind: 'mac',
+      lent: {
+        blockers: [
+          {
+            kind: 'cli_old',
+            text: 'Codex 0.157.1 is too old',
+            detail: 'Cannot run gpt-6.1-terra',
+            vendor: 'codex',
+            agents: site,
+            all: true,
+          },
+        ],
+      },
+    });
+  },
   /** People (HANDLINE_FAKE_SEEDS=all,people): the owner named, a member with a Mac here in the handline office, one task
    *  waiting each way between them, a member here on a phone, and an invite link still open. */
   people: (d) => {

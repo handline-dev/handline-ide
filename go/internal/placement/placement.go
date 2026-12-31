@@ -275,19 +275,6 @@ func (p *Placer) unfit(node string, n need) hold.Reason {
 	return p.reasonOf(node, p.lacking(node, n, b, heard))
 }
 
-// ownModelWhy is why this machine's accounts do not have the model of n's agent, the zero Why when they do or nothing says: the one
-// thing of its logins that holds it, as a start would only be refused for it at its first turn.
-func (p *Placer) ownModelWhy(n need) nodes.Why {
-	if n.anyLogin || !team.ListsModels(n.cli) {
-		return nodes.Why{}
-	}
-	const heard = false // this machine sends itself no heartbeat
-	if why := p.Reg.AccountsWhy(n.agent, n.cli, p.Reg.Self, runner.Beat{}, heard); why.Cause == team.OffNoModel {
-		return why
-	}
-	return nodes.Why{}
-}
-
 // reasonOf is why as the reason node holds a session: no login or none that can start it is NotLoggedIn, any other lack keeps the machine
 // from running the agent.
 func (p *Placer) reasonOf(node string, why nodes.Why) hold.Reason {

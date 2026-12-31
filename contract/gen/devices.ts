@@ -106,17 +106,17 @@ export type Node = {
   on: boolean;
   /** What stops agents starting there, by the same check that places them, beyond its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Apart from the copy row, which any machine holding work not copied yet has, empty for a machine not heard from and for a machine other than the master with no workspace on it (workspaces 0), where no agent starts. */
   blockers: {
-    /** What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; version, it runs another Handline version than the master; copy, commits made there are only on that machine until it can be copied from (it is offline, on the relay, or held on cellular data or Low Data Mode); account, none of the accounts they may use can start there; load, it is at its CPU limit or under memory pressure; moving, their workspace is moving to another machine. */
-    kind: "login" | "cli" | "version" | "copy" | "account" | "load" | "moving";
+    /** What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; cli_old, their CLI there is too old for their model and another machine has a newer one that offers it (device.update_cli); version, it runs another Handline version than the master; copy, commits made there are only on that machine until it can be copied from (it is offline, on the relay, or held on cellular data or Low Data Mode); account, none of the accounts they may use can start there; load, it is at its CPU limit or under memory pressure; moving, their workspace is moving to another machine. */
+    kind: "login" | "cli" | "version" | "copy" | "account" | "load" | "moving" | "cli_old";
     /** The reason in a few words. */
     text: string;
-    /** More of the reason when there is any: when commits held there are copied, the versions of another build, what keeps the agents off `account`. */
+    /** More of the reason when there is any: when commits held there are copied, the versions of another build, what keeps the agents off `account`, the model a `cli_old` CLI cannot run. */
     detail?: string;
-    /** The vendor whose login is missing or refused, or whose CLI is not installed; on a login or a cli row only. */
+    /** The vendor whose login is missing or refused, or whose CLI is not installed or too old; on a login, cli or cli_old row only. */
     vendor?: string;
-    /** The account `detail` is about (accounts.list name): the agents' pinned one, else the one nearest to starting there. On an account row only, left out when none of theirs is known there. */
+    /** The account `detail` is about (accounts.list name): the agents' pinned one, else the one nearest to starting there. On an account or cli_old row only, left out when none of theirs is known there. */
     account?: AccountRef;
-    /** What keeps the agents off `account`, which the app picks the row's link by: paused; pinned_paused, the agents are pinned to it and it is paused; other_person, another person's; rule, left out by the accounts rule of `workspace`; no_credits, no usage credits for their model; no_model, the account's model list on that machine lacks their model. On an account row only, left out for any other cause. */
+    /** What keeps the agents off `account`, which the app picks the row's link by: paused; pinned_paused, the agents are pinned to it and it is paused; other_person, another person's; rule, left out by the accounts rule of `workspace`; no_credits, no usage credits for their model; no_model, the account's model list on that machine lacks their model. On an account or cli_old row only, left out for any other cause. */
     cause?: "paused" | "pinned_paused" | "other_person" | "rule" | "no_credits" | "no_model";
     /** The key of the workspace whose accounts rule leaves `account` out; on an account row with cause rule only. */
     workspace?: WorkspaceRef;
