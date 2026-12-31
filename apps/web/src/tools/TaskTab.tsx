@@ -48,6 +48,7 @@ import { Linked, Markdown } from '#src/ui/Markdown.tsx';
 import { MarkReply } from '#src/chat/MessageImages.tsx';
 import { FieldList, Fields, WaitingOn } from '#src/tools/TaskFields.tsx';
 import { StartNow } from '#src/tools/StartNow.tsx';
+import { CauseBar, useCause } from '#src/tools/CauseBar.tsx';
 import { TaskPull } from '#src/tools/TaskPull.tsx';
 import { toBottom } from '#src/tools/TaskTurn.ts';
 import { useKeepEnd } from '#src/tools/useKeepEnd.ts';
@@ -119,6 +120,7 @@ function TaskPage({ id, request, back }: TaskProps) {
   useKeepEnd(scroller, loaded);
   const t = q.data;
   const sentTask = useSentTask(t);
+  const cause = useCause(t, !!t && foundersTurn(t, me));
   if (q.isError)
     return <LoadFailed what={`T${id}`} retry={q.refetch} error={q.error} busy={q.isFetching} layout="page" className="m-auto" />;
   if (!t) return <TaskLoading id={id} />;
@@ -145,11 +147,9 @@ function TaskPage({ id, request, back }: TaskProps) {
             <LeaseChip wait={lease} task={t.id} />
           </span>
         ),
-        !mine && why && (
+        !mine && why && !cause.bar && (
           <span key="why" className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 break-words text-fg">
-            <span>
-              <Linked text={waitCause(why)} />
-            </span>
+            <span>{cause.behind ? <StartsAfter task={cause.behind} /> : <Linked text={waitCause(why)} />}</span>
             <StartNow task={t} />
           </span>
         ),
@@ -259,6 +259,7 @@ function TaskPage({ id, request, back }: TaskProps) {
             <ScrollFade box={scroller} keep={`task:${id}`} data-task-scroll={id} className={`min-h-0 flex-1 ${SHARP_TOP}`}>
               <Page className="flex flex-col gap-6 pt-2 pb-4 text-base text-fg">
                 <header className="flex flex-col gap-3">
+                  {cause.bar && <CauseBar t={t} bar={cause.bar} />}
                   <ChangeSize task={t.id} />
                   {/* A task in his turn shows its own body here: the comment that asks him is once, in the activity. */}
                   {request?.ask && !mine && <Markdown text={request.ask} />}
@@ -283,7 +284,7 @@ function TaskPage({ id, request, back }: TaskProps) {
                     </p>
                   )}
                   <div className="flex flex-col gap-0.5 empty:hidden">
-                    {!request && <Fields t={t} open={open} seat={seat} waits={waits} />}
+                    {!request && <Fields t={t} open={open} seat={seat} waits={waits} barred={!!cause.bar} />}
                     {/* A request in progress says what it waits on in its own lines. */}
                     {request && !row && waits.length > 0 && (
                       <FieldList>
@@ -349,6 +350,14 @@ function Flash({ text, children }: { text: string; children: ReactNode }) {
     <div key={text} className={`rounded-md ${text === first ? '' : 'just-changed'}`}>
       {children}
     </div>
+  );
+}
+
+function StartsAfter({ task }: { task: number }) {
+  return (
+    <>
+      Starts after <TaskLink id={task} />
+    </>
   );
 }
 

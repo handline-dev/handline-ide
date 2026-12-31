@@ -23,12 +23,25 @@ const PRIORITIES = [1, 2, 3] as const;
 const TIME_BOXES = ['30m', '1h', '2h', '4h', '8h'];
 
 /** What can be changed, each a label and its value; the value opens its choices (a closed task shows them as words). */
-export function Fields({ t, open, seat, waits }: { t: TaskDetail; open: boolean; seat: Seat | null; waits: ReactNode[] }) {
+export function Fields({
+  t,
+  open,
+  seat,
+  waits,
+  barred,
+}: {
+  t: TaskDetail;
+  open: boolean;
+  seat: Seat | null;
+  waits: ReactNode[];
+  /** The page shows the bar of what holds the task. */
+  barred: boolean;
+}) {
   const edit = useWrite('task.edit');
   return (
     <FieldList>
       <Assignee t={t} open={open} seat={seat} />
-      <RunsOn t={t} open={open} />
+      <RunsOn t={t} open={open} barred={barred} />
       <Field label="Priority" icon={<Flag size={14} />} value={t.priority ? `P${t.priority}` : 'None'} open={open}>
         {PRIORITIES.map((p) => (
           <MenuItem key={p} checked={t.priority === p} onClick={() => edit.mutate({ task: t.id, priority: p })}>

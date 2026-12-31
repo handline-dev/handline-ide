@@ -29,12 +29,12 @@ function TakeOver({ tasks, setMoving, close }: { tasks: Waits; setMoving: (now: 
   };
   return (
     <ModalFrame
-      title={`Take over ${count(t.count, 'task')} from ${t.device}?`}
+      title={t.count === 1 ? 'Change device' : `Change device for ${count(t.count, 'task')}`}
       onClose={() => close()}
       error={t.refusal ? { line: t.refusal } : null}
       footer={
         <Button variant="primary" icon={<ArrowLeftRight />} busy={t.busy} disabled={!t.picked} onClick={go}>
-          Take over
+          Change device
         </Button>
       }
     >

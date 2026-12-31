@@ -23,6 +23,8 @@ import {
   Clock,
   CloudOff,
   Download,
+  Gauge,
+  Hourglass,
   KeyRound,
   Pause,
   Play,
@@ -32,7 +34,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { HeldLine } from '#src/chat/agent/HeldLine.tsx';
-import { SwitchPick } from '#src/chat/agent/SwitchPick.tsx';
+import { ChangeAccount } from '#src/chat/agent/SwitchPick.tsx';
 import { useNeedsLogin } from '#src/chat/agent/HoldBar.tsx';
 import { SetGoingButton, useLimitContext } from '#src/chat/agent/SetGoing.tsx';
 import { InstallButton, Installing } from '#src/install/install.tsx';
@@ -42,17 +44,14 @@ import { useLost } from '#src/connection/lost.ts';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { uuid } from '#src/ui/uuid.ts';
+import { Bar as BarFrame, BarWords } from '#src/ui/Bar.tsx';
 import { LoginActions } from '#src/usage/LoginNeed.tsx';
 import { StartNow } from '#src/tools/StartNow.tsx';
 import { MoveMenu } from '#src/tools/RunsOn.tsx';
 
-const TONE = {
-  stop: 'border-danger/30 bg-danger/10',
-  wait: 'border-warning/30 bg-warning/10',
-  busy: 'border-border',
-} as const;
-
 const WAIT_MARK: Record<string, typeof Clock> = {
+  load: Hourglass,
+  limit: Gauge,
   seat_machine: PowerOff,
   seat_allowed: Ban,
   machine_silent: CloudOff,
@@ -143,35 +142,13 @@ export function BarView({ agent, state }: { agent: string; state: ReturnType<typ
   const { a, bar, at, retryMove, startTask, dismissMove, dismissTaskMove } = state;
   if (!a || !bar) return null;
   return (
-    <div role="status" className={`mb-2 flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2 text-sm ${TONE[bar.tone]}`}>
-      <span className="grid size-4 shrink-0 place-items-center">
-        <Mark bar={bar} />
-      </span>
-      {bar.tasks.length > 0 ? (
-        <span className="min-w-0 flex-1">
-          <HeldLine bar={bar} />
-        </span>
-      ) : (
-        // The reason wraps under the subject when both do not fit; its dot then falls outside the box and is clipped.
-        <span className="flex min-w-0 flex-1 flex-wrap gap-x-3 overflow-hidden">
-          <span className="max-w-full truncate" title={bar.subject}>
-            {bar.subject}
-          </span>
-          {bar.reason && (
-            <span className="relative max-w-full text-muted">
-              <span aria-hidden className="absolute -left-2">
-                ·
-              </span>
-              <span className="block truncate" title={bar.reason}>
-                {bar.reason}
-              </span>
-            </span>
-          )}
-        </span>
-      )}
-      {bar.actions.length > 0 && (
-        <span className="flex shrink-0 items-center gap-2">
-          {bar.actions.map((action) => (
+    <div className="mb-2">
+      <BarFrame
+        tone={bar.tone}
+        mark={<Mark bar={bar} />}
+        buttons={
+          bar.actions.length > 0 &&
+          bar.actions.map((action) => (
             <Action
               key={action}
               action={action}
@@ -183,9 +160,17 @@ export function BarView({ agent, state }: { agent: string; state: ReturnType<typ
               startTask={startTask}
               dismiss={{ move: dismissMove, taskMove: dismissTaskMove }}
             />
-          ))}
-        </span>
-      )}
+          ))
+        }
+      >
+        {bar.tasks.length > 0 ? (
+          <span className="min-w-0 flex-1">
+            <HeldLine bar={bar} />
+          </span>
+        ) : (
+          <BarWords subject={bar.subject} reason={bar.reason} />
+        )}
+      </BarFrame>
     </div>
   );
 }
@@ -242,7 +227,7 @@ function Action({
         Accounts
       </Button>
     ) : action === 'switch' || action === 'switch_tool' ? (
-      <SwitchPick agent={agent} primary />
+      <ChangeAccount agent={agent} side="top" />
     ) : action === 'move_now' && view.pending_move ? (
       <Button
         variant="primary"
@@ -264,7 +249,7 @@ function Action({
         runOn={at.runOn}
         trigger={
           <Button variant="primary" icon={<ArrowLeftRight />} disabled={at.runOn.moving}>
-            Take over
+            Change device
           </Button>
         }
       />

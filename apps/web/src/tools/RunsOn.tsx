@@ -83,7 +83,7 @@ export function RunOnMenu({ runOn, trigger, side, foot }: { runOn: RunOn; trigge
 
 type Place = NonNullable<ReturnType<typeof useAgentPlace>['at']>['place'];
 
-/** What moves a task: the Run on menu, or while its device is offline the take-over dialog, which says what is lost. */
+/** What moves a task: the Run on menu, or while its device is offline the Change device dialog, which says what is lost. */
 export function MoveMenu({
   task,
   place,
@@ -103,10 +103,12 @@ export function MoveMenu({
   return cloneElement(trigger, { onClick: () => void openTakeOver([{ task, from: place.node }]) });
 }
 
-/** Where the task runs; nothing for one machine and one person, and once it has no machine or has ended. */
-export function RunsOn({ t, open }: { t: TaskDetail; open: boolean }) {
+/** Where the task runs; nothing for one machine and one person, and once it has no machine or has ended. Under a bar (`barred`) that
+ *  says its device is offline or did not start it, the row goes. */
+export function RunsOn({ t, open, barred }: { t: TaskDetail; open: boolean; barred: boolean }) {
   const at = useTaskPlace(t);
-  if (!at) return null;
+  const said = at?.place.state?.kind === 'offline' || at?.place.state?.kind === 'unstarted';
+  if (!at || (barred && said)) return null;
   const { place, runOn } = at;
   const { line } = place;
   const value = (
@@ -136,7 +138,7 @@ export function RunsOn({ t, open }: { t: TaskDetail; open: boolean }) {
             runOn={runOn}
             trigger={
               <Button variant="primary" size="sm" icon={<ArrowLeftRight />} disabled={runOn.moving}>
-                Take over
+                Change device
               </Button>
             }
           />

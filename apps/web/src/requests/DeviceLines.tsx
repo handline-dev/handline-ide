@@ -73,7 +73,7 @@ export function LoginLine({ p, need, full, peek, word, onOpened }: TurnLineProps
   );
 }
 
-/** A device offline with tasks waiting on it: how many, how long, and Take over at its corner. It opens the device's page. */
+/** A device offline with tasks waiting on it: how many, how long, and Change device at its corner. It opens the device's page. */
 export function OfflineLine({
   p,
   offline,
@@ -98,7 +98,7 @@ export function OfflineLine({
         wait: until ?? agoOrDate(offline.since),
         answers: (
           <Button variant="primary" icon={<ArrowLeftRight />} onClick={() => void openTakeOver(offline.tasks)}>
-            Take over
+            Change device
           </Button>
         ),
       })}

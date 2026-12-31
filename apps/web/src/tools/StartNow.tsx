@@ -6,7 +6,7 @@ import { DeviceMenu } from '#src/tools/RunsOn.tsx';
 import { Button } from '#src/ui/Button.tsx';
 
 /** Nothing where the task is not the reader's to start. `side` opens the menu upward, over a chat box. */
-export function StartNow({ task, side }: { task: TaskDetail | undefined; side?: 'top' }) {
+export function StartNow({ task, side, primary }: { task: TaskDetail | undefined; side?: 'top'; primary?: boolean }) {
   const at = useStartNow(task);
   if (!at) return null;
   return (
@@ -19,7 +19,7 @@ export function StartNow({ task, side }: { task: TaskDetail | undefined; side?: 
       onOpen={at.refresh}
       side={side}
       trigger={
-        <Button size="sm" icon={<Play />}>
+        <Button variant={primary ? 'primary' : undefined} size="sm" icon={<Play />}>
           Start now
           <ChevronDown size={14} aria-hidden />
         </Button>
