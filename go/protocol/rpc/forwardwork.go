@@ -18,3 +18,19 @@ func (c *Conn) ForwardWork() (ForwardWork, bool) {
 	work, ok := c.CallContext().Value(forwardWorkKey{}).(ForwardWork)
 	return work, ok
 }
+
+type stampsStartsKey struct{}
+
+// WithStampsStarts marks a call forwarded by a runner that stamps its work reports with the task start it was told of.
+func WithStampsStarts(ctx context.Context) context.Context {
+	return context.WithValue(ctx, stampsStartsKey{}, true)
+}
+
+// StampsStarts is whether the call came from such a runner.
+func (c *Conn) StampsStarts() bool {
+	if c.CallContext() == nil {
+		return false
+	}
+	stamps, _ := c.CallContext().Value(stampsStartsKey{}).(bool)
+	return stamps
+}

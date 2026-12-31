@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -76,6 +77,9 @@ func (r *Registry) forwardCall(c *rpc.Conn, p map[string]any) (any, error) {
 			ctx = rpc.WithForwardWork(ctx, rpc.ForwardWork{Node: node, Branch: branch, SHA: sha})
 		}
 		delete(params, "work")
+	}
+	if wire, _ := rpc.AsInt(p["wire"]); wire >= runner.WireTaskStart {
+		ctx = rpc.WithStampsStarts(ctx)
 	}
 	res, err := l.DispatchContext(ctx, l.AgentCaller(agent), client, cwd, method, params)
 	if err != nil {

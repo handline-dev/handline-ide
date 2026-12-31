@@ -251,6 +251,10 @@ type session struct {
 	Committed  string `json:"committed,omitempty"`
 	Repo       string `json:"repo,omitempty"`
 	commitRead uint64 // the last commit read written for this session
+	// Start is the token of the task start the master last told of for this session, and CommittedStart the one known when
+	// Committed was read.
+	Start          string `json:"start,omitempty"`
+	CommittedStart string `json:"committed_start,omitempty"`
 	// Stopped marks a session that ended, of which only Folder is kept (stopped.go).
 	Stopped bool `json:"stopped,omitempty"`
 }
@@ -492,6 +496,9 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 	res, err := r.forwardOn(l, cancelable, c, name, params, 0)
 	if err != nil {
 		return res, err
+	}
+	if name == "task.start" || name == "task.begin" {
+		r.learnStart(c.Caller.Key)
 	}
 	return r.swapEndpoint(c.Caller.Key, name, res)
 }

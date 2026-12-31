@@ -125,7 +125,8 @@ func setCurrentTask(q Q, agent string, tid int64, set bool) error {
 			return err
 		}
 	}
-	_, err := q.Exec("INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?,?,?,?) ON CONFLICT(agent) DO UPDATE SET current_task=excluded.current_task, updated=excluded.updated",
+	_, err := q.Exec("INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?,?,?,?) ON CONFLICT(agent) DO UPDATE SET current_task=excluded.current_task, updated=excluded.updated, "+
+		"start_token=CASE WHEN agent_state.current_task IS excluded.current_task THEN agent_state.start_token END",
 		agent, "IDLE", Now(), nullInt(tid, set))
 	return err
 }

@@ -4,7 +4,7 @@ package runner
 // a launch sends. A change a new master needs of a runner (a new runner.* call, a field it relies on) raises it, and the master's caller
 // checks the runner's (Registry.WireWhy) and refuses plainly; a change an older peer cannot follow (a call removed or renamed, a meaning
 // changed, a field now required) raises MinWire to it too.
-const Wire = 5
+const Wire = 6
 
 // MinWire is the oldest peer Wire this build still serves.
 const MinWire = 1
@@ -23,6 +23,9 @@ const WireExactWork = 4
 
 // WireEdits is the first wire that carries an optional snapshot of uncommitted work.
 const WireEdits = 5
+
+// WireTaskStart is the first wire whose runner stamps its work reports with the task start it was told of.
+const WireTaskStart = 6
 
 // Compatible is whether a build speaking wire, serving peers from min, and one of this build work together: each one's Wire is at least
 // the other's MinWire. A build too old to say its Wire says 0, and is not.

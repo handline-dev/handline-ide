@@ -21,7 +21,7 @@ func (r *Runner) wakeForwarders() {
 }
 
 func (r *Runner) forwardOn(link *rpc.Link, cancelable bool, c *rpc.Conn, name string, params map[string]any, settle time.Duration) (any, error) {
-	request := map[string]any{"agent": c.Caller.Key, "method": name, "params": params, "client": c.HelloClient(), "cwd": c.Cwd()}
+	request := map[string]any{"agent": c.Caller.Key, "method": name, "params": params, "client": c.HelloClient(), "cwd": c.Cwd(), "wire": Wire}
 	hasAsk := rpc.HasAskKey(name, params)
 	for {
 		if !cancelable {

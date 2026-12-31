@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/joined"
 )
 
@@ -88,6 +90,19 @@ func TestRunnerFinishesItsNextUnannouncedTaskInTheSameTurn(t *testing.T) {
 	waitFor(t, "the first task's copy", func() bool {
 		var sha string
 		return board.QueryRow("SELECT COALESCE(sha, '') FROM task_refs WHERE task = ? AND claim = 0", first).Scan(&sha) == nil && sha != ""
+	})
+	// The start went through the runner, which learned it before the agent went on: what it reads now is reported as that start's.
+	waitFor(t, "the commit reported under the first start", func() bool {
+		var sha string
+		if board.QueryRow("SELECT sha FROM task_refs WHERE task = ? AND claim = 0", first).Scan(&sha) != nil {
+			return false
+		}
+		id, err := strconv.ParseInt(first, 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reported, err := workrefs.ReportedSinceStart(board, "a91", id, sha)
+		return err == nil && reported
 	})
 	put(t, filepath.Join(root, "finish-first"), "", 0o600)
 	waitFor(t, "the first finish attempt", func() bool {

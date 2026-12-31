@@ -143,6 +143,8 @@ type BeatRescue struct {
 type BeatWork struct {
 	Repo string `json:"repo"`
 	SHA  string `json:"sha"`
+	// Start is the token of the task start the runner knew before it read SHA (the answer's "starts"), "" none.
+	Start string `json:"start,omitempty"`
 }
 
 // BeatAccount is a logged-in account folder on the runner, with its vendor ("" for Claude), the email it is logged in as (Claude's only:

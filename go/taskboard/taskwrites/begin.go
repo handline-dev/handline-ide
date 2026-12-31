@@ -94,6 +94,9 @@ func begin(c *rpc.Conn, p map[string]any) (any, error) {
 			if err := db.SetCurrentTask(tx, me, tid, true); err != nil {
 				return nil, err
 			}
+			if err := db.SetStartToken(tx, me, c.StampsStarts()); err != nil {
+				return nil, err
+			}
 		}
 		ev := []kv{{"task_id", tid}, {"chat_request", chat}}
 		if said := strings.TrimSpace(textsafe.Oneline(why)); said != "" {

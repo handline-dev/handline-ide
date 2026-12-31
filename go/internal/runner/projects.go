@@ -57,6 +57,7 @@ func (r *Runner) noteCommitWith(agent string, expected session, git func(...stri
 	}
 	r.commitRead++
 	read := r.commitRead
+	start := s.Start // before HEAD is read: a token learned meanwhile is not this read's
 	r.mu.Unlock()
 	sha, err := git("-C", expected.Folder, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
 	if err != nil || sha == "" {
@@ -69,7 +70,7 @@ func (r *Runner) noteCommitWith(agent string, expected session, git func(...stri
 	r.mu.Lock()
 	written := false
 	if s, ok := r.sessions[agent]; ok && s.same(expected) && read > s.commitRead {
-		s.Committed, s.Repo = sha, filepath.Dir(common)
+		s.Committed, s.Repo, s.CommittedStart = sha, filepath.Dir(common), start
 		s.commitRead = read
 		r.sessions[agent] = s
 		written = true
@@ -80,6 +81,54 @@ func (r *Runner) noteCommitWith(agent string, expected session, git func(...stri
 	r.mu.Unlock()
 	if written {
 		r.beatSoon()
+	}
+}
+
+// startLearnWait is how long a task start waits for the beat that tells its token: the start is made already, and a slow link must not
+// run the agent's call out of its time.
+const startLearnWait = 5 * time.Second
+
+// learnStart sends a beat, whose answer names agent's new start, and waits for it a short while: learned before the agent goes on, its
+// next commit is read under it. A later beat tells it otherwise.
+func (r *Runner) learnStart(agent string) {
+	r.mu.Lock()
+	if r.stopped {
+		r.mu.Unlock()
+		return
+	}
+	r.wg.Add(1)
+	r.mu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		defer r.wg.Done()
+		defer close(done)
+		if err := r.SendBeat(); err != nil {
+			r.cfg.Log("runner: the task start of %s was not learned yet: %v", agent, err)
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(startLearnWait):
+	}
+}
+
+// keepStarts keeps the task start tokens a heartbeat's answer told of, and reads the commit of each session whose token is new, so the
+// next heartbeat reports it under that start.
+func (r *Runner) keepStarts(raw any) {
+	starts, _ := raw.(map[string]any)
+	for agent, v := range starts {
+		token, _ := v.(string)
+		r.mu.Lock()
+		s, ok := r.sessions[agent]
+		learned := ok && token != "" && s.Start != token
+		if learned {
+			s.Start = token
+			r.sessions[agent] = s
+		}
+		r.mu.Unlock()
+		if learned && s.Folder != "" {
+			r.noteCommit(agent, s) // saves the token with the commit
+		}
 	}
 }
 
