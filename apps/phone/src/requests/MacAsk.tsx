@@ -2,7 +2,7 @@
 // approve or refuse it; once answered, here or on a Mac, the screen stays and says how it ended.
 import { useNavigation } from '@react-navigation/native';
 import { Check, Clock, X } from 'lucide-react-native';
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { agoOrDate } from '@handline/app-core/shared';
 import { settledOf, useRead, useWrite, type Settled } from '@handline/app-data';
@@ -57,7 +57,8 @@ export function MacItem({ row }: { row: string }) {
   const [settled, setSettled] = useState<Settled | null>(null);
   const decide = useWrite('device.ask_decide');
   const { list } = useSyncExternalStore(clusters.subscribe, clusters.snapshot);
-  const cluster = list?.find((c) => c.picked)?.name || 'this team';
+  const team = list?.find((c) => c.picked)?.name;
+  useEffect(() => void clusters.read(), []); // a name the computer told since
   useLayoutEffect(() => {
     nav.setOptions({ headerTitle: '' });
   }, [nav]);
@@ -85,8 +86,8 @@ export function MacItem({ row }: { row: string }) {
         </Txt>
         {shown && <CodeBoxes code={shown} dim={state !== 'waiting'} />}
         <Txt tone="muted" style={s.center}>
-          {`${kept.name} asks to join your team `}
-          <Txt bold>{cluster}</Txt>
+          {`${kept.name} asks to join your team`}
+          {team ? <Txt bold>{` ${team}`}</Txt> : null}
           {`, signed in as ${kept.email}`}
         </Txt>
       </ScrollView>
