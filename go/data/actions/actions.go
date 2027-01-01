@@ -245,6 +245,12 @@ func Dismiss(q db.Q, id, now int64) error {
 	return err
 }
 
+// DismissFailures hides earlier failed attempts for a subject when a new attempt begins.
+func DismissFailures(q db.Q, kind, subject string, now int64) error {
+	_, err := q.Exec("UPDATE actions SET dismissed_at = ? WHERE kind = ? AND subject = ? AND state = 'failed' AND dismissed_at IS NULL", now, kind, subject)
+	return err
+}
+
 // ByRequest is the action a write with requestID began, found false when none did.
 func ByRequest(q db.Q, kind, requestID string) (Row, bool, error) {
 	return one(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND request_id = ?", kind, requestID))

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,6 +43,15 @@ type heard struct {
 	eventID  int64 // newest board event committed before this heartbeat was handled
 	accounts map[string]string
 	keys     map[string]string
+}
+
+func cliFactsDiffer(before, after runner.Beat) bool {
+	if !maps.Equal(before.Has.CLIVersions, after.Has.CLIVersions) || !maps.Equal(before.Has.CLIUpdates, after.Has.CLIUpdates) {
+		return true
+	}
+	return !slices.EqualFunc(before.Accounts, after.Accounts, func(a, b runner.BeatAccount) bool {
+		return a.Name == b.Name && a.Vendor == b.Vendor && a.LoginFailed == b.LoginFailed && slices.Equal(a.Models, b.Models)
+	})
 }
 
 // removedKey is, in heard.keys, the key of a folder whose account was removed: no row has it.
@@ -687,6 +697,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	r.dropRemoved(node, b)
 	if r.CLIVersions != nil {
 		r.CLIVersions(node, b.Has.CLIVersions)
+	}
+	if r.CLIFactsChanged != nil && cliFactsDiffer(before.beat, b) {
+		r.CLIFactsChanged(node)
 	}
 	if r.GitHubChanged != nil && !slices.Equal(before.beat.GitHub, b.GitHub) {
 		r.GitHubChanged()

@@ -26,6 +26,7 @@ import (
 	"github.com/handline/handline/go/internal/workcopy"
 	"github.com/handline/handline/go/internal/wscopy"
 	"github.com/handline/handline/go/internal/wsmove"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/keepawake"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -193,6 +194,15 @@ func (p *Parts) RefreshView(agent string) {
 	if v := p.view.Load(); v != nil {
 		v.RefreshOne(agent)
 	}
+}
+
+// RefreshToolViews follows machine CLI facts off the heartbeat handler, whose link a view may need.
+func (p *Parts) RefreshToolViews() {
+	p.seats.Go(func() {
+		for _, agent := range paths.ListAgents(p.home) {
+			p.RefreshView(agent)
+		}
+	})
 }
 
 // RefreshSeatsOn stores the view anew of each seat of the person account is kept for: it was added or its login moved, so what the seats

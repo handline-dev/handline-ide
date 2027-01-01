@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	teams "github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/workrefs"
@@ -29,7 +30,9 @@ type Blocker struct {
 	// Agents is each agent whose workspace is on the machine that it stops, by key; one with a session open is not stopped.
 	Agents []string `json:"agents"`
 	// All is that no agent of the team could start there if it were On: only then is turning it On of no use.
-	All bool `json:"all"`
+	All          bool           `json:"all"`
+	CanUpdate    *bool          `json:"can_update,omitempty"`
+	UpdateAction map[string]any `json:"update_action,omitempty"`
 }
 
 // The kinds of Blocker besides nodes' own.
@@ -120,6 +123,20 @@ func (p *Placer) Blockers(node string, team []string) []Blocker {
 		}
 	}
 	p.markAll(rows, node, needs, whys, lacking)
+	for i := range rows.list {
+		blocker := &rows.list[i]
+		if blocker.Kind != BlockOldCLI {
+			continue
+		}
+		if can, ok := b.Has.CLIUpdates[blocker.Vendor]; ok {
+			blocker.CanUpdate = &can
+		}
+		if action, found, err := actions.Last(p.DB, actions.KindCLIUpdate, node+":"+blocker.Vendor); err != nil {
+			p.log("placement: update action for %s on %s could not be read: %v", blocker.Vendor, node, err)
+		} else if found {
+			blocker.UpdateAction = action.Listed()
+		}
+	}
 	slices.SortStableFunc(rows.list, func(a, b Blocker) int { return cmp.Compare(a.order(), b.order()) })
 	return rows.list
 }

@@ -431,6 +431,14 @@
          "type": "string",
          "description": "The vendor whose login is missing or refused, or whose CLI is not installed or too old; on a login, cli or cli_old row only."
         },
+        "can_update": {
+         "type": "boolean",
+         "description": "For cli_old, whether this machine can update the tool from Handline. Absent when the machine has not reported it."
+        },
+        "update_action": {
+         "$ref": "#/components/schemas/LastAction",
+         "description": "The latest visible CLI update action for this machine and vendor; absent when there is none."
+        },
         "account": {
          "type": "string",
          "description": "The account `detail` is about (accounts.list name): the agents' pinned one, else the one nearest to starting there. On an account or cli_old row only, left out when none of theirs is known there.",
@@ -3140,7 +3148,7 @@
      "required": false,
      "schema": {
       "type": "object",
-      "description": "What it has for an agent's work: clis, mcp, xcode, simulators."
+      "description": "What it has for an agent's work: clis, cli_versions, cli_updates (whether each installed CLI can be updated here), mcp, xcode, simulators."
      }
     },
     {

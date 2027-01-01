@@ -953,6 +953,21 @@
       },
       "description": "The accounts the agent's model cannot run on without usage credits, by account name: no pick starts it there and agent.move there is refused. Empty when none. Read when the view is sent, so a refusal kept since shows on the agent's next agent.changed. Absent from a daemon that does not send it."
      },
+     "tool_update": {
+      "oneOf": [
+       {"type": "object", "properties": {
+        "reason": {"type": "string", "enum": ["cli_old"]},
+        "node": {"type": "string", "description": "The machine whose CLI is too old."},
+        "device": {"type": "string", "description": "The paired device id, or empty when the machine has no device."},
+        "device_name": {"type": "string"},
+        "vendor": {"type": "string"},
+        "can_update": {"type": "boolean", "description": "Whether Handline can update it there; absent when not yet reported."},
+        "action": {"$ref": "#/components/schemas/LastAction", "description": "The latest visible CLI update action, absent when none."}
+       }, "required": ["reason", "node", "device", "device_name", "vendor"]},
+       {"type": "null"}
+      ],
+      "description": "The old tool that prevents this agent starting, null when none. A command and output are only in device.cli_update."
+     },
      "seat_wait": {
       "oneOf": [
        {

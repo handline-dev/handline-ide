@@ -119,6 +119,8 @@ type Registry struct {
 	OwnLogins func() map[string]bool
 	// CLIVersions, when set, is told the version of each vendor's CLI a runner reports at each heartbeat.
 	CLIVersions func(node string, versions map[string]string)
+	// CLIFactsChanged is called after a heartbeat changes CLI capability or model availability.
+	CLIFactsChanged func(node string)
 	// VendorOf, when set, is the vendor of agent's tool, whose login it starts on; nil takes each as the default one's.
 	VendorOf func(agent string) string
 	// ShareOf, when set, is what a machine shares in force (settingsreg.ShareOf); nil shares none.

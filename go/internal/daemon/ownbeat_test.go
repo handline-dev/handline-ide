@@ -19,7 +19,7 @@ import (
 
 // aloneMaster is a master with no other machine, whose one CLI is claude, with bob closed and ann mid-turn here, at a CPU limit of 50%.
 // burn samples its load after five seconds at pct of the whole machine.
-func aloneMaster(t *testing.T) (d *Daemon, burn func(pct float64)) {
+func aloneMaster(t *testing.T, refresh ...func()) (d *Daemon, burn func(pct float64)) {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "hl") // short: a socket's path is bounded
 	if err != nil {
@@ -42,7 +42,11 @@ func aloneMaster(t *testing.T) (d *Daemon, burn func(pct float64)) {
 		}
 		return []procload.Raw{{PID: 900, PPID: 1, CPUSecs: used, Start: 1, Cmd: "burn"}}, nil
 	}
-	d, err = Start(Config{Home: dir, DBFile: filepath.Join(dir, "db.sqlite"), SocketFile: filepath.Join(dir, "d.sock"), Auth: fakeAuth{home: dir},
+	var refreshAgents func()
+	if len(refresh) > 0 {
+		refreshAgents = refresh[0]
+	}
+	d, err = Start(Config{Home: dir, DBFile: filepath.Join(dir, "db.sqlite"), SocketFile: filepath.Join(dir, "d.sock"), Auth: fakeAuth{home: dir}, RefreshAgents: refreshAgents,
 		Load: &procload.Tracker{
 			Table:   table,
 			Listen:  func() ([]procload.Listener, error) { return nil, nil },
@@ -74,6 +78,54 @@ func aloneMaster(t *testing.T) (d *Daemon, burn func(pct float64)) {
 	}
 	burn(0) // the first sample has nothing to measure CPU from
 	return d, burn
+}
+
+func TestMasterRefreshesAgentsAfterItsNewCLILook(t *testing.T) {
+	var current atomic.Pointer[Daemon]
+	seen := make(chan string, 10)
+	d, _ := aloneMaster(t, func() {
+		if daemon := current.Load(); daemon != nil {
+			seen <- daemon.ownLook().versions["claude"]
+		}
+	})
+	current.Store(d)
+	bin := filepath.Join(d.cfg.Home, "claude")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho 'Claude 1.0.0'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d.lookAgain()
+	for len(seen) > 0 {
+		<-seen
+	}
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho 'Claude 22.0.0'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d.lookAgain()
+	select {
+	case version := <-seen:
+		if version != "22.0.0" {
+			t.Fatalf("view refreshed before the new look: %q", version)
+		}
+	default:
+		t.Fatal("no agent refresh after the new look")
+	}
+}
+
+func TestCLIActionChangesTellNodesAndRefreshAgents(t *testing.T) {
+	var refreshed atomic.Int64
+	d, _ := aloneMaster(t, func() { refreshed.Add(1) })
+	var before int
+	if err := d.db.QueryRow("SELECT COUNT(*) FROM stream_log WHERE type='nodes.changed'").Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	d.cliUpdates().Changed("r1", "codex")
+	var after int
+	if err := d.db.QueryRow("SELECT COUNT(*) FROM stream_log WHERE type='nodes.changed'").Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if after != before+1 || refreshed.Load() == 0 {
+		t.Fatalf("events %d -> %d, refreshes %d", before, after, refreshed.Load())
+	}
 }
 
 // On a cluster of one machine no heartbeat writes a row, so the look made while node.status is followed tells what stops its agents: once

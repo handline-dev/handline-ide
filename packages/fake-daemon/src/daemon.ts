@@ -275,13 +275,14 @@ export class FakeDaemon {
   putOffTasks() {
     return putOffTasks(this);
   }
-  changeLater(update: () => void) {
+  changeLater(update: () => void, agents?: string[]) {
     const before = this.tasks.peopleWaitIds();
     update();
     const after = this.tasks.peopleWaitIds();
     if (before.length !== after.length || before.some((id, index) => id !== after[index])) this.emit('people', 'people.changed');
     for (const s of this.sessions.values())
-      this.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, this.tasks) as unknown as Record<string, unknown> });
+      if (!agents || agents.includes(s.fx.name))
+        this.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, this.tasks) as unknown as Record<string, unknown> });
   }
   /** Public so a test can make changes while no client is connected. */
   emit(topic: Topic, type: string, f: EventFields = {}) {

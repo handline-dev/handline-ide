@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/cliupdate"
 	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/paths"
@@ -23,11 +24,12 @@ type ownLooks struct {
 }
 
 type ownLook struct {
-	accounts []runner.BeatAccount
-	logins   map[string]bool // whether each account may start here, by its login alone
-	clis     []string
-	versions map[string]string // the version of each CLI, by vendor
-	battery  bool
+	accounts   []runner.BeatAccount
+	logins     map[string]bool // whether each account may start here, by its login alone
+	clis       []string
+	versions   map[string]string // the version of each CLI, by vendor
+	cliUpdates map[string]bool
+	battery    bool
 }
 
 // ownBeat is the master's own heartbeat now, in the form a runner sends its own (nodes.Registry.Own).
@@ -36,6 +38,7 @@ func (d *Daemon) ownBeat() runner.Beat {
 	b.Version, b.Platform, b.App = d.nodes.Version, runner.Platform(), d.app.beat()
 	l := d.ownLook()
 	b.Accounts, b.Has.CLIs, b.Has.CLIVersions, b.Battery = l.accounts, l.clis, l.versions, l.battery
+	b.Has.CLIUpdates = l.cliUpdates
 	return b
 }
 
@@ -82,6 +85,7 @@ func (d *Daemon) look() ownLook {
 	accts := team.Accounts{Home: d.cfg.Home}
 	now := ownLook{logins: map[string]bool{}, clis: runner.InstalledCLIs(), battery: runner.OnBattery()}
 	now.versions = d.ownCLIVersions()
+	now.cliUpdates = cliupdate.Available(paths.UserHome())
 	for _, a := range paths.ListAccounts(d.cfg.Home) {
 		now.logins[a] = accts.MayStart(a)
 	}
@@ -134,6 +138,7 @@ func (d *Daemon) lookAgain() {
 	stops := d.blocks.moved(d.placer.Blockers(d.nodes.Self, paths.ListAgents(d.cfg.Home)))
 	if stops || !reflect.DeepEqual(was, now) {
 		d.nodesChanged()
+		d.refreshAgentViews()
 	}
 }
 

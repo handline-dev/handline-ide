@@ -13,6 +13,24 @@ import (
 
 var tool = agent.Tool{Vendor: "x", Command: "xcli", NpmPackage: "@x/cli", InstallDirs: []string{".local/bin"}, Update: []string{"update"}}
 
+func TestCapabilityFollowsTheInstallAndItsUpdater(t *testing.T) {
+	prefix := t.TempDir()
+	bin := filepath.Join(prefix, "Cellar", "xcli", "1", "bin", "xcli")
+	write(t, bin, "#!/bin/sh\n")
+	if canUpdate(bin, t.TempDir(), tool) {
+		t.Fatal("missing brew reported as available")
+	}
+	write(t, filepath.Join(prefix, "bin", "brew"), "#!/bin/sh\n")
+	if !canUpdate(bin, t.TempDir(), tool) {
+		t.Fatal("brew install was not available")
+	}
+	other := filepath.Join(t.TempDir(), "xcli")
+	write(t, other, "#!/bin/sh\n")
+	if canUpdate(other, t.TempDir(), tool) {
+		t.Fatal("unknown install reported as available")
+	}
+}
+
 func write(t *testing.T, path, text string) {
 	t.Helper()
 	must := func(err error) {

@@ -78,6 +78,10 @@ export class FakeActions {
     for (const r of this.rows) if (r.subject === subject && r.row.kind === 'update' && r.row.state === 'failed') r.dismissed = true;
   }
 
+  dismissFailedCliUpdates(subject: string): void {
+    for (const r of this.rows) if (r.subject === subject && r.row.kind === 'cli_update' && r.row.state === 'failed') r.dismissed = true;
+  }
+
   /** The newest action of `kind`, whatever its subject. */
   newest(kind: LastAction['kind']): LastAction | undefined {
     const row = this.rows.filter((r) => r.row.kind === kind).at(-1)?.row;

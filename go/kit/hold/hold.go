@@ -66,6 +66,9 @@ type Reason struct {
 	Version VersionDirection
 	// Account and Vendor are the account walled, or the vendor nothing is logged in for.
 	Account, Vendor string
+	// OldTool and UpdatingTool identify a CLI hold without parsing its words.
+	OldTool, UpdatingTool bool
+	CanUpdate             *bool
 	// Until is when the hold ends by itself, unix seconds; 0 for none known.
 	Until int64
 	// Since is when an offline device went, unix seconds; 0 for none known.

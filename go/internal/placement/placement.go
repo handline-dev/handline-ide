@@ -251,7 +251,7 @@ func (p *Placer) lacks(n need) hold.Reason {
 		}
 	}
 	if cause := p.updating[node+"\x00"+n.cli]; cause != "" {
-		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Name: p.name(node), Cause: cause}
+		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Name: p.name(node), Cause: cause, Vendor: n.cli, UpdatingTool: true}
 	}
 	if why := p.unfit(node, n); !why.None() {
 		return why
@@ -269,16 +269,17 @@ func (p *Placer) unfit(node string, n need) hold.Reason {
 		return why
 	}
 	if node == p.Reg.Self {
-		return p.reasonOf(node, p.ownModelWhy(n))
+		why := p.ownModelWhy(n)
+		beat, _, _ := p.Reg.Heard(node)
+		if old := p.oldReason(node, n, why, beat); old.OldTool {
+			return old
+		}
+		return p.reasonOf(node, why)
 	}
 	b, _, heard := p.Reg.Heard(node)
 	why := p.lacking(node, n, b, heard)
-	if why.Cause == team.OffNoModel {
-		if old := p.tooOld(node, n.cli, why.Model, b); old != "" {
-			r := p.on(hold.DeviceUnfit, node, old+" for "+why.Model)
-			r.Vendor = n.cli
-			return r
-		}
+	if old := p.oldReason(node, n, why, b); old.OldTool {
+		return old
 	}
 	return p.reasonOf(node, why)
 }

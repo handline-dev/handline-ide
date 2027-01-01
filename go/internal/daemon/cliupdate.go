@@ -34,10 +34,21 @@ func (d *Daemon) cliUpdates() *cliupdates.Env {
 			Local:   d.updateOwnCLI,
 			Remote:  d.nodes.UpdateCLI,
 			Updated: d.oweCLIRestarts,
+			Changed: func(node, vendor string) {
+				d.nodesChanged()
+				d.refreshAgentViews()
+			},
 		}
 		d.cliupdatesEnv = env
 	})
 	return d.cliupdatesEnv
+}
+
+// refreshAgentViews lets an old-tool hold follow the machine facts it uses.
+func (d *Daemon) refreshAgentViews() {
+	if d.cfg.RefreshAgents != nil {
+		d.cfg.RefreshAgents()
+	}
 }
 
 // updateOwnCLI updates the vendor's CLI this machine starts, the way it was installed here.
@@ -56,6 +67,10 @@ func (d *Daemon) updateOwnCLI(vendor string) cliupdate.Result {
 	if !res.Failed {
 		// The new version may offer models the lists did not: read them again now, so an agent that waited for the model starts.
 		team.FetchModelLists(d.cfg.Home, team.LoggedInNames(d.cfg.Home), d.stop, d.cfg.Log)
+		select {
+		case d.looks.stale <- struct{}{}:
+		default:
+		}
 	}
 	return res
 }

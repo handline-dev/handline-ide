@@ -19,6 +19,7 @@ import (
 	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/cliupdate"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/joined"
@@ -639,6 +640,7 @@ func (r *Runner) has() Has {
 	h := Has{CLIs: InstalledCLIs(), Simulators: []string{}}
 	h.MCP = mcpPrograms(r.cfg.AccountsHome)
 	h.CLIVersions = r.cliVersions()
+	h.CLIUpdates = cliupdate.Available(paths.UserHome())
 	if out, err := r.probe("xcode-select", "-p"); err == nil && strings.TrimSpace(string(out)) != "" {
 		h.Xcode = true
 		if out, err := r.probe("xcrun", "simctl", "list", "devices", "available"); err == nil {

@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"path/filepath"
+	"time"
 
 	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/data/team"
@@ -30,6 +31,10 @@ func (r *Runner) cliUpdate(p map[string]any) (any, error) {
 		// The new version may offer models its logins' lists did not: read them again now, not at the next round, so an agent that waited
 		// for the model starts.
 		team.FetchModelLists(r.cfg.AccountsHome, loggedIn(r.cfg.AccountsHome), r.stop, r.cfg.Log)
+		r.hasKept.Lock()
+		r.hasKept.at = time.Time{}
+		r.hasKept.Unlock()
+		r.beatSoon()
 	}
 	return map[string]any{"before": res.Before, "after": res.After, "failed": res.Failed, "reason": res.Reason, "command": res.Command, "output": res.Output}, nil
 }

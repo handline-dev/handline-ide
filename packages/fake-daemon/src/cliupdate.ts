@@ -33,10 +33,12 @@ export class FakeCliUpdate {
   private failures = new Map<number, CliFailure>();
   private actions: FakeActions;
   private stepMs: () => number;
+  private changed: (node: string, vendor: string, updated?: boolean) => void;
 
-  constructor(actions: FakeActions, stepMs: () => number) {
+  constructor(actions: FakeActions, stepMs: () => number, changed: (node: string, vendor: string, updated?: boolean) => void = () => {}) {
     this.actions = actions;
     this.stepMs = stepMs;
+    this.changed = changed;
   }
 
   call(of: CliDevices, { method, p }: { method: string; p: Record<string, unknown> }, accepted: (said: string) => unknown): unknown {
@@ -60,6 +62,7 @@ export class FakeCliUpdate {
     this.actions.end('cli_update', subject, { state: failure ? 'failed' : 'done', said: failure?.said ?? '' });
     if (failure) this.failures.set(row.id, failure);
     else this.actions.dismiss(row.id);
+    this.changed(node, vendor, !failure);
   }
 
   private read(node: string | undefined, vendor: string): { action: LastAction | null; command: string; output: string } {
@@ -72,24 +75,37 @@ export class FakeCliUpdate {
   private start({ node, vendor, busy, offline }: { node: string; vendor: string; busy: () => number; offline: string | null }): LastAction {
     const subject = `${node}:${vendor}`;
     if (this.actions.running('cli_update', subject)) throw refused({ gate: 'state', reason: 'The update is under way already.' });
+    this.actions.dismissFailedCliUpdates(subject);
     const row = this.actions.begin('cli_update', subject, 'waiting');
+    this.changed(node, vendor);
     const later = (step: () => void) => {
       // A later update of the same subject has its own timers.
       setTimeout(() => this.actions.running('cli_update', subject) === row && step(), this.stepMs()).unref();
     };
     const update = () => {
       this.actions.stage('cli_update', subject, 'updating');
+      this.changed(node, vendor);
       const failure = offline === null ? undefined : { said: `The update could not be asked of ${offline}`, command: '', output: '' };
       later(() => this.finish(node, vendor, failure));
     };
+    let lastCount = -1;
     const wait = () => {
       const working = busy();
       if (!working) return update();
-      this.actions.count('cli_update', subject, { done: 0, of: working });
+      if (working !== lastCount) {
+        this.actions.count('cli_update', subject, { done: 0, of: working });
+        lastCount = working;
+        this.changed(node, vendor);
+      }
       later(wait);
     };
     wait();
     return { ...row };
+  }
+
+  /** The action carried by node and agent rows. */
+  listed(node: string, vendor: string): LastAction | undefined {
+    return this.actions.last(`${node}:${vendor}`, 'cli_update');
   }
 }
 

@@ -85,6 +85,7 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 	live := facts(func() *lifecycle.Launcher { return p.LC.Launch }, func() *lifecycle.Mover { return p.LC.Mover })
 	return &agentview.Env{
 		Holds: live.Holds, LoginStatus: live.LoginStatus,
+		ToolUpdate: func(agent string) any { return p.toolUpdate(cfg, agent) },
 		Reading: func() agentview.Facts {
 			launch := lc.Launch.Reading()
 			var mover *lifecycle.Mover

@@ -109,6 +109,11 @@ export const DEVICE_BY_NAME = [
   'limit-relay-cellular',
   'copy-update',
   'invites',
+  'tool-too-old-unavailable',
+  'tool-too-old-waiting',
+  'tool-too-old-updating',
+  'tool-too-old-failed',
+  'tool-too-old-failed-manual',
 ];
 
 export const DEVICE_SEED_EXCLUSIONS = Object.keys({ ...LOGIN_SEEDS, ...RUNS_ON_SEEDS });
@@ -273,12 +278,61 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
             text: 'Codex 0.157.1 is too old',
             detail: 'Cannot run gpt-6.1-terra',
             vendor: 'codex',
-            agents: site,
+            agents: ['site'],
+            can_update: true,
             all: true,
           },
         ],
       },
     });
+    const held = d.sessions.get('site');
+    if (held)
+      held.fx.view = {
+        ...held.fx.view,
+        tool_update: { reason: 'cli_old', node: 'n-d-air', device: 'd-air', device_name: 'MacBook Air', vendor: 'codex', can_update: true },
+      };
+    for (const name of ['site.docs', 'site.web']) {
+      const busy = d.sessions.get(name);
+      if (busy) {
+        busy.fx.model = 'gpt-6-luna';
+        busy.open = true;
+        busy.state = 'running';
+        busy.node = 'n-d-air';
+      }
+    }
+  },
+  'tool-too-old-unavailable': (d) => {
+    DEVICE_SEEDS['tool-too-old']?.(d);
+    const node = d.admin.lent.get('d-air');
+    const blocker = node?.row.blockers?.find((b) => b.kind === 'cli_old');
+    if (blocker) blocker.can_update = false;
+    const held = d.sessions.get('site');
+    if (held?.fx.view?.tool_update) held.fx.view.tool_update.can_update = false;
+  },
+  'tool-too-old-waiting': (d) => {
+    DEVICE_SEEDS['tool-too-old']?.(d);
+    d.admin.nodeUpdate.actions.begin('cli_update', 'n-d-air:codex', 'waiting');
+    d.admin.nodeUpdate.actions.count('cli_update', 'n-d-air:codex', { done: 0, of: 2 });
+    const held = d.sessions.get('site');
+    if (held?.fx.view?.tool_update) held.fx.view.tool_update.action = d.admin.cliUpdate.listed('n-d-air', 'codex');
+  },
+  'tool-too-old-updating': (d) => {
+    DEVICE_SEEDS['tool-too-old-waiting']?.(d);
+    d.admin.nodeUpdate.actions.stage('cli_update', 'n-d-air:codex', 'updating');
+    const held = d.sessions.get('site');
+    if (held?.fx.view?.tool_update) held.fx.view.tool_update.action = d.admin.cliUpdate.listed('n-d-air', 'codex');
+  },
+  'tool-too-old-failed': (d) => {
+    DEVICE_SEEDS['tool-too-old-updating']?.(d);
+    d.admin.cliUpdate.finish('n-d-air', 'codex', {
+      said: 'The update command failed',
+      command: '/opt/homebrew/bin/brew upgrade codex',
+      output: 'Update failed',
+    });
+  },
+  'tool-too-old-failed-manual': (d) => {
+    DEVICE_SEEDS['tool-too-old-updating']?.(d);
+    d.admin.cliUpdate.finish('n-d-air', 'codex', { said: 'Installed in a way Handline does not update', command: '', output: '' });
   },
   /** People (HANDLINE_FAKE_SEEDS=all,people): the owner named, a member with a Mac here in the handline office, one task
    *  waiting each way between them, a member here on a phone, and an invite link still open. */

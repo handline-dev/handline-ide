@@ -79,6 +79,8 @@ type NeedsYou struct {
 type Env struct {
 	Q    db.Q
 	Home string
+	// ToolUpdate is an old CLI that holds this agent's next session, if any.
+	ToolUpdate func(agent string) any
 	Sessions
 	Background
 	Wakes
@@ -659,6 +661,10 @@ func (e *Env) compute(agent string, facts Facts) (view map[string]any, err error
 	}
 	servers := e.servers(agent, jobs) // before the jobs are listed: it marks the ones that run a server
 	seatWait, loginNeed := loginStatus(facts.LoginStatus, agent, row)
+	var toolUpdate any
+	if e.ToolUpdate != nil {
+		toolUpdate = e.ToolUpdate(agent)
+	}
 	return map[string]any{
 		"name": agent, "role": e.roleLine(agent), "model": model, "effort": effort, "running": must(e.runningView(agent, model, effort)),
 		"state": state, "state_detail": detail, "state_since": since,
@@ -669,7 +675,7 @@ func (e *Env) compute(agent string, facts Facts) (view map[string]any, err error
 		"has_dialog": word == "DIALOG", "needs_you": needsView(needs), "handoff": handoff, "doing": doing,
 		"account_switch": must(e.switchView(row, now)), "limit_wait": limitWaitView(wait), "pending_move": must(e.pendingMove(row, now)), "status": st.Map(), "background": jobsView(jobs), "servers": servers,
 		"screens": e.screens(agent), "held_on": e.heldOn(agent), "seat_wait": seatWait, "needs_login": loginNeed,
-		"model_refused_on": e.modelRefusedOn(agent), "needs_github": e.githubNeed(agent), "move_failed": e.moveFailed(agent),
+		"model_refused_on": e.modelRefusedOn(agent), "needs_github": e.githubNeed(agent), "move_failed": e.moveFailed(agent), "tool_update": toolUpdate,
 	}, nil
 }
 

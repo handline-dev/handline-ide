@@ -273,6 +273,20 @@ export type AgentView = {
     /** Why, as a short label: `Pro plan: no Fable` when its plan cannot run the model (it, or another account of the same plan with usage credits off, had a turn of it refused), `No Fable without usage credits` when only its own refused turn says so. */
     why: string;
   }[];
+  /** The old tool that prevents this agent starting, null when none. A command and output are only in device.cli_update. */
+  tool_update?: {
+    reason: "cli_old";
+    /** The machine whose CLI is too old. */
+    node: string;
+    /** The paired device id, or empty when the machine has no device. */
+    device: string;
+    device_name: string;
+    vendor: string;
+    /** Whether Handline can update it there; absent when not yet reported. */
+    can_update?: boolean;
+    /** The latest visible CLI update action, absent when none. */
+    action?: LastAction;
+  } | null;
   /** Why the reader's own seat of this agent (another person's agent, which serves them on their accounts) cannot start; their message or task waits and never runs on another person's account. machine_off: the workspace's machine is not held; no_account: they have no account of the agent's vendor logged in on that machine, one added but not logged in counting as none (needs_login is the login that ends it); not_allowed: the workspace's accounts rule leaves out every account of theirs. null when it can start, or the row is no seat. Absent from a daemon that does not send it. */
   seat_wait?: ("machine_off" | "no_account" | "not_allowed") | null;
   /** The login that would let the agent start on its workspace's machine. Null when a login alone would not help or the reader does not own the agent or seat. May be absent on older daemons. */

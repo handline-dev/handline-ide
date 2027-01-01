@@ -161,6 +161,8 @@ type Config struct {
 	Session func() *sessionrpc.Env
 	// PromptChanged is told an agent whose prompt row opened or went, so its stored view follows the card at once. Nil leaves it to the tick.
 	PromptChanged func(agent string)
+	// RefreshAgents schedules agent view refreshes when machine facts change.
+	RefreshAgents func()
 	// AccountChanged is told an account that was added or whose login moved, here or on a runner, so the stored views of its person's seats
 	// follow at once. Nil leaves it to the tick.
 	AccountChanged func(account string)

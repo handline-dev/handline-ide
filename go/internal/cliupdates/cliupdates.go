@@ -4,6 +4,7 @@
 package cliupdates
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"sync"
@@ -31,6 +32,8 @@ type Env struct {
 	Remote func(node, vendor string) (cliupdate.Result, string)
 	// Updated is told of a success while new sessions are still held: the ones open on node run the old version.
 	Updated func(node, vendor string)
+	// Changed tells list readers when the visible action changes.
+	Changed func(node, vendor string)
 	// Name is a machine's name as people read it.
 	Name func(node string) string
 	// Poll is how often the turns are looked at, TurnWait how long they are waited for.
@@ -56,13 +59,30 @@ func (e *Env) Start(node, vendor, person, requestID string) (actions.Row, error)
 		return actions.Row{}, errors.New("an update needs a request id")
 	}
 	facts := map[string]any{"node": node, "vendor": vendor, "person": person}
-	row, created, err := actions.Begin(e.DB, actions.KindCLIUpdate, Subject(node, vendor), requestID, "waiting", facts, e.now())
+	tx, err := e.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		return actions.Row{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	row, created, err := actions.Begin(tx, actions.KindCLIUpdate, Subject(node, vendor), requestID, "waiting", facts, e.now())
 	if errors.Is(err, actions.ErrRunning) {
 		return row, rpc.Refused("The update is under way already.", "state", "")
 	}
-	if err != nil || !created {
+	if err != nil {
 		return row, err
 	}
+	if created {
+		if err := actions.DismissFailures(tx, actions.KindCLIUpdate, Subject(node, vendor), e.now()); err != nil {
+			return row, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return row, err
+	}
+	if !created {
+		return row, err
+	}
+	e.changed(node, vendor)
 	e.steps.Add(1)
 	go func() { defer e.steps.Done(); e.run(row.ID, node, vendor) }()
 	return row, nil
@@ -82,13 +102,16 @@ func (e *Env) run(id int64, node, vendor string) {
 	}
 	if !e.waitForTurns(id, node, vendor) {
 		_, _ = actions.End(e.DB, id, actions.Failed, "Agents on "+name+" are still working", e.now())
+		e.changed(node, vendor)
 		return
 	}
 	if err := actions.Stage(e.DB, id, "updating", e.now()); err != nil {
 		e.log("update of %s on %s: %v", vendor, node, err)
 		_, _ = actions.End(e.DB, id, actions.Failed, "The update could not begin", e.now())
+		e.changed(node, vendor)
 		return
 	}
+	e.changed(node, vendor)
 	var res cliupdate.Result
 	if node == e.Self {
 		res = e.Local(vendor)
@@ -104,6 +127,7 @@ func (e *Env) run(id int64, node, vendor string) {
 		// A success leaves nothing to show.
 		if ended, err := actions.End(e.DB, id, actions.Done, "", e.now()); err == nil && ended {
 			_ = actions.Dismiss(e.DB, id, e.now())
+			e.changed(node, vendor)
 		}
 		return
 	}
@@ -113,6 +137,7 @@ func (e *Env) run(id int64, node, vendor string) {
 	}
 	_ = actions.SetFacts(e.DB, id, facts)
 	_, _ = actions.End(e.DB, id, actions.Failed, res.Reason, e.now())
+	e.changed(node, vendor)
 }
 
 // waitForTurns waits until no agent of vendor has a turn under way on node, counting them in the action meanwhile; false when they are
@@ -126,6 +151,7 @@ func (e *Env) waitForTurns(id int64, node, vendor string) bool {
 		wait = 30 * time.Minute
 	}
 	deadline := time.Now().Add(wait)
+	lastCount := -1
 	for {
 		busy, err := e.Busy(node, vendor)
 		if err == nil && len(busy) == 0 {
@@ -133,8 +159,10 @@ func (e *Env) waitForTurns(id int64, node, vendor string) bool {
 		}
 		if err != nil {
 			e.log("update of %s on %s: who is working could not be read, waiting: %v", vendor, node, err)
-		} else {
+		} else if len(busy) != lastCount {
 			_ = actions.Count(e.DB, id, 0, int64(len(busy)))
+			lastCount = len(busy)
+			e.changed(node, vendor)
 		}
 		if !time.Now().Before(deadline) {
 			return false
@@ -156,6 +184,13 @@ func (e *Env) Reported(node, vendor, version string) {
 	}
 	if before, _ := row.Facts["before"].(string); before != "" && cliupdate.Newer(version, before) {
 		_ = actions.Dismiss(e.DB, row.ID, e.now())
+		e.changed(node, vendor)
+	}
+}
+
+func (e *Env) changed(node, vendor string) {
+	if e.Changed != nil {
+		e.Changed(node, vendor)
 	}
 }
 

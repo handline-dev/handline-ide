@@ -14,7 +14,7 @@ export interface PrefsHost {
   sessions: ReadonlyMap<string, unknown>;
   emit(topic: Topic, type: string, f: { data: Record<string, unknown> }): void;
   /** Apply a Later update and tell subscribers whose waits may have changed. */
-  changeLater(update: () => void): void;
+  changeLater(update: () => void, agents?: string[]): void;
 }
 
 export class FakePrefs {

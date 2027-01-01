@@ -88,6 +88,9 @@ func (p *Parts) loginStatus(cfg Config, launch *lifecycle.Launcher, agent string
 	if err != nil || !eligible {
 		return "", nil
 	}
+	if placer, ok := placerOf(cfg); ok && placer.OldTool(agent).OldTool {
+		return "", nil
+	}
 	target, held := p.loginTarget(cfg, agent)
 	target.Required = required
 	return launch.LoginStatus(agent, target, held)

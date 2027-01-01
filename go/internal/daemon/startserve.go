@@ -213,6 +213,7 @@ func (d *Daemon) wireDevices() {
 			d.cliUpdates().Reported(node, vendor, version)
 		}
 	}
+	d.nodes.CLIFactsChanged = func(string) { d.refreshAgentViews() }
 	d.dev.MakeMaster = d.makeMaster
 	d.wirePairActions()
 	d.dev.WorksFor, d.dev.FirstOwner = d.worksFor, d.firstOwner

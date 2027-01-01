@@ -46,7 +46,51 @@ test('a failed CLI update keeps why, the command and the output until the next t
   await update('cu-2');
   const again = await read();
   assert.deepEqual([again.action?.state, again.command, again.output], ['running', '', '']);
+  daemon.admin.cliUpdate.finish('n-d-old', 'codex');
+  assert.deepEqual(await read(), { action: null, command: '', output: '' });
   client.close();
+});
+
+test('old-tool seed shows the action on the node and agent and emits changes', async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'tool-too-old');
+  await client.start();
+  const seen: string[] = [];
+  client.onEvent((event) => seen.push(event.type));
+  await client.subscribe(['nodes', 'agents']);
+  const node = async () => (await client.call('node.status', {})).nodes.find((item) => item.id === 'n-d-air')!;
+  const agent = async () => (await client.call('agents.list', {})).agents.find((item) => item.key === 'site')!;
+  assert.equal((await node()).blockers[0]?.can_update, true);
+  assert.equal((await agent()).tool_update?.reason, 'cli_old');
+  await client.call('device.update_cli', { device: 'd-air', vendor: 'codex', request_id: 'old-tool' });
+  assert.deepEqual((await node()).blockers[0]?.update_action?.progress, { done: 0, of: 2 });
+  assert.equal((await agent()).tool_update?.action?.stage, 'waiting');
+  await until(() => seen.includes('nodes.changed') && seen.includes('agent.changed'), 'both update events');
+  daemon.admin.cliUpdate.finish('n-d-air', 'codex');
+  assert.equal((await node()).blockers.length, 0);
+  assert.equal((await agent()).tool_update, null);
+  client.close();
+});
+
+test('old-tool seed variants expose unavailable, updating and both kinds of failure', async () => {
+  for (const [seed, can, stage, command] of [
+    ['tool-too-old-unavailable', false, undefined, ''],
+    ['tool-too-old-updating', true, 'updating', ''],
+    ['tool-too-old-failed', true, 'updating', '/opt/homebrew/bin/brew upgrade codex'],
+    ['tool-too-old-failed-manual', true, 'updating', ''],
+  ] as const) {
+    const { daemon, client } = setup();
+    applySeeds(daemon, seed);
+    await client.start();
+    const node = (await client.call('node.status', {})).nodes.find((item) => item.id === 'n-d-air')!;
+    assert.equal(node.blockers[0]?.can_update, can, seed);
+    assert.equal(node.blockers[0]?.update_action?.stage, stage, seed);
+    assert.equal('command' in (node.blockers[0]?.update_action ?? {}), false, seed);
+    assert.equal('output' in (node.blockers[0]?.update_action ?? {}), false, seed);
+    const detail = await client.call('device.cli_update', { device: 'd-air', vendor: 'codex' });
+    assert.equal(detail.command, command, seed);
+    client.close();
+  }
 });
 
 test('a CLI update counts the agents it waits for, then updates and ends by itself; an offline machine fails', async () => {

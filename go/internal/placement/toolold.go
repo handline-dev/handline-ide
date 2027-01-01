@@ -9,6 +9,8 @@ import (
 	"github.com/handline/handline/go/internal/cliupdate"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/hold"
 )
 
 // tooOld is what a person reads of node's CLI of vendor when it cannot run model: "" unless another machine that is up has a newer
@@ -48,4 +50,87 @@ func (p *Placer) ownModelWhy(n need) nodes.Why {
 		return why
 	}
 	return nodes.Why{}
+}
+
+func (p *Placer) oldReason(node string, n need, why nodes.Why, beat runner.Beat) hold.Reason {
+	if why.Cause != team.OffNoModel {
+		return hold.Reason{}
+	}
+	old := p.tooOld(node, n.cli, why.Model, beat)
+	if old == "" {
+		return hold.Reason{}
+	}
+	result := p.on(hold.DeviceUnfit, node, old+" for "+why.Model)
+	result.Vendor, result.OldTool = n.cli, true
+	if can, ok := beat.Has.CLIUpdates[n.cli]; ok {
+		result.CanUpdate = &can
+	}
+	return result
+}
+
+// OldTool is the old CLI that holds the next session when no other machine can take it.
+func (p *Placer) OldTool(agent string) hold.Reason {
+	n, err := p.needOf(agent)
+	if err != nil || n.agent == "" || !n.wait.None() || team.HasTerminal(p.DB, n.agent) {
+		return hold.Reason{}
+	}
+	if n.assigner == "" {
+		task, err := p.taskOf(n.agent)
+		if err != nil {
+			return hold.Reason{}
+		}
+		n.assigner = task.assigner
+		if n.assigner == "" {
+			n.assigner, err = addr.OwnerOf(p.DB, n.agent)
+			if err != nil {
+				return hold.Reason{}
+			}
+		}
+	}
+	var candidates []candidate
+	if p.Reg.ShareOf != nil && n.assigner != "" {
+		candidates, _ = p.candidates(n)
+		for _, candidate := range candidates {
+			if candidate.node != n.machine && !candidate.blocked && !candidate.loggedOut {
+				return hold.Reason{}
+			}
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	why := p.oldToolOn(n.machine, n)
+	if why.OldTool {
+		return why
+	}
+	for _, candidate := range candidates {
+		if candidate.node == n.machine {
+			continue
+		}
+		why = p.oldToolOn(candidate.node, n)
+		if why.OldTool {
+			return why
+		}
+	}
+	return hold.Reason{}
+}
+
+// oldToolOn reports a CLI hold only when this machine can otherwise host the workspace.
+func (p *Placer) oldToolOn(node string, n need) hold.Reason {
+	if known, err := team.NodeKnown(p.DB, node); err != nil || (!known && node != p.Reg.Self) {
+		return hold.Reason{}
+	}
+	if n.wsID != 0 && !p.hasCopy(n, node) {
+		return hold.Reason{}
+	}
+	if n.gone != "" && node == n.home {
+		return hold.Reason{}
+	}
+	if n.task != 0 {
+		if why := p.taskShare(n, node); !why.None() {
+			return hold.Reason{}
+		}
+	} else if why := p.unshared(node, n); !why.None() {
+		return hold.Reason{}
+	}
+	return p.unfit(node, n)
 }

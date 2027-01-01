@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/actions"
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
@@ -229,5 +231,61 @@ func TestBlockersSayAToolTooOldWhenANewerOneHasTheModel(t *testing.T) {
 		Blocker{Kind: BlockOldCLI, Text: "Claude 2.1.0 is too old", Detail: "Cannot run gpt-6", Vendor: "claude", Account: "k1", Cause: "no_model", Agents: []string{"a1"}, All: true})
 	if got, want := lacks(t, p, "a1"), "MacBook Air: Claude 2.1.0 is too old for gpt-6"; got != want {
 		t.Fatalf("the agent's own status: %q, want %q", got, want)
+	}
+	old, _, _ := p.Reg.Heard("r1")
+	old.Has.CLIUpdates = map[string]bool{"claude": false}
+	p.Reg.Hear("r1", old, p.Reg.Now())
+	action, _, err := actions.Begin(p.DB, actions.KindCLIUpdate, "r1:claude", "update", "waiting", nil, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.Count(p.DB, action.ID, 0, 2); err != nil {
+		t.Fatal(err)
+	}
+	blocker := p.Blockers("r1", all)[0]
+	if blocker.CanUpdate == nil || *blocker.CanUpdate || blocker.UpdateAction["stage"] != "waiting" {
+		t.Fatalf("blocker %+v", blocker)
+	}
+	why := p.OldTool("a1")
+	if !why.OldTool || why.Device != "r1" || why.Vendor != "claude" || why.CanUpdate == nil || *why.CanUpdate {
+		t.Fatalf("hold %+v", why)
+	}
+	old.Has.CLIUpdates["claude"] = true
+	p.Reg.Hear("r1", old, p.Reg.Now())
+	blocker = p.Blockers("r1", all)[0]
+	if blocker.CanUpdate == nil || !*blocker.CanUpdate {
+		t.Fatalf("updateable blocker %+v", blocker)
+	}
+}
+
+func TestOldToolHoldAccountsForAnAlternativeBeingUpdated(t *testing.T) {
+	p, _, _ := rig(t)
+	p.Copies = copied{}
+	storetest.Exec(t, p.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(1, 'work', 'a1', 'p1', 1, 'r1')")
+	storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES('a1', 'IDLE', 1, 1)")
+	p.Reg.ShareOf = func(string) (nodes.Share, error) { return nodes.Share{Mode: config.ShareOff, Person: "p1"}, nil }
+	p.Reg.StartsOn = func(_, node string) (bool, team.AccountOff) {
+		if node == "" {
+			return true, team.AccountOff{}
+		}
+		return false, team.AccountOff{Cause: team.OffNoModel, Why: "model unavailable", Account: "k1", Model: "gpt-6"}
+	}
+	model := claude
+	model.Models = []string{"gpt-6"}
+	p.Reg.Own = func() runner.Beat {
+		return runner.Beat{Version: "v1", Has: runner.Has{CLIs: both, CLIVersions: map[string]string{"claude": "2.2.0"}}, Accounts: []runner.BeatAccount{model}}
+	}
+	p.Reg.Hear("r1", runner.Beat{Version: "v1", Has: runner.Has{CLIs: both, CLIVersions: map[string]string{"claude": "2.1.0"}}, Accounts: []runner.BeatAccount{claude}}, p.Reg.Now())
+	if got := p.OldTool("bob"); got.OldTool {
+		t.Fatalf("an available alternative was ignored: %+v", got)
+	}
+	release := p.HoldVendor("m0", "claude", "updating")
+	defer release()
+	if got := p.OldTool("bob"); !got.OldTool || got.Device != "r1" {
+		t.Fatalf("an updating alternative was counted as available: %+v", got)
+	}
+	p.Copies = nil
+	if got := p.OldTool("bob"); got.OldTool {
+		t.Fatalf("a machine without the workspace was offered as a tool fix: %+v", got)
 	}
 }

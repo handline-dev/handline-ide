@@ -68,6 +68,30 @@ func WayOf(path, home string, tool agent.Tool) Source {
 	return s
 }
 
+// Available reports whether Handline can run the installed CLI's update here.
+func Available(home string) map[string]bool {
+	out := map[string]bool{}
+	for _, tool := range agent.Tools() {
+		driver, ok := agent.New(tool.Vendor, agent.Host{})
+		if !ok {
+			continue
+		}
+		binary := driver.Binary()
+		if !filepath.IsAbs(binary) {
+			continue
+		}
+		if _, err := os.Stat(binary); err != nil {
+			continue
+		}
+		out[tool.Vendor] = canUpdate(binary, home, tool)
+	}
+	return out
+}
+
+func canUpdate(binary, home string, tool agent.Tool) bool {
+	return len(WayOf(binary, home, tool).Argv(tool)) != 0
+}
+
 // Argv is the command that updates the binary the way it was installed, with the full path of the tool that runs it so no other copy is
 // reached; empty for a way Handline does not update (Unknown), or when the tool that owns it is not there.
 func (s Source) Argv(tool agent.Tool) []string {

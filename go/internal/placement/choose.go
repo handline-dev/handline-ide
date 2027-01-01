@@ -171,6 +171,10 @@ func (p *Placer) look(n need, c candidate) candidate {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.updating[c.node+"\x00"+n.cli] != "" {
+		c.blocked = true
+		return c
+	}
 	if !n.helper && p.picked[n.agent] == c.node { // its own pick, whose terminal is not open yet, does not count against it
 		p.reserved[c.node]--
 		defer func() { p.reserved[c.node]++ }()

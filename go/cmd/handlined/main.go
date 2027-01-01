@@ -86,6 +86,7 @@ func fromParts(cfg *daemon.Config, parts *compose.Parts, ccfg *compose.Config) {
 	cfg.ChatPort = parts.ChatPort
 	cfg.StopForLogout = parts.StopForLogout
 	cfg.PromptChanged = parts.RefreshView
+	cfg.RefreshAgents = parts.RefreshToolViews
 	cfg.AccountChanged = parts.RefreshSeatsOn
 	if cfg.Screens != nil {
 		cfg.Screens.Changed = parts.RefreshView

@@ -126,6 +126,11 @@ func TestMachineHoldsAndLoginHoldsOnOwnerAndSeat(t *testing.T) {
 				t.Fatalf("%s %s: wait %q, need %+v", agent, kind, got, need)
 			}
 		}
+		for _, held := range []hold.Reason{{Kind: hold.DeviceUnfit, OldTool: true}, {Kind: hold.DeviceUnfit, UpdatingTool: true}} {
+			if got, need := seatStatus(r.l, agent, held); got != "" || need != nil {
+				t.Fatalf("%s CLI hold: wait %q, need %+v", agent, got, need)
+			}
+		}
 		got, need := seatStatus(r.l, agent, hold.Reason{Kind: hold.NotLoggedIn})
 		if got == SeatMachineOff || need == nil {
 			t.Fatalf("%s login: wait %q, need %+v", agent, got, need)

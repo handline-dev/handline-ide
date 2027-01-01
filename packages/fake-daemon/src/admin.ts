@@ -27,6 +27,7 @@ import { FakePrefs, type PrefsHost } from '#src/prefs.ts';
 import { FakeShare } from '#src/share.ts';
 import type { FakePairing, RemovalActor } from '#src/pairing.ts';
 import { DEFAULTS, EFFORTS } from '#src/settings-defaults.ts';
+import type { Session } from '#src/session.ts';
 
 type Accepted = (said: string) => unknown;
 
@@ -111,7 +112,27 @@ export class FakeAdmin {
     );
     this.prefs = new FakePrefs(host, now);
     this.nodeUpdate = new FakeNodeUpdate(() => host.emit('nodes', 'nodes.changed', { data: {} }), this.nodeName);
-    this.cliUpdate = new FakeCliUpdate(this.nodeUpdate.actions, () => this.nodeUpdate.restartMs);
+    this.cliUpdate = new FakeCliUpdate(
+      this.nodeUpdate.actions,
+      () => this.nodeUpdate.restartMs,
+      (node, vendor, updated) => {
+        if (updated) {
+          const lent = [...this.lent.values()].find((item) => item.node === node);
+          if (lent?.row.blockers) lent.row.blockers = lent.row.blockers.filter((b) => b.kind !== 'cli_old' || b.vendor !== vendor);
+        }
+        const changed: string[] = [];
+        for (const name of this.agentsOn(node)) {
+          const session = host.sessions.get(name) as Session | undefined;
+          const held = session?.fx.view?.tool_update;
+          if (!session || !held || held.node !== node || held.vendor !== vendor) continue;
+          const action = this.cliUpdate.listed(node, vendor);
+          session.fx.view = { ...session.fx.view, tool_update: updated ? null : { ...held, action } };
+          changed.push(name);
+        }
+        host.emit('nodes', 'nodes.changed', { data: {} });
+        if (changed.length) host.changeLater(() => {}, changed);
+      },
+    );
   }
 
   /** Whether the daemon lists this method. */
@@ -172,7 +193,12 @@ export class FakeAdmin {
           ...n.row,
           online,
           // A machine with no workspace starts no agent: only the row of the work not copied from it is left.
-          blockers: blockersOf(n.row, this.agentsOn(n.node)).filter((b) => b.kind === 'copy' || this.workspacesOn(n.node)),
+          blockers: blockersOf(n.row, this.agentsOn(n.node))
+            .filter((b) => b.kind === 'copy' || this.workspacesOn(n.node))
+            .map((b) => {
+              const action = b.kind === 'cli_old' && b.vendor ? this.cliUpdate.listed(n.node, b.vendor) : undefined;
+              return action ? { ...b, update_action: action } : b;
+            }),
           workspaces: this.workspacesOn(n.node),
           version,
           update_to: version === this.nodeUpdate.master ? null : this.nodeUpdate.master,

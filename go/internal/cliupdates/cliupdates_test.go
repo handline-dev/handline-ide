@@ -80,6 +80,36 @@ func TestASuccessfulUpdateWaitsForTheTurnsHoldsStartsAndLeavesNothing(t *testing
 	}
 }
 
+func TestUpdateChangesAreReportedAndOldFailuresDoNotReturn(t *testing.T) {
+	e := rig(t)
+	old, _, err := actions.Begin(e.DB, actions.KindCLIUpdate, Subject("r1", "codex"), "old", "updating", nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := actions.End(e.DB, old.ID, actions.Failed, "old failure", 2); err != nil {
+		t.Fatal(err)
+	}
+	var changes atomic.Int64
+	e.Changed = func(node, vendor string) {
+		if node == "r1" && vendor == "codex" {
+			changes.Add(1)
+		}
+	}
+	e.Remote = func(string, string) (cliupdate.Result, string) {
+		return cliupdate.Result{Before: "1.0", After: "2.0"}, ""
+	}
+	if _, err := e.Start("r1", "codex", "p1", "new"); err != nil {
+		t.Fatal(err)
+	}
+	e.Wait()
+	if _, found, err := actions.Last(e.DB, actions.KindCLIUpdate, Subject("r1", "codex")); err != nil || found {
+		t.Fatalf("old failure returned: found=%v err=%v", found, err)
+	}
+	if changes.Load() < 3 {
+		t.Fatalf("only %d changes", changes.Load())
+	}
+}
+
 // A failure keeps its reason as what the action says, and its command and cleaned output as facts; the device reporting a newer version
 // ends it.
 func TestAFailedUpdateKeepsItsReasonAndEndsWhenTheDeviceOutgrowsIt(t *testing.T) {

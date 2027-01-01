@@ -114,6 +114,10 @@ export type Node = {
     detail?: string;
     /** The vendor whose login is missing or refused, or whose CLI is not installed or too old; on a login, cli or cli_old row only. */
     vendor?: string;
+    /** For cli_old, whether this machine can update the tool from Handline. Absent when the machine has not reported it. */
+    can_update?: boolean;
+    /** The latest visible CLI update action for this machine and vendor; absent when there is none. */
+    update_action?: LastAction;
     /** The account `detail` is about (accounts.list name): the agents' pinned one, else the one nearest to starting there. On an account or cli_old row only, left out when none of theirs is known there. */
     account?: AccountRef;
     /** What keeps the agents off `account`, which the app picks the row's link by: paused; pinned_paused, the agents are pinned to it and it is paused; other_person, another person's; rule, left out by the accounts rule of `workspace`; no_credits, no usage credits for their model; no_model, the account's model list on that machine lacks their model. On an account or cli_old row only, left out for any other cause. */
@@ -571,7 +575,7 @@ export interface DevicesMethods {
   sessions?: { [key: string]: unknown }[];
   /** Each Claude account folder there logged in to an account: name, email, dir (its config dir, relative to the runner's home), reading (its newest usage reading: age_s, said_age_s (how long ago the vendor gave the figures, for a Codex account, whose CLI keeps them in its own files), windows of minutes, pct and reset, and plan (the plan a Codex account's CLI named with them, absent when none)) and login_failed (its login was refused even after a real turn). */
   accounts?: { [key: string]: unknown }[];
-  /** What it has for an agent's work: clis, mcp, xcode, simulators. */
+  /** What it has for an agent's work: clis, cli_versions, cli_updates (whether each installed CLI can be updated here), mcp, xcode, simulators. */
   has?: { [key: string]: unknown };
   /** The machine runs on its battery now. */
   battery?: boolean;
