@@ -2,6 +2,20 @@ package db
 
 import "database/sql"
 
+// EventMark is the latest board event before a host observation begins.
+func EventMark(q Q) (int64, error) {
+	var mark int64
+	err := q.QueryRow("SELECT COALESCE(MAX(id), 0) FROM events").Scan(&mark)
+	return mark, err
+}
+
+// HookAfter reports whether this agent sent any hook after the observation mark.
+func HookAfter(q Q, agent string, mark int64) (bool, error) {
+	var count int
+	err := q.QueryRow("SELECT COUNT(*) FROM events WHERE agent=? AND id>? AND kind IN ('SessionStart','SessionEnd','Stop','StopFailure','SubagentStart','SubagentStop','PostCompact','UserPromptSubmit','PermissionRequest','TeammateIdle','PostToolUse','PostToolUseFailure','PreToolUse','Notification','PermissionDenied','Interrupt')", agent, mark).Scan(&count)
+	return count != 0, err
+}
+
 // LastPromptEvent is the newest UserPromptSubmit hook event recorded for agent, 0 when there is none.
 func LastPromptEvent(q Q, agent string) (int64, error) {
 	var id int64

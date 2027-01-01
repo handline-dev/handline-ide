@@ -71,7 +71,7 @@ func (t *Tick) superviseable(a *agentTurn) bool {
 	}
 	if a.state == states.Stalled {
 		t.Handoff.SettleEnding(q, agent)
-		if !t.personUnstalled(q, agent, a.actions) {
+		if !t.personUnstalled(q, agent, a.row, a.actions) {
 			t.recoverAccount(a)
 		}
 		return false

@@ -83,6 +83,9 @@ func specialStep(e event, row *db.AgentState, at int64) (step, bool) {
 	if row == nil {
 		return step{}, false
 	}
+	if e == registered {
+		return step{refusal: "agent already registered"}, true
+	}
 	if at != 0 && row.ClosedAt.Int64 != 0 && at < row.ClosedAt.Int64 && (e == promptTaken || e == turnEnded || e == stopEnded) {
 		return step{refusal: "from before the close"}, true
 	}
@@ -130,12 +133,12 @@ var transitionRules = map[event]rule{
 	sessionUp:        {states: map[string]step{rowstate.Queued: {state: rowstate.Idle}}},
 	registered:       {otherwise: step{state: rowstate.Idle}},
 	handoffBegun:     {otherwise: step{state: rowstate.Handoff}},
-	handoffEnded:     {otherwise: step{state: rowstate.Idle}},
-	handoffTimedOut:  {otherwise: step{state: rowstate.Degraded}},
+	handoffEnded:     {otherwise: step{refusal: "handoff already ended"}, states: map[string]step{rowstate.Handoff: {state: rowstate.Idle}}},
+	handoffTimedOut:  {otherwise: step{state: rowstate.Degraded}, states: map[string]step{rowstate.Running: {refusal: "turn already started"}}},
 	handoffCompleted: {otherwise: step{state: rowstate.Parked}},
 	moveBegun:        {otherwise: step{state: rowstate.Queued}},
-	stallLifted:      {otherwise: step{state: rowstate.Idle}},
-	retryRequested:   {otherwise: step{state: rowstate.Queued}},
+	stallLifted:      {otherwise: step{refusal: "agent is not stopped"}, states: map[string]step{rowstate.Stalled: {state: rowstate.Idle}}},
+	retryRequested:   {otherwise: step{refusal: "agent is not stopped"}, states: map[string]step{rowstate.Stalled: {state: rowstate.Queued}}},
 	wakeWithWork:     {otherwise: step{state: rowstate.Queued}, open: &step{state: rowstate.Idle}},
 	wakeWithoutWork:  {otherwise: step{state: rowstate.Idle}},
 	sessionEnded:     {states: map[string]step{rowstate.Running: {state: rowstate.Idle}}},

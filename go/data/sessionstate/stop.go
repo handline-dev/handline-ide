@@ -163,10 +163,78 @@ func started(q db.Q, agent string) (bool, error) {
 // took ends it (Started), and a try that fails adds to it.
 func Retry(q db.Q, agent, detail string) error {
 	return atomically(q, func(q db.Q) error {
+		ok, err := allowed(q, agent, retryRequested)
+		if err != nil || !ok {
+			return err
+		}
 		if err := change(q, agent, retryRequested, 0, "", detail); err != nil {
 			return err
 		}
-		_, err := q.Exec("UPDATE agent_state SET stop_retry_at = ? WHERE agent = ? AND stop_kind IS NOT NULL", db.Now(), agent)
+		_, err = q.Exec("UPDATE agent_state SET stop_retry_at = ? WHERE agent = ? AND stop_kind IS NOT NULL", db.Now(), agent)
 		return err
 	})
+}
+
+// RetryIf retries only the stop the caller observed. The optional action is
+// committed with the retry, so a refused retry cannot leave work behind.
+func RetryIf(q db.Q, expected *db.AgentState, detail string, action func(db.Q) error) (changed bool, err error) {
+	if expected == nil {
+		return false, nil
+	}
+	err = atomically(q, func(tx db.Q) error {
+		row, err := db.GetAgentState(tx, expected.Agent)
+		if err != nil {
+			return err
+		}
+		if !sameStop(row, expected) {
+			return nil
+		}
+		if err := Retry(tx, expected.Agent, detail); err != nil {
+			return err
+		}
+		if action != nil {
+			if err := action(tx); err != nil {
+				return err
+			}
+		}
+		changed = true
+		return nil
+	})
+	return changed, err
+}
+
+func sameStop(row, expected *db.AgentState) bool {
+	return row != nil && expected != nil && row.State == rowstate.Stalled && expected.State == rowstate.Stalled && row.StopKind == expected.StopKind && row.StopSince == expected.StopSince
+}
+
+// LiftIf releases the observed stop, optionally ending its stop record.
+func LiftIf(q db.Q, expected *db.AgentState, detail string, endStop bool, before ...func(db.Q) error) (changed bool, err error) {
+	if expected == nil {
+		return false, nil
+	}
+	err = atomically(q, func(tx db.Q) error {
+		row, err := db.GetAgentState(tx, expected.Agent)
+		if err != nil {
+			return err
+		}
+		if !sameStop(row, expected) {
+			return nil
+		}
+		for _, action := range before {
+			if err := action(tx); err != nil {
+				return err
+			}
+		}
+		if endStop {
+			if _, err := started(tx, expected.Agent); err != nil {
+				return err
+			}
+		}
+		if err := write(tx, expected.Agent, rowstate.Idle, 0, "", detail); err != nil {
+			return err
+		}
+		changed = true
+		return nil
+	})
+	return changed, err
 }

@@ -600,8 +600,11 @@ func (v *Mover) perform(agent string, t HandoffTrigger, dest string) bool {
 	if !cleared && v.clearOwed(agent) != 0 {
 		// Background work holds the close off and the agent was told: a wait, not a failure.
 		released(why)
-		check(sessionstate.HandoffEnded(m.Q, agent, "clear owed: "+why))
-		v.log("  %s: handoff recorded; %s", agent, why)
+		ended, err := sessionstate.EndHandoffIf(m.Q, agent, "clear owed: "+why)
+		check(err)
+		if ended {
+			v.log("  %s: handoff recorded; %s", agent, why)
+		}
 		return ok
 	}
 	check(db.AdvanceHandoff(m.Q, hid, "extracted", "in_flight", why))

@@ -132,9 +132,12 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		}, restartOnNewLogin),
 		StillDrawn:       env.SessionStillDrawn,
 		ResumableSession: func(q db.Q, agent string) string { return p.resumableSession(q, agent, tu) },
-		Resolve: func(id int64, why string) error {
-			_, _, err := env.Resolve(q, supervisor.ResolveIn{RID: id, Verdict: why})
-			return err
+		Resolve: func(tx db.Q, id int64, why string) (func() error, error) {
+			resolved, ok, _, err := env.ResolveWrite(tx, supervisor.ResolveIn{RID: id, Verdict: why})
+			if err != nil || !ok {
+				return nil, err
+			}
+			return func() error { _, err := env.ResolveTell(q, resolved); return err }, nil
 		},
 		Term: reconcileTerm{p: p, on: tc.Terminals},
 		Now:  now,

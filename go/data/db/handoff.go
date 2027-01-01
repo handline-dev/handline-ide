@@ -66,6 +66,16 @@ func AdvanceHandoff(q Q, id, step, state, detail string) error {
 	return err
 }
 
+// ExpireHandoff closes only the in-flight step and deadline the caller observed.
+func ExpireHandoff(q Q, handoff HandoffRow) (bool, error) {
+	result, err := q.Exec("UPDATE handoff SET state='degraded', detail=?, updated=? WHERE id=? AND state='in_flight' AND step=? AND deadline=?", fmt.Sprintf("deadline passed at %d", handoff.Deadline.Int64), Now(), handoff.ID, handoff.Step, handoff.Deadline.Int64)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count != 0, err
+}
+
 // StartHandoff writes an in-flight handoff at its first step.
 func StartHandoff(q Q, id, agent, sessionID, triggerKind string, deadline int64) error {
 	_, err := q.Exec("INSERT OR REPLACE INTO handoff(id, agent, session_id, trigger_kind, step, deadline, state, detail, updated) VALUES(?,?,?,?,'requested',?,'in_flight',NULL,?)",

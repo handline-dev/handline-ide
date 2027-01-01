@@ -1,13 +1,31 @@
 package sessionstate
 
 import (
+	"fmt"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/rowstate"
 )
 
 // Registered is an agent seen for the first time.
 func Registered(q db.Q, agent string) error {
 	return change(q, agent, registered, 0, "", "registered, first seen")
+}
+
+// RegisterIfMissing reports whether registration created the row.
+func RegisterIfMissing(q db.Q, agent string) (created bool, err error) {
+	err = atomically(q, func(tx db.Q) error {
+		row, err := db.GetAgentState(tx, agent)
+		if err != nil || row != nil {
+			return err
+		}
+		if err := Registered(tx, agent); err != nil {
+			return err
+		}
+		created = true
+		return nil
+	})
+	return created, err
 }
 
 // Removed drops the row of an agent that is gone from the team.
@@ -86,7 +104,22 @@ func ToolUsed(q db.Q, agent string) error {
 // Three things that happened and leave the agent IDLE for the reason detail gives: a turn is over, a handoff is over with the agent
 // neither parked nor moved, and what held a stalled agent is over.
 func HandoffEnded(q db.Q, agent, detail string) error {
-	return change(q, agent, handoffEnded, 0, "", detail)
+	_, err := EndHandoffIf(q, agent, detail)
+	return err
+}
+func EndHandoffIf(q db.Q, agent, detail string) (ended bool, err error) {
+	err = atomically(q, func(tx db.Q) error {
+		row, err := db.GetAgentState(tx, agent)
+		if err != nil || row == nil || decide(handoffEnded, row).refusal != "" {
+			return err
+		}
+		if err := write(tx, agent, rowstate.Idle, 0, "", detail); err != nil {
+			return err
+		}
+		ended = true
+		return nil
+	})
+	return ended, err
 }
 func StallLifted(q db.Q, agent, detail string) error {
 	return change(q, agent, stallLifted, 0, "", detail)
@@ -119,6 +152,44 @@ func HandoffStarted(q db.Q, agent, why string) error {
 // HandoffTimedOut is a handoff past its deadline, tried again at retryAt.
 func HandoffTimedOut(q db.Q, agent string, retryAt int64, detail string) error {
 	return change(q, agent, handoffTimedOut, retryAt, "", detail)
+}
+
+// ExpireHandoff closes the observed handoff and applies its failure in one transaction.
+func ExpireHandoff(q db.Q, handoff db.HandoffRow, retryAt int64, what string) (outcome string, tries int64, err error) {
+	err = atomically(q, func(tx db.Q) error {
+		closed, err := db.ExpireHandoff(tx, handoff)
+		if err != nil || !closed {
+			return err
+		}
+		row, err := db.GetAgentState(tx, handoff.Agent)
+		if err != nil {
+			return err
+		}
+		if decide(handoffTimedOut, row).refusal != "" {
+			outcome = "running"
+			return nil
+		}
+		why := fmt.Sprintf("handoff timed out at step '%s'", handoff.Step)
+		stopped, _, err := Failed(tx, handoff.Agent, Cause{Kind: verdict.StuckHandoff, What: what, Why: why})
+		if err != nil {
+			return err
+		}
+		if stopped.StopNeeded() {
+			outcome = rowstate.Stalled
+			tries = stopped.StopTries
+			return nil
+		}
+		if stopped.State == rowstate.Stalled {
+			outcome = "stalled"
+			return nil
+		}
+		if err := HandoffTimedOut(tx, handoff.Agent, retryAt, why); err != nil {
+			return err
+		}
+		outcome = rowstate.Degraded
+		return nil
+	})
+	return outcome, tries, err
 }
 
 // HandedOff is a handoff recorded and its session let go until wakeAt, for reason.

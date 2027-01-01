@@ -302,7 +302,9 @@ func (m *Manager) SettleOrphanedClose(agent string) bool {
 		var restart owedRestart
 		check(json.Unmarshal([]byte(text), &restart))
 		if row.State == states.Stalled {
-			check(sessionstate.StallLifted(m.Q, agent, "its stalled session was ended by a restart"))
+			const keepStop = false
+			_, err := sessionstate.LiftIf(m.Q, row, "its stalled session was ended by a restart", keepStop)
+			check(err)
 		}
 		m.oweRestart(agent, &restart) // after the close, which ends one owed before it
 	}

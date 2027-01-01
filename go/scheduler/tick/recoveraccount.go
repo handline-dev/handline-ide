@@ -59,11 +59,17 @@ func (t *Tick) recoverAccount(a *agentTurn) {
 	if kind == verdict.StuckWake && !workedAfterRefusal(q, agent, to, row.StopSince.Int64) {
 		return
 	}
-	if row.Closed() {
-		// The wake resumes on the account the row records, the blocked one: owe it the move to the room found.
-		must(db.AddEvent(q, agent, states.MoveOwedKind, db.KV{K: "to", V: to}, db.KV{K: "trigger", V: "login"}))
+	changed, err := sessionstate.RetryIf(q, row, "a compatible account has room again", func(tx db.Q) error {
+		if !row.Closed() {
+			return nil
+		}
+		_, err := db.AddEvent(tx, agent, states.MoveOwedKind, db.KV{K: "to", V: to}, db.KV{K: "trigger", V: "login"})
+		return err
+	})
+	check(err)
+	if !changed {
+		return
 	}
-	check(sessionstate.Retry(q, agent, "a compatible account has room again"))
 	t.recovered = true
 	a.act("%s: STALLED -> QUEUED (an account has room again)", agent)
 }

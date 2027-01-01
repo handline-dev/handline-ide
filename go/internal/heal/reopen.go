@@ -64,20 +64,20 @@ func (h *Healer) reopen(q db.Q, agent string, now int64) (bool, error) {
 	if why == "" {
 		return false, nil
 	}
-	if err := sessionstate.Retry(q, agent, "tried again: "+why); err != nil {
-		return false, err
-	}
-	if seen != 0 {
-		if err := db.SetCursor(q, db.UnstallCursor(agent), seen); err != nil {
-			return false, err
+	changed, err := sessionstate.RetryIf(q, row, "tried again: "+why, func(tx db.Q) error {
+		if seen != 0 {
+			if err := db.SetCursor(tx, db.UnstallCursor(agent), seen); err != nil {
+				return err
+			}
 		}
-	}
-	for _, k := range []string{stepKey(agent), atKey(agent), quietKey(agent), cardAtKey(agent), blockedKey(agent)} {
-		if err := db.ClearCursor(q, k); err != nil {
-			return false, err
+		for _, k := range []string{stepKey(agent), atKey(agent), quietKey(agent), cardAtKey(agent), blockedKey(agent)} {
+			if err := db.ClearCursor(tx, k); err != nil {
+				return err
+			}
 		}
-	}
-	if err := db.SetCursor(q, roundKey(agent), round+1); err != nil {
+		return db.SetCursor(tx, roundKey(agent), round+1)
+	})
+	if err != nil || !changed {
 		return false, err
 	}
 	h.logf("%s: stopped answering; %s, so round %d starts", agent, why, round+1)

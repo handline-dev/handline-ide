@@ -11,7 +11,7 @@ import (
 // personUnstalled clears agent's stall, as agent.unstall does, when a person has written to it (a message, or a comment the daemon
 // forwards) since it stalled: the person writing is the try again. Each request clears at most once, and stalling again moves the cursor
 // past all written before, and the stop record keeps its tries; an agent's message or comment never clears it.
-func (t *Tick) personUnstalled(q db.Q, agent string, actions *[]string) bool {
+func (t *Tick) personUnstalled(q db.Q, agent string, row *db.AgentState, actions *[]string) bool {
 	key := db.UnstallCursor(agent)
 	seen := must(db.Cursor(q, key))
 	var by *db.Request
@@ -27,9 +27,17 @@ func (t *Tick) personUnstalled(q db.Q, agent string, actions *[]string) bool {
 	if by == nil {
 		return false
 	}
-	check(sessionstate.Retry(q, agent, "cleared by a message from "+who))
-	check(db.SetCursor(q, key, by.ID))
-	must(db.AddEvent(q, agent, "stall_retried", db.KV{K: "by", V: who}, db.KV{K: "request", V: by.ID}))
+	changed, err := sessionstate.RetryIf(q, row, "cleared by a message from "+who, func(tx db.Q) error {
+		if err := db.SetCursor(tx, key, by.ID); err != nil {
+			return err
+		}
+		_, err := db.AddEvent(tx, agent, "stall_retried", db.KV{K: "by", V: who}, db.KV{K: "request", V: by.ID})
+		return err
+	})
+	check(err)
+	if !changed {
+		return false
+	}
 	*actions = append(*actions, fmt.Sprintf("%s: STALLED -> QUEUED (a message from %s)", agent, who))
 	return true
 }

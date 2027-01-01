@@ -225,13 +225,13 @@ func (l loginRecovery) passFailure(q db.Q, agent, acct string, id int64, mayResu
 
 // finishLift ends the stall of an agent whose account is usable again; a restart has put one in the state of its new session, and only one
 // still shown stalled is moved.
-func finishLift(q db.Q, agent, acct string, closed bool, actions *[]string) {
+func finishLift(q db.Q, agent, acct string, expected *db.AgentState, actions *[]string) {
 	if acct == "" {
 		acct = "its account"
 	}
-	if closed {
+	if expected.Closed() {
 		// No session to end the stop: its next try is due now, and only a start that took ends it.
-		if err := sessionstate.Retry(q, agent, acct+" is usable again; tried again"); err == nil {
+		if changed, err := sessionstate.RetryIf(q, expected, acct+" is usable again; tried again", nil); err == nil && changed {
 			*actions = append(*actions, fmt.Sprintf("%s: STALLED -> QUEUED (%s usable again)", agent, acct))
 		}
 		return
@@ -240,15 +240,12 @@ func finishLift(q db.Q, agent, acct string, closed bool, actions *[]string) {
 	if err != nil || now == nil {
 		return
 	}
-	stalled := now.State == states.Stalled
-	if _, err := sessionstate.Started(q, agent); err != nil { // its login is back and its session runs: the stop is over
+	if now.State != states.Stalled {
 		return
 	}
-	if !stalled {
-		*actions = append(*actions, fmt.Sprintf("%s: restarted on the new login of %s", agent, acct))
-		return
-	}
-	if err := sessionstate.StallLifted(q, agent, acct+" is usable again; the stall is lifted"); err != nil {
+	const endStop = true
+	changed, err := sessionstate.LiftIf(q, expected, acct+" is usable again; the stall is lifted", endStop)
+	if err != nil || !changed {
 		return
 	}
 	*actions = append(*actions, fmt.Sprintf("%s: STALLED -> IDLE (%s usable again)", agent, acct))
@@ -289,6 +286,6 @@ func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool, resum
 		if failureID > cursor && !l.passFailure(q, agent, acct, failureID, !stale && resume != nil, failure, failed, resume) {
 			return
 		}
-		finishLift(q, agent, acct, row.Closed(), actions)
+		finishLift(q, agent, acct, row, actions)
 	}
 }

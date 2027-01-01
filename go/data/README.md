@@ -32,9 +32,11 @@ stateDiagram-v2
   OpenIdle --> Closing: handoff begins
   Working --> Closing: handoff begins
   Closing --> ClosingRetry: handoff times out
+  Closing --> OpenIdle: handoff ends without a move
   Closing --> Parked: handoff recorded
   Parked --> Starting: wake due with work
   Stopped --> Starting: retry
+  Stopped --> OpenIdle: stop lifted
   OpenIdle --> Closed: machine gone
   Working --> Closed: machine gone
 ```

@@ -284,8 +284,20 @@ func (e *Env) Unstall(agent string) (cleared bool, said string, err error) {
 		}
 		return false, fmt.Sprintf("%s: not STALLED (%s)", addr.Ref(agent), state), nil
 	}
-	if err := sessionstate.Retry(e.DB, agent, "cleared by a human"); err != nil {
+	changed, err := sessionstate.RetryIf(e.DB, row, "cleared by a human", nil)
+	if err != nil {
 		return false, "", err
+	}
+	if !changed {
+		current, err := db.GetAgentState(e.DB, agent)
+		if err != nil {
+			return false, "", err
+		}
+		state := "no state"
+		if current != nil {
+			state = current.State
+		}
+		return false, fmt.Sprintf("%s: not STALLED (%s)", addr.Ref(agent), state), nil
 	}
 	if e.RefreshView != nil { // the retry shows now, not at the next tick's view
 		e.RefreshView(agent)

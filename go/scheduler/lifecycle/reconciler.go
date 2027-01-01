@@ -45,7 +45,7 @@ type ReconcilerPorts struct {
 	LiftLogin        func(q db.Q, agent string, row *db.AgentState, actions *[]string)              // releases an agent stalled with its account once the account's stall ends
 	StillDrawn       func(handle string) bool                                                       // whether the session is still on screen, asked without waiting
 	ResumableSession func(q db.Q, agent string) string                                              // the session id to remember for a closed agent
-	Resolve          func(id int64, why string) error                                               // closes a request as done, with no notice
+	Resolve          func(q db.Q, id int64, why string) (func() error, error)                       // writes the close, returning its after-commit work
 	Term             interface {
 		Available() bool
 		TrustPromptGone(handle string) bool
@@ -131,27 +131,22 @@ func (r *Reconciler) ExpireHandoffs() ([]string, error) {
 		if !h.Deadline.Valid || h.Deadline.Int64 == 0 || h.Deadline.Int64 >= now {
 			continue
 		}
-		if err := db.AdvanceHandoff(r.Q, h.ID, h.Step, "degraded", fmt.Sprintf("deadline passed at %d", h.Deadline.Int64)); err != nil {
-			return actions, err
-		}
 		why := fmt.Sprintf("handoff timed out at step '%s'", h.Step)
-		stopped, _, err := r.Stop(h.Agent, sessionstate.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: why})
+		outcome, tries, err := sessionstate.ExpireHandoff(r.Q, h, now+states.DegradedRetryS, HandoffStall)
 		if err != nil {
 			return actions, err
 		}
-		if stopped.StopNeeded() {
-			actions = append(actions, fmt.Sprintf("%s: %s -> STALLED after %d failures", h.Agent, why, stopped.StopTries))
-			r.logf("  %s: %s -> STALLED after %d failures", h.Agent, why, stopped.StopTries)
+		if outcome == "" || outcome == "running" {
 			continue
 		}
-		if row, err := db.GetAgentState(r.Q, h.Agent); err != nil || (row != nil && row.State == states.Stalled) {
-			if err != nil {
-				return actions, err
-			}
-			continue // a stall already raised says more than the timeout
+		r.Ports.RefreshView(r.Q, h.Agent)
+		if outcome == states.Stalled {
+			actions = append(actions, fmt.Sprintf("%s: %s -> STALLED after %d failures", h.Agent, why, tries))
+			r.logf("  %s: %s -> STALLED after %d failures", h.Agent, why, tries)
+			continue
 		}
-		if err := sessionstate.HandoffTimedOut(r.Q, h.Agent, now+states.DegradedRetryS, fmt.Sprintf("handoff timed out at step '%s'", h.Step)); err != nil {
-			return actions, err
+		if outcome != states.Degraded {
+			continue
 		}
 		actions = append(actions, fmt.Sprintf("%s: handoff timed out at step '%s' -> DEGRADED", h.Agent, h.Step))
 		r.logf("  %s: handoff timed out at step '%s' -> DEGRADED", h.Agent, h.Step)
@@ -270,8 +265,12 @@ func (r *Reconciler) Reconcile() ([]string, error) {
 	}
 	sort.Strings(fresh)
 	for _, a := range fresh {
-		if err := sessionstate.Registered(r.Q, a); err != nil {
+		created, err := sessionstate.RegisterIfMissing(r.Q, a)
+		if err != nil {
 			return actions, err
+		}
+		if !created {
+			continue
 		}
 		actions = append(actions, a+": IDLE (first seen)")
 	}
@@ -290,33 +289,47 @@ func intOrNone(n int64, ok bool) string {
 
 // closeStall resolves the decisions a lifted stall raised (those whose body starts with one of prefixes), then the stall: decision first, row second, so a lift whose close failed
 // does not strand the decision, and a kept stall is retried on the next tick.
-func (r *Reconciler) closeStall(agent string, actions *[]string, prefixes []string, what string) error {
-	for _, prefix := range prefixes {
-		ids, err := db.OpenDecisionCardIDs(r.Q, agent, prefix, nil)
-		if err != nil {
-			return err
-		}
-		for _, id := range ids {
-			if err := r.Ports.Resolve(id, "cleared - its "+what+" is answered"); err != nil {
-				r.logf("  %s: could not close decision %d (%v); the stall stays", agent, id, err)
+func (r *Reconciler) closeStall(agent string, expected *db.AgentState, actions *[]string, prefixes []string, what string) error {
+	var afterCommit []func() error
+	const endStop = true
+	lifted, err := sessionstate.LiftIf(r.Q, expected, "the "+what+" is answered; the stall is lifted", endStop, func(tx db.Q) error {
+		for _, prefix := range prefixes {
+			ids, err := db.OpenDecisionCardIDs(tx, agent, prefix, nil)
+			if err != nil {
+				return err
+			}
+			for _, id := range ids {
+				after, err := r.Ports.Resolve(tx, id, "cleared - its "+what+" is answered")
+				if err != nil {
+					return fmt.Errorf("close decision %d: %w", id, err)
+				}
+				if after != nil {
+					afterCommit = append(afterCommit, after)
+				}
+			}
+			ids, err = db.OpenDecisionCardIDs(tx, agent, prefix, nil)
+			if err != nil {
+				return err
+			}
+			if len(ids) > 0 {
+				return fmt.Errorf("decision remains open")
 			}
 		}
+		return nil
+	})
+	if err != nil {
+		r.logf("  %s: could not close decision (%v); the stall stays", agent, err)
+		return nil
 	}
-	for _, prefix := range prefixes {
-		ids, err := db.OpenDecisionCardIDs(r.Q, agent, prefix, nil)
-		if err != nil {
-			return err
+	if !lifted {
+		return nil
+	}
+	for _, after := range afterCommit {
+		if err := after(); err != nil {
+			r.logf("  %s: could not finish closing a decision: %v", agent, err)
 		}
-		if len(ids) > 0 {
-			return nil
-		}
 	}
-	if err := sessionstate.StallLifted(r.Q, agent, "the "+what+" is answered; the stall is lifted"); err != nil {
-		return err
-	}
-	if err := r.started(agent); err != nil {
-		return err
-	}
+	r.Ports.RefreshView(r.Q, agent)
 	*actions = append(*actions, fmt.Sprintf("%s: STALLED -> IDLE (its %s is answered)", agent, what))
 	r.logf("  %s: its %s is answered; the stall is lifted", agent, what)
 	return nil
@@ -338,6 +351,10 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 		}
 		terminals[a] = t
 	}
+	mark, err := db.EventMark(r.Q)
+	if err != nil {
+		return err
+	}
 	seen := r.Ports.Observe(names, terminals)
 	type suspect struct {
 		agent string
@@ -355,24 +372,44 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 		}
 		o := seen[agent]
 		handle := row.Terminal.String
+		if handle != terminals[agent] {
+			continue
+		}
+		valid, err := observed(r.Q, agent, handle, mark, func(db.Q) error { return nil })
+		if err != nil {
+			return err
+		}
+		if !valid {
+			continue
+		}
 		closed := row.Closed()
 
 		// The house is gone: nothing may be delivered to it and nothing closed in it, and both key on having a terminal, so dropping
 		// the handle is the whole correction. The worktree stays: it is the only record of where this agent's work lives.
 		if o.TerminalAlive != nil && !*o.TerminalAlive && handle != "" {
-			if err := sessionstate.Terminal(r.Q, agent, "", row.Worktree.String); err != nil {
-				return err
-			}
-			if _, err := db.AddEvent(r.Q, agent, "terminal_gone", db.KV{K: "handle", V: handle}); err != nil {
-				return err
-			}
 			said := agent + ": terminal is gone; handle dropped"
+			sid := ""
 			if !closed {
-				sid := r.Ports.ResumableSession(r.Q, agent)
-				if err := sessionstate.Ended(r.Q, agent, sid, "terminal gone"); err != nil {
+				sid = r.Ports.ResumableSession(r.Q, agent)
+				said += "; recorded as closed (resume " + orUnknown(sid) + ")"
+			}
+			changed, err := observed(r.Q, agent, handle, mark, func(tx db.Q) error {
+				if err := sessionstate.Terminal(tx, agent, "", row.Worktree.String); err != nil {
 					return err
 				}
-				said += "; recorded as closed (resume " + orUnknown(sid) + ")"
+				if _, err := db.AddEvent(tx, agent, "terminal_gone", db.KV{K: "handle", V: handle}); err != nil {
+					return err
+				}
+				if !closed {
+					return sessionstate.Ended(tx, agent, sid, "terminal gone")
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			if !changed {
+				continue
 			}
 			*actions = append(*actions, said)
 			r.Log("  " + said)
@@ -398,7 +435,7 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 
 		if alive && stalledAs(row, verdict.StuckTrust) {
 			if r.Ports.Term.TrustPromptGone(handle) {
-				if err := r.closeStall(agent, actions, TrustStallPrefixes(agent), "folder-trust prompt"); err != nil {
+				if err := r.closeStall(agent, row, actions, TrustStallPrefixes(agent), "folder-trust prompt"); err != nil {
 					return err
 				}
 			}
@@ -409,7 +446,7 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 		if alive && stalledAs(row, verdict.StuckDialog) {
 			seenB := r.Ports.Term.ScreenBlocker(handle)
 			if seenB == nil || seenB.Kind == term.Backgrounded {
-				if err := r.closeStall(agent, actions, nil, DialogStall); err != nil {
+				if err := r.closeStall(agent, row, actions, nil, DialogStall); err != nil {
 					return err
 				}
 			}
@@ -470,22 +507,33 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 			}
 		case !alive && !closed && handle != "":
 			// It died, or a human ended it. Recording it closed is what makes work arriving wake it instead of being typed at bash.
-			if o.Ended {
-				if err := r.noteRunnerEnd(agent, actions); err != nil {
-					return err
-				}
-			}
 			sid := r.Ports.ResumableSession(r.Q, agent)
-			if err := sessionstate.Ended(r.Q, agent, sid, "session ended without us"); err != nil {
-				return err
-			}
 			var sv any
 			if sid != "" {
 				sv = sid
 			}
-			if _, err := db.AddEvent(r.Q, agent, "session_gone", db.KV{K: "session", V: sv}); err != nil {
+			var endActions []string
+			changed, err := observed(r.Q, agent, handle, mark, func(tx db.Q) error {
+				if o.Ended {
+					copy := *r
+					copy.Q = tx
+					if err := copy.noteRunnerEnd(agent, &endActions); err != nil {
+						return err
+					}
+				}
+				if err := sessionstate.Ended(tx, agent, sid, "session ended without us"); err != nil {
+					return err
+				}
+				_, err := db.AddEvent(tx, agent, "session_gone", db.KV{K: "session", V: sv})
+				return err
+			})
+			if err != nil {
 				return err
 			}
+			if !changed {
+				continue
+			}
+			*actions = append(*actions, endActions...)
 			*actions = append(*actions, agent+": its session is gone; recorded as closed")
 			r.logf("  %s: session gone; recorded as closed (resume %s)", agent, orUnknown(sid))
 			r.Ports.RefreshView(r.Q, agent)
@@ -538,6 +586,10 @@ func (r *Reconciler) unstickRunning(agent string, row *db.AgentState, actions *[
 		return err
 	}
 	handle := row.Terminal.String
+	mark, err := db.EventMark(r.Q)
+	if err != nil {
+		return err
+	}
 	t := r.Ports.Term
 	if handle == "" || !t.Available() || !t.IdleNow(handle) {
 		return nil
@@ -547,10 +599,26 @@ func (r *Reconciler) unstickRunning(agent string, row *db.AgentState, actions *[
 	if t.ScreenBlocker(handle) != nil {
 		return nil
 	}
-	if err := sessionstate.TurnEnded(r.Q, agent, fmt.Sprintf("RUNNING with nothing heard for %dm, and idle", mins)); err != nil {
-		return err
-	}
-	if _, err := db.AddEvent(r.Q, agent, "unstuck", db.KV{K: "was", V: states.Running}, db.KV{K: "silent_minutes", V: mins}); err != nil {
+	ended := false
+	_, err = observed(r.Q, agent, handle, mark, func(tx db.Q) error {
+		current, err := db.GetAgentState(tx, agent)
+		if err != nil {
+			return err
+		}
+		mins, err = SilentMinutes(tx, agent, current, r.now())
+		if err != nil || mins < 0 {
+			return err
+		}
+		if err := sessionstate.TurnEnded(tx, agent, fmt.Sprintf("RUNNING with nothing heard for %dm, and idle", mins)); err != nil {
+			return err
+		}
+		if _, err := db.AddEvent(tx, agent, "unstuck", db.KV{K: "was", V: states.Running}, db.KV{K: "silent_minutes", V: mins}); err != nil {
+			return err
+		}
+		ended = true
+		return nil
+	})
+	if err != nil || !ended {
 		return err
 	}
 	*actions = append(*actions, fmt.Sprintf("%s: RUNNING for %dm with nothing heard; back to IDLE", agent, mins))

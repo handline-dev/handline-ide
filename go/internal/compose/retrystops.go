@@ -36,8 +36,12 @@ func retryStops(q db.Q, why string, match func(*db.AgentState) bool) ([]string, 
 		if !row.StopKind.Valid || !match(row) {
 			continue
 		}
-		if err := sessionstate.Retry(q, row.Agent, why); err != nil {
+		changed, err := sessionstate.RetryIf(q, row, why, nil)
+		if err != nil {
 			return retried, err
+		}
+		if !changed {
+			continue
 		}
 		if _, err := db.AddEvent(q, row.Agent, "stall_retried", db.KV{K: "kind", V: row.StopKind.String}, db.KV{K: "detail", V: row.Detail.String}); err != nil {
 			return retried, err
