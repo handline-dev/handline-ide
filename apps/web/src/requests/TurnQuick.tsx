@@ -61,7 +61,7 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
 
 export function WarningButton({ action }: { action: WarningAction }) {
   return (
-    <Button icon={action.icon} onClick={action.run}>
+    <Button icon={action.icon} busy={action.busy} onClick={action.run}>
       {action.label}
     </Button>
   );

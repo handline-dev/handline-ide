@@ -46,7 +46,7 @@ export function turnOpens(p: PendingRequest, asker?: string | null): string | nu
   // A proposal is answered in the chat of the agent that asked, where its card waits; one the daemon made opens on its own.
   if (p.source === 'proposal' && p.id) return asker ? chatOf(asker) : proposalOf(Number(p.id));
   if (w?.account && w.kind === 'login') return 'usage';
-  if (w?.kind === 'disk' || w?.kind === 'slow') return null;
+  if (w?.kind === 'disk' || w?.kind === 'slow' || w?.kind === 'github') return null;
   if (w?.agent) return chatOf(w.agent);
   // A permission or a question without a task is asked in the agent's chat.
   return p.agent ? chatOf(p.agent) : 'requests';
@@ -164,7 +164,18 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
                 .join(' · ')
       }
       opens={opens}
-      here={opens ? undefined : () => openSettings({ cluster })}
+      here={
+        opens
+          ? undefined
+          : () =>
+              openSettings(
+                p.warning?.kind !== 'github'
+                  ? { cluster }
+                  : cluster
+                    ? { section: 'devices', device: p.warning.machine ?? undefined, cluster }
+                    : { section: 'account' },
+              )
+      }
       action={warned && <WarningButton action={warned} />}
       trailing={full && answersShown(p) ? undefined : warned ? <DismissWarning id={p.id!} /> : <TurnQuick p={p} />}
       hint={p.task !== null && (p.kind === 'ask' || p.kind === 'decide') ? `Opens the question in T${p.task}` : undefined}

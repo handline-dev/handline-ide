@@ -22,13 +22,14 @@ export function useConnectGithub({ machine }: { machine?: string } = {}) {
   const connect = useWrite('github.connect');
   const cancel = useWrite('action.cancel');
   const openSteps = useGithubSteps();
-  const start = async () => {
+  const start = async (options: { machine?: string } = {}) => {
+    const target = options.machine ?? machine;
     // The cluster the press was in: the window opens after the replies, when the last-pressed scope may be another.
     const scope = pressedScope();
     try {
       const action = github?.last_action;
       if (waiting?.state === 'waiting' && action?.state === 'running') await cancel.mutateAsync({ id: action.id });
-      openSteps({ started: await connect.mutateAsync(machine ? { machine } : {}), machine, scope });
+      openSteps({ started: await connect.mutateAsync(target ? { machine: target } : {}), machine: target, scope });
     } catch {
       // The write has told the refusal.
     }

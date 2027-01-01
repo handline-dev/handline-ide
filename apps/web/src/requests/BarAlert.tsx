@@ -13,7 +13,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { useRefs } from '#src/ui/refs.tsx';
 
 // The alerts that ask something of the person; the others go to the bell's list only.
-const ACTED = new Set(['disk', 'slow', 'login', 'delivery']);
+const ACTED = new Set(['disk', 'slow', 'login', 'github', 'delivery']);
 
 /** The newest alert still waiting, until it is acted on, dismissed or over. */
 export function BarAlert() {
