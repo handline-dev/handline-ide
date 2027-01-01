@@ -8,6 +8,8 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/states/statestest"
 	"github.com/handline/handline/go/kit/actor"
@@ -67,8 +69,8 @@ func (f *fakePorts) Restart(agent string, fresh bool) (bool, string, error) {
 // hung leaves agent a RUNNING in its terminal with nothing heard for two hours.
 func hung(t *testing.T, q db.Q, now int64) {
 	t.Helper()
-	must(t, db.SetAgentState(q, "a", states.Running, 0, ""))
-	must(t, db.SetTerminal(q, "a", "%1", "wt"))
+	must(t, sessiontest.Set(q, "a", states.Running, 0, ""))
+	must(t, sessionstate.Terminal(q, "a", "%1", "wt"))
 	if _, err := db.AddEventAt(q, now-7200, "a", "UserPromptSubmit"); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +100,7 @@ func TestHungAgentRecoversByRestart(t *testing.T) {
 	hung(t, q, now)
 	f := &fakePorts{}
 	f.onRestart = func() {
-		must(t, db.SetAgentState(q, "a", states.Idle, 0, "restarted"))
+		must(t, sessiontest.Set(q, "a", states.Idle, 0, "restarted"))
 	}
 	h := inline(f)
 
@@ -127,8 +129,8 @@ func TestHungAgentRecoversByRestart(t *testing.T) {
 func TestATurnThatFailedIsRetriedAtOnce(t *testing.T) {
 	q := openDB(t)
 	now := time.Now().Unix()
-	must(t, db.SetAgentState(q, "a", states.Running, 0, ""))
-	must(t, db.SetTerminal(q, "a", "%1", "wt"))
+	must(t, sessiontest.Set(q, "a", states.Running, 0, ""))
+	must(t, sessionstate.Terminal(q, "a", "%1", "wt"))
 	prompt := func() {
 		if _, err := db.AddEvent(q, "a", "UserPromptSubmit"); err != nil {
 			t.Fatal(err)
@@ -161,7 +163,7 @@ func TestAHangThatKeepsComingBackReachesTheCard(t *testing.T) {
 	q := openDB(t)
 	now := time.Now().Unix()
 	f := &fakePorts{}
-	f.onRestart = func() { must(t, db.SetAgentState(q, "a", states.Idle, 0, "restarted")) }
+	f.onRestart = func() { must(t, sessiontest.Set(q, "a", states.Idle, 0, "restarted")) }
 	h := inline(f)
 	for i, want := range []string{"interrupt,restart", "interrupt,restart,relaunch", "interrupt,restart,relaunch"} {
 		at := now + int64(i)*10*StepWaitS
@@ -258,8 +260,8 @@ func TestAgentThatStaysStuckHasOneCardAndNoTask(t *testing.T) {
 		t.Fatalf("no task is made for the founder: %d", tasks)
 	}
 	// The trouble ends and a turn ends the stop: the card goes at once, and the trouble back raises it again.
-	must(t, db.SetAgentState(q, "a", states.Idle, 0, "well"))
-	if _, err := db.Started(q, "a"); err != nil {
+	must(t, sessiontest.Set(q, "a", states.Idle, 0, "well"))
+	if _, err := sessionstate.Started(q, "a"); err != nil {
 		t.Fatal(err)
 	}
 	if cardUp(q) {
@@ -275,7 +277,7 @@ func TestAgentThatStaysStuckHasOneCardAndNoTask(t *testing.T) {
 func TestUndeliveredMessageIsPushed(t *testing.T) {
 	q := openDB(t)
 	now := time.Now().Unix()
-	must(t, db.SetAgentState(q, "a", states.Idle, 0, ""))
+	must(t, sessiontest.Set(q, "a", states.Idle, 0, ""))
 	task, err := db.AddRequest(q, db.NewRequest{Requester: "b", Target: "a", Body: "a task", Kind: "task"})
 	must(t, err)
 	_, err = q.Exec("UPDATE board_requests SET ts = ? WHERE id = ?", now-3600, task)
@@ -317,7 +319,7 @@ func TestPromptOnScreenIsLeftToThePerson(t *testing.T) {
 func TestAMessageTheLoadHoldsIsNotStuck(t *testing.T) {
 	q := openDB(t)
 	now := time.Now().Unix()
-	must(t, db.SetAgentState(q, "a", states.Idle, 0, ""))
+	must(t, sessiontest.Set(q, "a", states.Idle, 0, ""))
 	msg, err := db.AddRequest(q, db.NewRequest{Requester: "b", Target: "a", Body: "hello", Kind: "say"})
 	must(t, err)
 	_, err = q.Exec("UPDATE board_requests SET ts = ? WHERE id = ?", now-30*60, msg)
@@ -341,8 +343,8 @@ func TestAMessageTheLoadHoldsIsNotStuck(t *testing.T) {
 func TestALongTurnOfToolCallsIsNotHungButASilentOneIs(t *testing.T) {
 	q := openDB(t)
 	now := time.Now().Unix()
-	must(t, db.SetAgentState(q, "a", states.Running, 0, ""))
-	must(t, db.SetTerminal(q, "a", "%1", "wt"))
+	must(t, sessiontest.Set(q, "a", states.Running, 0, ""))
+	must(t, sessionstate.Terminal(q, "a", "%1", "wt"))
 	if _, err := db.AddEventAt(q, now, "a", "UserPromptSubmit"); err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +397,7 @@ func TestAnAgentStoppedOnItsAccountIsNotLadderedForAnUndeliveredMessage(t *testi
 func TestAMessageWaitingOnTheAccountWallIsNotStuck(t *testing.T) {
 	q := openDB(t)
 	now := time.Now().Unix()
-	must(t, db.SetAgentState(q, "a", states.Idle, 0, ""))
+	must(t, sessiontest.Set(q, "a", states.Idle, 0, ""))
 	for _, from := range []string{"b", actor.OwnerKey} {
 		msg, err := db.AddRequest(q, db.NewRequest{Requester: from, Target: "a", Body: "hello", Kind: "say"})
 		must(t, err)

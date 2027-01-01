@@ -29,7 +29,7 @@ var NudgeScheduleS = []int64{NudgeAfterS, verdict.HungAfterS, 2 * 3600}
 func (e *Env) TrackBackgroundWork(q db.Q, agent string, row *db.AgentState) (err error) {
 	defer Catch(&err)
 	key := "bgwork:" + agent
-	if row != nil && (row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 || row.Terminal.String == "") {
+	if row != nil && (row.Closed() || row.Terminal.String == "") {
 		check(db.ClearCursor(q, key)) // the session is gone, and so is what ran behind its prompt
 		e.endStretch(q, agent)
 		return nil
@@ -84,7 +84,7 @@ func (e *Env) idleSince(q db.Q, agent string) (int64, bool) {
 // HasBackgroundWork: a closed session runs nothing, whatever the cursor still says from before it closed.
 func (e *Env) hasBackgroundWork(q db.Q, agent string) bool {
 	row := stateOf(q, agent)
-	return must(db.Cursor(q, "bgwork:"+agent)) != 0 && !(row != nil && row.ClosedAt.Valid && row.ClosedAt.Int64 != 0)
+	return must(db.Cursor(q, "bgwork:"+agent)) != 0 && !row.Closed()
 }
 
 // BgOwesNothing: no request queued for it, none it asked and still waits on, no task it is doing.
@@ -192,7 +192,7 @@ type Forgotten struct {
 // delivered and told and still open, and nothing the agent asked that is still unanswered. Idle time counts from the later of its last
 // activity and the delivery. nil when it is not that.
 func (e *Env) forgottenResolve(q db.Q, agent string, row *db.AgentState, now int64) *Forgotten {
-	if row == nil || (row.State != states.Idle && row.State != states.Queued) || (row.ClosedAt.Valid && row.ClosedAt.Int64 != 0) || !e.openSession(agent, row) {
+	if row == nil || (row.State != states.Idle && row.State != states.Queued) || row.Closed() || !e.openSession(agent, row) {
 		return nil
 	}
 	if e.hasBackgroundWork(q, agent) && !e.bgStale(q, agent, now) {

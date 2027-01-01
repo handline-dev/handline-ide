@@ -12,12 +12,12 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/scheduler/tick"
 
 	"github.com/handline/handline/go/agentctl/holder"
 	"github.com/handline/handline/go/agentctl/peerinbox"
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/internal/prompts"
@@ -353,13 +353,13 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 	}
 	set("IDLE", "", "")
 	// The healer at its last rung stops the agent as "stuck"; a start or a turn ends the stop.
-	if _, _, err := db.Stop(d, "worker", db.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: "its turn is hung"}); err != nil {
+	if _, _, err := sessionstate.Failed(d, "worker", sessionstate.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: "its turn is hung"}); err != nil {
 		t.Fatal(err)
 	}
 	if n := needs("worker"); n == nil || n.Kind != "stuck" || n.Since == 0 || n.Title != "Stopped answering" || strings.HasPrefix(n.Text, "stuck") || n.Detail != "its turn is hung" {
 		t.Fatalf("stuck past every step: %+v", n)
 	}
-	if _, err := db.Started(d, "worker"); err != nil {
+	if _, err := sessionstate.Started(d, "worker"); err != nil {
 		t.Fatal(err)
 	}
 	if needs("worker") != nil {

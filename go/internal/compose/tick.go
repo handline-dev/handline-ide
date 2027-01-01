@@ -100,7 +100,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		cfg.Log("  %s: restarting it on the new login: %s", agent, said)
 		// Closed and not started again: the restart is owed, and the wake that pays it needs an agent that is not stalled.
 		row, err := db.GetAgentState(m.Q, agent)
-		return err == nil && row != nil && row.ClosedAt.Valid && row.ClosedAt.Int64 != 0, said
+		return err == nil && row.Closed(), said
 	}
 	reconciler := &lifecycle.Reconciler{Q: q, Log: logLine, Ports: lifecycle.ReconcilerPorts{
 		Agents:     agents,

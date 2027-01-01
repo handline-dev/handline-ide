@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
@@ -16,7 +17,7 @@ const clock = int64(1_800_000_000)
 
 func setAgent(t *testing.T, q db.Q, agent, state, account string) {
 	t.Helper()
-	if err := db.SetAgentState(q, agent, state, 0, ""); err != nil {
+	if err := sessiontest.Set(q, agent, state, 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	if account != "" {
@@ -60,7 +61,7 @@ func TestActiveCountsRunningMovedAndReservedAgentsPerAccount(t *testing.T) {
 	event(t, q, clock-100, "dropped", "wake_reserved", "c")
 	event(t, q, clock-90, "dropped", "wake_dropped", "") // the wake gave up: the reservation is let go
 	setAgent(t, q, "closed", "RUNNING", "a")
-	db.SetClosed(q, "closed", "s")
+	sessiontest.Close(q, "closed", "s")
 	by, err := e.ActiveByAccount(q)
 	if err != nil {
 		t.Fatal(err)
@@ -244,7 +245,7 @@ func TestAClosedRunningAgentHoldingAReservationCountsOnTheReservedAccountOnly(t 
 	q := openDB(t)
 	e := testEnv(t.TempDir(), clock)
 	setAgent(t, q, "gone", "RUNNING", "a")
-	db.SetClosed(q, "gone", "s")
+	sessiontest.Close(q, "gone", "s")
 	event(t, q, clock-100, "gone", "wake_reserved", "c")
 	by, err := e.ActiveByAccount(q)
 	if err != nil {

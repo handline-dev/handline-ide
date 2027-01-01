@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/scheduler/staymove"
@@ -288,7 +289,7 @@ func TestAForcedMoveIsRefusedForAnAccountThatCannotTakeItAndNothingIsEnded(t *te
 	if ok, said, _ := g.v.ForceMove("a", "beta", "", "human"); ok || said != "beta has no free slot - not moving a there" {
 		t.Fatalf("%v %q", ok, said)
 	}
-	db.SetAgentState(g.m.Q, "a", states.Stalled, 0, "x")
+	_ = sessiontest.Set(g.m.Q, "a", states.Stalled, 0, "x")
 	g.l.roomOn = ""
 	if ok, said, _ := g.v.ForceMove("a", "beta", "", "human"); ok || said != "a is STALLED" {
 		t.Fatalf("%v %q", ok, said)
@@ -317,7 +318,7 @@ func TestAForcedMoveEndsTheSessionStartsItOnTheOtherAccountAndRecordsWhoDidIt(t 
 func TestAForcedMoveOfAClosedAgentIsOwedToItsNextWake(t *testing.T) {
 	g := newTermMoveRig(t)
 	g.account(t, "beta", true)
-	db.SetClosed(g.m.Q, "a", "sess-1")
+	sessiontest.Close(g.m.Q, "a", "sess-1")
 	g.run.status = ""
 	ok, said, err := g.v.ForceMove("a", "beta", "", "human")
 	if !ok || err != nil || said != "a is closed: its next wake starts it on beta (moved by human)" {

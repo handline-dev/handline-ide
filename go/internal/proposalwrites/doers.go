@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/internal/prefs"
@@ -314,7 +315,7 @@ func (e *Env) removeAgent(p step, name, label string) (dest, refused string, err
 		return "", "", err
 	}
 	// The scheduling row goes with it. Its requests and events stay - they are the record of work that was done.
-	if err := db.DeleteAgentState(tx, name); err != nil {
+	if err := sessionstate.Removed(tx, name); err != nil {
 		return "", "", err
 	}
 	if _, err := tx.Exec("DELETE FROM account_switch WHERE agent = ?", name); err != nil {

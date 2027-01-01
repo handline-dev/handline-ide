@@ -1,29 +1,13 @@
 package db
 
-// DeleteAgentState drops agent's agent_state row.
-func DeleteAgentState(q Q, agent string) error {
-	_, err := q.Exec("DELETE FROM agent_state WHERE agent = ?", agent)
-	return err
-}
-
 // SetNode records the machine agent's session is placed on, giving agent an IDLE row when it has none.
 func SetNode(q Q, agent, node string) error {
-	_, err := q.Exec(`INSERT INTO agent_state(agent, state, updated, node) VALUES(?, 'IDLE', strftime('%s', 'now'), ?)
-		ON CONFLICT(agent) DO UPDATE SET node = excluded.node`, agent, node)
-	return err
+	return setRowColumns(q, agent, "UPDATE agent_state SET node = ? WHERE agent = ?", node, agent)
 }
 
-// SetTerminalHandle moves agent's recorded terminal to handle ("" writes NULL: none); an agent with no row stays without one.
-func SetTerminalHandle(q Q, agent, handle string) error {
-	_, err := q.Exec("UPDATE agent_state SET terminal = NULLIF(?, '') WHERE agent = ?", handle, agent)
-	return err
-}
-
-// SetDesk records the worktree agent works in and its branch ("" writes NULL), stamped at for a new row.
-func SetDesk(q Q, agent, worktree, branch string, at int64) error {
-	_, err := q.Exec("INSERT INTO agent_state(agent, state, updated, worktree, branch) VALUES(?,?,?,?,?) "+
-		"ON CONFLICT(agent) DO UPDATE SET worktree = excluded.worktree, branch = excluded.branch", agent, "IDLE", at, worktree, nullStr(branch))
-	return err
+// SetDesk records the worktree agent works in and its branch ("" writes NULL).
+func SetDesk(q Q, agent, worktree, branch string) error {
+	return setRowColumns(q, agent, "UPDATE agent_state SET worktree = ?, branch = ? WHERE agent = ?", worktree, NullStr(branch), agent)
 }
 
 // SetBranchIfNone records the branch agent's worktree is on, for an agent with none recorded.
@@ -32,8 +16,8 @@ func SetBranchIfNone(q Q, agent, branch string) error {
 	return err
 }
 
-// ClearAccountOfAgents takes account off every agent on it, with the resume id kept under that account's folder.
+// ClearAccountOfAgents takes account off every agent on it.
 func ClearAccountOfAgents(q Q, account string) error {
-	_, err := q.Exec("UPDATE agent_state SET account = NULL, account_source = NULL, resume_session = NULL WHERE account = ?", account)
+	_, err := q.Exec("UPDATE agent_state SET account = NULL, account_source = NULL WHERE account = ?", account)
 	return err
 }

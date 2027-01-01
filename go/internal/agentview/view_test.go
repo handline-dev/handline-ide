@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/kit/hold"
@@ -125,7 +126,7 @@ func (w *Wall) reason() hold.Reason {
 
 func (r *rig) state(t *testing.T, agent, state, detail string) {
 	t.Helper()
-	if err := db.SetAgentState(r.env.Q, agent, state, 0, detail); err != nil {
+	if err := sessiontest.Set(r.env.Q, agent, state, 0, detail); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -133,7 +134,7 @@ func (r *rig) state(t *testing.T, agent, state, detail string) {
 // moving is the row the move machinery writes while it waits: queued, its park reason moving.
 func (r *rig) moving(t *testing.T, agent string) {
 	t.Helper()
-	if err := db.SetParked(r.env.Q, agent, states.Queued, 0, string(verdict.ParkMoving), states.MovingMark+" a -> b"); err != nil {
+	if err := sessiontest.Park(r.env.Q, agent, states.Queued, 0, string(verdict.ParkMoving), states.MovingMark+" a -> b"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -500,7 +501,7 @@ func TestAHandoffShowsFromTheNoteWaitThroughTheLaunchUntilTheNewSessionBegins(t 
 	if _, err := db.AddRequest(r.env.Q, db.NewRequest{Requester: "x", Target: "a", Body: "x", Kind: "say"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetAgentState(r.env.Q, "a", states.Parked, 5000, ""); err != nil {
+	if err := sessiontest.Set(r.env.Q, "a", states.Parked, 5000, ""); err != nil {
 		t.Fatal(err)
 	}
 	r.env.RefreshOne("a")
@@ -612,7 +613,7 @@ func TestANoteWaitWhoseSessionWasClosedShowsNoHandoff(t *testing.T) {
 	if h, _ := r.stored(t, "a")["handoff"].(map[string]any); h["phase"] != "writing" {
 		t.Fatalf("open: %v", h)
 	}
-	if err := db.SetClosed(r.env.Q, "a", "sess-1"); err != nil {
+	if err := sessiontest.Close(r.env.Q, "a", "sess-1"); err != nil {
 		t.Fatal(err)
 	}
 	r.env.RefreshOne("a")
@@ -648,7 +649,7 @@ func TestAnAgentClosedSoonAfterItsMoveShowsNoHandoff(t *testing.T) {
 	}
 	_, err = r.env.Q.Exec("UPDATE handoff SET updated = 4980 WHERE id = 'h1'")
 	must(err)
-	must(db.SetClosed(r.env.Q, "a", "s1"))
+	must(sessiontest.Close(r.env.Q, "a", "s1"))
 	if h, _ := start(4940).(map[string]any); h["phase"] != "starting" {
 		t.Fatalf("only the session before the move has started: %v", h)
 	}
@@ -938,7 +939,7 @@ func TestTheViewCarriesTheAccountSwitchWhileItIsLive(t *testing.T) {
 	if s := r.stored(t, "a")["account_switch"].(map[string]any); s["phase"] != "saving" || s["waits"] != "background: shell: vite dev" {
 		t.Fatalf("%v", s)
 	}
-	db.SetParked(r.env.Q, "a", states.Parked, 9000, string(verdict.ParkWall), "usage")
+	_ = sessiontest.Park(r.env.Q, "a", states.Parked, 9000, string(verdict.ParkWall), "usage")
 	db.SetSwitch(r.env.Q, db.AccountSwitch{Agent: "a", Cause: "usage", From: "alpha", Phase: db.SwitchWaiting, Since: 4990})
 	r.env.LimitWait = func(string, *db.AgentState) *LimitWait {
 		return &LimitWait{Account: "alpha", Cause: "usage", Since: 4990, Until: 9000}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -73,7 +74,7 @@ func TestNextIsTheFirstTimeAfterTheRunnersCursorAndTheFiresAreItsMessagesNewestF
 func TestAScheduleDueWhileTheAgentIsMidTurnIsDueAtTheTimeItCameUp(t *testing.T) {
 	g := newRig(t)
 	g.sweep(t0)
-	db.SetAgentState(g.q, "bob", states.Running, 0, "working")
+	_ = sessiontest.Set(g.q, "bob", states.Running, 0, "working")
 	g.sweep(t0 + 180)
 	row := g.listed(t0 + 200)[0]
 	if row.Next != t0+60 || !row.Due {

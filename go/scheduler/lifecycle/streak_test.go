@@ -1,6 +1,8 @@
 package lifecycle
 
 import (
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states/statestest"
 	"strings"
 	"testing"
@@ -23,7 +25,7 @@ const (
 func TestAHandoffFailingWithItsSessionUpStallsAtThree(t *testing.T) {
 	alive := map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true, SessionPID: ptr(7)}}
 	r, _ := newRec(t, alive)
-	ok(t, db.SetTerminal(r.Q, "a", "t1", "/wt"))
+	ok(t, sessionstate.Terminal(r.Q, "a", "t1", "/wt"))
 	for i := 1; i <= verdict.MaxTries; i++ {
 		if _, err := r.Q.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, deadline, state, updated) VALUES(?,'a','context','requested',4000,'in_flight',1)", i); err != nil {
 			t.Fatal(err)
@@ -32,7 +34,7 @@ func TestAHandoffFailingWithItsSessionUpStallsAtThree(t *testing.T) {
 			t.Fatal(err)
 		}
 		if i < verdict.MaxTries {
-			ok(t, db.SetAgentState(r.Q, "a", states.Idle, 0, "")) // the retry is due
+			ok(t, sessiontest.Set(r.Q, "a", states.Idle, 0, "")) // the retry is due
 			var acts []string
 			if err := r.Sweep(&acts); err != nil {
 				t.Fatal(err)
@@ -47,9 +49,9 @@ func TestAHandoffFailingWithItsSessionUpStallsAtThree(t *testing.T) {
 // A launch that always fails after the move's handoff record was taken whole stalls at the threshold: the record is the daemon's own step.
 func TestALaunchThatAlwaysFailsAfterAGoodRecordStallsAtThree(t *testing.T) {
 	m, _, _ := newManager(t)
-	ok(t, db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	ok(t, sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 	for range verdict.MaxTries {
-		ok(t, db.SetClosed(m.Q, "a", "sess-1"))
+		ok(t, sessiontest.Close(m.Q, "a", "sess-1"))
 		if _, moved := m.moveElsewhere("a", "sess-1", "beta", "a wall"); !moved {
 			t.Fatal("the record was not taken")
 		}
@@ -65,11 +67,11 @@ func TestAGoodWakeBetweenFailedOnesStillStallsAtThree(t *testing.T) {
 	m, d, tm := newManager(t)
 	d.waitingMsg = "Here is your request."
 	d.tookPrompt = true
-	ok(t, db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	ok(t, sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 	m.wakeFailed("a", "", "no session came up", tookNoRecord, notForeign)
 	m.wakeFailed("a", "", "no session came up", tookNoRecord, notForeign)
 	tm.launchOK = true
-	ok(t, db.SetClosed(m.Q, "a", "sess-1"))
+	ok(t, sessiontest.Close(m.Q, "a", "sess-1"))
 	if ok, said, err := m.WakeAgent("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
@@ -98,7 +100,7 @@ func TestAHandoffTimingOutLeavesAStallAlreadyRaised(t *testing.T) {
 // accounts again. A failure with no refusal is still a wake stop.
 func TestAWakeRefusedForWantOfAnAccountWaitsAndStallsNothing(t *testing.T) {
 	m, _, _ := newManager(t)
-	ok(t, db.SetClosed(m.Q, "a", "sess-1"))
+	ok(t, sessiontest.Close(m.Q, "a", "sess-1"))
 	if _, err := db.AddEvent(m.Q, "a", LaunchRefusedKind, db.KV{K: "why", V: "no account can take one more agent"}, db.KV{K: "no_account", V: true}); err != nil {
 		t.Fatal(err)
 	}

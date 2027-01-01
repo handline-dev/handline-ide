@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -23,7 +24,7 @@ func TestTellUndeliveredTypesWhatReachedAnAgentWhileItHadNoSession(t *testing.T)
 		}
 	}
 	// a closed agent is left to the wake
-	db.SetClosed(r.DB, r.k(("bob")), "")
+	sessiontest.Close(r.DB, r.k(("bob")), "")
 	r.term.typed = nil
 	r.ask(r.k("alice"), r.k(("bob")), "another", "ask")
 	r.must(r.TellUndelivered(r.DB, r.k(("bob"))))

@@ -9,6 +9,8 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/states/statestest"
 	"github.com/handline/handline/go/kit/actor"
@@ -21,7 +23,7 @@ func TestCloseFreshEndsTheSessionAndForgetsTheOneItWouldResume(t *testing.T) {
 		t.Fatalf("%v %q", ok, said)
 	}
 	sessionUp(m, tm)
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
 	ok, said, err := m.CloseFresh("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{})
 	if err != nil || !ok || !strings.Contains(said, "its next wake starts a new session") {
 		t.Fatalf("%v %q %v", ok, said, err)
@@ -34,8 +36,8 @@ func TestCloseFreshEndsTheSessionAndForgetsTheOneItWouldResume(t *testing.T) {
 		t.Fatal("no fresh_close event")
 	}
 	// Already closed: the mark stays, only the id goes, and the record is taken for the new start.
-	db.SetAgentState(m.Q, "b", states.Idle, 0, "")
-	db.SetClosed(m.Q, "b", "sess-2")
+	_ = sessiontest.Set(m.Q, "b", states.Idle, 0, "")
+	sessiontest.Close(m.Q, "b", "sess-2")
 	if ok, _, err := m.CloseFresh("b", SessionStatus{}, CloseOpts{}); err != nil || !ok {
 		t.Fatalf("%v %v", ok, err)
 	}
@@ -47,7 +49,7 @@ func TestCloseFreshEndsTheSessionAndForgetsTheOneItWouldResume(t *testing.T) {
 func TestACloseNeedsALiveSessionAndEndsItsTerminalWithIt(t *testing.T) {
 	m, _, tm := newManager(t)
 	run := sessionUp(m, tm)
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
 	run.status = ""
 	if ok, why, err := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{}); err != nil || ok || !strings.Contains(why, "no session process") || tm.closedPane {
 		t.Fatalf("%v %q %v", ok, why, err)
@@ -86,7 +88,7 @@ func TestACloseIsHeldByATurnADialogOrBackgroundWork(t *testing.T) {
 		m, _, tm := newManager(t)
 		sessionUp(m, tm).status = c.status
 		tm.busy, tm.dialog, tm.bgWork = c.busy, c.dialog, c.bg
-		check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+		check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 		ok, said, cause, err := m.CloseAgentCause("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{Person: c.person})
 		if err != nil || ok != (c.why == "") || !strings.Contains(said, c.why) || cause != c.cause || tm.closedPane != ok {
 			t.Errorf("%s: %v %q %d %v, terminal closed %v", name, ok, said, cause, err, tm.closedPane)
@@ -101,7 +103,7 @@ func TestASessionOnARunnerEndsWithTheTerminalTheRunnerCloses(t *testing.T) {
 		run := sessionUp(m, tm)
 		run.pid, run.status = 0, "unknown"
 		m.Term.(*paneTerm).refuse = kept
-		check(db.SetTerminal(m.Q, "a", "box:%3", "/wt"))
+		check(sessionstate.Terminal(m.Q, "a", "box:%3", "/wt"))
 		ok, said, err := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{})
 		row, _ := db.GetAgentState(m.Q, "a")
 		if err != nil || ok == kept || row.Closed() == kept || (row.Terminal.String == "") == kept {
@@ -116,7 +118,7 @@ func TestACloseThatOutlivesItsTerminalIsRecordedWithItsConversationOnceItEnds(t 
 	m.Agents = fakeAgents{repo: "/repo"}
 	run := sessionUp(m, tm)
 	run.survives = true
-	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 	ok, why, _ := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{})
 	if ok || !strings.Contains(why, "its terminal was closed but the session is still running (pid 4242)") {
 		t.Fatalf("%v %q", ok, why)
@@ -160,7 +162,7 @@ func restartOutlives(t *testing.T, name string, stopped, hung, fresh bool, resum
 	m.Handoff = keptHandoff{}
 	run := sessionUp(m, tm)
 	run.survives = true
-	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 	st := SessionStatus{SessionID: "sess-1"}
 	check(statestest.Stalled(m.Q, "a", "", "stuck", nil))
 	if stopped {
@@ -207,7 +209,7 @@ func TestNothingStartsAnAgentWhoseSessionIsStillEnding(t *testing.T) {
 	m.Agents = fakeAgents{repo: "/repo"}
 	run := sessionUp(m, tm)
 	run.survives = true
-	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 	waited := 0
 	m.Sleep = func(time.Duration) {
 		if waited++; waited > 1 {
@@ -252,11 +254,11 @@ func TestAWakeWaitsForASessionTheSweepTookForClosed(t *testing.T) {
 	sp.ok = true
 	run := sessionUp(m, tm)
 	run.survives = true
-	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 	if ok, _, _ := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{}); ok {
 		t.Fatal("closed while it runs")
 	}
-	check(db.SetClosed(m.Q, "a", "sess-1"))
+	check(sessiontest.Close(m.Q, "a", "sess-1"))
 	if ok, said, _ := m.WakeAgent("a", WakeOpts{Force: true}); ok || said != StillEndingWhy || m.SettleOrphanedClose("a") || len(sp.startedIn) != 0 {
 		t.Fatalf("%v %q, started %v", ok, said, sp.startedIn)
 	}
@@ -280,7 +282,7 @@ func TestAWakeWaitsForASessionTheSweepTookForClosed(t *testing.T) {
 func TestACloseThatNeverReachedTheTerminalIsForgotten(t *testing.T) {
 	m, _, tm := newManager(t)
 	run := sessionUp(m, tm)
-	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 	check(db.SetCursor(m.Q, orphanKey("a"), int64(run.pid)))
 	if m.SettleOrphanedClose("a") {
 		t.Fatal("recorded closed while it runs")
@@ -296,7 +298,7 @@ func TestACloseThatNeverReachedTheTerminalIsForgotten(t *testing.T) {
 func TestARestartLeavesASessionItsMachineCouldNotStartAgain(t *testing.T) {
 	m, _, tm := newManager(t)
 	sessionUp(m, tm)
-	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 	m.CannotStart = func(string) hold.Reason { return macDown }
 	st := SessionStatus{SessionID: "sess-1"}
 	ok, said, err := m.RestartAgent("a", st, RestartOpts{By: "boss", Person: true})
@@ -330,7 +332,7 @@ func TestAColdSessionIsClosedBeforeWorkOnlyWhenItsWakeWouldStartFresh(t *testing
 		if c.toolMoved {
 			m.ToolMoved = func(string) (string, string) { return "claude", "codex" }
 		}
-		check(db.SetTerminal(m.Q, "a", "t1", "/wt")) // nothing on record of when it last answered: its cache is cold
+		check(sessionstate.Terminal(m.Q, "a", "t1", "/wt")) // nothing on record of when it last answered: its cache is cold
 		row, _ := db.GetAgentState(m.Q, "a")
 		tried, closed, err := m.ColdBeforeTyping("a", row, m.now(), SessionStatus{SessionID: "sess-1"})
 		if err != nil || tried != c.want || closed != c.want || tm.closedPane != c.want {
@@ -359,9 +361,9 @@ func TestACacheIsExpiredWhenNothingHasHappenedForTheWarmWindow(t *testing.T) {
 
 func TestWhatIsOwedAClosedAgentWakesIt(t *testing.T) {
 	m, _, _ := newManager(t)
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetClosed(m.Q, "a", "sess-1")
-	db.SetAgentState(m.Q, "a", states.Idle, 0, "")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+	sessiontest.Close(m.Q, "a", "sess-1")
+	_ = sessiontest.Set(m.Q, "a", states.Idle, 0, "")
 	row, _ := db.GetAgentState(m.Q, "a")
 	if kind, _, err := m.StartOrWakeNeeded("a", row); err != nil || kind != "" {
 		t.Fatalf("nothing owed: %q %v", kind, err)
@@ -410,8 +412,8 @@ func TestRestartClosedAgentEndsStillDrawnTerminal(t *testing.T) {
 	d.drawn, d.waitingMsg, d.tookPrompt = true, "Restarted.", true
 	sp := m.Spawn.(*fakeSpawn)
 	sp.ok = true
-	check(db.SetTerminal(m.Q, "a", "box:%3", "/wt"))
-	check(db.SetClosed(m.Q, "a", "sess-1"))
+	check(sessionstate.Terminal(m.Q, "a", "box:%3", "/wt"))
+	check(sessiontest.Close(m.Q, "a", "sess-1"))
 	ok, said, err := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{By: "boss"})
 	if err != nil || !ok || !tm.closedPane || len(sp.startedIn) != 1 || len(tm.relaunched) != 0 {
 		t.Fatalf("restart: %v %q %v; closed %v, started %v, typed %v", ok, said, err, tm.closedPane, sp.startedIn, tm.relaunched)
@@ -423,8 +425,8 @@ func TestRestartClosedLocalSessionWaitsWhenItOutlivesTerminal(t *testing.T) {
 	d.drawn = true
 	run := sessionUp(m, tm)
 	run.survives = true
-	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
-	check(db.SetClosed(m.Q, "a", "sess-1"))
+	check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
+	check(sessiontest.Close(m.Q, "a", "sess-1"))
 	ok, said, err := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{By: "boss"})
 	if err != nil || ok || !strings.Contains(said, "session is still running") || !m.stillEnding("a") {
 		t.Fatalf("restart: %v %q %v", ok, said, err)
@@ -438,7 +440,7 @@ func TestRestartAgentRefusesAWorkingAgentAndRestartsAnIdleOneInANewTerminal(t *t
 	if ok, said, _ := m.RestartAgent("ghost", SessionStatus{}, RestartOpts{}); ok || said != "it has never been started" {
 		t.Fatalf("%v %q", ok, said)
 	}
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
 	run := sessionUp(m, tm)
 	run.status = "busy"
 	sp := m.Spawn.(*fakeSpawn)
@@ -447,11 +449,11 @@ func TestRestartAgentRefusesAWorkingAgentAndRestartsAnIdleOneInANewTerminal(t *t
 		t.Fatalf("%v %q", ok, said)
 	}
 	run.bgIdle = true // past its turn, its subagents running on
-	db.SetAgentState(m.Q, "a", states.Handoff, 0, "")
+	_ = sessiontest.Set(m.Q, "a", states.Handoff, 0, "")
 	if ok, said, _ := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{Force: true}); ok || said != "it is mid-handoff" {
 		t.Fatalf("%v %q", ok, said)
 	}
-	db.SetAgentState(m.Q, "a", states.Idle, 0, "")
+	_ = sessiontest.Set(m.Q, "a", states.Idle, 0, "")
 	db.AddEvent(m.Q, "a", "Stop")
 	tm.bgWork = "2 background tasks"
 	if ok, said, _ := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{By: "boss", Person: true}); ok || !strings.Contains(said, "background work") {
@@ -480,12 +482,12 @@ func TestCompactWritesTheAskForAnOpenAgentMidTurnAndRestartsAClosedOneFresh(t *t
 	if ok, said, _ := m.Compact("ghost", SessionStatus{}, ""); ok || said != "it has never been started" {
 		t.Fatalf("%v %q", ok, said)
 	}
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetAgentState(m.Q, "a", states.Handoff, 0, "")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+	_ = sessiontest.Set(m.Q, "a", states.Handoff, 0, "")
 	if ok, said, _ := m.Compact("a", SessionStatus{SessionID: "sess-1"}, "boss"); ok || said != "it is mid-handoff" {
 		t.Fatalf("%v %q", ok, said)
 	}
-	db.SetAgentState(m.Q, "a", states.Running, 0, "")
+	_ = sessiontest.Set(m.Q, "a", states.Running, 0, "")
 	if ok, said, err := m.Compact("a", SessionStatus{SessionID: "sess-1"}, "boss"); err != nil || !ok || !strings.Contains(said, "once its turn ends") {
 		t.Fatalf("mid-turn is waited for, not refused: %v %q %v", ok, said, err)
 	}
@@ -495,8 +497,8 @@ func TestCompactWritesTheAskForAnOpenAgentMidTurnAndRestartsAClosedOneFresh(t *t
 	if len(tm.relaunched) != 0 {
 		t.Fatalf("an open session is not restarted by the call: %v", tm.relaunched)
 	}
-	db.SetTerminal(m.Q, "c", "t2", "/wt")
-	db.SetClosed(m.Q, "c", "sess-9")
+	_ = sessionstate.Terminal(m.Q, "c", "t2", "/wt")
+	sessiontest.Close(m.Q, "c", "sess-9")
 	if ok, said, err := m.Compact("c", SessionStatus{}, ""); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
@@ -507,8 +509,8 @@ func TestCompactWritesTheAskForAnOpenAgentMidTurnAndRestartsAClosedOneFresh(t *t
 		t.Fatalf("restarted fresh: %v %v", ok, p)
 	}
 	m.Handoff = fakeHandoff{full: true}
-	ok(t, db.SetTerminal(m.Q, "full", "t3", "/wt"))
-	ok(t, db.SetClosed(m.Q, "full", "sess-10"))
+	ok(t, sessionstate.Terminal(m.Q, "full", "t3", "/wt"))
+	ok(t, sessiontest.Close(m.Q, "full", "sess-10"))
 	if ok, said, err := m.Compact("full", SessionStatus{}, ""); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
@@ -516,8 +518,8 @@ func TestCompactWritesTheAskForAnOpenAgentMidTurnAndRestartsAClosedOneFresh(t *t
 		t.Fatalf("a full context asked to compact is still full: %v", p)
 	}
 	m.Handoff = fakeHandoff{}
-	ok(t, db.SetTerminal(m.Q, "parked", "t4", "/wt"))
-	ok(t, db.SetClosed(m.Q, "parked", ""))
+	ok(t, sessionstate.Terminal(m.Q, "parked", "t4", "/wt"))
+	ok(t, sessiontest.Close(m.Q, "parked", ""))
 	_, err := db.AddEvent(m.Q, "parked", "park", db.KV{K: "kind", V: "context"})
 	ok(t, err)
 	if ok, said, err := m.Compact("parked", SessionStatus{}, ""); err != nil || !ok {
@@ -532,8 +534,8 @@ func TestAWakeNobodyGaveACauseSaysWhatEndedTheLastSession(t *testing.T) {
 	m, _, _ := newManager(t)
 	cause := func(agent string, events ...db.KV) string {
 		t.Helper()
-		db.SetTerminal(m.Q, agent, "", "/wt")
-		db.SetClosed(m.Q, agent, "")
+		_ = sessionstate.Terminal(m.Q, agent, "", "/wt")
+		sessiontest.Close(m.Q, agent, "")
 		for _, e := range events {
 			if _, err := db.AddEvent(m.Q, agent, e.K, db.KV{K: "kind", V: e.V}); err != nil {
 				t.Fatal(err)
@@ -570,9 +572,9 @@ func TestAWakeNobodyGaveACauseSaysWhatEndedTheLastSession(t *testing.T) {
 
 func TestATaskTheHolderRuleHoldsWakesNobody(t *testing.T) {
 	m, _, _ := newManager(t)
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetClosed(m.Q, "a", "sess-1")
-	db.SetAgentState(m.Q, "a", states.Idle, 0, "")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+	sessiontest.Close(m.Q, "a", "sess-1")
+	_ = sessiontest.Set(m.Q, "a", states.Idle, 0, "")
 	held, _ := db.NewTask(m.Q, "held", "a", "boss", 0, 2, "", 0, "")
 	other, _ := db.NewTask(m.Q, "other", "a", "boss", 0, 2, "", 0, "")
 	if err := db.SetCurrentTask(m.Q, "a", held, true); err != nil {
@@ -643,9 +645,9 @@ func TestWorkRankUsesTheTaskBeingRetriedBeforeQueuedWork(t *testing.T) {
 
 func TestAHolderWithItsTaskLandedIsWokenForTheTasksBehindIt(t *testing.T) {
 	m, _, _ := newManager(t)
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetClosed(m.Q, "a", "sess-1")
-	db.SetAgentState(m.Q, "a", states.Idle, 0, "")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+	sessiontest.Close(m.Q, "a", "sess-1")
+	_ = sessiontest.Set(m.Q, "a", states.Idle, 0, "")
 	held, _ := db.NewTask(m.Q, "held", "a", "boss", 0, 2, "", 0, "")
 	other, _ := db.NewTask(m.Q, "other", "a", "boss", 0, 2, "", 0, "")
 	// held was delivered and landed and is unfinished; other's delivery is queued behind it
@@ -670,8 +672,8 @@ func TestRestartHungEndsABusyTurnWithoutWaitingAndWakesItInANewTerminal(t *testi
 	m, d, tm := newManager(t)
 	tm.launchOK = true
 	d.waitingMsg, d.tookPrompt = "Restarted.", true
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetAgentState(m.Q, "a", states.Running, 0, "")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+	_ = sessiontest.Set(m.Q, "a", states.Running, 0, "")
 	tm.busy = true // its screen stays mid-turn
 	run := sessionUp(m, tm)
 	run.status = "busy"
@@ -693,7 +695,7 @@ func TestRestartHungEndsABusyTurnWithoutWaitingAndWakesItInANewTerminal(t *testi
 	if row, _ := db.GetAgentState(m.Q, "a"); row.State == states.Running {
 		t.Fatalf("still RUNNING: %+v", row)
 	}
-	check(db.SetTerminal(m.Q, "a", "t2", "/wt"))
+	check(sessionstate.Terminal(m.Q, "a", "t2", "/wt"))
 	run.status, run.survives = "busy", true
 	const fresh = false
 	if ok, said, _ := m.RestartHung("a", SessionStatus{SessionID: "sess-1"}, fresh, "the daemon", "heal"); ok || len(sp.startedIn) != 1 {
@@ -703,13 +705,13 @@ func TestRestartHungEndsABusyTurnWithoutWaitingAndWakesItInANewTerminal(t *testi
 
 func TestLetGoClosesAClosedAgentsTerminalButLeavesAnOpenSessionAndForgetConversationDropsTheResume(t *testing.T) {
 	m, _, tm := newManager(t)
-	if err := db.SetTerminal(m.Q, "a", "t1", "/wt"); err != nil {
+	if err := sessionstate.Terminal(m.Q, "a", "t1", "/wt"); err != nil {
 		t.Fatal(err)
 	}
 	if ok, said, err := m.LetGo("a"); err != nil || ok || !strings.Contains(said, "still open") || tm.closedPane {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
-	if err := db.SetClosed(m.Q, "a", "sess-1"); err != nil {
+	if err := sessiontest.Close(m.Q, "a", "sess-1"); err != nil {
 		t.Fatal(err)
 	}
 	if ok, said, err := m.LetGo("a"); err != nil || !ok {
@@ -748,7 +750,7 @@ func TestCacheUntilIsWhenTheWakeStopsResuming(t *testing.T) {
 	sessionUp(m, tm)
 	now := m.now()
 	m.Handoff = clockHandoff{at: map[string]int64{"sess-1": now - 20*60, "": now - 30*60}}
-	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 	if ok, why, err := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, why, err)
 	}
@@ -758,17 +760,17 @@ func TestCacheUntilIsWhenTheWakeStopsResuming(t *testing.T) {
 	if m.cachePast("a", "sess-1", now+40*60-301) || !m.cachePast("a", "sess-1", now+40*60-300) {
 		t.Fatal("the wake and the view read one clock")
 	}
-	check(db.SetResume(m.Q, "a", ""))
+	check(sessiontest.Resume(m.Q, "a", ""))
 	if _, ok, err := m.CacheUntil("a"); err != nil || ok {
 		t.Fatalf("closed with nothing to resume: no cache to show, %v %v", ok, err)
 	}
 
-	check(db.SetTerminal(m.Q, "b", "t2", "/wt2"))
+	check(sessionstate.Terminal(m.Q, "b", "t2", "/wt2"))
 	if until, ok, err := m.CacheUntil("b"); err != nil || !ok || until != now+30*60-300 {
 		t.Fatalf("live, idle 30 min after an hour-cached turn: %d (now %d) %v %v", until, now, ok, err)
 	}
 
-	check(db.SetTerminal(m.Q, "c", "t3", "/wt3"))
+	check(sessionstate.Terminal(m.Q, "c", "t3", "/wt3"))
 	if _, err := m.Q.Exec("UPDATE agent_state SET resume_session = 'no-transcript' WHERE agent = 'c'"); err != nil {
 		t.Fatal(err)
 	}
@@ -787,8 +789,8 @@ func TestAWakeTakesASessionAlreadyDrawnInItsRunnerPane(t *testing.T) {
 	m, d, tm := newManager(t)
 	d.waitingMsg, d.drawn, tm.launchOK = "work", true, true
 	sp := m.Spawn.(*fakeSpawn)
-	check(db.SetTerminal(m.Q, "a", "node1:%3", "/wt"))
-	check(db.SetClosed(m.Q, "a", "sess-1"))
+	check(sessionstate.Terminal(m.Q, "a", "node1:%3", "/wt"))
+	check(sessiontest.Close(m.Q, "a", "sess-1"))
 	if ok, said, _ := m.WakeAgent("a", WakeOpts{Force: true}); !ok || len(sp.startedIn) != 0 || len(tm.relaunched) != 0 {
 		t.Fatalf("%v %q, started %v, typed %v", ok, said, sp.startedIn, tm.relaunched)
 	}
@@ -801,8 +803,8 @@ func TestAWakeTakesASessionAlreadyDrawnInItsRunnerPane(t *testing.T) {
 func TestAWakeOverASessionOnlyDrawnStallsAfterThree(t *testing.T) {
 	m, d, _ := newManager(t)
 	d.waitingMsg, d.drawn = "work", true
-	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
-	check(db.SetClosed(m.Q, "a", "sess-1"))
+	check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
+	check(sessiontest.Close(m.Q, "a", "sess-1"))
 	for range 3 {
 		if ok, said, _ := m.WakeAgent("a", WakeOpts{Force: true}); ok {
 			t.Fatalf("woke over a drawn session: %q", said)
@@ -816,10 +818,10 @@ func TestAWakeOverASessionOnlyDrawnStallsAfterThree(t *testing.T) {
 func TestLoginRecoveryResumesWorkAlreadyDeliveredOnce(t *testing.T) {
 	m, _, _ := newManager(t)
 	q := m.Q
-	if err := db.SetTerminal(q, "a", "t1", "/wt"); err != nil {
+	if err := sessionstate.Terminal(q, "a", "t1", "/wt"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetClosed(q, "a", "session"); err != nil {
+	if err := sessiontest.Close(q, "a", "session"); err != nil {
 		t.Fatal(err)
 	}
 	task := must(db.NewTask(q, "work", "a", "boss", 0, 2, "", 0, ""))
@@ -841,15 +843,15 @@ func TestLoginRecoveryResumesWorkAlreadyDeliveredOnce(t *testing.T) {
 		}
 	}
 	need("")
-	check(db.RetryNow(q, "a", "another account is ready"))
+	check(sessionstate.Retry(q, "a", "another account is ready"))
 	need("wake")
 	if !must(m.WaitingFor("a")) {
 		t.Fatal("the launch gate refused to resume an interrupted task")
 	}
-	check(db.SetTerminal(q, "a", "", ""))
+	check(sessionstate.Terminal(q, "a", "", ""))
 	need("start")
-	check(db.SetTerminal(q, "a", "t1", "/wt"))
-	must(db.Started(q, "a"))
+	check(sessionstate.Terminal(q, "a", "t1", "/wt"))
+	must(sessionstate.Started(q, "a"))
 	need("")
 	if must(m.WaitingFor("a")) {
 		t.Fatal("the recovered turn was counted twice")
@@ -858,7 +860,7 @@ func TestLoginRecoveryResumesWorkAlreadyDeliveredOnce(t *testing.T) {
 
 func TestTheCacheIsExpiredForTheNextSendOnlyWhenItWouldStartFreshBecauseOfIt(t *testing.T) {
 	m, _, _ := newManager(t)
-	for _, err := range []error{db.SetTerminal(m.Q, "a", "t1", "/wt"), db.SetClosed(m.Q, "a", "sess-1"), db.SetTerminal(m.Q, "open", "t2", "/wt")} {
+	for _, err := range []error{sessionstate.Terminal(m.Q, "a", "t1", "/wt"), sessiontest.Close(m.Q, "a", "sess-1"), sessionstate.Terminal(m.Q, "open", "t2", "/wt")} {
 		if err != nil {
 			t.Fatal(err)
 		}

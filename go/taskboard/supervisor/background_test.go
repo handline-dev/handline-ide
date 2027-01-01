@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/taskboard/handoff"
 )
@@ -36,7 +37,7 @@ func TestTrackBackgroundWorkFollowsTheFooterAndEndsTheSpell(t *testing.T) {
 	// a closed session runs nothing
 	r.term.background = "1 monitor"
 	r.TrackBackgroundWork(r.DB, r.k("bob"), row)
-	db.SetClosed(r.DB, r.k("bob"), "")
+	sessiontest.Close(r.DB, r.k("bob"), "")
 	row, _ = db.GetAgentState(r.DB, r.k("bob"))
 	r.TrackBackgroundWork(r.DB, r.k("bob"), row)
 	if r.hasBackgroundWork(r.DB, r.k("bob")) {
@@ -62,11 +63,11 @@ func TestBackgroundWorkGoesStaleBeforeThePromptCacheLapses(t *testing.T) {
 		t.Fatal("not stale with the cache about to lapse")
 	}
 	// A running turn is never forgotten work.
-	db.SetAgentState(r.DB, r.k("bob"), "RUNNING", 0, "")
+	_ = sessiontest.Set(r.DB, r.k("bob"), "RUNNING", 0, "")
 	if r.bgStale(r.DB, r.k("bob"), start+10) {
 		t.Fatal("a running turn is stale")
 	}
-	db.SetAgentState(r.DB, r.k("bob"), "IDLE", 0, "")
+	_ = sessiontest.Set(r.DB, r.k("bob"), "IDLE", 0, "")
 	// No TTL known: an hour from what the agent last showed beside the work.
 	r.sessions.cacheLeft = nil
 	edge := start + states.PromptCacheS - lead

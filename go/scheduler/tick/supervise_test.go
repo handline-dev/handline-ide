@@ -6,12 +6,14 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 )
 
 func setState(t *testing.T, tk *Tick, agent, state string, wakeAt int64) {
 	t.Helper()
-	if err := db.SetAgentState(tk.Q, agent, state, wakeAt, ""); err != nil {
+	if err := sessiontest.Set(tk.Q, agent, state, wakeAt, ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -63,7 +65,7 @@ func TestADeadlineNotYetDueDoesNotWake(t *testing.T) {
 func TestAClosedAgentWhoseDeadlineIsSpentWithNothingWaitingStaysClosed(t *testing.T) {
 	tk, w := newWorld(t)
 	setState(t, tk, "a", states.Parked, 9_000)
-	if err := db.SetClosed(tk.Q, "a", "s1"); err != nil {
+	if err := sessiontest.Close(tk.Q, "a", "s1"); err != nil {
 		t.Fatal(err)
 	}
 	w.alive["a"], w.waiting, w.resumable = false, false, true
@@ -80,7 +82,7 @@ func TestAClosedAgentWhoseDeadlineIsSpentWithNothingWaitingStaysClosed(t *testin
 func TestAClosedAgentWhoseWakeFailsStaysDueAndTheFailureIsNoted(t *testing.T) {
 	tk, w := newWorld(t)
 	setState(t, tk, "a", states.Parked, 9_000)
-	db.SetClosed(tk.Q, "a", "s1")
+	sessiontest.Close(tk.Q, "a", "s1")
 	w.alive["a"], w.waiting, w.resumable, w.wakeOK, w.wakeWhy = false, true, true, false, "no room"
 	supervise(tk, "a")
 	if !w.did(`failure "could not be woken - no room"`) || !w.logged("stays PARKED, still due") {
@@ -347,7 +349,7 @@ func TestAFiredTriggerHandsTheAgentOffAndDegradedOnesCountTowardsAStall(t *testi
 	w.status = Status{TrustedCtxUsed: &over}
 	w.performOK = false
 	w.onHandoff = func() { // the handoff counts its failure as a try of the stop, as the Mover does
-		if _, _, err := db.Stop(tk.Q, "a", db.Cause{Kind: verdict.StuckHandoff, What: "failures in a row", Why: "the last a handoff that degraded"}); err != nil {
+		if _, _, err := sessionstate.Failed(tk.Q, "a", sessionstate.Cause{Kind: verdict.StuckHandoff, What: "failures in a row", Why: "the last a handoff that degraded"}); err != nil {
 			t.Fatal(err)
 		}
 	}

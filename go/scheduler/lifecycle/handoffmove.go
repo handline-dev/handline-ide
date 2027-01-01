@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/timefmt"
@@ -149,7 +150,7 @@ func (v *Mover) recordHandoff(agent, hid string) bool {
 	}
 	why := "could not read " + strings.Join(missing, ", ")
 	check(db.AdvanceHandoff(m.Q, hid, "recorded", "degraded", clip300(why)))
-	m.stop(agent, db.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: why})
+	m.stop(agent, sessionstate.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: why})
 	v.log("  %s: handoff degraded (%s)", agent, why)
 	return false
 }
@@ -372,7 +373,7 @@ func (v *Mover) land(agent string, t HandoffTrigger, here, there, why, stopped s
 	m := v.M
 	m.noteSwitch(agent, t.Kind, here, there, db.SwitchStarting)
 	// HANDOFF protects the session that just ended; it comes off before the wake so the new session's own first turn can set RUNNING.
-	check(db.SetParked(m.Q, agent, states.Queued, 0, string(verdict.ParkMoving), fmt.Sprintf("%s %s -> %s", states.MovingMark, m.name(here), m.name(there))))
+	check(sessionstate.MoveStarted(m.Q, agent, fmt.Sprintf("%s %s -> %s", states.MovingMark, m.name(here), m.name(there))))
 	m.Agents.MeasureBegin(m.Q, agent, there)
 	lastWake, _ := must2(db.LastEventID(m.Q, agent, "wake"))
 	woke, wakeWhy := m.wakeAgent(agent, WakeOpts{MovedTo: there, Person: pastFit, Stopped: stopped})
@@ -382,10 +383,10 @@ func (v *Mover) land(agent string, t HandoffTrigger, here, there, why, stopped s
 		return false, wakeWhy
 	}
 	check(db.SetAccount(m.Q, agent, there, ""))
-	hookRunning := !must(db.SetStateUnlessRunning(m.Q, agent, states.Queued, fmt.Sprintf("moved %s -> %s (%s)", m.name(here), m.name(there), t.Kind)))
+	hookRunning := !must(sessionstate.Moved(m.Q, agent, fmt.Sprintf("moved %s -> %s (%s)", m.name(here), m.name(there), t.Kind)))
 	if hookRunning {
 		if fresh := must(db.GetAgentState(m.Q, agent)); fresh != nil && fresh.Closed() {
-			check(db.ClearClosed(m.Q, agent))
+			check(sessionstate.Up(m.Q, agent))
 		}
 		if !woke {
 			check(db.ClearHandoff(m.Q, agent))
@@ -562,7 +563,7 @@ func (v *Mover) perform(agent string, t HandoffTrigger, dest string) bool {
 	acct := m.Agents.CurrentAccount(m.Q, agent)
 	st := m.Status.ReadForAgent(agent, acct)
 	check(db.StartHandoff(m.Q, hid, agent, st.SessionID, t.Kind, m.now()+states.HandoffDeadlineS))
-	check(db.SetAgentState(m.Q, agent, states.Handoff, 0, t.Reason))
+	check(sessionstate.HandoffStarted(m.Q, agent, t.Reason))
 	v.log("  %s: HANDOFF (%s) - %s", agent, t.Kind, t.Reason)
 
 	prior := must(db.GetHandoff(m.Q, agent))
@@ -592,14 +593,14 @@ func (v *Mover) perform(agent string, t HandoffTrigger, dest string) bool {
 		}
 		check(db.AdvanceHandoff(m.Q, hid, "released", "degraded", "forced move did not happen"))
 		check(db.ClearSwitch(m.Q, agent))
-		check(db.SetAgentState(m.Q, agent, states.Idle, 0, "forced move did not happen"))
+		check(sessionstate.HandoffEnded(m.Q, agent, "forced move did not happen"))
 		return false
 	}
 	cleared, why := v.reclaim(agent, t.Kind)
 	if !cleared && v.clearOwed(agent) != 0 {
 		// Background work holds the close off and the agent was told: a wait, not a failure.
 		released(why)
-		check(db.SetAgentState(m.Q, agent, states.Idle, 0, "clear owed: "+why))
+		check(sessionstate.HandoffEnded(m.Q, agent, "clear owed: "+why))
 		v.log("  %s: handoff recorded; %s", agent, why)
 		return ok
 	}
@@ -778,9 +779,9 @@ func (v *Mover) park(agent string, t HandoffTrigger, hid string, ok, cleared, re
 	if hid != "" {
 		check(db.AdvanceHandoff(m.Q, hid, "released", ifTrue(ok, "done")+ifTrue(!ok, "degraded"), ""))
 	}
-	check(db.SetParked(m.Q, agent, states.Parked, wake, string(reason), fmt.Sprintf("%s; wakes at %s", label, timefmt.Stamp(wake, timefmt.Clock))))
+	check(sessionstate.HandedOff(m.Q, agent, wake, reason, fmt.Sprintf("%s; wakes at %s", label, timefmt.Stamp(wake, timefmt.Clock))))
 	if failed { // after the park, so the stall it may raise is not written over
-		m.stop(agent, db.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: "the last a handoff that degraded"})
+		m.stop(agent, sessionstate.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: "the last a handoff that degraded"})
 	}
 	v.parkedSwitch(agent, t.Kind, acct, reason, wake)
 	var acctV, srcV any
@@ -827,7 +828,7 @@ func (v *Mover) ResumeHandoff(row db.HandoffRow) (err error) {
 	case verdict.ParkMoving:
 		label = states.MovingMark
 	}
-	check(db.SetParked(m.Q, agent, states.Parked, wake, string(reason), fmt.Sprintf("%s; wakes at %s", label, timefmt.Stamp(wake, timefmt.Clock))))
+	check(sessionstate.HandedOff(m.Q, agent, wake, reason, fmt.Sprintf("%s; wakes at %s", label, timefmt.Stamp(wake, timefmt.Clock))))
 	v.parkedSwitch(agent, kind, acct, reason, wake)
 	var acctV, srcV any
 	if have {

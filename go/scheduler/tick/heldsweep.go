@@ -174,7 +174,7 @@ func (b *Timebox) stoppedAt(t *Tick, row *db.AgentState, now int64) (at int64, c
 	if row == nil {
 		return 0, false
 	}
-	if row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 {
+	if row.Closed() {
 		return row.ClosedAt.Int64, true
 	}
 	if row.State != states.Idle || row.Updated == 0 || now-row.Updated < IdleHeldS || len(must(db.UndeliveredFor(t.Q, row.Agent))) > 0 {

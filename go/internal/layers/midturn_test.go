@@ -15,20 +15,21 @@ var runningReaders = map[string]struct {
 	lines int
 	why   string
 }{
-	"internal/hooks/apply.go":              {6, "records it"},
+	"internal/hooks/apply.go":              {4, "decides what its event says happened"},
 	"internal/compose/agentstate.go":       {1, "an input of the one answer, where the session cannot be read"},
 	"internal/agentview/view.go":           {2, "the row's own word, shown before the session is asked"},
 	"internal/compose/needsyou.go":         {1, "a wait the hooks recorded, read beside the row they wrote with it"},
 	"internal/heal/heal.go":                {1, "a row left RUNNING with nothing heard is the trouble it looks for"},
 	"internal/compose/heal.go":             {1, "the same row, restarted out of its turn"},
-	"scheduler/lifecycle/reconciler.go":    {5, "corrects a row left RUNNING by a session that is gone or silent"},
-	"scheduler/lifecycle/agentlocks.go":    {1, "clears it from a session just closed"},
+	"scheduler/lifecycle/reconciler.go":    {3, "corrects a row left RUNNING by a session that is gone or silent"},
 	"scheduler/lifecycle/handoffmove.go":   {1, "whether the new session's first hook has come since the launch"},
 	"scheduler/lifecycle/accountswitch.go": {1, "whether the new session's first hook has come since the launch"},
 	"scheduler/tick/login.go":              {2, "which rows a login stall holds"},
 	"accounts/usage/load.go":               {2, "counts over every agent in one statement"},
 	"accounts/usage/working.go":            {1, "which accounts are being spent, over every agent"},
-	"data/db/agentstate.go":                {3, "two guarded writes, and a count over every agent in one statement"},
+	"data/db/agentstate.go":                {1, "a count over every agent in one statement"},
+	"data/sessionstate/events.go":          {2, "writes it"},
+	"data/sessionstate/terminal.go":        {1, "ends the turn of a session that is gone"},
 	"data/db/opensessions.go":              {3, "which sessions are in a turn, counted over a machine in one statement"},
 }
 

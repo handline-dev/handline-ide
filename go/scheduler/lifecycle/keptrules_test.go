@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/hold"
@@ -174,8 +176,8 @@ func TestAWakeAtItsWorkspacesCapWaitsEvenForAPersonAndMovesNowhere(t *testing.T)
 	m, d, tm := newManager(t)
 	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
 	m.Launch = capLaunch{}
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetClosed(m.Q, "a", "sess-1")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+	sessiontest.Close(m.Q, "a", "sess-1")
 	ok, said, err := m.wake("a", WakeOpts{Force: true, Person: true})
 	if err != nil || ok || !strings.HasPrefix(said, "waiting for a slot in workspace shop") || len(tm.relaunched) != 0 {
 		t.Fatalf("%v %q %v", ok, said, err)
@@ -183,7 +185,7 @@ func TestAWakeAtItsWorkspacesCapWaitsEvenForAPersonAndMovesNowhere(t *testing.T)
 	if _, _, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); moved {
 		t.Fatal("no account move frees a workspace's cap")
 	}
-	db.SetTerminal(m.Q, "a", "", "")
+	_ = sessionstate.Terminal(m.Q, "a", "", "")
 	m.Agents = fakeAgents{repo: "/repo"}
 	sayTo(t, m.Q, "a", "x")
 	if said, err := m.StartForWork("a"); err != nil || !strings.HasPrefix(said, "a: not started - waiting for a slot in workspace shop") {
@@ -240,8 +242,8 @@ func TestAResumeWithNowhereToGoTypesNothing(t *testing.T) {
 	m, d, tm := newManager(t)
 	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
 	m.Launch = nowhereLaunch{}
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetClosed(m.Q, "a", "sess-1")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+	sessiontest.Close(m.Q, "a", "sess-1")
 	db.AddEvent(m.Q, "a", "Stop")
 	ok, said, err := m.wake("a", WakeOpts{Force: true})
 	if err != nil || ok || said != "it is pinned to a, which is left out" || len(tm.relaunched) != 0 {

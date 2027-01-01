@@ -18,7 +18,7 @@ type RunningLaunch struct {
 // the settings' values were kept.
 func RunningLaunchOf(q db.Q, agent string) (*RunningLaunch, error) {
 	row, err := db.GetAgentState(q, agent)
-	if err != nil || row == nil || row.ClosedAt.Int64 != 0 {
+	if err != nil || row == nil || row.Closed() {
 		return nil, err
 	}
 	rec := db.LaunchPartsOf(row.LaunchParts.String)

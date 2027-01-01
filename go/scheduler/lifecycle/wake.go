@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/addr"
@@ -287,7 +288,7 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 		return fmt.Sprintf("%s: started for work waiting - %s", addr.Ref(agent), first), nil
 	}
 	m.Log("  %s: could not start for waiting work: %s", agent, first)
-	if stopped, raised := m.stop(agent, db.Cause{Kind: verdict.StuckStart, What: StartStall, Why: first}); raised {
+	if stopped, raised := m.stop(agent, sessionstate.Cause{Kind: verdict.StuckStart, What: StartStall, Why: first}); raised {
 		m.Log("  %s: STALLED after %d failed starts", agent, stopped.StopTries)
 		if m.OnStartStall != nil {
 			m.OnStartStall(m.Q, agent, first)
@@ -531,7 +532,7 @@ func (m *Manager) freshFrom(agent, session string) {
 	if gaps := must(m.Handoff.Record(m.Q, agent, session)); len(gaps) > 0 {
 		m.Log("  %s: handoff with gaps (could not read %s)", agent, strings.Join(gaps, ", "))
 	}
-	check(db.SetResume(m.Q, agent, ""))
+	check(sessionstate.ForgetConversation(m.Q, agent))
 }
 
 // wakeClosed brings a closed agent back: its shell is put back into the session, resuming the same one first (which is what makes
@@ -670,13 +671,13 @@ func (m *Manager) moveElsewhere(agent, session, to, why string) (kept string, mo
 	if len(missing) > 0 {
 		gap := "could not read " + strings.Join(missing, ", ")
 		check(db.AdvanceHandoff(m.Q, hid, "released", "degraded", clip300(gap)))
-		m.stop(agent, db.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: gap})
+		m.stop(agent, sessionstate.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: gap})
 		m.Log("  %s: handoff degraded (%s); keeping the resume id", agent, gap)
 		must(db.AddEvent(m.Q, agent, usage.HoldDroppedKind, db.KV{K: "why", V: gap}))
 		return "", false
 	}
 	check(db.AdvanceHandoff(m.Q, hid, "released", "done", ""))
-	check(db.SetClosed(m.Q, agent, ""))
+	check(sessionstate.Ended(m.Q, agent, "", "its handoff was released"))
 	m.Log("  %s: %s - starting fresh from its handoff on %s", agent, why, to)
 	return "", true
 }
@@ -891,7 +892,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		// session drawn in the agent's own recorded pane there is the agent's own: nothing else is started in that pane.
 		if _, _, onRunner := term.OnRunner(handle); onRunner && c.move == nil && c.movedTo == "" && c.restartedBy == "" && m.Delivery.SessionStillDrawn(handle) {
 			m.Log("  %s: its session is already running on the runner; no second launch", agent)
-			check(db.ClearClosed(m.Q, agent))
+			check(sessionstate.Up(m.Q, agent))
 			ok, waiting.given = true, false
 			break
 		}
@@ -1035,10 +1036,10 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		return false, w
 	}
 	if f := must(db.GetAgentState(m.Q, agent)); f != nil && f.Closed() {
-		check(db.ClearClosed(m.Q, agent))
+		check(sessionstate.Up(m.Q, agent))
 	}
 	if waiting.ok {
-		// After clear_closed, which voids what a session was told. A fresh session's id is the live one's.
+		// After sessionstate.Up, which voids what a session was told. A fresh session's id is the live one's.
 		check(waiting.Told(ifTrue(resumed, session), supervisor.SayLeftForSweep))
 	}
 	payload := []db.KV{{K: "resumed_session", V: nilIfEmpty(ifTrue(resumed, session))}}
@@ -1085,7 +1086,7 @@ func (m *Manager) wakeFailed(agent, session, why string, took, foreign bool) str
 	// Work arriving retries the wake every tick, so a launch that will never work is a loop that never ends and never says so.
 	// Launches that started nothing are not the wall - that was turned away above - and not a resume that can be dropped, which the
 	// fallback above already did. Stalled, it waits for a human, or for the sweep to see a session after all.
-	if stopped, raised := m.stop(agent, db.Cause{Kind: verdict.StuckWake, What: WakeStall, Why: why}); raised {
+	if stopped, raised := m.stop(agent, sessionstate.Cause{Kind: verdict.StuckWake, What: WakeStall, Why: why}); raised {
 		m.Log("  %s: STALLED after %d failed wakes", agent, stopped.StopTries)
 	}
 	return why
@@ -1111,7 +1112,7 @@ func nilIfEmpty(s string) any {
 func (m *Manager) tookPrompt(agent, promptFile string) bool {
 	up := m.Delivery.WaitForSession(agent, WakeSessionTimeoutS, promptFile)
 	if up {
-		check(db.ClearClosed(m.Q, agent))
+		check(sessionstate.Up(m.Q, agent))
 	}
 	return up
 }

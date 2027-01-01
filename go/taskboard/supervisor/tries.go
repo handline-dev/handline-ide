@@ -45,5 +45,5 @@ func (e *Env) sayStopped(q db.Q, c db.Chase, why string, now int64) (err error) 
 // Listens is whether agent has an open session something can be typed at. Without one a notice waits, and no try is counted.
 func (e *Env) Listens(q db.Q, agent string) bool {
 	row := stateOf(q, agent)
-	return (row == nil || !row.ClosedAt.Valid || row.ClosedAt.Int64 == 0) && e.openSession(agent, row)
+	return !row.Closed() && e.openSession(agent, row)
 }

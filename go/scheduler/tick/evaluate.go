@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/workrank"
 	"github.com/handline/handline/go/kit/addr"
@@ -128,13 +129,7 @@ func QueuedOrIdle(q db.Q, agent, when string) (string, error) {
 		return "", err
 	}
 	_, open := row.Session()
-	if open {
-		return states.Idle, db.SetAgentState(q, agent, states.Idle, 0, when)
-	}
-	if n > 0 {
-		return states.Queued, db.SetAgentState(q, agent, states.Queued, 0, when)
-	}
-	return states.Idle, db.SetAgentState(q, agent, states.Idle, 0, when+"; no requests waiting")
+	return sessionstate.WakeDue(q, agent, when, open, n > 0)
 }
 
 // confirmedReading is the reading, unless the running process is on another account: the column names where a move sent the agent, the

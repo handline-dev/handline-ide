@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -23,7 +24,7 @@ func RetryStopsAtStart(d *sql.DB, logf func(string, ...any)) error {
 	})
 }
 
-// retryStops sets every stopped agent that match accepts to retry now (db.RetryNow), with one stall_retried event each naming the stop's
+// retryStops sets every stopped agent that match accepts to retry now (sessionstate.Retry), with one stall_retried event each naming the stop's
 // kind, and returns who it was. A stop match refuses keeps its backoff.
 func retryStops(q db.Q, why string, match func(*db.AgentState) bool) ([]string, error) {
 	rows, err := db.AllAgentStates(q)
@@ -35,7 +36,7 @@ func retryStops(q db.Q, why string, match func(*db.AgentState) bool) ([]string, 
 		if !row.StopKind.Valid || !match(row) {
 			continue
 		}
-		if err := db.RetryNow(q, row.Agent, why); err != nil {
+		if err := sessionstate.Retry(q, row.Agent, why); err != nil {
 			return retried, err
 		}
 		if _, err := db.AddEvent(q, row.Agent, "stall_retried", db.KV{K: "kind", V: row.StopKind.String}, db.KV{K: "detail", V: row.Detail.String}); err != nil {

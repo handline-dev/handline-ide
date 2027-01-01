@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 )
 
 // A quiet restart resumes the conversation with an empty first prompt: a session told nothing starts no turn.
@@ -15,7 +16,7 @@ func TestAQuietRestartTellsTheResumedSessionNothing(t *testing.T) {
 		tm.launchOK, d.tookPrompt = true, true
 		sp := m.Spawn.(*fakeSpawn)
 		sp.ok = true
-		check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+		check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 		sessionUp(m, tm)
 		must(db.AddEvent(m.Q, "a", "Stop"))
 		ok, said, err := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{Quiet: quiet, Cause: "cli_updated"})
@@ -38,7 +39,7 @@ func (noLogin) CanChoose(string, string) Verdict { return Verdict{Why: "Not logg
 func TestAQuietRestartLeavesASessionItsAccountCouldNotTakeBack(t *testing.T) {
 	m, _, tm := newManager(t)
 	m.Launch = noLogin{}
-	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 	check(db.SetAccount(m.Q, "a", "alpha", "recorded"))
 	sessionUp(m, tm)
 	ok, said, err := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{Quiet: true})

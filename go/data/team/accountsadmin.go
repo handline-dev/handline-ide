@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/lock"
@@ -394,6 +395,9 @@ func (a Accounts) remove(q *sql.DB, acct string, run func(argv []string, env map
 			}
 		}
 		// A closed agent's resume id lives under the directory deleted: it starts fresh on whatever account has room.
+		if err := sessionstate.AccountRemoved(tx, acct); err != nil { // before the account comes off the rows it finds them by
+			return err
+		}
 		if err := db.ClearAccountOfAgents(tx, acct); err != nil {
 			return err
 		}

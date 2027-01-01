@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/hooks"
@@ -113,7 +114,7 @@ func TestAnUnreadableSessionIsMidTurnWhenItsRowSaysSo(t *testing.T) {
 		{"waiting", states.Idle, verdict.Dialog},
 	} {
 		writeSession(t, p, "a1", os.Getpid(), `{"cwd":"`+wt+`","sessionId":"s1","status":"`+c.status+`"}`)
-		if err := db.SetAgentState(p.db, bob, c.row, 0, ""); err != nil {
+		if err := sessiontest.Set(p.db, bob, c.row, 0, ""); err != nil {
 			t.Fatal(err)
 		}
 		if st := p.agentState(bob); st != c.want {
@@ -145,7 +146,7 @@ func TestAnIdleSessionOnARunnerCanBeMoved(t *testing.T) {
 		{"runner1:%0", states.Running, 0, empty, verdict.Working},
 		{"%1", states.Idle, 0, empty, verdict.Closed}, // this machine's own session is read from its file, not from the row
 	} {
-		if err := db.SetAgentState(p.db, bob, c.row, 0, ""); err != nil {
+		if err := sessiontest.Set(p.db, bob, c.row, 0, ""); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := p.db.Exec("UPDATE agent_state SET terminal = ?, updated = ? WHERE agent = ?", c.terminal, c.since, bob); err != nil {

@@ -1,6 +1,7 @@
 package tick
 
 import (
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states/statestest"
 	"testing"
 
@@ -84,7 +85,7 @@ func TestAPersonsMessageWrittenBeforeTheStallDoesNotClearIt(t *testing.T) {
 	if _, err := db.AddRequest(tk.Q, db.NewRequest{Requester: "p1", Target: "a", Body: "go", Kind: "say"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetAgentState(tk.Q, "a", states.Stalled, 0, "3 failed attempts"); err != nil {
+	if err := sessiontest.Set(tk.Q, "a", states.Stalled, 0, "3 failed attempts"); err != nil {
 		t.Fatal(err)
 	}
 	supervise(tk, "a")

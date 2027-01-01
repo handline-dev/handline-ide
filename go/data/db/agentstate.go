@@ -9,7 +9,6 @@ import (
 
 	"github.com/handline/handline/go/data/nodesessions"
 	"github.com/handline/handline/go/kit/sqltext"
-	"github.com/handline/handline/go/kit/store"
 )
 
 // AgentState is one agent_state row.
@@ -84,7 +83,8 @@ func stateRows(q Q, query sqltext.SQL, args ...any) ([]*AgentState, error) {
 	return out, rows.Err()
 }
 
-func nullStr(s string) any {
+// NullStr is s for a column that keeps "" as NULL.
+func NullStr(s string) any {
 	if s == "" {
 		return nil
 	}
@@ -125,9 +125,7 @@ func setCurrentTask(q Q, agent string, tid int64, set bool) error {
 			return err
 		}
 	}
-	_, err := q.Exec("INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?,?,?,?) ON CONFLICT(agent) DO UPDATE SET current_task=excluded.current_task, updated=excluded.updated",
-		agent, "IDLE", Now(), nullInt(tid, set))
-	return err
+	return setRowColumns(q, agent, "UPDATE agent_state SET current_task = ?, updated = ? WHERE agent = ?", nullInt(tid, set), Now(), agent)
 }
 
 // CurrentTask is the board task the agent holds now; ok is false when it holds none.
@@ -140,45 +138,8 @@ func CurrentTask(q Q, agent string) (int64, bool, error) {
 	return n.Int64, n.Valid, err
 }
 
-// SetAgentState writes the agent's state; wakeAt 0 and detail "" write NULL. It clears the park reason (SetParked is the one that keeps
-// one) and leaves the stop record as it is: db.Stop writes that and db.Started ends it.
-func SetAgentState(q Q, agent, state string, wakeAt int64, detail string) error {
-	return SetParked(q, agent, state, wakeAt, "", detail)
-}
-
-// SetParked is SetAgentState with why the daemon parked or queued the agent (a verdict.ParkReason word) beside its detail.
-func SetParked(q Q, agent, state string, wakeAt int64, reason, detail string) error {
-	_, err := q.Exec("INSERT INTO agent_state(agent, state, wake_at, detail, updated, park_reason) VALUES(?,?,?,?,?,?) ON CONFLICT(agent) DO UPDATE SET state=excluded.state, wake_at=excluded.wake_at, detail=excluded.detail, updated=excluded.updated, park_reason=excluded.park_reason",
-		agent, state, nullInt(wakeAt, wakeAt != 0), nullStr(detail), Now(), nullStr(reason))
-	if err == nil && state == "STALLED" {
-		err = stallSeen(q, agent)
-	}
-	return err
-}
-
 // UnstallCursor names the cursor past which a person's request to agent clears its stall: what was written before the stall does not.
 func UnstallCursor(agent string) string { return "unstall_by:" + agent }
-
-// stallSeen moves agent's UnstallCursor to the newest request, as it stalls.
-func stallSeen(q Q, agent string) error {
-	newest, err := store.NewestRequest(q)
-	if err != nil {
-		return err
-	}
-	_, err = q.Exec("INSERT INTO cursors(name, row_id, updated) VALUES(?, ?, ?) "+
-		"ON CONFLICT(name) DO UPDATE SET row_id=excluded.row_id, updated=excluded.updated", UnstallCursor(agent), newest, Now())
-	return err
-}
-
-// RetryNow puts a stopped agent back in the queue with detail as its word and its next try due now. The stop record stays: only a start that
-// took ends it (db.Started), and a try that fails adds to it.
-func RetryNow(q Q, agent, detail string) error {
-	if err := SetAgentState(q, agent, "QUEUED", 0, detail); err != nil {
-		return err
-	}
-	_, err := q.Exec("UPDATE agent_state SET stop_retry_at = ? WHERE agent = ? AND stop_kind IS NOT NULL", Now(), agent)
-	return err
-}
 
 // StopFactsMap is the facts the stop was raised with, empty when it was raised without any.
 func (s *AgentState) StopFactsMap() map[string]string {
@@ -189,40 +150,13 @@ func (s *AgentState) StopFactsMap() map[string]string {
 	return out
 }
 
-// SetStateUnlessRunning writes the agent's state unless it is RUNNING, true only when this call wrote it.
-func SetStateUnlessRunning(q Q, agent, state, detail string) (bool, error) {
-	res, err := q.Exec("UPDATE agent_state SET state = ?, wake_at = NULL, detail = ?, updated = ?, park_reason = NULL WHERE agent = ? AND state != 'RUNNING'",
-		state, nullStr(detail), Now(), agent)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n > 0, nil
-}
-
-// EndTurn turns a RUNNING row IDLE with detail, for a turn whose session is gone; any other row is left as it is.
-func EndTurn(q Q, agent, detail string) error {
-	_, err := q.Exec("UPDATE agent_state SET state = 'IDLE', detail = ?, updated = ? WHERE agent = ? AND state = 'RUNNING'", nullStr(detail), Now(), agent)
-	return err
-}
-
-// SetTerminal records where an agent lives (its terminal and worktree); a new agent is IDLE.
-func SetTerminal(q Q, agent, terminal, worktree string) error {
-	_, err := q.Exec("INSERT INTO agent_state(agent, state, updated, terminal, worktree) VALUES(?,?,?,?,?) ON CONFLICT(agent) DO UPDATE SET terminal=excluded.terminal, worktree=excluded.worktree, updated=excluded.updated",
-		agent, "IDLE", Now(), nullStr(terminal), nullStr(worktree))
-	if err != nil || terminal == "" {
-		return err
-	}
-	return RecordTerminal(q, terminal, agent)
-}
-
 // RecordTerminal remembers a terminal opened for agent ("": opened with no agent), beside the ones it had
 // before. The same terminal named again for the same agent, still open, keeps when it was first opened: a launch names the terminal
 // its spawn has just named.
 func RecordTerminal(q Q, handle, agent string) error {
 	_, err := q.Exec("INSERT INTO agent_terminals(handle, agent, opened_at) VALUES(?,?,?) ON CONFLICT(handle) DO UPDATE SET "+
 		"opened_at=CASE WHEN agent IS excluded.agent AND closed_at IS NULL THEN opened_at ELSE excluded.opened_at END, "+
-		"agent=excluded.agent, closed_at=NULL", handle, nullStr(agent), Now())
+		"agent=excluded.agent, closed_at=NULL", handle, NullStr(agent), Now())
 	return err
 }
 
@@ -256,24 +190,30 @@ func CloseAgentTerminal(q Q, handle string) error {
 	return err
 }
 
-// EnsureAgentState gives agent an IDLE row when it has none, so the count of held slots (read from agent_state) sees its first launch.
+// EnsureAgentState gives agent an IDLE row when it has none: the one state written here, every later one being data/sessionstate's. The count of
+// held slots (read from agent_state) sees a first launch by it.
 func EnsureAgentState(q Q, agent string) error {
 	_, err := q.Exec("INSERT INTO agent_state(agent, state, updated) VALUES(?,?,?) ON CONFLICT(agent) DO NOTHING", agent, "IDLE", Now())
 	return err
 }
 
+// setRowColumns runs update on agent's row, giving it one first when it has none.
+func setRowColumns(q Q, agent string, update sqltext.SQL, args ...any) error {
+	if err := EnsureAgentState(q, agent); err != nil {
+		return err
+	}
+	_, err := q.Exec(string(update), args...)
+	return err
+}
+
 // SetAccount records the account the agent runs on; source is "recorded" or "assumed".
 func SetAccount(q Q, agent, account, source string) error {
-	_, err := q.Exec("INSERT INTO agent_state(agent, state, updated, account, account_source) VALUES(?,?,?,?,?) ON CONFLICT(agent) DO UPDATE SET account=excluded.account, account_source=excluded.account_source, updated=excluded.updated",
-		agent, "IDLE", Now(), nullStr(account), source)
-	return err
+	return setRowColumns(q, agent, "UPDATE agent_state SET account = ?, account_source = ?, updated = ? WHERE agent = ?", NullStr(account), source, Now(), agent)
 }
 
 // SetLaunchParts keeps what the agent's session was launched with (launch_parts).
 func SetLaunchParts(q Q, agent, parts string) error {
-	_, err := q.Exec("INSERT INTO agent_state(agent, state, updated, launch_parts) VALUES(?,?,?,?) ON CONFLICT(agent) DO UPDATE SET launch_parts=excluded.launch_parts, updated=excluded.updated",
-		agent, "IDLE", Now(), nullStr(parts))
-	return err
+	return setRowColumns(q, agent, "UPDATE agent_state SET launch_parts = ?, updated = ? WHERE agent = ?", NullStr(parts), Now(), agent)
 }
 
 // The names a launch record (launch_parts) gives an agent's role and standing context.
@@ -294,42 +234,6 @@ func LaunchPartsOf(s string) map[string]json.RawMessage {
 // ReplaceLaunchParts puts parts in place of was as the agent's launch record; a record that is no longer was is left as it is.
 func ReplaceLaunchParts(q Q, agent, was, parts string) error {
 	_, err := q.Exec("UPDATE agent_state SET launch_parts = ?, updated = ? WHERE agent = ? AND launch_parts = ?", parts, Now(), agent, was)
-	return err
-}
-
-// SetClosed records that the session was closed, and this is how to get it back.
-func SetClosed(q Q, agent, session string) error {
-	_, err := q.Exec("UPDATE agent_state SET closed_at = ?, resume_session = ?, updated = ? WHERE agent = ?", Now(), nullStr(session), Now(), agent)
-	return err
-}
-
-// SetResume sets the session a closed agent's wake resumes, "" for none; it stays closed since when it closed.
-func SetResume(q Q, agent, session string) error {
-	_, err := q.Exec("UPDATE agent_state SET resume_session = ?, updated = ? WHERE agent = ?", nullStr(session), Now(), agent)
-	return err
-}
-
-// ClearClosed clears the closed mark: a session runs again, a new process, told its queue afresh unless a tell was recorded after the close.
-// A handoff's note wait ends with it: the new session was not asked, and a trigger that still holds fires again.
-func ClearClosed(q Q, agent string) error {
-	var closed sql.NullInt64
-	err := q.QueryRow("SELECT closed_at FROM agent_state WHERE agent = ?", agent).Scan(&closed)
-	if err != nil && err != sql.ErrNoRows {
-		return err
-	}
-	told, ok, err := CursorUpdated(q, "notify:"+agent)
-	if err != nil {
-		return err
-	}
-	if !(closed.Valid && closed.Int64 != 0 && ok && told != 0 && told > closed.Int64) {
-		if err := ForgetTold(q, agent); err != nil {
-			return err
-		}
-	}
-	if err := ClearNoteWait(q, agent); err != nil {
-		return err
-	}
-	_, err = q.Exec("UPDATE agent_state SET closed_at = NULL, resume_session = NULL, updated = ? WHERE agent = ?", Now(), agent)
 	return err
 }
 

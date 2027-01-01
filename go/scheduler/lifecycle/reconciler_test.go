@@ -3,6 +3,8 @@ package lifecycle
 import (
 	"errors"
 	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states/statestest"
 	"io/fs"
 	"path/filepath"
@@ -81,8 +83,8 @@ func TestAHandoffTimingOutAtTheEndOfTheStreakStalls(t *testing.T) {
 
 func TestADeadTerminalDropsTheHandleButKeepsTheWorktree(t *testing.T) {
 	r, _ := newRec(t, map[string]session.Observed{"a": {TerminalAlive: ptr(false)}})
-	db.SetTerminal(r.Q, "a", "term1", "/wt")
-	db.SetAgentState(r.Q, "a", states.Running, 0, "")
+	_ = sessionstate.Terminal(r.Q, "a", "term1", "/wt")
+	_ = sessiontest.Set(r.Q, "a", states.Running, 0, "")
 	var acts []string
 	if err := r.Sweep(&acts); err != nil {
 		t.Fatal(err)
@@ -99,7 +101,7 @@ func TestADeadTerminalDropsTheHandleButKeepsTheWorktree(t *testing.T) {
 func TestASessionWithNoProcessIsRecordedClosedUnlessTheScreenDrawsOne(t *testing.T) {
 	seen := map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true}}
 	r, _ := newRec(t, seen)
-	db.SetTerminal(r.Q, "a", "term1", "/wt")
+	_ = sessionstate.Terminal(r.Q, "a", "term1", "/wt")
 	r.Ports.StillDrawn = func(string) bool { return true }
 	var acts []string
 	if err := r.Sweep(&acts); err != nil || len(acts) != 0 {
@@ -116,7 +118,7 @@ func TestASessionWithNoProcessIsRecordedClosedUnlessTheScreenDrawsOne(t *testing
 
 func TestAnUnreadTableChangesNothing(t *testing.T) {
 	r, _ := newRec(t, map[string]session.Observed{"a": {TerminalAlive: ptr(true)}})
-	db.SetTerminal(r.Q, "a", "term1", "/wt")
+	_ = sessionstate.Terminal(r.Q, "a", "term1", "/wt")
 	var acts []string
 	if err := r.Sweep(&acts); err != nil || len(acts) != 0 {
 		t.Fatalf("%v %v", acts, err)
@@ -140,12 +142,12 @@ func TestReconcileWakesDueClosedAgentsAndKeepsAFailedWakeDue(t *testing.T) {
 	r.Ports.WaitingFor = func(db.Q, string) (bool, error) { return true, nil }
 	r.Ports.WakeAgent = func(db.Q, string) (bool, string, error) { woke++; return wakeOK, "no room", nil }
 	r.Ports.QueuedOrIdle = func(q db.Q, a, why string) (string, error) {
-		return states.Idle, db.SetAgentState(q, a, states.Idle, 0, why)
+		return states.Idle, sessiontest.Set(q, a, states.Idle, 0, why)
 	}
 	for _, a := range []string{"a", "b"} {
-		db.SetAgentState(r.Q, a, states.Parked, 4000, "")
-		db.SetTerminal(r.Q, a, "t-"+a, "/wt")
-		db.SetClosed(r.Q, a, "s1")
+		_ = sessiontest.Set(r.Q, a, states.Parked, 4000, "")
+		_ = sessionstate.Terminal(r.Q, a, "t-"+a, "/wt")
+		sessiontest.Close(r.Q, a, "s1")
 	}
 	acts, err := r.Reconcile()
 	if err != nil || woke != 2 {
@@ -189,7 +191,7 @@ func TestASweepLiftsAStallWhoseScreenIsAnswered(t *testing.T) {
 	r, _ := newRec(t, alive)
 	r.Ports.Term = reconTerm{promptGone: true}
 	r.Ports.LiftLogin = func(db.Q, string, *db.AgentState, *[]string) {}
-	db.SetTerminal(r.Q, "a", "t1", "/wt")
+	_ = sessionstate.Terminal(r.Q, "a", "t1", "/wt")
 	_ = statestest.Stalled(r.Q, "a", "trust", "a's terminal is showing claude's "+TrustStall, nil)
 	var acts []string
 	if err := r.Sweep(&acts); err != nil {
@@ -219,8 +221,8 @@ func TestASweepLiftsAStallWhoseScreenIsAnswered(t *testing.T) {
 func TestARunningAgentIsUnstuckOnlyWithTwoWitnesses(t *testing.T) {
 	alive := map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true, SessionPID: ptr(7)}}
 	r, _ := newRec(t, alive) // now is 5000
-	db.SetTerminal(r.Q, "a", "t1", "/wt")
-	db.SetAgentState(r.Q, "a", states.Running, 0, "")
+	_ = sessionstate.Terminal(r.Q, "a", "t1", "/wt")
+	_ = sessiontest.Set(r.Q, "a", states.Running, 0, "")
 	db.AddEventAt(r.Q, 1, "a", "Stop")
 	r.Ports.Term = reconTerm{idle: false}
 	var acts []string
@@ -247,8 +249,8 @@ func TestAGoodWakeBetweenFailuresDoesNotEndTheStreak(t *testing.T) {
 	d.tookPrompt, tm.launchOK = true, true
 	r, _ := newRec(t, nil)
 	r.Q = m.Q
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetClosed(m.Q, "a", "sess-1")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+	sessiontest.Close(m.Q, "a", "sess-1")
 	var acts []string
 	for i := 0; i < verdict.MaxTries; i++ {
 		if err := r.StallAgent("a", &acts, errors.New("resume failed"), "resume"); err != nil {
@@ -298,9 +300,9 @@ func TestOnlyAnAgentsOwnFailureStallsItAndTheDaemonsPropagates(t *testing.T) {
 	// A wake that fails on the agent's own config counts against it; any other error ends the pass.
 	r.Ports.ResumeHandoff = func(db.Q, db.HandoffRow) error { return nil }
 	db.AdvanceHandoff(r.Q, "h1", "done", "finished", "")
-	db.SetAgentState(r.Q, "w", states.Parked, 4000, "")
-	db.SetTerminal(r.Q, "w", "t", "/wt")
-	db.SetClosed(r.Q, "w", "s")
+	_ = sessiontest.Set(r.Q, "w", states.Parked, 4000, "")
+	_ = sessionstate.Terminal(r.Q, "w", "t", "/wt")
+	sessiontest.Close(r.Q, "w", "s")
 	r.Ports.WaitingFor = func(db.Q, string) (bool, error) { return true, nil }
 	r.Ports.QueuedOrIdle = func(db.Q, string, string) (string, error) { return states.Idle, nil }
 	r.Ports.WakeAgent = func(db.Q, string) (bool, string, error) { return false, "", &ConfigError{errors.New("bad yaml")} }
@@ -323,10 +325,10 @@ func TestOnlyAnAgentsOwnFailureStallsItAndTheDaemonsPropagates(t *testing.T) {
 
 func TestASweepDropsTheStateRowOfANameNoAgentHasButNotARegisteredAgentsOrOneWithATerminal(t *testing.T) {
 	r, _ := newRec(t, nil)
-	db.SetAgentState(r.Q, "a", states.Idle, 0, "registered")
-	db.SetAgentState(r.Q, "ghost", states.Queued, 0, "written for a name that never was an agent")
-	db.SetAgentState(r.Q, "retired", states.Idle, 0, "")
-	db.SetTerminal(r.Q, "retired", "t1", "/wt")
+	_ = sessiontest.Set(r.Q, "a", states.Idle, 0, "registered")
+	_ = sessiontest.Set(r.Q, "ghost", states.Queued, 0, "written for a name that never was an agent")
+	_ = sessiontest.Set(r.Q, "retired", states.Idle, 0, "")
+	_ = sessionstate.Terminal(r.Q, "retired", "t1", "/wt")
 	var acts []string
 	if err := r.Sweep(&acts); err != nil {
 		t.Fatal(err)
@@ -351,7 +353,7 @@ func TestASweepDropsNothingWhenTheAgentsCannotBeListedOrNoneAre(t *testing.T) {
 	} {
 		r, logs := newRec(t, nil)
 		r.Ports.Registered = list
-		db.SetAgentState(r.Q, "structured", states.Idle, 0, "no terminal by design")
+		_ = sessiontest.Set(r.Q, "structured", states.Idle, 0, "no terminal by design")
 		var acts []string
 		if err := r.Sweep(&acts); err != nil {
 			t.Fatal(err)
@@ -371,7 +373,7 @@ func TestASessionRunningLiftsAWakeStallWhateverTheStreak(t *testing.T) {
 	alive := map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true, SessionPID: ptr(7)}}
 	r, _ := newRec(t, alive)
 	r.Ports.LiftLogin = func(db.Q, string, *db.AgentState, *[]string) {}
-	db.SetTerminal(r.Q, "a", "t1", "/wt")
+	_ = sessionstate.Terminal(r.Q, "a", "t1", "/wt")
 	for kind, detail := range map[string]string{"start": "3 " + StartStall + ": a: started in /wt", "wake": "3 " + WakeStall + ": no session"} {
 		_ = statestest.Stalled(r.Q, "a", kind, detail, nil)
 		var acts []string
@@ -397,13 +399,13 @@ func TestASessionRunningLiftsAWakeStallWhateverTheStreak(t *testing.T) {
 func TestASessionStartedByHandEndsTheNoteWaitOfTheClosedOne(t *testing.T) {
 	alive := map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true, SessionPID: ptr(7)}}
 	r, _ := newRec(t, alive)
-	if err := db.SetTerminal(r.Q, "a", "t1", "/wt"); err != nil {
+	if err := sessionstate.Terminal(r.Q, "a", "t1", "/wt"); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.MarkNoteWait(r.Q, "a", "context", db.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetClosed(r.Q, "a", "sess-1"); err != nil {
+	if err := sessiontest.Close(r.Q, "a", "sess-1"); err != nil {
 		t.Fatal(err)
 	}
 	var acts []string
@@ -421,14 +423,14 @@ func TestASessionStartedByHandEndsTheNoteWaitOfTheClosedOne(t *testing.T) {
 func TestARunningSessionDoesNotEndTheStreak(t *testing.T) {
 	alive := map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true, SessionPID: ptr(7)}}
 	r, _ := newRec(t, alive)
-	db.SetTerminal(r.Q, "a", "t1", "/wt")
+	_ = sessionstate.Terminal(r.Q, "a", "t1", "/wt")
 	var acts []string
 	for i := 0; i < verdict.MaxTries; i++ {
 		if err := r.StallAgent("a", &acts, errors.New("resume failed"), "resume"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	db.SetAgentState(r.Q, "a", states.Idle, 0, "")
+	_ = sessiontest.Set(r.Q, "a", states.Idle, 0, "")
 	if err := r.Sweep(&acts); err != nil {
 		t.Fatal(err)
 	}
@@ -440,10 +442,10 @@ func TestARunningSessionDoesNotEndTheStreak(t *testing.T) {
 func TestAClosedMarkIsClearedWhenASessionStartedAfterItAndIsDrawn(t *testing.T) {
 	seen := map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true}}
 	r, _ := newRec(t, seen)
-	if err := db.SetTerminal(r.Q, "a", "term1", "/wt"); err != nil {
+	if err := sessionstate.Terminal(r.Q, "a", "term1", "/wt"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetClosed(r.Q, "a", "s1"); err != nil {
+	if err := sessiontest.Close(r.Q, "a", "s1"); err != nil {
 		t.Fatal(err)
 	}
 	r.Ports.StillDrawn = func(string) bool { return true }
@@ -469,7 +471,7 @@ func TestAClosedMarkIsClearedWhenASessionStartedAfterItAndIsDrawn(t *testing.T) 
 
 func runnerEndedRec(t *testing.T) (*Reconciler, *[]string) {
 	r, _ := newRec(t, map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true, Ended: true}})
-	if err := db.SetTerminal(r.Q, "a", "n1:%1", "/wt"); err != nil {
+	if err := sessionstate.Terminal(r.Q, "a", "n1:%1", "/wt"); err != nil {
 		t.Fatal(err)
 	}
 	var acts []string
@@ -494,7 +496,7 @@ func TestARunnerSessionThatEndedBeforeDoingAnythingStartsFreshAndCounts(t *testi
 		t.Fatal("the next start is not marked fresh")
 	}
 	for range verdict.MaxTries - 1 { // it is woken and ends again, as often as the usual number
-		if err := db.ClearClosed(r.Q, "a"); err != nil {
+		if err := sessionstate.Up(r.Q, "a"); err != nil {
 			t.Fatal(err)
 		}
 		if err := r.Sweep(acts); err != nil {
@@ -556,7 +558,7 @@ func TestARunnerSessionThatDidWorkIsNotCounted(t *testing.T) {
 // A live session on a runner that sends no start hook is left alone: only a runner's word that its pane is bare ends it.
 func TestALiveRunnerSessionWithNoHookIsLeftAlone(t *testing.T) {
 	r, _ := newRec(t, map[string]session.Observed{"a": {TerminalAlive: ptr(true)}}) // unknown: no word of an end
-	if err := db.SetTerminal(r.Q, "a", "n1:%1", "/wt"); err != nil {
+	if err := sessionstate.Terminal(r.Q, "a", "n1:%1", "/wt"); err != nil {
 		t.Fatal(err)
 	}
 	var acts []string

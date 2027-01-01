@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -154,14 +155,11 @@ func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err err
 	started := false
 	defer func() { // a panic on the way leaves it waiting too; a stall or a session that came up late stands
 		if now := must(db.GetAgentState(m.Q, agent)); !started && now.State != states.Stalled && now.State != states.Running {
-			check(db.SetParked(m.Q, agent, row.State, row.WakeAt.Int64, row.ParkReason.String, row.Detail.String))
+			check(sessionstate.SwitchFailed(m.Q, row))
 			if derived { // the wait is read again from what holds it
 				check(db.ClearSwitch(m.Q, agent))
 			} else {
 				check(db.SetSwitch(m.Q, *wait))
-			}
-			if row.Closed() && row.ResumeSession.String != "" { // the start let the conversation go before it failed
-				check(db.SetResume(m.Q, agent, row.ResumeSession.String))
 			}
 			m.refreshView(agent)
 		}

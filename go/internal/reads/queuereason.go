@@ -160,7 +160,7 @@ func (h *agentHolds) holdOf(agent string) (string, error) {
 	} else if held {
 		return "held while it restarts; the new session gets it", nil
 	}
-	closed := row.ClosedAt.Valid && row.ClosedAt.Int64 != 0
+	closed := row.Closed()
 	if closed {
 		return h.closedState(agent, row)
 	}

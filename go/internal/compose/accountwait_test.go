@@ -9,6 +9,7 @@ import (
 	"time"
 
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/hold"
@@ -34,7 +35,7 @@ func TestAWaitOnAClosedAgentIsFiledUnderCapWhenItsAccountIsPausedAndWallAtItsLim
 	alice := teamtest.Key(t, p.home, "alice")
 	d, home := p.db, p.home
 	_, _ = d.Exec("UPDATE board_requests SET state = 'closed'") // wired's begin, ahead of the task
-	dbpkg.SetClosed(d, alice, "s-alice")
+	sessiontest.Close(d, alice, "s-alice")
 	dbpkg.SetAccount(d, alice, "a1", "")
 	dbpkg.SetCursor(d, "clear_owed:"+alice, 5) // the task waits on alice itself
 	tid, err := dbpkg.NewTask(d, "fix it", alice, "p1", 0, dbpkg.DefaultPriority, "", 0, "")
@@ -79,7 +80,7 @@ func TestAWaitOnAClosedAgentIsFiledUnderCapWhenItsAccountIsPausedAndWallAtItsLim
 		t.Fatal(err)
 	}
 	until := time.Now().Unix() + 3600
-	if err := dbpkg.SetParked(d, alice, states.Parked, until, "wall", ""); err != nil {
+	if err := sessiontest.Park(d, alice, states.Parked, until, "wall", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := dbpkg.SetSwitch(d, dbpkg.AccountSwitch{Agent: alice, Cause: "usage", From: "a1", Phase: dbpkg.SwitchWaiting, Since: 1}); err != nil {

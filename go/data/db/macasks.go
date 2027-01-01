@@ -48,7 +48,7 @@ func KeepMacAsk(d *sql.DB, a MacAsk) error {
 			task = sql.NullInt64{Int64: tid, Valid: held && tid != 0}
 		}
 		res, err := tx.ExecContext(ctx, "INSERT INTO macos_asks(node, ref, agent, task_id, command, since, ended) VALUES(?,?,?,?,?,?,?)",
-			a.Node, a.Ref, nullStr(a.Agent), task, a.Command, a.Since, a.Ended)
+			a.Node, a.Ref, NullStr(a.Agent), task, a.Command, a.Since, a.Ended)
 		if err != nil {
 			return err
 		}

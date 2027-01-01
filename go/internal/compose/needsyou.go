@@ -81,7 +81,7 @@ func (p *Parts) needsYou() func(agent string) *agentview.NeedsYou {
 				return n
 			}
 		}
-		if row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 {
+		if row.Closed() {
 			return nil
 		}
 		if n := captureNeed(q, agent); n != nil {

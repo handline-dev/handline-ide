@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -38,7 +39,7 @@ func TestMovedHeadIsHeldByTheRealDeliveryAndFreshRule(t *testing.T) {
 func TestTheDeliveryAndTheWakeAskWhetherANextTaskWaitsForAFreshSession(t *testing.T) {
 	p, home := rig(t)
 	lc := p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
-	db.SetAgentState(p.db, "bob", states.Idle, 0, "")
+	_ = sessiontest.Set(p.db, "bob", states.Idle, 0, "")
 	p.db.Exec("UPDATE agent_state SET terminal = 'pane' WHERE agent = 'bob'")
 	p.db.Exec("INSERT INTO tasks(title, owner, opened_by, created_at, done_evidence, done_at) VALUES('done', 'bob', 'lead', 1, 'ok', 100)")
 	tid, _ := db.NewTask(p.db, "next", "bob", "lead", 0, db.DefaultPriority, "", 0, "")
@@ -62,7 +63,7 @@ func TestTheLandByAgentsTaskIsNeverHeldForAFreshSession(t *testing.T) {
 	p, home := rig(t)
 	lc := p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
 	for _, agent := range []string{"a1", "a2"} {
-		if err := db.SetAgentState(p.db, agent, states.Idle, 0, ""); err != nil {
+		if err := sessiontest.Set(p.db, agent, states.Idle, 0, ""); err != nil {
 			t.Fatal(err)
 		}
 		storetest.Exec(t, p.db, "UPDATE agent_state SET terminal = 'pane' WHERE agent = ?", agent)

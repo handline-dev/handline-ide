@@ -4,7 +4,7 @@ import (
 	"sync"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/sessionstate"
 )
 
 // AgentLocks serialises lifecycle acts on one agent: a tick and a person asking for the same move, or a spawn, must not act twice. The zero value is ready; a nil *AgentLocks locks nothing.
@@ -43,10 +43,7 @@ func (m *Manager) lockAgent(agent string) func() {
 
 // recordClosed is what a session that has ended leaves: the closed mark and the way back.
 func (m *Manager) recordClosed(agent, resume string, st SessionStatus) {
-	check(db.SetClosed(m.Q, agent, resume))
-	if row := must(db.GetAgentState(m.Q, agent)); row != nil && row.State == states.Running {
-		check(db.SetAgentState(m.Q, agent, states.Idle, row.WakeAt.Int64, "session closed while idle"))
-	}
+	check(sessionstate.Ended(m.Q, agent, resume, "session closed while idle"))
 	var sv any
 	if st.SessionID != "" {
 		sv = st.SessionID

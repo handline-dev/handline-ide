@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team"
 	"os"
 	"path/filepath"
@@ -28,12 +30,12 @@ func TestStalledOwnersQueuedRequestExplainsItsWait(t *testing.T) {
 	tid := tasks[0].ID
 	const holdsTask = true
 	r.must(db.SetCurrentTask(r.DB, r.k("bob"), tid, holdsTask))
-	r.must(db.SetAgentState(r.DB, r.k("bob"), states.Stalled, 0, "session could not start"))
+	r.must(sessiontest.Set(r.DB, r.k("bob"), states.Stalled, 0, "session could not start"))
 	r.must(r.SweepHolds(r.clock))
 	if rec := readHold(r.DB, tid); rec == nil || rec.Able || !strings.Contains(rec.Why, "is stalled: session could not start") {
 		t.Fatalf("stalled wait: %+v", rec)
 	}
-	r.must(db.SetAgentState(r.DB, r.k("bob"), states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("bob"), states.Idle, 0, ""))
 	r.must(r.SweepHolds(r.clock + 1))
 	if rec := readHold(r.DB, tid); rec == nil || !rec.Able {
 		t.Fatalf("recovered wait: %+v", rec)
@@ -166,7 +168,7 @@ func TestASelfOpenedTaskWaitsOnItsOwnersTurn(t *testing.T) {
 	}
 	const contestable = true
 	r.NoteHold(r.k("bob"), "its screen is not idle (mid-turn, or unreadable)", contestable)
-	r.must(db.SetAgentState(r.DB, r.k("bob"), "RUNNING", 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("bob"), "RUNNING", 0, ""))
 	r.must(r.SweepHolds(r.clock + 1))
 	if rec := readHold(r.DB, tid); rec == nil || rec.Able || rec.Why != "its screen is not idle (mid-turn, or unreadable)" {
 		t.Fatalf("held on the owner's turn: %+v", rec)
@@ -194,7 +196,7 @@ func TestAMidTurnOwnerIsAMissedDeliveryOnlyForATaskTypedMidTurn(t *testing.T) {
 	r.must(err)
 	r.must(db.LinkRequest(r.DB, tid, rid))
 	r.must(db.SetCurrentTask(r.DB, r.k("bob"), tid, current))
-	r.must(db.SetAgentState(r.DB, r.k("bob"), "RUNNING", 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("bob"), "RUNNING", 0, ""))
 	hold := func() string {
 		raw, _, _ := db.Meta(r.DB, fmt.Sprintf("taskhold:%d", tid))
 		return r.named(raw)
@@ -256,7 +258,7 @@ func TestAgentReasonNamesTheFirstGateInTheOrderItIsMet(t *testing.T) {
 	if why, able := r.agentReason(r.DB, r.k(("bob")), r.clock); why != "its screen is not idle (mid-turn, or unreadable)" || !able {
 		t.Fatalf("%q %v", why, able)
 	}
-	db.SetAgentState(r.DB, r.k(("bob")), "RUNNING", 0, "")
+	_ = sessiontest.Set(r.DB, r.k(("bob")), "RUNNING", 0, "")
 	if _, able := r.agentReason(r.DB, r.k(("bob")), r.clock); able {
 		t.Fatal("a contestable screen reading is contested only when the state says idle")
 	}
@@ -283,14 +285,14 @@ func TestABusyAgentPastTheWindowGetsNoDigestUntilItsTurnEndsThenOne(t *testing.T
 	for _, body := range []string{"T5 done by alice: it works", "T6 discarded by alice: not needed", "something else"} {
 		db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("bob")), Body: body, Kind: "say", Notice: true})
 	}
-	db.SetAgentState(r.DB, r.k(("bob")), "RUNNING", 0, "")
+	_ = sessiontest.Set(r.DB, r.k(("bob")), "RUNNING", 0, "")
 	for _, at := range []int64{10, 900, 5000} {
 		r.must(r.SweepDigests(r.clock + at))
 		if len(r.term.typed) != 0 {
 			t.Fatalf("typed to a working agent %ds after its first notice", at)
 		}
 	}
-	db.SetAgentState(r.DB, r.k(("bob")), "IDLE", 0, "") // the turn ended
+	_ = sessiontest.Set(r.DB, r.k(("bob")), "IDLE", 0, "") // the turn ended
 	r.turnEnded("bob", r.clock+5020)
 	r.must(r.SweepDigests(r.clock + 5030))
 	r.must(r.SweepDigests(r.clock + 5060))
@@ -401,7 +403,7 @@ func (r *rig) fatalNotices(who string) (total int) {
 
 func (r *rig) stoppedBob(kind string, tries int) {
 	for i := 0; i < tries; i++ {
-		_, _, err := db.Stop(r.DB, r.k("bob"), db.Cause{Kind: verdict.ParseStuckKind(kind), What: "starts failed 3 times"})
+		_, _, err := sessionstate.Failed(r.DB, r.k("bob"), sessionstate.Cause{Kind: verdict.ParseStuckKind(kind), What: "starts failed 3 times"})
 		r.must(err)
 	}
 }
@@ -431,7 +433,7 @@ func TestAStoppedAgentIsNoticedToWhoeverWaitsOnItOnlyOnceItNeedsAPersonAndOncePe
 	if n := r.fatalNotices(r.k("alice")); n != 1 {
 		t.Fatal("told twice in one spell")
 	}
-	r.must(db.SetAgentState(r.DB, r.k("bob"), "IDLE", 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("bob"), "IDLE", 0, ""))
 	r.must(r.SweepStopped(r.clock + 3))
 	if n := r.fatalNotices(r.k("alice")); n != 1 {
 		t.Fatalf("the notice is gone: %d", n)
@@ -467,7 +469,7 @@ func TestANoticeNotYetDeliveredIsTakenBackWhenTheAgentRunsAgainAndADeliveredOneI
 			_, err := r.DB.Exec("UPDATE board_requests SET delivered_at = 1 WHERE target = ? AND body LIKE '%is FATAL%' AND state = 'landed'", r.k("alice"))
 			r.must(err)
 		}
-		r.must(db.SetAgentState(r.DB, r.k("bob"), "IDLE", 0, ""))
+		r.must(sessiontest.Set(r.DB, r.k("bob"), "IDLE", 0, ""))
 		r.must(r.SweepStopped(at + 1))
 		var state string
 		r.must(r.DB.QueryRow("SELECT state FROM requests WHERE target = ? AND body LIKE '%is FATAL%' ORDER BY id DESC LIMIT 1", r.k("alice")).Scan(&state))
@@ -680,9 +682,9 @@ func TestAStoppedTempWithNoWorkIsNoticedToTheAgentItWasHiredFrom(t *testing.T) {
 	seat, err := team.NewSeat(r.DB, r.k("alice"), r.clock)
 	r.must(err)
 	r.agentUp(seat)
-	r.must(db.SetAgentState(r.DB, seat, "IDLE", 0, ""))
+	r.must(sessiontest.Set(r.DB, seat, "IDLE", 0, ""))
 	for i := 0; i < verdict.MaxTries; i++ {
-		_, _, err := db.Stop(r.DB, seat, db.Cause{Kind: verdict.StuckStart, What: "starts failed 3 times"})
+		_, _, err := sessionstate.Failed(r.DB, seat, sessionstate.Cause{Kind: verdict.StuckStart, What: "starts failed 3 times"})
 		r.must(err)
 	}
 	r.must(r.SweepStopped(r.clock))

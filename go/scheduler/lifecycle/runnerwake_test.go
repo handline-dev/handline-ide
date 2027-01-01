@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/hold"
@@ -48,9 +50,9 @@ func closedOnRunner(t *testing.T) (*Manager, *fakeRunners, *fakeTerm, *fakeSpawn
 	r := &fakeRunners{}
 	m.Runners = r
 	d.waitingMsg, d.tookPrompt = "hello", true // a start here takes its prompt; the runner's launch never does (fakeTerm)
-	db.SetTerminal(m.Q, "a", "box:%3", "/wt")
-	db.SetClosed(m.Q, "a", "sess-1")
-	db.SetAgentState(m.Q, "a", states.Queued, 0, "")
+	_ = sessionstate.Terminal(m.Q, "a", "box:%3", "/wt")
+	sessiontest.Close(m.Q, "a", "sess-1")
+	_ = sessiontest.Set(m.Q, "a", states.Queued, 0, "")
 	sayTo(t, m.Q, "a", "hello")
 	row, _ := db.GetAgentState(m.Q, "a")
 	if kind, _, err := m.StartOrWakeNeeded("a", row); err != nil || kind != "wake" {
@@ -129,8 +131,8 @@ func TestAGonePaneOnAGoodRunnerIsReopened(t *testing.T) {
 func TestAnOpenSessionOnASilentRunnerIsLeftAlone(t *testing.T) {
 	m, _, _ := newManager(t)
 	m.Runners = &fakeRunners{wait: func() string { return "it is offline" }}
-	db.SetTerminal(m.Q, "a", "box:%3", "/wt")
-	db.SetAgentState(m.Q, "a", states.Running, 0, "")
+	_ = sessionstate.Terminal(m.Q, "a", "box:%3", "/wt")
+	_ = sessiontest.Set(m.Q, "a", states.Running, 0, "")
 	row, _ := db.GetAgentState(m.Q, "a")
 	if kind, _, _ := m.StartOrWakeNeeded("a", row); kind != "" {
 		t.Fatalf("an open session is neither woken nor started: %q", kind)
@@ -164,10 +166,10 @@ const notFresh = false
 // reopen makes agent a's session live again, its terminal still on the runner.
 func reopen(t *testing.T, m *Manager, state string) {
 	t.Helper()
-	if err := db.ClearClosed(m.Q, "a"); err != nil {
+	if err := sessionstate.Up(m.Q, "a"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetAgentState(m.Q, "a", state, 0, ""); err != nil {
+	if err := sessiontest.Set(m.Q, "a", state, 0, ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -254,9 +256,9 @@ func TestWorkForAnAgentOnAGoneRunnerIsNotTypedIntoItsSession(t *testing.T) {
 func TestAWakeItsMachineCannotTakeWritesNothingUntilItCan(t *testing.T) {
 	m, d, _ := newManager(t)
 	d.waitingMsg, d.tookPrompt = "hello", true
-	check(db.SetTerminal(m.Q, "a", "", "/wt"))
-	check(db.SetClosed(m.Q, "a", "sess-1"))
-	check(db.SetAgentState(m.Q, "a", states.Queued, 0, ""))
+	check(sessionstate.Terminal(m.Q, "a", "", "/wt"))
+	check(sessiontest.Close(m.Q, "a", "sess-1"))
+	check(sessiontest.Set(m.Q, "a", states.Queued, 0, ""))
 	sayTo(t, m.Q, "a", "hello")
 	sp := m.Spawn.(*fakeSpawn)
 	sp.ok = true

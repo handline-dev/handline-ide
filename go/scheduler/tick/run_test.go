@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/storetest"
 )
@@ -118,7 +120,7 @@ func quietSweeps() Sweeps {
 func TestRunStallsOnlyTheAgentWhosePortFailed(t *testing.T) {
 	tk, rec, _ := newTick(t, "bad", "good")
 	for _, a := range []string{"bad", "good"} {
-		if err := db.SetAgentState(tk.Q, a, states.Idle, 0, ""); err != nil {
+		if err := sessiontest.Set(tk.Q, a, states.Idle, 0, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -133,7 +135,7 @@ func TestRunStallsOnlyTheAgentWhosePortFailed(t *testing.T) {
 func TestSuperviseLeavesStalledAndUnevaluatedAlone(t *testing.T) {
 	tk, rec, _ := newTick(t, "s", "x")
 	for a, st := range map[string]string{"s": states.Stalled} {
-		if err := db.SetAgentState(tk.Q, a, st, 0, ""); err != nil {
+		if err := sessiontest.Set(tk.Q, a, st, 0, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -159,7 +161,7 @@ func TestQueuedOrIdle(t *testing.T) {
 // An open session is never waiting to start: a wake_at reached while it runs leaves it idle, whatever is queued for it.
 func TestQueuedOrIdleWithASessionOpen(t *testing.T) {
 	q := openDB(t)
-	if err := db.SetTerminal(q, "a", "%1", ""); err != nil {
+	if err := sessionstate.Terminal(q, "a", "%1", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.AddRequest(q, db.NewRequest{Requester: "b", Target: "a", Body: "look"}); err != nil {

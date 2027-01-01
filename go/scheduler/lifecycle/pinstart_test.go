@@ -10,6 +10,8 @@ import (
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/nodesessions"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/hold"
@@ -104,7 +106,7 @@ func TestAStartFailureKeepsTheMoveOutcomeQueued(t *testing.T) {
 type failHeadWrite struct{ db.Q }
 
 func (q failHeadWrite) Exec(query string, args ...any) (sql.Result, error) {
-	if strings.HasPrefix(query, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES") {
+	if strings.HasPrefix(query, "UPDATE agent_state SET current_task") {
 		return nil, errors.New("head write failed")
 	}
 	return q.Q.Exec(query, args...) //nolint:gocritic // passes the caller's statement through
@@ -208,7 +210,7 @@ func TestWakeClaimsMovedHeadBeforeStartingAtItsPin(t *testing.T) {
 			if held, err := tick.FreshHeld(m.Q, "a", rid, func(*db.AgentState) bool { return true }, nil); err != nil || held {
 				t.Fatalf("delivery still held: %v %v", held, err)
 			}
-			ok(t, db.SetClosed(m.Q, "a", "new-session"))
+			ok(t, sessiontest.Close(m.Q, "a", "new-session"))
 			if woke, why, err := m.WakeAgent("a", WakeOpts{Force: true}); err != nil || !woke {
 				t.Fatalf("second wake: %v %q %v", woke, why, err)
 			}
@@ -314,7 +316,7 @@ func TestPlacementWaitLeavesOnlyANewClaimUnstarted(t *testing.T) {
 				}
 				wait := hold.Reason{Kind: hold.DeviceUnfit, Cause: "waiting for a device"}.Text()
 				if mode == "wake" {
-					ok(t, db.SetTerminal(m.Q, "a", "", "/wt"))
+					ok(t, sessionstate.Terminal(m.Q, "a", "", "/wt"))
 					spawn := m.Spawn.(*fakeSpawn)
 					spawn.ok, spawn.said = false, wait
 					_, _, err := m.WakeAgent("a", WakeOpts{Force: true})
@@ -345,7 +347,7 @@ func TestPlacementWaitLeavesOnlyANewClaimUnstarted(t *testing.T) {
 func TestFailedLaunchAfterTerminalOpenedKeepsClaimStart(t *testing.T) {
 	m, _, _ := closedWithDesk(t, "/wt")
 	task := movedTask(t, m)
-	ok(t, db.SetTerminal(m.Q, "a", "", "/wt"))
+	ok(t, sessionstate.Terminal(m.Q, "a", "", "/wt"))
 	spawn := m.Spawn.(*fakeSpawn)
 	spawn.ok, spawn.said = false, "started in terminal, but no session was confirmed"
 	_, _, err := m.WakeAgent("a", WakeOpts{Force: true})

@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/scheduler/worktreepool"
@@ -288,8 +289,8 @@ func (m *Manager) refusedForAccount(agent string) bool {
 	return err == nil && ok && refused
 }
 
-func (m *Manager) stop(agent string, c db.Cause) (row *db.AgentState, raised bool) {
-	row, raised = must2(db.Stop(m.Q, agent, c))
+func (m *Manager) stop(agent string, c sessionstate.Cause) (row *db.AgentState, raised bool) {
+	row, raised = must2(sessionstate.Failed(m.Q, agent, c))
 	if m.RefreshView != nil {
 		m.RefreshView(agent)
 	}

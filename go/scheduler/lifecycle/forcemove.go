@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
@@ -277,7 +278,7 @@ func (v *Mover) moveIdle(agent, dest, model, by string, row *db.AgentState) (boo
 func (v *Mover) wakeFromLimit(agent string, row *db.AgentState) {
 	m := v.M
 	if verdict.ParkReason(row.ParkReason.String) == verdict.ParkWall && row.WakeAt.Int64 > m.now() {
-		check(db.SetParked(m.Q, agent, row.State, m.now(), string(verdict.ParkMoving), states.MovingMark))
+		check(sessionstate.MoveEndsWait(m.Q, agent, row.State, states.MovingMark, m.now()))
 	}
 }
 

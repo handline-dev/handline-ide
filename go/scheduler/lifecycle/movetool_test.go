@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 )
 
 // A person's move to another tool's account names the model it runs there; the model is written only as the move runs.
@@ -59,7 +60,7 @@ func TestAMoveToAnotherToolWithoutItsModelIsRefused(t *testing.T) {
 // A closed agent's move writes the model at once and is owed to its next wake on the named account.
 func TestAClosedAgentsMoveToAnotherToolWritesTheModelAndIsOwed(t *testing.T) {
 	g, writes := toolMoveRig(t)
-	if err := db.SetClosed(g.m.Q, "a", "sess-1"); err != nil {
+	if err := sessiontest.Close(g.m.Q, "a", "sess-1"); err != nil {
 		t.Fatal(err)
 	}
 	g.run.status = ""

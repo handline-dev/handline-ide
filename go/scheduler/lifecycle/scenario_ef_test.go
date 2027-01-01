@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -15,7 +16,7 @@ func TestF5ARestartRebuildsTheCountsFromTheStore(t *testing.T) {
 	r := newPlaceRig(t, "alpha", "beta")
 	r.l.place(machine{}, "x", false, "")
 	r.l.place(machine{}, "y", false, "")
-	db.SetAgentState(r.q, "y", states.Running, 0, "") // y's session reported; its hold is still there
+	_ = sessiontest.Set(r.q, "y", states.Running, 0, "") // y's session reported; its hold is still there
 	db.SetAccount(r.q, "y", "beta", "")
 	before := map[string]int{"alpha": activeOn(t, r.u, r.q, "alpha", ""), "beta": activeOn(t, r.u, r.q, "beta", "")}
 	fresh := &UsageAdapter{Env: r.u.Env, Q: r.q}

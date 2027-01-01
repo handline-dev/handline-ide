@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/kit/actor"
 )
 
@@ -26,7 +27,7 @@ func (t *Tick) personUnstalled(q db.Q, agent string, actions *[]string) bool {
 	if by == nil {
 		return false
 	}
-	check(db.RetryNow(q, agent, "cleared by a message from "+who))
+	check(sessionstate.Retry(q, agent, "cleared by a message from "+who))
 	check(db.SetCursor(q, key, by.ID))
 	must(db.AddEvent(q, agent, "stall_retried", db.KV{K: "by", V: who}, db.KV{K: "request", V: by.ID}))
 	*actions = append(*actions, fmt.Sprintf("%s: STALLED -> QUEUED (a message from %s)", agent, who))

@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
@@ -34,6 +35,6 @@ func stopOnMissingModel(q *sql.DB, home, agent string) error {
 		}
 	}
 	why, _ := payload["error_details"].(string)
-	_, _, err = db.Stop(q, agent, db.Cause{Kind: verdict.StuckModel, What: model + " is not available on " + device, Why: why})
+	_, _, err = sessionstate.Failed(q, agent, sessionstate.Cause{Kind: verdict.StuckModel, What: model + " is not available on " + device, Why: why})
 	return err
 }

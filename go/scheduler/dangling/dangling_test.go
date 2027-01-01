@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/storetest"
 )
@@ -80,11 +81,11 @@ func newRig(t *testing.T) *rig {
 	was := db.Now
 	t.Cleanup(func() { db.Now = was })
 	db.Now = func() int64 { return 1000 }
-	if err := db.SetTerminal(q, "a.b", "%1", "/wt"); err != nil {
+	if err := sessionstate.Terminal(q, "a.b", "%1", "/wt"); err != nil {
 		t.Fatal(err)
 	}
 	db.Now = func() int64 { return 2000 }
-	if err := db.SetTerminal(q, "a.b", "%2", "/wt"); err != nil {
+	if err := sessionstate.Terminal(q, "a.b", "%2", "/wt"); err != nil {
 		t.Fatal(err)
 	}
 	home := t.TempDir()

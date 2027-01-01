@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -45,7 +46,7 @@ func TestABangMessageRunsItsCommandAndIsNeverDelivered(t *testing.T) {
 	runs := &fakeRunner{db: r.db}
 	r.runs = runs
 	s := r.server("")
-	if err := dbpkg.SetAgentState(r.db, r.k("alice"), states.Running, 0, ""); err != nil {
+	if err := sessiontest.Set(r.db, r.k("alice"), states.Running, 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	res := r.result(r.one(s, "chat.send", `{"agent":"alice","body":"! make test ","request_id":"b1"}`))

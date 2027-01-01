@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -64,7 +65,7 @@ func TestTheUsageAdapterPicksTheLargestWeekGapAndCountsLoadWithoutTheAgent(t *te
 		t.Fatalf("no candidate picks nobody: %q", got)
 	}
 	// An agent idle on "later" holds it, so its week is not starved and the dollar gap decides again.
-	if err := db.SetAgentState(q, "w0", states.Idle, 0, ""); err != nil {
+	if err := sessiontest.Set(q, "w0", states.Idle, 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.SetAccount(q, "w0", "later", ""); err != nil {
@@ -72,7 +73,7 @@ func TestTheUsageAdapterPicksTheLargestWeekGapAndCountsLoadWithoutTheAgent(t *te
 	}
 	// Two agents on "soon" keep no start off it; the one being placed is left out of the count.
 	for _, a := range []string{"w1", "w2"} {
-		db.SetAgentState(q, a, states.Running, 0, "")
+		_ = sessiontest.Set(q, a, states.Running, 0, "")
 		db.SetAccount(q, a, "soon", "")
 	}
 	if got := u.PickAccount([]string{"soon", "later"}, ""); got != "soon" {
@@ -81,12 +82,12 @@ func TestTheUsageAdapterPicksTheLargestWeekGapAndCountsLoadWithoutTheAgent(t *te
 	if n := activeOn(t, u, q, "soon", "w1"); n != 1 {
 		t.Fatalf("%d", n)
 	}
-	db.SetAgentState(q, "w3", states.Running, 0, "")
+	_ = sessiontest.Set(q, "w3", states.Running, 0, "")
 	db.SetAccount(q, "w3", "later", "")
 	if got := u.MidTurn(q, "w1"); !slices.Equal(slices.Sorted(slices.Values(got)), []string{"w2", "w3"}) {
 		t.Fatalf("mid-turn on every account, the agent left out: %v", got)
 	}
-	db.SetAgentState(q, "w3", states.Idle, 0, "")
+	_ = sessiontest.Set(q, "w3", states.Idle, 0, "")
 	if !u.Admit("soon", "w1", "claude").Fits || !u.Admit("soon", "", "claude").Fits {
 		t.Fatalf("fit, however many are on it")
 	}
@@ -250,7 +251,7 @@ func (c *countingQ) QueryRow(query string, args ...any) *sql.Row {
 func TestAScopedUsageAdapterReadsEveryAccountsLoadOnceForAllItsAgents(t *testing.T) {
 	env := usageHome(t, map[string]map[string]any{"soon": liveAccount(50, 10, 3600)})
 	base := openDB(t)
-	if err := db.SetAgentState(base, "w1", states.Running, 0, ""); err != nil {
+	if err := sessiontest.Set(base, "w1", states.Running, 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.SetAccount(base, "w1", "soon", ""); err != nil {

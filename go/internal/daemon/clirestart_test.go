@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/storetest"
 )
@@ -20,7 +21,7 @@ func TestACLIUpdateOwesARestartToTheOpenSessionsOfItsVendor(t *testing.T) {
 	d := &Daemon{db: board, cfg: Config{Log: func(string, ...any) {}},
 		nodes: &nodes.Registry{DB: board, Self: "m0", VendorOf: func(agent string) string { return vendors[agent] }}}
 	for agent := range vendors {
-		if err := db.SetTerminal(board, agent, "term-"+agent, ""); err != nil {
+		if err := sessionstate.Terminal(board, agent, "term-"+agent, ""); err != nil {
 			t.Fatal(err)
 		}
 	}

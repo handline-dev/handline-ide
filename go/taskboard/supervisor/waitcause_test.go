@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/hold"
 )
@@ -57,7 +58,7 @@ func TestABegunTaskKeepsNoTaskHoldWhenItsAgentIsHeld(t *testing.T) {
 	r, _, first, _ := tempRig(t, noRoom)
 	var held hold.Reason
 	r.LiveHold = func(string) hold.Reason { return held }
-	r.must(db.SetAgentState(r.DB, r.k("alice"), states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("alice"), states.Idle, 0, ""))
 	r.must(r.SweepHolds(r.clock))
 	if rec := readHold(r.DB, first); rec != nil {
 		t.Fatalf("nothing holds it: %+v", rec)
@@ -85,7 +86,7 @@ func TestThePauseHidesNoCauseOfATaskInHand(t *testing.T) {
 	r, _, first, second := tempRig(t, noRoom)
 	r.Paused = func() hold.List { return hold.List{{Kind: hold.Paused}} }
 	r.LiveHold = func(string) hold.Reason { return hold.Reason{Kind: hold.DevicesBusy, Cause: "every device is busy"} }
-	r.must(db.SetAgentState(r.DB, r.k("alice"), states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("alice"), states.Idle, 0, ""))
 	r.must(r.SweepHolds(r.clock))
 	if rec := readHold(r.DB, first); rec != nil {
 		t.Fatalf("a task in hand got a task hold: %+v", rec)
@@ -126,7 +127,7 @@ func TestAQueuedTaskNamesOnlyTheCauseOfTheWaitItSays(t *testing.T) {
 	}{
 		{name: "nothing else", held: offline, why: "Mac mini is offline", cause: offlineCause},
 		{name: "stalled", held: offline, why: "is stalled", setup: func(r *rig, agent string) {
-			r.must(db.SetAgentState(r.DB, agent, states.Stalled, 0, ""))
+			r.must(sessiontest.Set(r.DB, agent, states.Stalled, 0, ""))
 		}},
 		{name: "delivery blocked", held: offline, why: "a dialog is open", setup: func(r *rig, _ string) {
 			r.Stuck = blockedDelivery("a dialog is open")

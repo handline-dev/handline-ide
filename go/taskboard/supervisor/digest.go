@@ -150,7 +150,7 @@ func DigestText(q db.Q, rows []*db.Request) string {
 // atPrompt: a live session at its prompt, not mid-turn and not closed. Background work it left running does not hold a digest back.
 func (e *Env) atPrompt(q db.Q, agent string) bool {
 	row := stateOf(q, agent)
-	return row != nil && row.State == states.Idle && !(row.ClosedAt.Valid && row.ClosedAt.Int64 != 0) && e.sessionPresent(agent)
+	return row != nil && row.State == states.Idle && !row.Closed() && e.sessionPresent(agent)
 }
 
 // SweepDigests types one digest to each agent whose oldest waiting notice has run its window out, once it is at its prompt: an agent mid-turn

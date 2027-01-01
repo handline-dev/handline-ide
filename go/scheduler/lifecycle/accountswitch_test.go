@@ -7,6 +7,8 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -162,7 +164,7 @@ func TestOnlyAWallShowsSavingWhenItFiresTooSoon(t *testing.T) {
 func TestAStaleSavingStartsAgainWithItsOwnFacts(t *testing.T) {
 	g := newTermMoveRig(t)
 	db.SetSwitch(g.m.Q, db.AccountSwitch{Agent: "a", Cause: "usage", From: "old", Phase: db.SwitchSaving, Since: 1})
-	db.SetClosed(g.m.Q, "a", "")
+	sessiontest.Close(g.m.Q, "a", "")
 	g.v.saving("a", "usage_7d", "")
 	if s := switchOf(t, g); s.From != "acct" || s.Since == 1 || s.Cause != "usage_7d" {
 		t.Fatalf("%+v", s)
@@ -428,7 +430,7 @@ func TestSwitchNowRefusesItsOwnAccountAnEndingSessionAndATurn(t *testing.T) {
 	}
 	// Parked, its session gone and the row not closed yet: the sweep has not said so.
 	g = waitingRig(t)
-	db.ClearClosed(g.m.Q, "a")
+	_ = sessionstate.Up(g.m.Q, "a")
 	before := len(g.sp.startedIn)
 	if ok, _, _ := g.v.SwitchNow("a", "beta", "human"); ok || len(g.sp.startedIn) != before {
 		t.Fatalf("%v %v", ok, g.sp.startedIn)
@@ -442,8 +444,8 @@ func TestSwitchNowRefusesItsOwnAccountAnEndingSessionAndATurn(t *testing.T) {
 func liveWaitingRig(t *testing.T) *termMoveRig {
 	t.Helper()
 	g := waitingRig(t)
-	db.ClearClosed(g.m.Q, "a")
-	db.SetTerminal(g.m.Q, "a", "t1", "/wt")
+	_ = sessionstate.Up(g.m.Q, "a")
+	_ = sessionstate.Terminal(g.m.Q, "a", "t1", "/wt")
 	g.run.status = "idle"
 	return g
 }
@@ -553,7 +555,7 @@ func TestASwitchNowLeavesASessionThatCameUpLate(t *testing.T) {
 	g := waitingRig(t)
 	sp := refusing(g, nil)
 	sp.slow["beta"] = true
-	sp.onSlow = func() { db.ClearClosed(g.m.Q, "a"); db.SetAgentState(g.m.Q, "a", states.Running, 0, "") }
+	sp.onSlow = func() { _ = sessionstate.Up(g.m.Q, "a"); _ = sessiontest.Set(g.m.Q, "a", states.Running, 0, "") }
 	g.v.SwitchNow("a", "beta", "human")
 	if row := g.row(t); row.State != states.Running {
 		t.Fatalf("%+v", row)
@@ -585,7 +587,7 @@ func TestAClosedAgentHeldAtAWallWaitsAndSwitchesLikeAParkedOne(t *testing.T) {
 	g := newTermMoveRig(t)
 	g.l.dest, g.l.why, g.l.closest = "", "no account can take one more agent", "beta"
 	ok(t, db.SetAccount(g.m.Q, "a", "acct", ""))
-	ok(t, db.SetClosed(g.m.Q, "a", "sess-1"))
+	ok(t, sessiontest.Close(g.m.Q, "a", "sess-1"))
 	reset := g.m.now() + 3600
 	g.l.wait = &WakeWait{Account: "acct", Window: "5h", Reset: reset}
 
@@ -616,7 +618,7 @@ func TestAClosedAgentHeldAtAWallWaitsAndSwitchesLikeAParkedOne(t *testing.T) {
 func TestSwitchNowStartsAClosedAgentHeldAtAWall(t *testing.T) {
 	g := newTermMoveRig(t)
 	ok(t, db.SetAccount(g.m.Q, "a", "acct", ""))
-	ok(t, db.SetClosed(g.m.Q, "a", "sess-1"))
+	ok(t, sessiontest.Close(g.m.Q, "a", "sess-1"))
 	g.l.wait = &WakeWait{Account: "acct", Window: "5h"}
 	_, err := db.AddRequest(g.m.Q, db.NewRequest{Requester: "p1", Target: "a", Body: "hi", Kind: "say"})
 	if err != nil {
@@ -633,8 +635,8 @@ func TestSwitchNowStartsAClosedAgentHeldAtAWall(t *testing.T) {
 // A wake whose deadline has come with only the task in hand to tell is held by the wall too.
 func TestADueWakeWithATaskInHandWaitsAtTheWall(t *testing.T) {
 	g := newTermMoveRig(t)
-	ok(t, db.SetClosed(g.m.Q, "a", "sess-1"))
-	ok(t, db.SetParked(g.m.Q, "a", states.Parked, g.m.now()-1, "", ""))
+	ok(t, sessiontest.Close(g.m.Q, "a", "sess-1"))
+	ok(t, sessiontest.Park(g.m.Q, "a", states.Parked, g.m.now()-1, "", ""))
 	ok(t, db.SetAccount(g.m.Q, "a", "acct", ""))
 	g.l.wait = &WakeWait{Account: "other", Window: "5h"} // the first account to lift, which with nothing to resume need not be its own
 	if s := limitOf(t, g); s != nil {
@@ -650,7 +652,7 @@ func TestAParkedAndAClosedAgentAtALimitGiveTheSameAnswer(t *testing.T) {
 	parked := waitingRig(t)
 	closed := newTermMoveRig(t)
 	ok(t, db.SetAccount(closed.m.Q, "a", "acct", ""))
-	ok(t, db.SetClosed(closed.m.Q, "a", "sess-1"))
+	ok(t, sessiontest.Close(closed.m.Q, "a", "sess-1"))
 	_, err := db.AddRequest(closed.m.Q, db.NewRequest{Requester: "p1", Target: "a", Body: "hi", Kind: "say"})
 	ok(t, err)
 	reset := closed.m.now() + 3600

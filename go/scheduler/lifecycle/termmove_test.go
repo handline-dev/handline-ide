@@ -9,6 +9,8 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -75,7 +77,7 @@ func newTermMoveRig(t *testing.T) *termMoveRig {
 	sp := &fakeSpawn{ok: true}
 	l := &moveLaunch{dest: "beta"}
 	m.Term, m.TermRun, m.Spawn, m.Launch = pane, run, sp, l
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
 	if _, err := m.Q.Exec("UPDATE agent_state SET resume_session = 'sess-1' WHERE agent = 'a'"); err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +153,7 @@ func TestAWallWithNowhereToGoKeepsTheConversationForTheResetAndOwesItTheWake(t *
 		g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "wall"}, "")
 		g.d.waitingMsg = ""
 		row := g.row(t)
-		db.SetParked(g.m.Q, "a", states.Parked, 1, row.ParkReason.String, row.Detail.String)
+		_ = sessiontest.Park(g.m.Q, "a", states.Parked, 1, row.ParkReason.String, row.Detail.String)
 		return g
 	}
 	if g := due(t); !g.m.waitingFor("a") {
@@ -159,7 +161,7 @@ func TestAWallWithNowhereToGoKeepsTheConversationForTheResetAndOwesItTheWake(t *
 	}
 	// The mark ends however the close it belongs to ends: a session up again, a fresh close, a later close.
 	for name, end := range map[string]func(g *termMoveRig){
-		"up":    func(g *termMoveRig) { db.ClearClosed(g.m.Q, "a") },
+		"up":    func(g *termMoveRig) { _ = sessionstate.Up(g.m.Q, "a") },
 		"fresh": func(g *termMoveRig) { g.m.afterFreshClose("a") },
 		"later close": func(g *termMoveRig) {
 			g.m.Q.Exec("UPDATE agent_state SET closed_at = closed_at + 60 WHERE agent = 'a'")

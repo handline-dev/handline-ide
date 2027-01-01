@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
@@ -28,7 +29,7 @@ func TestWhileASeatWorksTheIdleAgentOnlyCoordinates(t *testing.T) {
 	seat := temps.hired[0]
 	third := r.newTask("alice", "carol", "the footer") // waiting when her done moves her on
 	r.turnCall("alice", "task.done", fmt.Sprintf(`{"task":%d,"evidence":"shipped","request_id":"d1"}`, first))
-	r.must(db.SetAgentState(r.DB, alice, states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, alice, states.Idle, 0, ""))
 	r.clock += HireRetryS
 	r.must(r.SweepTaskQueue(r.clock))
 	if len(temps.hired) != 2 || r.acting(third) != temps.hired[1] {

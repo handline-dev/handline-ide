@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/scheduler/cronspec"
@@ -111,13 +112,13 @@ func TestAMessageStillUnreadIsNotFollowedByAnotherButItsTimesAreAbsorbed(t *test
 func TestNothingIsSentWhileTheAgentIsMidTurnAndItStaysDueUntilItStops(t *testing.T) {
 	g := newRig(t)
 	g.sweep(t0)
-	db.SetAgentState(g.q, "bob", states.Running, 0, "working")
+	_ = sessiontest.Set(g.q, "bob", states.Running, 0, "working")
 	g.sweep(t0 + 120)
 	g.sweep(t0 + 240)
 	if len(g.said) != 0 {
 		t.Fatalf("%q", g.said)
 	}
-	db.SetAgentState(g.q, "bob", states.Idle, 0, "done")
+	_ = sessiontest.Set(g.q, "bob", states.Idle, 0, "done")
 	g.sweep(t0 + 300)
 	if len(g.said) != 1 {
 		t.Fatalf("%q", g.said)

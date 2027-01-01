@@ -10,6 +10,8 @@ import (
 
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 )
 
 // fakeAgents is the structured sessions: what is sent is kept, and an op sent twice is answered from the first, as the real session does.
@@ -312,7 +314,7 @@ func TestAHeldTaskIsToldAgainAfterADaemonRestart(t *testing.T) {
 	r, fa := structuredRig(t)
 	fa.state = delivery.Queued
 	bob := r.k("bob")
-	r.must(db.SetTerminal(r.DB, bob, "%bob", "/w/bob"))
+	r.must(sessionstate.Terminal(r.DB, bob, "%bob", "/w/bob"))
 	rid := r.ask(r.k("human"), bob, "one", "task")
 	_, err := r.DeliverQueued(r.DB, bob)
 	r.must(err)
@@ -455,7 +457,7 @@ func TestPushHereTellsALiveStructuredAgentThroughItsSessionAndStartsNothing(t *t
 func TestTheTickTellsAStructuredAgentWhatNobodyToldItAndFindsItsForgottenHead(t *testing.T) {
 	r, fa := structuredRig(t)
 	// bob is structured, live, and has no terminal: the gates that looked for one found nothing and told it nothing.
-	r.must(db.SetAgentState(r.DB, r.k(("bob")), "IDLE", 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k(("bob")), "IDLE", 0, ""))
 	rid := r.ask(r.k("alice"), r.k(("bob")), "psst", "say")
 	if n := len(fa.sent); n != 0 {
 		t.Fatalf("sent at once: %d", n)

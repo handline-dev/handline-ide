@@ -9,6 +9,8 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 )
@@ -28,8 +30,8 @@ func TestHealAsksTheHooksBeforeTheScreenWhetherAPersonIsNeeded(t *testing.T) {
 		}
 		p.LC = &Lifecycle{term: tm, Manager: &lifecycle.Manager{Q: p.db}}
 		h := healPorts{lc: p.LC, home: home, needs: p.needsYou()}
-		dbpkg.SetTerminal(p.db, "alice", "%1", t.TempDir())
-		dbpkg.SetAgentState(p.db, "alice", states.Running, 0, "")
+		_ = sessionstate.Terminal(p.db, "alice", "%1", t.TempDir())
+		_ = sessiontest.Set(p.db, "alice", states.Running, 0, "")
 
 		// a hook's prompt on a blank screen
 		ft.screen = idle
@@ -61,8 +63,8 @@ func TestInterruptActsAtOnceWhileAHandoffIsInFlight(t *testing.T) {
 	ft := newFakeTerminals()
 	p.LC = &Lifecycle{term: ft.term(), Manager: &lifecycle.Manager{Q: p.db}}
 	h := healPorts{lc: p.LC, home: home}
-	dbpkg.SetTerminal(p.db, "alice", "%1", t.TempDir())
-	dbpkg.SetAgentState(p.db, "alice", states.Running, 0, "")
+	_ = sessionstate.Terminal(p.db, "alice", "%1", t.TempDir())
+	_ = sessiontest.Set(p.db, "alice", states.Running, 0, "")
 	if err := dbpkg.StartHandoff(p.db, "h1", "alice", "s1", "context", time.Now().Unix()+90); err != nil {
 		t.Fatal(err)
 	}

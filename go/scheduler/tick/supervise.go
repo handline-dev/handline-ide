@@ -154,6 +154,8 @@ func (t *Tick) wakeDue(a *agentTurn) bool {
 	whyWord := "nothing queued"
 	if newState == states.Queued {
 		whyWord = "window rolled over"
+	} else if _, open := a.row.Session(); open {
+		whyWord = "its session is open"
 	}
 	a.act("%s: %s -> %s (%s)", agent, state, newState, whyWord)
 	t.logf("  %s: %s -> %s (%s)", agent, state, newState, whyWord)

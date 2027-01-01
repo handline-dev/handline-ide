@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/actor"
@@ -113,7 +114,7 @@ func CommitDeviceMove(tx *sql.Tx, tell Teller, dropSession func(*sql.Tx, string,
 	}
 	out := DeviceMoved{Holder: holder}
 	if holder == t.Acting {
-		if err := db.SetResume(tx, holder, ""); err != nil {
+		if err := sessionstate.ForgetConversation(tx, holder); err != nil {
 			return out, err
 		}
 	} else {

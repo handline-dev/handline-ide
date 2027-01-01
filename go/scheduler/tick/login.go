@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -131,7 +132,7 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 			detail = fmt.Sprintf("%s on %s and %s (%s)", word, name, loginStallWords, noMove)
 			facts = map[string]string{"cause": CreditsStall, "model": refused, "account": acct, "why": noMove}
 		}
-		_, _, err := db.Stop(t.Q, agent, db.Cause{Kind: verdict.StuckLogin, What: textsafe.Cut(detail, 300), Facts: facts})
+		_, _, err := sessionstate.Failed(t.Q, agent, sessionstate.Cause{Kind: verdict.StuckLogin, What: textsafe.Cut(detail, 300), Facts: facts})
 		check(err)
 		if refused == "" && !(&team.Stall{Error: errType}).LoginExpired() {
 			t.noRoom(acct, "login", noMove)

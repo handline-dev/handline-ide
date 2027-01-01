@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
@@ -97,7 +98,7 @@ func (l loginRecovery) relogin(q db.Q, agent, acct string) bool {
 	if cursor, err := db.Cursor(q, loginLifted(agent)); err != nil || f.ID <= cursor {
 		return false
 	}
-	_, _, err := db.Stop(q, agent, db.Cause{Kind: verdict.StuckLogin, What: supersededDetail})
+	_, _, err := sessionstate.Failed(q, agent, sessionstate.Cause{Kind: verdict.StuckLogin, What: supersededDetail})
 	return err == nil
 }
 
@@ -204,7 +205,7 @@ func restartStale(q db.Q, agent string, row *db.AgentState, facts map[string]str
 	// Said on the agent, since nothing else would: a close is refused while, for one, work runs behind the prompt.
 	detail := textsafe.Cut("its session runs on a login that a later one replaced, and it could not be restarted yet: "+why, 300)
 	if row.Detail.String != detail {
-		_, _, _ = db.Stop(q, agent, db.Cause{Kind: verdict.StuckLogin, What: detail, Facts: facts})
+		_, _, _ = sessionstate.Failed(q, agent, sessionstate.Cause{Kind: verdict.StuckLogin, What: detail, Facts: facts})
 		*actions = append(*actions, fmt.Sprintf("%s: %s", agent, detail))
 	}
 	return false
@@ -230,7 +231,7 @@ func finishLift(q db.Q, agent, acct string, closed bool, actions *[]string) {
 	}
 	if closed {
 		// No session to end the stop: its next try is due now, and only a start that took ends it.
-		if err := db.RetryNow(q, agent, acct+" is usable again; tried again"); err == nil {
+		if err := sessionstate.Retry(q, agent, acct+" is usable again; tried again"); err == nil {
 			*actions = append(*actions, fmt.Sprintf("%s: STALLED -> QUEUED (%s usable again)", agent, acct))
 		}
 		return
@@ -240,14 +241,14 @@ func finishLift(q db.Q, agent, acct string, closed bool, actions *[]string) {
 		return
 	}
 	stalled := now.State == states.Stalled
-	if _, err := db.Started(q, agent); err != nil { // its login is back and its session runs: the stop is over
+	if _, err := sessionstate.Started(q, agent); err != nil { // its login is back and its session runs: the stop is over
 		return
 	}
 	if !stalled {
 		*actions = append(*actions, fmt.Sprintf("%s: restarted on the new login of %s", agent, acct))
 		return
 	}
-	if err := db.SetAgentState(q, agent, states.Idle, 0, acct+" is usable again; the stall is lifted"); err != nil {
+	if err := sessionstate.StallLifted(q, agent, acct+" is usable again; the stall is lifted"); err != nil {
 		return
 	}
 	*actions = append(*actions, fmt.Sprintf("%s: STALLED -> IDLE (%s usable again)", agent, acct))
@@ -288,6 +289,6 @@ func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool, resum
 		if failureID > cursor && !l.passFailure(q, agent, acct, failureID, !stale && resume != nil, failure, failed, resume) {
 			return
 		}
-		finishLift(q, agent, acct, row.ClosedAt.Valid && row.ClosedAt.Int64 != 0, actions)
+		finishLift(q, agent, acct, row.Closed(), actions)
 	}
 }

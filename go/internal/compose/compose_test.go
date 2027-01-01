@@ -13,6 +13,8 @@ import (
 	"time"
 
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
@@ -167,10 +169,10 @@ func wiredWith(t *testing.T, ft *fakeTerminals) (*Parts, *Lifecycle, *supervisor
 	os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte("{}"), 0o600) // only its presence is read
 	wt := t.TempDir()
 	d := p.db
-	if err := dbpkg.SetTerminal(d, alice, "", wt); err != nil {
+	if err := sessionstate.Terminal(d, alice, "", wt); err != nil {
 		t.Fatal(err)
 	}
-	if err := dbpkg.SetClosed(d, alice, ""); err != nil {
+	if err := sessiontest.Close(d, alice, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := dbpkg.AddRequest(d, dbpkg.NewRequest{Requester: "p1", Target: alice, Body: "begin", Kind: "ask"}); err != nil {

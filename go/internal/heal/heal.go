@@ -10,6 +10,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/hold"
@@ -81,7 +82,7 @@ func (h *Healer) stuck(q db.Q, agent string, now int64) (*trouble, error) {
 	if err != nil || row == nil || h.Ports.NeedsPerson(agent) {
 		return nil, err
 	}
-	closed := row.ClosedAt.Valid && row.ClosedAt.Int64 != 0
+	closed := row.Closed()
 	// A stop only a person or an account ends (login, credits, trust, dialog) is the stop model's: its lift starts the agent and delivers
 	// what waits, and a restart cannot help an agent whose account is gone.
 	if row.State == states.Stalled && verdict.ParseStuckKind(row.StopKind.String).Immediate() {
@@ -316,7 +317,7 @@ func (h *Healer) raise(q db.Q, agent string, t *trouble, now int64) error {
 			why += "; " + said
 		}
 	}
-	if _, _, err = db.Stop(q, agent, db.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: why}); err != nil {
+	if _, _, err = sessionstate.Failed(q, agent, sessionstate.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: why}); err != nil {
 		return err
 	}
 	if err := db.SetCursor(q, cardAtKey(agent), now); err != nil {

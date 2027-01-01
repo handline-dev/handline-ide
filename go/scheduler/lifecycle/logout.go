@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -71,7 +72,7 @@ func (m *Manager) EndForLogout(agent string) (ok bool, said string, err error) {
 		if closed, why := m.Term.CloseTerminal(handle); !closed {
 			return false, "its terminal would not close: " + why, nil
 		}
-		check(db.SetTerminal(m.Q, agent, "", row.Worktree.String))
+		check(sessionstate.Terminal(m.Q, agent, "", row.Worktree.String))
 		m.recordClosed(agent, st.SessionID, st)
 	default:
 		if ended, why := m.endSession(agent, st.SessionID, st, nil); !ended {
@@ -85,7 +86,7 @@ func (m *Manager) EndForLogout(agent string) (ok bool, said string, err error) {
 		check(db.AdvanceHandoff(m.Q, h.ID, "released", "degraded", "its account was logged out"))
 	}
 	if row.State == states.Handoff {
-		check(db.SetAgentState(m.Q, agent, states.Idle, 0, "its account was logged out"))
+		check(sessionstate.HandoffEnded(m.Q, agent, "its account was logged out"))
 	}
 	return true, "", nil
 }

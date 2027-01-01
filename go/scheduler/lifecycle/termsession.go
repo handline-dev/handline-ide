@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -139,7 +140,7 @@ func (m *Manager) endSession(agent, resume string, st SessionStatus, restart *ow
 	if row := must(db.GetAgentState(m.Q, agent)); row != nil {
 		wt = row.Worktree.String
 	}
-	check(db.SetTerminal(m.Q, agent, "", wt))
+	check(sessionstate.Terminal(m.Q, agent, "", wt))
 	must(db.AddEvent(m.Q, agent, "terminal_closed", db.KV{K: "handle", V: handle}))
 	if stray {
 		why := fmt.Sprintf("a second session of this agent (pid %d) runs outside its closed terminal %s; end it by hand, or it will be taken for this agent's own", pid, handle)
@@ -283,7 +284,7 @@ func (m *Manager) SettleOrphanedClose(agent string) bool {
 		var restart owedRestart
 		check(json.Unmarshal([]byte(text), &restart))
 		if row.State == states.Stalled {
-			check(db.SetAgentState(m.Q, agent, states.Idle, 0, "its stalled session was ended by a restart"))
+			check(sessionstate.StallLifted(m.Q, agent, "its stalled session was ended by a restart"))
 		}
 		m.oweRestart(agent, &restart) // after the close, which ends one owed before it
 	}
@@ -294,7 +295,7 @@ func (m *Manager) SettleOrphanedClose(agent string) bool {
 
 // afterFreshClose is what a close with no resume id leaves behind: nothing to resume, the record owed, the note spent.
 func (m *Manager) afterFreshClose(agent string) {
-	check(db.SetResume(m.Q, agent, ""))
+	check(sessionstate.ForgetConversation(m.Q, agent))
 	check(db.SetCursor(m.Q, RecordOwedKey(agent), m.now()))
 	m.Handoff.ClearNote(m.Q, agent)
 }

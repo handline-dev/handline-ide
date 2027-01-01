@@ -1,6 +1,9 @@
 package hooks
 
-import "github.com/handline/handline/go/data/db"
+import (
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+)
 
 // startProofs are the hook events that say the agent's own session runs.
 var startProofs = set("SessionStart", "UserPromptSubmit", "Stop")
@@ -11,6 +14,6 @@ func endStop(q db.Q, agent, event string, raw map[string]any) error {
 	if id, _ := raw["agent_id"].(string); id != "" || !startProofs[event] {
 		return nil
 	}
-	_, err := db.Started(q, agent)
+	_, err := sessionstate.Started(q, agent)
 	return err
 }

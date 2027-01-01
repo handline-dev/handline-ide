@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -322,7 +323,7 @@ func TestAKeptMoveStaysInSightThroughAStall(t *testing.T) {
 	g, _ := newReserveRig(t)
 	g.run.status = "busy"
 	_, _, _ = g.v.ForceMove("a", "beta", "", "human")
-	db.SetAgentState(g.m.Q, "a", states.Stalled, 0, "x")
+	_ = sessiontest.Set(g.m.Q, "a", states.Stalled, 0, "x")
 	if pending(t, g) == nil {
 		t.Fatal("hidden by the stall")
 	}

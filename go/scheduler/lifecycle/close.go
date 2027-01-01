@@ -6,6 +6,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/workrank"
 	"github.com/handline/handline/go/kit/addr"
@@ -102,7 +103,7 @@ func (m *Manager) CacheUntil(agent string) (until int64, ok bool, err error) {
 	session := ""
 	if row != nil {
 		session = row.ResumeSession.String
-		if row.ClosedAt.Int64 != 0 && session == "" {
+		if row.Closed() && session == "" {
 			return 0, false, nil
 		}
 	}
@@ -207,7 +208,7 @@ type WakeCause struct {
 // An exception: a holder with its task in hand (begun or sent) is woken for what waits behind it.
 func (m *Manager) ClosedWakeCause(agent string, row *db.AgentState) (c *WakeCause, err error) {
 	defer catch(&err)
-	if row == nil || !(row.ClosedAt.Valid && row.ClosedAt.Int64 != 0) {
+	if row == nil || !row.Closed() {
 		return nil, nil
 	}
 	if owed := m.restartOwed(agent, row); owed != nil {
@@ -329,7 +330,7 @@ func (m *Manager) WorkRank(agent string, row *db.AgentState) (rank workrank.Work
 // WouldWake: is anything actually trying to wake this closed agent? A deadline already due while parked or degraded, or a
 // cause the main pass wakes a closed row for. A screen gates on this first, so "waiting" only shows next to a wait that is happening.
 func (m *Manager) WouldWake(row *db.AgentState) (yes bool, err error) {
-	if row == nil || !(row.ClosedAt.Valid && row.ClosedAt.Int64 != 0) {
+	if row == nil || !row.Closed() {
 		return false, nil
 	}
 	if m.wakeDue(row) {
@@ -504,7 +505,7 @@ func (m *Manager) CloseFresh(agent string, st SessionStatus, o CloseOpts) (ok bo
 	if row == nil {
 		return false, addr.Ref(agent) + " has never been started", nil
 	}
-	closed := row.ClosedAt.Valid && row.ClosedAt.Int64 != 0
+	closed := row.Closed()
 	if !closed {
 		o.Discard = true
 		ok, said, err = m.CloseAgent(agent, st, o)
@@ -515,7 +516,7 @@ func (m *Manager) CloseFresh(agent string, st SessionStatus, o CloseOpts) (ok bo
 		// The session id was the only copy of its context; the record is what a new start is given.
 		m.recordUnlessKept(agent, row.ResumeSession.String, "fresh start with no handoff")
 	}
-	check(db.SetResume(m.Q, agent, ""))
+	check(sessionstate.ForgetConversation(m.Q, agent))
 	was := row.ResumeSession.String
 	if was == "" {
 		was = st.SessionID
@@ -532,7 +533,7 @@ func (m *Manager) CloseFresh(agent string, st SessionStatus, o CloseOpts) (ok bo
 // restart whose wake failed is tried again by every tick until a session is up, rather than left to someone noticing a bare shell. Over
 // once a wake is recorded after it, or the agent was closed again since.
 func (m *Manager) restartOwed(agent string, row *db.AgentState) map[string]any {
-	if row == nil || !(row.ClosedAt.Valid && row.ClosedAt.Int64 != 0) {
+	if row == nil || !row.Closed() {
 		return nil
 	}
 	id, payload, ok := must3(db.LastEvent(m.Q, agent, RestartOwedKind))
@@ -552,7 +553,7 @@ func (m *Manager) restartOwed(agent string, row *db.AgentState) map[string]any {
 // wake is recorded after it, or once the agent was closed again since: some starts record no wake (a trust screen, a hand relaunch), and
 // their close is.
 func (m *Manager) moveOwed(agent string, row *db.AgentState) map[string]any {
-	if row == nil || !(row.ClosedAt.Valid && row.ClosedAt.Int64 != 0) {
+	if row == nil || !row.Closed() {
 		return nil
 	}
 	id, payload, ok := must3(db.LastEvent(m.Q, agent, MoveOwedKind))
@@ -669,7 +670,7 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	if m.leaveGoneSession(agent, st, goneOpts{ClearTask: true}) { // its machine cannot be asked to end it: this is where it starts again
 		row = must(db.GetAgentState(m.Q, agent))
 	}
-	live := !(row.ClosedAt.Valid && row.ClosedAt.Int64 != 0)
+	live := !row.Closed()
 	if live && row.State == states.Handoff {
 		return false, "it is mid-handoff", nil
 	}
@@ -795,7 +796,7 @@ func (m *Manager) RestartHung(agent string, st SessionStatus, fresh bool, by, ca
 	if !ok {
 		return false, said, nil
 	}
-	check(db.SetAgentState(m.Q, agent, states.Idle, 0, "its hung turn was ended"))
+	check(sessionstate.TurnEnded(m.Q, agent, "its hung turn was ended"))
 	if fresh {
 		if ok, said, err := m.CloseFresh(agent, st, CloseOpts{}); err != nil || !ok {
 			return false, said, err
@@ -944,7 +945,7 @@ func (m *Manager) closePane(agent, handle string) string {
 	if row := must(db.GetAgentState(m.Q, agent)); row != nil {
 		wt = row.Worktree.String
 	}
-	check(db.SetTerminal(m.Q, agent, "", wt))
+	check(sessionstate.Terminal(m.Q, agent, "", wt))
 	must(db.AddEvent(m.Q, agent, "terminal_closed", db.KV{K: "handle", V: handle}))
 	m.Log("  %s: terminal closed", agent)
 	return "terminal closed"

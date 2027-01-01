@@ -418,7 +418,7 @@ func (e *Env) word(agent string, row *db.AgentState, now int64, needs *NeedsYou,
 		}
 		return "PENDING", timefmt.Stamp(row.WakeAt.Int64, timefmt.Clock)
 	}
-	closed := row.ClosedAt.Valid && row.ClosedAt.Int64 != 0
+	closed := row.Closed()
 	if state == states.Idle && !closed && e.Alive(agent) && e.Busy(agent) {
 		return "RUNNING", ""
 	}
@@ -992,7 +992,7 @@ func (e *Env) restartView(agent string, row *db.AgentState, now int64) (map[stri
 			return restartPhase(cause, "starting", at, settings), nil
 		}
 	}
-	if row.State != states.Running && e.subagents(agent, now) == "" || row.ClosedAt.Int64 != 0 {
+	if row.State != states.Running && e.subagents(agent, now) == "" || row.Closed() {
 		return nil, nil
 	}
 	o, err := db.GetSettingsOwed(e.Q, agent)

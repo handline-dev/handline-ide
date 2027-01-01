@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/fresheyes"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
@@ -521,7 +522,7 @@ func TestOnlyASessionThatRunsEndsTheStopRecord(t *testing.T) {
 		ended bool
 	}{{"StopFailure", nil, false}, {"SessionEnd", nil, false}, {"SubagentStop", nil, false}, {"Stop", map[string]any{"agent_id": "sub"}, false},
 		{"Stop", nil, true}, {"UserPromptSubmit", nil, true}, {"SessionStart", nil, true}} {
-		if _, _, err := db.Stop(h.DB, "w", db.Cause{Kind: verdict.StuckStart, What: "starts failed", Why: "no"}); err != nil {
+		if _, _, err := sessionstate.Failed(h.DB, "w", sessionstate.Cause{Kind: verdict.StuckStart, What: "starts failed", Why: "no"}); err != nil {
 			t.Fatal(err)
 		}
 		raw := map[string]any{}

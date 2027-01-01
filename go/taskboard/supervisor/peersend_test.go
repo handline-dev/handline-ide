@@ -14,6 +14,8 @@ import (
 	"github.com/handline/handline/go/agentctl/peerinbox"
 	"github.com/handline/handline/go/agentctl/peerport"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/lock"
 )
@@ -78,7 +80,7 @@ func peerRig(t *testing.T, outcome peerinbox.Result) (*rig, *fakeInbox) {
 	r := newRig(t)
 	// The agent_state row a running agent has: without it the session a request was told to is not kept, every tick reads the live
 	// session as a new one, and the head is told again once its first telling has landed.
-	if err := db.SetTerminal(r.DB, r.k(("bob")), "%bob", "/w/bob"); err != nil {
+	if err := sessionstate.Terminal(r.DB, r.k(("bob")), "%bob", "/w/bob"); err != nil {
 		t.Fatal(err)
 	}
 	in := &fakeInbox{outcome: outcome}
@@ -200,7 +202,7 @@ func TestRefusedMessageIsOwedToTheNextSession(t *testing.T) {
 				terminal.Release()
 			}
 			session.Store(8)
-			r.must(db.SetTerminal(r.DB, r.k("bob"), "%new", "/w/bob"))
+			r.must(sessionstate.Terminal(r.DB, r.k("bob"), "%new", "/w/bob"))
 			_, err = r.TellNow(r.DB, rid)
 			r.must(err)
 			eventually(t, func() bool { row, _ := db.GetRequest(r.DB, rid); return row.LandedAt.Valid })
@@ -276,7 +278,7 @@ func TestATerminalAgentWithNoInboxIsQueuedNotTold(t *testing.T) {
 func TestAClosedTerminalAgentIsWokenForAMessageAtOnce(t *testing.T) {
 	r, in := peerRig(t, peerinbox.Result{Kind: peerinbox.Delivered})
 	r.Agents.(*peerport.Port).Find = func(string) (peerinbox.Session, error) { return peerinbox.Session{}, peerinbox.ErrNoSession }
-	r.must(db.SetClosed(r.DB, r.k(("bob")), ""))
+	r.must(sessiontest.Close(r.DB, r.k(("bob")), ""))
 	rid := r.ask(r.k("alice"), r.k(("bob")), "psst", "say")
 	if _, err := r.TellNow(r.DB, rid); err != nil || in.count() != 0 {
 		t.Fatalf("%v %d", err, in.count())

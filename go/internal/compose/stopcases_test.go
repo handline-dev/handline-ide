@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states/statestest"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/hooks"
@@ -70,11 +72,11 @@ func newStopRig(t *testing.T) *stopRig {
 	sp := &stopSpawn{said: "launcher said no", calls: map[string]int{}}
 	p.LC.Manager.Spawn = sp
 	p.LC.Manager.Agents = repoAgents{p.LC.Manager.Agents}
-	if err := db.SetTerminal(p.db, bob, "", wt); err != nil { // a closed agent's pane went with its session
+	if err := sessionstate.Terminal(p.db, bob, "", wt); err != nil { // a closed agent's pane went with its session
 		t.Fatal(err)
 	}
 	delete(ft.live, "%1")
-	if err := db.SetClosed(p.db, bob, ""); err != nil {
+	if err := sessiontest.Close(p.db, bob, ""); err != nil {
 		t.Fatal(err)
 	}
 	tu := tickUsage{p: p, u: p.LC.usage, roster: p.LC.roster}
@@ -152,7 +154,7 @@ func (r *stopRig) start() string {
 // up brings a session up in the agent's pane and lets the sweep see it, as a start that worked does.
 func (r *stopRig) up() {
 	r.t.Helper()
-	if err := db.SetTerminal(r.p.db, r.agent, "%1", r.wt); err != nil {
+	if err := sessionstate.Terminal(r.p.db, r.agent, "%1", r.wt); err != nil {
 		r.t.Fatal(err)
 	}
 	r.ft.live["%1"] = true
@@ -215,7 +217,7 @@ func (r *stopRig) stalled(why string) {
 // byHand is what a person's restart does first: the stall is cleared as agent.unstall clears it.
 func (r *stopRig) byHand() {
 	r.t.Helper()
-	if err := db.RetryNow(r.p.db, r.agent, "cleared by a human"); err != nil {
+	if err := sessionstate.Retry(r.p.db, r.agent, "cleared by a human"); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -317,10 +319,10 @@ func loggedOutRig(t *testing.T) *stopRig {
 // sessionEnds is the agent's session ending: its pane and session file go and the row is closed.
 func (r *stopRig) sessionEnds() {
 	r.t.Helper()
-	if err := db.SetTerminal(r.p.db, r.agent, "", r.wt); err != nil {
+	if err := sessionstate.Terminal(r.p.db, r.agent, "", r.wt); err != nil {
 		r.t.Fatal(err)
 	}
-	if err := db.SetClosed(r.p.db, r.agent, ""); err != nil {
+	if err := sessiontest.Close(r.p.db, r.agent, ""); err != nil {
 		r.t.Fatal(err)
 	}
 	delete(r.ft.live, "%1")
@@ -407,7 +409,7 @@ func TestStopCase7FailuresAfterALiftCountFromOne(t *testing.T) {
 func TestStopCase8ARunnerAgentsForwardedSessionStartEndsTheCard(t *testing.T) {
 	r := newStopRig(t)
 	r.stalled("launcher said no")
-	if err := db.SetTerminal(r.p.db, r.agent, "box:%3", r.wt); err != nil {
+	if err := sessionstate.Terminal(r.p.db, r.agent, "box:%3", r.wt); err != nil {
 		t.Fatal(err)
 	}
 	r.ft.live["box:%3"] = true
@@ -432,7 +434,7 @@ func TestStopCase9ATurnAfterTheHealerGaveUpEndsItsCard(t *testing.T) {
 	r := newStopRig(t)
 	r.up()
 	now := time.Now().Unix()
-	if _, _, err := db.Stop(r.p.db, r.agent, db.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: "its turn is hung"}); err != nil {
+	if _, _, err := sessionstate.Failed(r.p.db, r.agent, sessionstate.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: "its turn is hung"}); err != nil {
 		t.Fatal(err)
 	}
 	if s := r.look(); s.card() != "stuck" || s.storedCard() != "stuck" {

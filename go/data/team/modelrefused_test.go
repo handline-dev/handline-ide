@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
@@ -110,7 +111,7 @@ func TestAPlansRefusalLeavesOutEveryAccountOfThatPlanWithCreditsOff(t *testing.T
 		t.Fatalf("another tier was left out: %v", keys)
 	}
 	// A turn of it that ends well on an account left out by its plan disproves the plan's refusals.
-	if err := db.SetAgentState(d, agent, "IDLE", 0, ""); err != nil {
+	if err := sessiontest.Set(d, agent, "IDLE", 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Exec("UPDATE agent_state SET account = 'max' WHERE agent = ?", agent); err != nil {

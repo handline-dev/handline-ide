@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/data/workrefs"
@@ -130,7 +131,7 @@ func TestTheLoadHoldsATaskForAnAgentAtItsPromptButNotOneMidTurn(t *testing.T) {
 	if why, _, ok := r.HeldReason(r.k("bob"), r.clock); !ok || why != busyList("3 of 3 agents mid-turn").Text() {
 		t.Fatalf("%q %v", why, ok)
 	}
-	r.must(db.SetAgentState(r.DB, r.k(("bob")), states.Running, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k(("bob")), states.Running, 0, ""))
 	if sent, _ := r.DeliverQueued(r.DB, r.k(("bob"))); !sent {
 		t.Fatal("an agent mid-turn was not told")
 	}
@@ -263,11 +264,11 @@ func TestThePauseHoldsAnAgentsMessageToAnAgentAtItsPromptButNotAPersonsOrOneMidT
 	if got, _ := r.TellNow(r.DB, r.ask(actor.OwnerKey, r.k(("bob")), "from the founder", "ask")); got != "sent" {
 		t.Fatalf("the founder's message was held: %q", got)
 	}
-	r.must(db.SetAgentState(r.DB, r.k(("bob")), states.Running, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k(("bob")), states.Running, 0, ""))
 	if got, _ := r.TellNow(r.DB, r.ask(r.k("alice"), r.k(("bob")), "mid-turn", "ask")); got != "sent" {
 		t.Fatalf("an agent mid-turn was not told: %q", got)
 	}
-	r.must(db.SetAgentState(r.DB, r.k(("bob")), states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k(("bob")), states.Idle, 0, ""))
 	paused = nil
 	r.must(r.TellUndelivered(r.DB, r.k(("bob"))))
 	if row, _ := db.GetRequest(r.DB, rid); !row.DeliveredAt.Valid {
@@ -278,7 +279,7 @@ func TestThePauseHoldsAnAgentsMessageToAnAgentAtItsPromptButNotAPersonsOrOneMidT
 func TestThePauseHoldsATaskMidTurnTooButNotOneTheFounderSent(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
-	r.must(db.SetAgentState(r.DB, r.k(("bob")), states.Running, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k(("bob")), states.Running, 0, ""))
 	paused := hold.List{{Kind: hold.Paused}}
 	r.Paused = func() hold.List { return paused }
 	r.task(r.k("bob"), r.k(("alice")), "job")

@@ -18,8 +18,7 @@ func GetHandoff(q Q, agent string) (string, error) {
 
 // SetHandoff keeps the agent's handoff record. Keeping one for an agent with no row creates it idle.
 func SetHandoff(q Q, agent, text string) error {
-	_, err := q.Exec("INSERT INTO agent_state(agent, state, updated, handoff) VALUES(?, 'IDLE', ?, ?) ON CONFLICT(agent) DO UPDATE SET handoff = excluded.handoff", agent, Now(), text)
-	return err
+	return setRowColumns(q, agent, "UPDATE agent_state SET handoff = ? WHERE agent = ?", text, agent)
 }
 
 // ClearHandoff drops the agent's handoff record.
@@ -63,14 +62,14 @@ func InFlightHandoffs(q Q) ([]HandoffRow, error) {
 // AdvanceHandoff commits one step of a handoff; an empty state or detail keeps the one there.
 func AdvanceHandoff(q Q, id, step, state, detail string) error {
 	_, err := q.Exec("UPDATE handoff SET step = ?, state = COALESCE(?, state), detail = COALESCE(?, detail), updated = ? WHERE id = ?",
-		step, nullStr(state), nullStr(detail), Now(), id)
+		step, NullStr(state), NullStr(detail), Now(), id)
 	return err
 }
 
 // StartHandoff writes an in-flight handoff at its first step.
 func StartHandoff(q Q, id, agent, sessionID, triggerKind string, deadline int64) error {
 	_, err := q.Exec("INSERT OR REPLACE INTO handoff(id, agent, session_id, trigger_kind, step, deadline, state, detail, updated) VALUES(?,?,?,?,'requested',?,'in_flight',NULL,?)",
-		id, agent, nullStr(sessionID), triggerKind, deadline, Now())
+		id, agent, NullStr(sessionID), triggerKind, deadline, Now())
 	return err
 }
 
@@ -137,7 +136,7 @@ func NoteSessionStart(q Q, agent, cause string, resumed bool, sessionID, text, p
 	unlock := store.LockWrites() // the next id is read from every store: two starts at once would take one
 	res, err := q.Exec(string(sqltext.ReplaceAll(sqltext.ReplaceAll("INSERT INTO @store.session_starts(id, agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines) "+
 		"VALUES(@next,?,?,?,?,?,?,?,?,?,?)", "@store", schema), "@next", next)),
-		agent, at, nullStr(sessionID), cause, r, textsafe.Cut(text, sessionTextMaxChars), textsafe.Cut(prompt, sessionTextMaxChars), textsafe.Cut(actor, 80), changed, changedLines)
+		agent, at, NullStr(sessionID), cause, r, textsafe.Cut(text, sessionTextMaxChars), textsafe.Cut(prompt, sessionTextMaxChars), textsafe.Cut(actor, 80), changed, changedLines)
 	unlock()
 	if err != nil {
 		return 0, err

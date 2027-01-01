@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
@@ -513,7 +514,7 @@ func TestACommentIsToldAtOnceOnlyToWhomItIsAimedAt(t *testing.T) {
 	r.register("carol")
 	r.agentUp(r.k("carol"))
 	r.agentUp(r.k("bob"))
-	r.must(db.SetAgentState(r.DB, r.k(("carol")), states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k(("carol")), states.Idle, 0, ""))
 	tid := r.newTask(r.k("bob"), r.k(("carol")), "job")
 	r.AdvanceCurrentTask(r.DB, r.k(("bob")))
 	r.term.typed = nil
@@ -561,7 +562,7 @@ func TestSweepGivesAnAgentItsNextTaskWhileItsBegunTaskWaits(t *testing.T) {
 	next := r.newTask(r.k("bob"), r.k(("alice")), "the next one")
 	r.newTask(r.k("bob"), r.k(("alice")), "the one after")
 
-	r.must(db.SetAgentState(r.DB, r.k(("bob")), states.Running, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k(("bob")), states.Running, 0, ""))
 	r.must(r.SweepTaskQueue(r.clock))
 	if cur, _, _ := db.CurrentTask(r.DB, r.k(("bob"))); cur != next {
 		t.Fatalf("current is T%d, want the next queued T%d", cur, next)
@@ -582,7 +583,7 @@ func TestSweepPingsTheIdleHolderOfAnOverdueTaskOncePerNotice(t *testing.T) {
 	r.must(db.AdvanceTaskTimeout(r.DB, tid, r.clock, db.DefaultTaskTimeoutS))
 	row, err := db.GetTask(r.DB, tid)
 	r.must(err)
-	r.must(db.SetAgentState(r.DB, r.k(("bob")), states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k(("bob")), states.Idle, 0, ""))
 
 	r.must(r.SweepTaskQueue(r.clock))
 	if says := r.saysTo(r.k("bob")); len(says) != 0 {
@@ -619,7 +620,7 @@ func (r *rig) overrun(tid int64) {
 func (r *rig) idleSweeps(n int64) {
 	r.t.Helper()
 	for i := int64(0); i < n; i++ {
-		r.must(db.SetAgentState(r.DB, r.k("bob"), states.Idle, 0, ""))
+		r.must(sessiontest.Set(r.DB, r.k("bob"), states.Idle, 0, ""))
 		r.must(r.SweepTaskQueue(r.clock + i*35))
 	}
 }

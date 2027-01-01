@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
@@ -57,7 +58,7 @@ func TestATaskOpenedForAnAgentMidTurnGoesToATemp(t *testing.T) {
 func TestTaskOpenedWhilePersonChosenTaskWaitsGoesToAHelper(t *testing.T) {
 	const noRoom = false
 	r, _, first, _ := tempRig(t, noRoom)
-	r.must(db.SetAgentState(r.DB, r.k("alice"), states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("alice"), states.Idle, 0, ""))
 	r.must(db.SetTaskDeviceBy(r.DB, first, "machine", "p1"))
 	tid, said := r.openFor("another task")
 	if r.sent(tid) || !strings.Contains(said, "a temp of alice takes it") {
@@ -70,7 +71,7 @@ func TestATaskOpenedForAnIdleAgentWhoseTempWorksGoesToATemp(t *testing.T) {
 	r, temps, first, _ := tempRig(t, false)
 	r.must(r.SweepTaskQueue(r.clock))
 	r.turnCall("alice", "task.done", fmt.Sprintf(`{"task":%d,"evidence":"shipped","request_id":"d1"}`, first))
-	r.must(db.SetAgentState(r.DB, r.k("alice"), states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("alice"), states.Idle, 0, ""))
 	tid, said := r.openFor("the header")
 	if r.sent(tid) || !strings.Contains(said, "a temp of alice takes it") {
 		t.Fatalf("sent %v, said %q", r.sent(tid), said)
@@ -87,7 +88,7 @@ func TestIdleCoordinatorUsesWaitingTasksDeviceForHelperRoom(t *testing.T) {
 	r, temps, first, _ := tempRig(t, room)
 	r.must(r.SweepTaskQueue(r.clock))
 	r.turnCall("alice", "task.done", fmt.Sprintf(`{"task":%d,"evidence":"shipped","request_id":"d1"}`, first))
-	r.must(db.SetAgentState(r.DB, r.k("alice"), states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("alice"), states.Idle, 0, ""))
 	temps.noRoom = true
 	temps.roomForNew = true
 	tid, _ := r.openFor("work on the free device")
@@ -126,7 +127,7 @@ func TestATaskHeldWhenNoTempCanStartReachesTheAgentOnceFree(t *testing.T) {
 	}
 	for _, done := range []int64{first, second} { // the task queued before it goes first
 		r.turnCall("alice", "task.done", fmt.Sprintf(`{"task":%d,"evidence":"shipped","request_id":"d%d"}`, done, done))
-		r.must(db.SetAgentState(r.DB, alice, states.Idle, 0, ""))
+		r.must(sessiontest.Set(r.DB, alice, states.Idle, 0, ""))
 		r.clock += HireRetryS
 		r.must(r.SweepTaskQueue(r.clock))
 	}
@@ -149,7 +150,7 @@ func TestATaskForABusyAgentOutOfReachIsRefusedNotHeld(t *testing.T) {
 	r.agentUp(bob)
 	r.Temps = &fakeTemps{r: r}
 	r.beginCurrent("ops/bob", "human", "the screen")
-	r.must(db.SetAgentState(r.DB, bob, states.Running, 0, ""))
+	r.must(sessiontest.Set(r.DB, bob, states.Running, 0, ""))
 	got := r.callAs("eng/alice", fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"task.new","params":{"owner":%q,"title":"the footer","request_id":"n1"}}`, bob))
 	if got["error"] == nil || !strings.Contains(fmt.Sprint(got["error"]), "another workspace") {
 		t.Fatalf("want refused: %v", got)
@@ -175,7 +176,7 @@ func TestAnIdleAgentIsAskedAtOnceWhenNoTempCanStart(t *testing.T) {
 	r, temps, first, _ := tempRig(t, false)
 	r.must(r.SweepTaskQueue(r.clock))
 	r.turnCall("alice", "task.done", fmt.Sprintf(`{"task":%d,"evidence":"shipped","request_id":"d1"}`, first))
-	r.must(db.SetAgentState(r.DB, r.k("alice"), states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("alice"), states.Idle, 0, ""))
 	temps.noRoom = true
 	tid, said := r.openFor("the header")
 	if !r.sent(tid) || strings.Contains(said, "temp") {

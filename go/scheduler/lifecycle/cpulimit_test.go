@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/hold"
@@ -34,8 +36,8 @@ func cpuLimited(t *testing.T) (*Manager, *fakeDelivery, *fakeSpawn, map[string]b
 		return busy
 	}
 	d.tookPrompt = true
-	_ = db.SetTerminal(m.Q, "a", "", "/wt")
-	_ = db.SetClosed(m.Q, "a", "sess-1")
+	_ = sessionstate.Terminal(m.Q, "a", "", "/wt")
+	_ = sessiontest.Close(m.Q, "a", "sess-1")
 	return m, d, sp, passed
 }
 
@@ -98,7 +100,7 @@ func TestAContinuingWakeStartsAtTheCPULimit(t *testing.T) {
 	m, d, sp, _ := cpuLimited(t)
 	d.waitingMsg = "carry on"
 	d.head = &db.Request{ID: 9, TS: m.now(), Requester: "lead", Target: "a"}
-	if err := db.SetAgentState(m.Q, "a", states.Parked, 0, ""); err != nil {
+	if err := sessiontest.Set(m.Q, "a", states.Parked, 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.AddEvent(m.Q, "a", "restart_owed", db.KV{K: "by", V: "lead"}); err != nil {

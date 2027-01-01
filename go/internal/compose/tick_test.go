@@ -13,6 +13,8 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/verdict"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -312,7 +314,7 @@ func TestTheTickRunsTheNoticeSweepAsALevelOfPersistedState(t *testing.T) {
 		}
 	}
 	for i := 0; i < verdict.MaxTries; i++ {
-		if _, _, err := dbpkg.Stop(d, alice, dbpkg.Cause{Kind: verdict.ParseStuckKind("start"), What: "boom"}); err != nil {
+		if _, _, err := sessionstate.Failed(d, alice, sessionstate.Cause{Kind: verdict.ParseStuckKind("start"), What: "boom"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -330,7 +332,7 @@ func TestTheTickRunsTheNoticeSweepAsALevelOfPersistedState(t *testing.T) {
 	if count(); said != before {
 		t.Fatal("the same spell is told once, however many ticks follow")
 	}
-	if err := dbpkg.SetAgentState(d, alice, states.Idle, 0, ""); err != nil {
+	if err := sessiontest.Set(d, alice, states.Idle, 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	tick()
@@ -413,7 +415,7 @@ func TestTheNoticeSweepsRunInTheGoTick(t *testing.T) {
 	d := p.db
 	// alice is closed, so no digest is typed to her: the stopped sweep's mark says whether the sweeps ran
 	for i := 0; i < verdict.MaxTries; i++ {
-		if _, _, err := dbpkg.Stop(d, alice, dbpkg.Cause{Kind: verdict.ParseStuckKind("start"), What: "gone wrong"}); err != nil {
+		if _, _, err := sessionstate.Failed(d, alice, sessionstate.Cause{Kind: verdict.ParseStuckKind("start"), What: "gone wrong"}); err != nil {
 			t.Fatal(err)
 		}
 	}

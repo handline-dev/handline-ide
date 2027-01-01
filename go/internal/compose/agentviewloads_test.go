@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -28,8 +29,8 @@ func TestTheAgentViewPassReadsTheAccountLoadsOnceForEveryWaitingAgent(t *testing
 		agent := teamtest.Key(t, p.home, name)
 		for _, err := range []error{
 			db.SetAccount(p.db, agent, acct, "recorded"),
-			db.SetParked(p.db, agent, states.Parked, db.Now()+3600, "", ""),
-			db.SetClosed(p.db, agent, ""),
+			sessiontest.Park(p.db, agent, states.Parked, db.Now()+3600, "", ""),
+			sessiontest.Close(p.db, agent, ""),
 			db.SetSwitch(p.db, db.AccountSwitch{Agent: agent, Cause: "usage", From: acct, Phase: db.SwitchWaiting, Since: db.Now()}),
 		} {
 			if err != nil {

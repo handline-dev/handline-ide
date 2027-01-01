@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/data/workrefs"
@@ -227,7 +228,7 @@ func TestSharedLanderKeepsItsSeatAndRunsAsTheTaker(t *testing.T) {
 	if err := db.SetCurrentTask(q, lander, 1, taskCurrent); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetClosed(q, lander, "old-session"); err != nil {
+	if err := sessiontest.Close(q, lander, "old-session"); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := q.Begin()

@@ -14,6 +14,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/runner"
@@ -1160,7 +1161,7 @@ func (r *Registry) takeBack(agent, node string, rec *Reclaimed, bare string) err
 	if err := DropTaskSession(tx, agent, node); err != nil {
 		return err
 	}
-	if err := db.SetResume(tx, rec.Agent, ""); err != nil {
+	if err := sessionstate.ForgetConversation(tx, rec.Agent); err != nil {
 		return err
 	}
 	if task, err := db.DoingTask(tx, rec.Agent); err != nil {
@@ -1186,10 +1187,7 @@ func DropTaskSession(tx *sql.Tx, agent, node string) error {
 	if err != nil || !strings.HasPrefix(handle, term.RunnerHandle(node, "")) {
 		return err
 	}
-	if err := db.SetTerminalHandle(tx, agent, ""); err != nil {
-		return err
-	}
-	return db.EndTurn(tx, agent, "its session was taken off its machine")
+	return sessionstate.Dropped(tx, agent, "its session was taken off its machine")
 }
 
 func (r *Registry) nodeName(node string) string {

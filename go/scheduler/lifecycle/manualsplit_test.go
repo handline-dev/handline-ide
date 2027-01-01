@@ -8,6 +8,8 @@ import (
 
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 )
@@ -157,9 +159,9 @@ func TestManualSplitKeepsAColdWakeOnItsAccount(t *testing.T) {
 	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
 	asked := 0
 	m.Launch = manualHeadroom{headroomLaunch{asked: &asked}}
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
 	db.SetAccount(m.Q, "a", "own", "recorded")
-	db.SetClosed(m.Q, "a", "sess-1")
+	sessiontest.Close(m.Q, "a", "sess-1")
 	if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}

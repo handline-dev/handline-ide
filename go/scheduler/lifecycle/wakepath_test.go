@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/sqltext"
@@ -154,8 +156,8 @@ func TestAWakeWhoseOwnAccountCanTakeItStays(t *testing.T) {
 // closedOn records agent a closed with session, on acct when given, its last activity now.
 func closedOn(t *testing.T, m *Manager, session, acct string) {
 	t.Helper()
-	ok(t, db.SetTerminal(m.Q, "a", "t1", "/wt"))
-	ok(t, db.SetClosed(m.Q, "a", session))
+	ok(t, sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
+	ok(t, sessiontest.Close(m.Q, "a", session))
 	if acct != "" {
 		ok(t, db.SetAccount(m.Q, "a", acct, "recorded"))
 		_, err := db.AddEvent(m.Q, "a", "Stop")

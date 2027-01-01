@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/agentctl/term"
-	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
 )
@@ -27,7 +27,7 @@ func TestScreenForIsTheVendorOfTheTerminalsAgent(t *testing.T) {
 	}
 	// %4 was codex's terminal; it moved to %1.
 	for _, at := range [][2]string{{cx, "%4"}, {cx, "%1"}, {cl, "%2"}} {
-		if err := db.SetTerminal(q, at[0], at[1], ""); err != nil {
+		if err := sessionstate.Terminal(q, at[0], at[1], ""); err != nil {
 			t.Fatal(err)
 		}
 	}

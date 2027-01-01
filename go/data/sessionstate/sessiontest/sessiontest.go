@@ -1,0 +1,43 @@
+// Package sessiontest puts a test's agent in the state it starts from, whatever the events that would lead there. Only tests import it.
+package sessiontest
+
+import (
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/rowstate"
+	"github.com/handline/handline/go/kit/store"
+)
+
+// Set writes the agent's state; wakeAt 0 and detail "" write NULL, and the park reason is cleared.
+func Set(q db.Q, agent, state string, wakeAt int64, detail string) error {
+	return Park(q, agent, state, wakeAt, "", detail)
+}
+
+// Park is Set with a park reason. A stall counts what was written before it as seen, as a real one does.
+func Park(q db.Q, agent, state string, wakeAt int64, reason, detail string) error {
+	var wake any
+	if wakeAt != 0 {
+		wake = wakeAt
+	}
+	_, err := q.Exec("INSERT INTO agent_state(agent, state, wake_at, detail, updated, park_reason) VALUES(?,?,?,NULLIF(?, ''),?,NULLIF(?, '')) ON CONFLICT(agent) DO UPDATE SET state=excluded.state, wake_at=excluded.wake_at, detail=excluded.detail, updated=excluded.updated, park_reason=excluded.park_reason",
+		agent, state, wake, detail, db.Now(), reason)
+	if err != nil || state != rowstate.Stalled {
+		return err
+	}
+	newest, err := store.NewestRequest(q)
+	if err != nil {
+		return err
+	}
+	return db.SetCursor(q, db.UnstallCursor(agent), newest)
+}
+
+// Close records the session as closed now with resume to get it back, leaving the state.
+func Close(q db.Q, agent, resume string) error {
+	_, err := q.Exec("UPDATE agent_state SET closed_at = ?, resume_session = NULLIF(?, ''), updated = ? WHERE agent = ?", db.Now(), resume, db.Now(), agent)
+	return err
+}
+
+// Resume sets the session a closed agent's wake resumes.
+func Resume(q db.Q, agent, session string) error {
+	_, err := q.Exec("UPDATE agent_state SET resume_session = NULLIF(?, ''), updated = ? WHERE agent = ?", session, db.Now(), agent)
+	return err
+}

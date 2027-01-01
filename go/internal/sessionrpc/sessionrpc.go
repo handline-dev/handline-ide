@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/chatcontinue"
@@ -280,7 +281,7 @@ func (e *Env) Unstall(agent string) (cleared bool, said string, err error) {
 		}
 		return false, fmt.Sprintf("%s: not STALLED (%s)", addr.Ref(agent), state), nil
 	}
-	if err := db.RetryNow(e.DB, agent, "cleared by a human"); err != nil {
+	if err := sessionstate.Retry(e.DB, agent, "cleared by a human"); err != nil {
 		return false, "", err
 	}
 	if e.RefreshView != nil { // the retry shows now, not at the next tick's view

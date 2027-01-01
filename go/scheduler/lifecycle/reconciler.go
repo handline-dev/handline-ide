@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/scheduler/session"
 )
@@ -97,18 +98,18 @@ func (r *Reconciler) now() int64 {
 	return time.Now().Unix()
 }
 
-// Stop is db.Stop with the agent's view stored at once, so a screen shows the stop and its tries now, not at the next tick.
-func (r *Reconciler) Stop(agent string, c db.Cause) (row *db.AgentState, raised bool, err error) {
-	row, raised, err = db.Stop(r.Q, agent, c)
+// Stop is sessionstate.Failed with the agent's view stored at once, so a screen shows the stop and its tries now, not at the next tick.
+func (r *Reconciler) Stop(agent string, c sessionstate.Cause) (row *db.AgentState, raised bool, err error) {
+	row, raised, err = sessionstate.Failed(r.Q, agent, c)
 	if err == nil {
 		r.Ports.RefreshView(r.Q, agent)
 	}
 	return row, raised, err
 }
 
-// started is db.Started with the agent's view stored at once: a session was seen running, so the stop is over.
+// started is sessionstate.Started with the agent's view stored at once: a session was seen running, so the stop is over.
 func (r *Reconciler) started(agent string) error {
-	ended, err := db.Started(r.Q, agent)
+	ended, err := sessionstate.Started(r.Q, agent)
 	if err == nil && ended {
 		r.Ports.RefreshView(r.Q, agent)
 	}
@@ -134,7 +135,7 @@ func (r *Reconciler) ExpireHandoffs() ([]string, error) {
 			return actions, err
 		}
 		why := fmt.Sprintf("handoff timed out at step '%s'", h.Step)
-		stopped, _, err := r.Stop(h.Agent, db.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: why})
+		stopped, _, err := r.Stop(h.Agent, sessionstate.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: why})
 		if err != nil {
 			return actions, err
 		}
@@ -149,7 +150,7 @@ func (r *Reconciler) ExpireHandoffs() ([]string, error) {
 			}
 			continue // a stall already raised says more than the timeout
 		}
-		if err := db.SetAgentState(r.Q, h.Agent, states.Degraded, now+states.DegradedRetryS, fmt.Sprintf("handoff timed out at step '%s'", h.Step)); err != nil {
+		if err := sessionstate.HandoffTimedOut(r.Q, h.Agent, now+states.DegradedRetryS, fmt.Sprintf("handoff timed out at step '%s'", h.Step)); err != nil {
 			return actions, err
 		}
 		actions = append(actions, fmt.Sprintf("%s: handoff timed out at step '%s' -> DEGRADED", h.Agent, h.Step))
@@ -168,7 +169,7 @@ func (r *Reconciler) stallAgent(agent string, actions *[]string, cause error, wh
 	}
 	*actions = append(*actions, fmt.Sprintf("%s: %s: %v", agent, where, cause))
 	r.logf("  %s: %s: %v", agent, where, cause)
-	stopped, raised, err := r.Stop(agent, db.Cause{Kind: verdict.StuckHandoff, What: "failed attempts", Why: fmt.Sprintf("%s: %v", where, cause)})
+	stopped, raised, err := r.Stop(agent, sessionstate.Cause{Kind: verdict.StuckHandoff, What: "failed attempts", Why: fmt.Sprintf("%s: %v", where, cause)})
 	if raised {
 		r.logf("  %s: STALLED after %d failed attempts", agent, stopped.StopTries)
 	}
@@ -216,7 +217,7 @@ func (r *Reconciler) Reconcile() ([]string, error) {
 		if row.State != states.Parked && row.State != states.Degraded {
 			continue
 		}
-		closed := row.ClosedAt.Valid && row.ClosedAt.Int64 != 0
+		closed := row.Closed()
 		// A closed agent has no session left to notice its own wake_at, so it is woken here, before the deadline is cleared: a wake that
 		// failed - the dead terminal a reboot leaves is the ordinary way - has to stay due, or the agent sleeps until a human looks.
 		waiting := false
@@ -266,7 +267,7 @@ func (r *Reconciler) Reconcile() ([]string, error) {
 	}
 	sort.Strings(fresh)
 	for _, a := range fresh {
-		if err := db.SetAgentState(r.Q, a, states.Idle, 0, "registered, first seen"); err != nil {
+		if err := sessionstate.Registered(r.Q, a); err != nil {
 			return actions, err
 		}
 		actions = append(actions, a+": IDLE (first seen)")
@@ -307,7 +308,7 @@ func (r *Reconciler) closeStall(agent string, actions *[]string, prefixes []stri
 			return nil
 		}
 	}
-	if err := db.SetAgentState(r.Q, agent, states.Idle, 0, "the "+what+" is answered; the stall is lifted"); err != nil {
+	if err := sessionstate.StallLifted(r.Q, agent, "the "+what+" is answered; the stall is lifted"); err != nil {
 		return err
 	}
 	if err := r.started(agent); err != nil {
@@ -351,12 +352,12 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 		}
 		o := seen[agent]
 		handle := row.Terminal.String
-		closed := row.ClosedAt.Valid && row.ClosedAt.Int64 != 0
+		closed := row.Closed()
 
 		// The house is gone: nothing may be delivered to it and nothing closed in it, and both key on having a terminal, so dropping
 		// the handle is the whole correction. The worktree stays: it is the only record of where this agent's work lives.
 		if o.TerminalAlive != nil && !*o.TerminalAlive && handle != "" {
-			if err := db.SetTerminal(r.Q, agent, "", row.Worktree.String); err != nil {
+			if err := sessionstate.Terminal(r.Q, agent, "", row.Worktree.String); err != nil {
 				return err
 			}
 			if _, err := db.AddEvent(r.Q, agent, "terminal_gone", db.KV{K: "handle", V: handle}); err != nil {
@@ -365,13 +366,8 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 			said := agent + ": terminal is gone; handle dropped"
 			if !closed {
 				sid := r.Ports.ResumableSession(r.Q, agent)
-				if err := db.SetClosed(r.Q, agent, sid); err != nil {
+				if err := sessionstate.Ended(r.Q, agent, sid, "terminal gone"); err != nil {
 					return err
-				}
-				if row.State == states.Running {
-					if err := db.SetAgentState(r.Q, agent, states.Idle, 0, "terminal gone"); err != nil {
-						return err
-					}
 				}
 				said += "; recorded as closed (resume " + orUnknown(sid) + ")"
 			}
@@ -441,7 +437,7 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 		case alive && closed:
 			// It came back without us - a human relaunched it, or a resume landed that we never recorded. Believing our own note would
 			// close it a second time on top of a live session.
-			if err := db.ClearClosed(r.Q, agent); err != nil {
+			if err := sessionstate.Up(r.Q, agent); err != nil {
 				return err
 			}
 			*actions = append(*actions, agent+": a session is running; the closed mark was wrong")
@@ -450,7 +446,7 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 			// A session announced itself by its start hook after the close, and its screen draws it, while the table lists none (a runner's,
 			// or a terminal the table cannot follow). The closed mark is stale: left, nothing wakes the agent for want of work, and its
 			// silent turn never reads as hung.
-			if err := db.ClearClosed(r.Q, agent); err != nil {
+			if err := sessionstate.Up(r.Q, agent); err != nil {
 				return err
 			}
 			*actions = append(*actions, agent+": a session started after the close and is drawn; the closed mark was wrong")
@@ -473,13 +469,8 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 				}
 			}
 			sid := r.Ports.ResumableSession(r.Q, agent)
-			if err := db.SetClosed(r.Q, agent, sid); err != nil {
+			if err := sessionstate.Ended(r.Q, agent, sid, "session ended without us"); err != nil {
 				return err
-			}
-			if row.State == states.Running {
-				if err := db.SetAgentState(r.Q, agent, states.Idle, 0, "session ended without us"); err != nil {
-					return err
-				}
 			}
 			var sv any
 			if sid != "" {
@@ -549,7 +540,7 @@ func (r *Reconciler) unstickRunning(agent string, row *db.AgentState, actions *[
 	if t.ScreenBlocker(handle) != nil {
 		return nil
 	}
-	if err := db.SetAgentState(r.Q, agent, states.Idle, 0, fmt.Sprintf("RUNNING with nothing heard for %dm, and idle", mins)); err != nil {
+	if err := sessionstate.TurnEnded(r.Q, agent, fmt.Sprintf("RUNNING with nothing heard for %dm, and idle", mins)); err != nil {
 		return err
 	}
 	if _, err := db.AddEvent(r.Q, agent, "unstuck", db.KV{K: "was", V: states.Running}, db.KV{K: "silent_minutes", V: mins}); err != nil {
@@ -581,7 +572,7 @@ func (r *Reconciler) dropUnregistered(actions *[]string) error {
 	}
 	for _, row := range rows {
 		if !registered[row.Agent] && row.Terminal.String == "" {
-			if err := db.DeleteAgentState(r.Q, row.Agent); err != nil {
+			if err := sessionstate.Removed(r.Q, row.Agent); err != nil {
 				return err
 			}
 			if err := db.ClearSwitch(r.Q, row.Agent); err != nil {

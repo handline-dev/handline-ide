@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/prompts"
 )
@@ -21,7 +21,7 @@ func TestAnAgentsViewWaitsWhileItsPromptIsOpenAndRunsOnceItIsAnsweredWithNoTick(
 	p.notified = true
 	bob := teamtest.Key(t, p.home, "bob")
 	p.Tick(cfgOf(p), TickConfig{Terminals: true}) // builds the view; the loop is never started
-	if err := dbpkg.SetAgentState(p.db, bob, "RUNNING", 0, ""); err != nil {
+	if err := sessiontest.Set(p.db, bob, "RUNNING", 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	const at = 1_900_000_000

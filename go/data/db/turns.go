@@ -108,7 +108,7 @@ func PushTurn(q Q, tid int64, t Turn) error {
 		ask = ""
 	}
 	if _, err := q.Exec("INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since, on_pass, evidence, pass_to, comment) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		tid, n+1, t.Agent, ask, t.By, t.Since, nullStr(t.OnPass), nullStr(t.Evidence), nullStr(t.PassTo), nullInt(t.Comment, t.Comment != 0)); err != nil {
+		tid, n+1, t.Agent, ask, t.By, t.Since, NullStr(t.OnPass), NullStr(t.Evidence), NullStr(t.PassTo), nullInt(t.Comment, t.Comment != 0)); err != nil {
 		return err
 	}
 	_, err := AddEvent(q, t.By, "task_turn_push", KV{K: "task_id", V: tid}, KV{K: "to", V: t.Agent}, KV{K: "ask", V: ask},

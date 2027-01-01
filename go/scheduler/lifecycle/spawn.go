@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -87,7 +88,7 @@ func (s *Spawns) took(agent, handle, dir string) error {
 	if handle == "" {
 		return nil
 	}
-	if err := db.SetTerminal(s.Q, agent, handle, dir); err != nil {
+	if err := sessionstate.Terminal(s.Q, agent, handle, dir); err != nil {
 		return err
 	}
 	return NoteLaunch(s.Q, s.OnLaunch, agent)
@@ -331,6 +332,11 @@ func (s *Spawns) SpawnWith(agent, repo string, o SpawnOpts) (bool, string, error
 	lines = append(lines, "  terminal "+shown)
 	if problem := s.confirmSession(agent, handle); problem != "" {
 		return false, strings.Join(append(lines, "  WARNING: "+problem), "\n"), nil
+	}
+	if _, _, onRunner := term.OnRunner(handle); !onRunner && handle != "" { // a session seen up: a runner's is the sweep's to see
+		if err := sessionstate.Up(s.Q, agent); err != nil {
+			return false, "", err
+		}
 	}
 	return true, strings.Join(lines, "\n"), nil
 }

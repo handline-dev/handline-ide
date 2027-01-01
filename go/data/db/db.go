@@ -80,7 +80,7 @@ func addEvent(q Q, agent, account, kind, dedup string, ts int64, payload []KV) (
 
 func insertEvent(q Q, ts int64, agent, account, kind, dedup, payload string) (int64, error) {
 	res, err := q.Exec("INSERT INTO events(ts, agent, account, kind, payload, dedup_key) VALUES(?,?,?,?,?,?) ON CONFLICT(dedup_key) DO NOTHING",
-		ts, agent, nullStr(account), kind, nullStr(payload), nullStr(dedup))
+		ts, agent, NullStr(account), kind, NullStr(payload), NullStr(dedup))
 	if err != nil {
 		return 0, err
 	}
@@ -181,7 +181,7 @@ func ClearExpiredMeta(q Q, prefix string, now int64) error {
 // SetMetaAt is SetMeta stamped at.
 func SetMetaAt(q Q, name, value string, at int64) error {
 	_, err := q.Exec("INSERT INTO meta(name, value, updated) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated=excluded.updated",
-		name, nullStr(value), at)
+		name, NullStr(value), at)
 	return err
 }
 

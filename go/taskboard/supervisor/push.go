@@ -48,7 +48,7 @@ func (e *Env) PushHere(q db.Q, target string, rid int64) (out string) {
 		said = append(said, e.Lifecycle.StartForWork(q, target))
 		row = stateOf(q, target)
 	}
-	if row != nil && row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 {
+	if row.Closed() {
 		_, why := e.Lifecycle.WakeAgent(q, target)
 		said = append(said, fmt.Sprintf("%s: %s", addr.Ref(target), why))
 	}

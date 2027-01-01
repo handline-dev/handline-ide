@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/data/workrefs"
@@ -93,7 +94,7 @@ func TestMoveReadsStartAfterTheMoveWasPrepared(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "sessions", strconv.Itoa(os.Getpid())+".json")); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetTerminal(p.db, agent, "", state.Worktree.String); err != nil {
+	if err := sessionstate.Terminal(p.db, agent, "", state.Worktree.String); err != nil {
 		t.Fatal(err)
 	}
 	run()
@@ -307,7 +308,7 @@ func TestMoveCopiesStoppedLocalSession(t *testing.T) {
 	if err := db.SetCurrentTask(p.db, agent, task, current); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetTerminal(p.db, agent, "", repo); err != nil {
+	if err := sessionstate.Terminal(p.db, agent, "", repo); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.db.Exec("UPDATE tasks SET device = 'main' WHERE id = ?", task); err != nil {
@@ -374,7 +375,7 @@ func TestMoveRefusesEachRetryWhenLocalWorktreeCannotBeCopied(t *testing.T) {
 	if err := db.SetCurrentTask(p.db, agent, task, current); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetTerminal(p.db, agent, "", t.TempDir()); err != nil {
+	if err := sessionstate.Terminal(p.db, agent, "", t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.db.Exec("UPDATE tasks SET device = 'main' WHERE id = ?", task); err != nil {

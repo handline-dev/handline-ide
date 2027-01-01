@@ -25,7 +25,5 @@ func RunsChat(q Q, agent string) (bool, error) {
 
 // SetRunsChat keeps whether the session agent is being launched in is a Chat one.
 func SetRunsChat(q Q, agent string, chat bool) error {
-	_, err := q.Exec("INSERT INTO agent_state(agent, state, updated, runs_chat) VALUES(?,?,?,?) ON CONFLICT(agent) DO UPDATE SET runs_chat=excluded.runs_chat",
-		agent, "IDLE", Now(), chat)
-	return err
+	return setRowColumns(q, agent, "UPDATE agent_state SET runs_chat = ? WHERE agent = ?", chat, agent)
 }

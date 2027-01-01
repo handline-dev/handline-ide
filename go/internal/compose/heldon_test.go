@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/nodes"
 )
@@ -18,7 +18,7 @@ func TestHeldOnNamesTheMachineAndSinceWhenItIsSilent(t *testing.T) {
 	if v := p.heldOn(reg, alice); v != nil {
 		t.Fatalf("no terminal: %v", v)
 	}
-	if err := db.SetTerminal(p.db, alice, "m0:%3", ""); err != nil {
+	if err := sessionstate.Terminal(p.db, alice, "m0:%3", ""); err != nil {
 		t.Fatal(err)
 	}
 	reg.SetClock(func() time.Time { return time.Now().Add(nodes.OfflineAfter + time.Second) })
@@ -26,7 +26,7 @@ func TestHeldOnNamesTheMachineAndSinceWhenItIsSilent(t *testing.T) {
 		t.Fatalf("this machine is never silent: %v", v)
 	}
 	reg.SetClock(time.Now)
-	if err := db.SetTerminal(p.db, alice, "n1:%3", ""); err != nil {
+	if err := sessionstate.Terminal(p.db, alice, "n1:%3", ""); err != nil {
 		t.Fatal(err)
 	}
 	if v := p.heldOn(reg, alice).(map[string]any); v["silent_since"] != nil || v["node"] != "n1" {

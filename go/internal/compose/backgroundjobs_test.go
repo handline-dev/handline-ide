@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -18,7 +19,7 @@ import (
 func TestTheBackgroundListIsTheCountedShellsAndTheSubagentsOldestFirst(t *testing.T) {
 	p, home := rigWith(t, func(*Config) {})
 	p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
-	db.SetAgentState(p.db, "alice", states.Idle, 0, "")
+	_ = sessiontest.Set(p.db, "alice", states.Idle, 0, "")
 	now := time.Now().Unix()
 	shell := func(cmd string, at int64) {
 		t.Helper()
@@ -67,7 +68,7 @@ func TestTheBackgroundListIsTheCountedShellsAndTheSubagentsOldestFirst(t *testin
 func TestTheBackgroundListGivesSubagentsTheirIDAndListsMonitors(t *testing.T) {
 	p, home := rigWith(t, func(*Config) {})
 	p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
-	if err := db.SetAgentState(p.db, "alice", states.Idle, 0, ""); err != nil {
+	if err := sessiontest.Set(p.db, "alice", states.Idle, 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().Unix()

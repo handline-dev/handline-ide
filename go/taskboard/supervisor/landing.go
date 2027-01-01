@@ -230,7 +230,7 @@ func (e *Env) LandingSweep(q db.Q, agent string) (err error) {
 			continue // no session id is known yet: a missing line cannot be told from a missing id
 		}
 		// Typed into a session that is gone is not worth waiting out: nothing will read it.
-		gone := r.TypedSess.String != "" && ((state != nil && state.ClosedAt.Valid && state.ClosedAt.Int64 != 0) || (live != "" && live != r.TypedSess.String))
+		gone := r.TypedSess.String != "" && (state.Closed() || (live != "" && live != r.TypedSess.String))
 		expired := gone || !e.typedRecently(r.ID, now)
 		shown := false
 		for _, p := range e.transcriptsOf(sessions, acct) {

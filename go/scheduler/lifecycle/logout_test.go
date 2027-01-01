@@ -6,16 +6,18 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 )
 
 func TestALogoutEndsASessionNoCloseWouldAndStartsNothing(t *testing.T) {
 	m, _, tm := newManager(t)
-	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 	run := sessionUp(m, tm)
 	run.status = "busy"
 	tm.busy, tm.bgWork, tm.dialog = true, "2 background tasks", &term.Blocker{}
-	check(db.SetAgentState(m.Q, "a", states.Handoff, 0, ""))
+	check(sessiontest.Set(m.Q, "a", states.Handoff, 0, ""))
 	check(db.StartHandoff(m.Q, "h1", "a", "sess-1", "context", m.now()+600))
 	ok, said, err := m.EndForLogout("a")
 	if err != nil || !ok {
@@ -36,8 +38,8 @@ func TestALogoutEndsASessionNoCloseWouldAndStartsNothing(t *testing.T) {
 // A start under way has its terminal on record while the closed mark of the last session still stands.
 func TestALogoutClosesTheTerminalOfASessionStillStarting(t *testing.T) {
 	m, _, tm := newManager(t)
-	check(db.SetClosed(m.Q, "a", "sess-1"))
-	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	check(sessiontest.Close(m.Q, "a", "sess-1"))
+	check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 	if ok, said, err := m.EndForLogout("a"); err != nil || !ok || !tm.closedPane {
 		t.Fatalf("%v %q %v, closed %v", ok, said, err, tm.closedPane)
 	}

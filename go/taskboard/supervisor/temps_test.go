@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
@@ -117,7 +118,7 @@ func tempRig(t *testing.T, noRoom bool) (r *rig, temps *fakeTemps, first, second
 	r.Temps = temps
 	first = r.newTask("alice", "carol", "the screen")
 	r.beginOnTop(first)
-	r.must(db.SetAgentState(r.DB, r.k("alice"), states.Running, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("alice"), states.Running, 0, ""))
 	second = r.newTask("alice", "carol", "a typo on the settings page")
 	return r, temps, first, second
 }
@@ -149,7 +150,7 @@ func TestBlockedNewWorkIsPlacedWhenFreed(t *testing.T) {
 			if scenario.busy {
 				current := r.newTask("alice", "carol", "current")
 				r.beginOnTop(current)
-				r.must(db.SetAgentState(r.DB, r.k("alice"), states.Running, 0, ""))
+				r.must(sessiontest.Set(r.DB, r.k("alice"), states.Running, 0, ""))
 			}
 			r.done(blocker, "done")
 			_, err = r.ReleaseEndedBlockers()
@@ -200,7 +201,7 @@ func TestPreviouslyBlockedOriginalDeliveryIsPlacedOnEitherReleasePath(t *testing
 			r.must(db.SetCurrentTask(r.DB, r.k("alice"), 0, held))
 			current := r.newTask("alice", "carol", "current")
 			r.beginOnTop(current)
-			r.must(db.SetAgentState(r.DB, r.k("alice"), states.Running, 0, ""))
+			r.must(sessiontest.Set(r.DB, r.k("alice"), states.Running, 0, ""))
 			r.term.typed = nil
 			if manual {
 				r.turnCall("carol", "task.edit", fmt.Sprintf(`{"task":%d,"unblock":%d,"request_id":"unblock"}`, waiting, blocker))
@@ -266,7 +267,7 @@ func TestSeveralBlockedTasksGiveTheFreeAgentOneAndHelpersTheRest(t *testing.T) {
 	if !held || current != waiting[0] {
 		t.Fatalf("current = %d, held %v", current, held)
 	}
-	r.must(db.SetAgentState(r.DB, r.k("alice"), states.Running, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("alice"), states.Running, 0, ""))
 	r.must(r.SweepTaskQueue(r.clock))
 	if len(temps.hired) != 1 || r.acting(waiting[1]) != temps.hired[0] || r.acting(waiting[2]) != r.k("alice") {
 		t.Fatalf("first helper: %v", temps.hired)
@@ -294,7 +295,7 @@ func TestBlockingAnOriginalDeliveryKeepsBegunWork(t *testing.T) {
 			r.turnCall("carol", "task.edit", fmt.Sprintf(`{"task":%d,"blocked_by":%d,"request_id":"block"}`, waiting, blocker))
 			current := r.newTask("alice", "carol", "current")
 			r.beginOnTop(current)
-			r.must(db.SetAgentState(r.DB, r.k("alice"), states.Running, 0, ""))
+			r.must(sessiontest.Set(r.DB, r.k("alice"), states.Running, 0, ""))
 			r.done(blocker, "done")
 			_, err := r.ReleaseEndedBlockers()
 			r.must(err)
@@ -313,7 +314,7 @@ func TestPersonChosenTaskStaysWhileWaitingWorkGoesToAHelper(t *testing.T) {
 	for _, noRoom := range []bool{false, true} {
 		t.Run(fmt.Sprintf("noRoom=%v", noRoom), func(t *testing.T) {
 			r, temps, first, _ := tempRig(t, noRoom)
-			r.must(db.SetAgentState(r.DB, r.k("alice"), states.Idle, 0, ""))
+			r.must(sessiontest.Set(r.DB, r.k("alice"), states.Idle, 0, ""))
 			r.must(db.SetTaskDeviceBy(r.DB, first, "machine", "p1"))
 			r.overrun(first)
 			r.must(r.SweepTaskQueue(r.clock))
@@ -340,7 +341,7 @@ func TestPersonsSeatKeepsItsChosenTaskAndWaitingWorkSaysOwner(t *testing.T) {
 	first := r.newTask(seat, "p2", "current")
 	r.beginOnTop(first)
 	r.must(db.SetTaskDeviceBy(r.DB, first, "machine", "p2"))
-	r.must(db.SetAgentState(r.DB, seat, states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, seat, states.Idle, 0, ""))
 	r.overrun(first)
 	waiting := r.newTask(seat, "p2", "waiting")
 	r.must(r.SweepTaskQueue(r.clock))
@@ -356,7 +357,7 @@ func TestPersonsSeatKeepsItsChosenTaskAndWaitingWorkSaysOwner(t *testing.T) {
 func TestAutomaticDeviceDoesNotKeepAnIdleTask(t *testing.T) {
 	const noRoom = false
 	r, temps, first, second := tempRig(t, noRoom)
-	r.must(db.SetAgentState(r.DB, r.k("alice"), states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("alice"), states.Idle, 0, ""))
 	r.must(db.SetTaskDevice(r.DB, first, "machine"))
 	r.overrun(first)
 	r.must(r.SweepTaskQueue(r.clock))
@@ -509,7 +510,7 @@ func TestTheAgentsCommentOnItsSeatsTaskReachesTheSeatAsTheFoundersDoes(t *testin
 	r, temps, _, second := tempRig(t, false)
 	r.must(r.SweepTaskQueue(r.clock))
 	seat := temps.hired[0]
-	r.must(db.SetAgentState(r.DB, seat, states.Running, 0, ""))
+	r.must(sessiontest.Set(r.DB, seat, states.Running, 0, ""))
 	r.term.typed, r.term.modes = nil, nil
 	r.CommentChanged(second, 0, r.k("alice"), "added", "use the new copy", false, nil)
 	r.CommentChanged(second, 0, r.k("human"), "added", "and keep the old link", false, nil)
@@ -560,7 +561,7 @@ func TestTheFoundersMessageToABusyAgentSaysWhatRunsBesideIt(t *testing.T) {
 	if typed()[0] != "hi" {
 		t.Fatalf("a free agent with no seat at work: %q", typed()[0])
 	}
-	r.must(db.SetAgentState(r.DB, bob, states.Running, 0, ""))
+	r.must(sessiontest.Set(r.DB, bob, states.Running, 0, ""))
 	footer := r.newTask("bob", "carol", "the footer")
 	r.seat(bob, footer)
 	rid := r.founderSays(bob, "and the header?")
@@ -690,7 +691,7 @@ func TestALandByAgentWithASeatAtWorkTakesItsTasks(t *testing.T) {
 	r.must(team.SetRule(r.DB, ws, team.RuleLandBy, alice, "p1", 1))
 	third := r.newTask("alice", "carol", "the footer")
 	r.turnCall("alice", "task.done", fmt.Sprintf(`{"task":%d,"evidence":"shipped","request_id":"d1"}`, first))
-	r.must(db.SetAgentState(r.DB, alice, states.Idle, 0, ""))
+	r.must(sessiontest.Set(r.DB, alice, states.Idle, 0, ""))
 	r.clock += HireRetryS
 	r.must(r.SweepTaskQueue(r.clock))
 	if len(temps.hired) != 1 {

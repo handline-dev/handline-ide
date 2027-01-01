@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/actor"
@@ -94,7 +95,7 @@ func current(t *testing.T, tk *Tick, owner string, tid int64, told bool) {
 
 func agentRow(t *testing.T, tk *Tick, agent string) {
 	t.Helper()
-	if err := db.SetAgentState(tk.Q, agent, "IDLE", 0, ""); err != nil {
+	if err := sessiontest.Set(tk.Q, agent, "IDLE", 0, ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -351,7 +352,7 @@ func TestTheHoldLiftsWhileTheTickCannotHandTheAgentOffAndABadHandoffRowFailsNoth
 	cases := map[string]func(tk *Tick, w *world){
 		"no trigger applies (degraded, parked, no terminal)": func(tk *Tick, w *world) { w.triggers = false },
 		"stalled": func(tk *Tick, w *world) {
-			if err := db.SetAgentState(tk.Q, "a", "STALLED", 0, ""); err != nil {
+			if err := sessiontest.Set(tk.Q, "a", "STALLED", 0, ""); err != nil {
 				t.Fatal(err)
 			}
 		},

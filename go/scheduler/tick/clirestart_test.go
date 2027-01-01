@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -12,7 +13,7 @@ import (
 func TestASessionOpenThroughACLIUpdateIsRestartedOnceItIsAtRest(t *testing.T) {
 	tk, w := newWorld(t)
 	setState(t, tk, "a", states.Running, 0)
-	if err := db.SetTerminal(tk.Q, "a", "term-1", ""); err != nil {
+	if err := sessionstate.Terminal(tk.Q, "a", "term-1", ""); err != nil {
 		t.Fatal(err)
 	}
 	setState(t, tk, "a", states.Running, 0)

@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/rowstate"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/policy"
@@ -353,10 +354,6 @@ func getState(tx *sql.Tx, agent string) (stateRow, error) {
 	return r, err
 }
 
-func setState(tx *sql.Tx, agent, state, detail string) error {
-	return db.SetAgentState(tx, agent, state, 0, detail)
-}
-
 // markActivity lets the daemon know whether the agent is working: only a prompt does, and a turn's end says it stopped.
 func markActivity(tx *sql.Tx, agent, event string, payload map[string]any) error {
 	row, err := getState(tx, agent)
@@ -368,11 +365,11 @@ func markActivity(tx *sql.Tx, agent, event string, payload map[string]any) error
 		if row.found && row.state == rowstate.Running && row.wakeAt == 0 {
 			return nil // already correct; do not rewrite on every prompt
 		}
-		return setState(tx, agent, rowstate.Running, "working")
+		return sessionstate.TurnStarted(tx, agent)
 	case event == "StopFailure" && row.found && row.state == rowstate.Running && payload[mayPass] != true:
 		// The turn ended on an error (out of usage, the API unreachable): nothing runs, and an idle agent with work is woken.
 		if payload["limit"] != nil && payload["limit"] != "" {
-			return setState(tx, agent, rowstate.Idle, "at its usage limit: "+cut(fmt.Sprint(payload["limit"]), 80))
+			return sessionstate.TurnEnded(tx, agent, "at its usage limit: "+cut(fmt.Sprint(payload["limit"]), 80))
 		}
 		detail := "its turn ended on an error"
 		if payload["error_code"] == verdict.CreditsRequired {
@@ -380,9 +377,9 @@ func markActivity(tx *sql.Tx, agent, event string, payload map[string]any) error
 		} else if e, ok := payload["error"].(string); ok && e != "" {
 			detail += ": " + cut(e, 80)
 		}
-		return setState(tx, agent, rowstate.Idle, detail)
+		return sessionstate.TurnEnded(tx, agent, detail)
 	case event == "Stop" && row.found && row.state == rowstate.Running:
-		return setState(tx, agent, rowstate.Idle, "idle")
+		return sessionstate.TurnEnded(tx, agent, "idle")
 	}
 	return nil
 }
@@ -400,7 +397,7 @@ func MarkInterrupted(db *sql.DB, home, agent string) error {
 	if err != nil || !row.found || row.state != rowstate.Running {
 		return err
 	}
-	if err := setState(tx, agent, rowstate.Idle, "interrupted its turn"); err != nil {
+	if err := sessionstate.TurnEnded(tx, agent, "interrupted its turn"); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -418,7 +415,7 @@ func noteToolUse(tx *sql.Tx, agent string, raw map[string]any) error {
 		verdict.ParseParkReason(row.parkReason) == verdict.ParkMoving {
 		return err
 	}
-	return setState(tx, agent, rowstate.Running, "working")
+	return sessionstate.TurnStarted(tx, agent)
 }
 
 // ToolCommand is what a tool call does and why, from a hook's tool_input: a Bash command and its description, else the file or URL it

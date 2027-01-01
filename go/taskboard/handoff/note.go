@@ -271,7 +271,7 @@ func StartsFresh(used int64, ok bool) bool { return ok && used >= states.ResumeM
 // transcriptPath is the one the agent's status snapshot names.
 func (e *Env) AtCacheEdge(agent string, now int64, transcriptPath string) (bool, error) {
 	row, err := db.GetAgentState(e.DB, agent)
-	if err != nil || row == nil || row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 || row.State != "IDLE" {
+	if err != nil || row == nil || row.Closed() || row.State != "IDLE" {
 		return false, err
 	}
 	if limit, err := AtLimit(e.DB, agent); err != nil || limit != nil {

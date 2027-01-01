@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/hooks"
@@ -30,7 +31,7 @@ func TestARefusedTurnsRecordedLimitPicksTheUsageHandoff(t *testing.T) {
 			p, _, wt := termTickRig(t)
 			bob := teamtest.Key(t, p.home, "bob")
 			writeSession(t, p, "a1", os.Getpid(), `{"cwd":"`+wt+`","sessionId":"s1","status":"idle"}`)
-			if err := db.SetAgentState(p.db, bob, states.Running, 0, ""); err != nil {
+			if err := sessiontest.Set(p.db, bob, states.Running, 0, ""); err != nil {
 				t.Fatal(err)
 			}
 			raw := map[string]any{"hook_event_name": "StopFailure", "session_id": "s1", "error": "rate_limit", "error_details": details}

@@ -15,6 +15,7 @@ import (
 	cli "github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
@@ -860,7 +861,7 @@ func (l *Launcher) recordTerminal(site *Site, agent, acct, rec string, recErr er
 					wt = row.Worktree.String
 				}
 			}
-			if err := db.SetTerminal(l.Q, agent, handle, wt); err != nil {
+			if err := sessionstate.Terminal(l.Q, agent, handle, wt); err != nil {
 				return err
 			}
 			if recErr != nil {

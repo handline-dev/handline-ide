@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -551,7 +552,7 @@ func TestAClosedAgentHoldingADoingTaskIsAskedOnceToActOnIt(t *testing.T) {
 		tid := newTask(t, tk, "a", "boss", 100)
 		p.doing[tid] = true
 		check(db.SetCurrentTask(tk.Q, "a", tid, true))
-		check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+		check(sessiontest.Set(tk.Q, "a", states.Idle, 0, ""))
 		if _, err := tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", db.Now()-10); err != nil {
 			t.Fatal(err)
 		}
@@ -598,7 +599,7 @@ func TestATaskStillHeldAfterTheAskIsHandedOn(t *testing.T) {
 		newTask(t, tk, "a", "boss", 100)
 		p.doing[tid] = true
 		check(db.SetCurrentTask(tk.Q, "a", tid, true))
-		check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+		check(sessiontest.Set(tk.Q, "a", states.Idle, 0, ""))
 		tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", int64(500))
 		check(b.Sweep(tk, 1000)) // asked
 		if len(p.said) != 1 {
@@ -632,7 +633,7 @@ func TestAnIdleHolderOfADoingTaskWithNothingPendingIsAsked(t *testing.T) {
 	p.doing[tid] = true
 	const asCurrent = true
 	check(db.SetCurrentTask(tk.Q, "a", tid, asCurrent))
-	check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+	check(sessiontest.Set(tk.Q, "a", states.Idle, 0, ""))
 	_, err := tk.Q.Exec("UPDATE agent_state SET closed_at = NULL, updated = ? WHERE agent = 'a'", int64(1000))
 	check(err)
 	check(b.Sweep(tk, 1000+IdleHeldS-1))
@@ -664,7 +665,7 @@ func TestIdleHolderBackgroundWork(t *testing.T) {
 			tid := newTask(t, tk, "a", "boss", 100)
 			p.doing[tid] = true
 			check(db.SetCurrentTask(tk.Q, "a", tid, asCurrent))
-			check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+			check(sessiontest.Set(tk.Q, "a", states.Idle, 0, ""))
 			_, err := tk.Q.Exec("UPDATE agent_state SET closed_at = NULL, updated = ? WHERE agent = 'a'", int64(1500))
 			check(err)
 			if tc.closed {
@@ -696,7 +697,7 @@ func heldAfterAsk(t *testing.T, opener string) (*Tick, *Timebox, *tbPorts, int64
 	tid := newTask(t, tk, "a", opener, 100)
 	p.doing[tid] = true
 	check(db.SetCurrentTask(tk.Q, "a", tid, true))
-	check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+	check(sessiontest.Set(tk.Q, "a", states.Idle, 0, ""))
 	tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", int64(500))
 	check(b.Sweep(tk, 1000))
 	landHeldAsk(tk, tid, 1000)
@@ -712,7 +713,7 @@ func TestAHeldTaskStaysWithAnAgentNotGivenTheAsk(t *testing.T) {
 		tid := newTask(t, tk, "a", "boss", 100)
 		p.doing[tid] = true
 		check(db.SetCurrentTask(tk.Q, "a", tid, true))
-		check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+		check(sessiontest.Set(tk.Q, "a", states.Idle, 0, ""))
 		tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", int64(500))
 		check(b.Sweep(tk, 1000))
 		rid := must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid)))
@@ -743,7 +744,7 @@ func TestAHeldAskLeavingTheQueueUnlandedIsNotAskedAgain(t *testing.T) {
 	tid := newTask(t, tk, "a", "boss", 100)
 	p.doing[tid] = true
 	check(db.SetCurrentTask(tk.Q, "a", tid, true))
-	check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+	check(sessiontest.Set(tk.Q, "a", states.Idle, 0, ""))
 	tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", int64(500))
 	check(b.Sweep(tk, 1000))
 	rid := must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid)))
@@ -857,7 +858,7 @@ func TestTheHolderIsToldWhatWaitsBehindItsTask(t *testing.T) {
 	if len(p.batched) != 2 || !strings.Contains(p.batched[1], "timeout. Behind it: T") {
 		t.Fatalf("%v", p.batched)
 	}
-	check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+	check(sessiontest.Set(tk.Q, "a", states.Idle, 0, ""))
 	tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", db.Now()-10)
 	if _, err := tk.Q.Exec("DELETE FROM task_blocks WHERE task_id = ?", onIt); err != nil { // what waited on it stops waiting
 		t.Fatal(err)
@@ -929,7 +930,7 @@ func TestAClosedAgentHoldingATaskByATurnIsAsked(t *testing.T) {
 	check(db.PushTurn(tk.Q, tid, db.Turn{Agent: "a", By: "o", Since: 900}))
 	p.doing[tid] = true
 	check(db.SetCurrentTask(tk.Q, "a", tid, true))
-	check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+	check(sessiontest.Set(tk.Q, "a", states.Idle, 0, ""))
 	tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", int64(500))
 	b.SweepHeldTaskAfterClose(tk, 1000)
 	if len(p.said) != 1 || !strings.HasPrefix(p.said[0], fmt.Sprintf("a: You hold T%d", tid)) {
@@ -1008,7 +1009,7 @@ func TestAHeldAskStillQueuedWhenItsTaskEndsIsTakenBack(t *testing.T) {
 		tid := newTask(t, tk, agent, "boss", 100)
 		p.doing[tid] = true
 		check(db.SetCurrentTask(tk.Q, agent, tid, true))
-		check(db.SetAgentState(tk.Q, agent, states.Idle, 0, ""))
+		check(sessiontest.Set(tk.Q, agent, states.Idle, 0, ""))
 		tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = ?", int64(500), agent)
 		owner[tid] = agent
 		b.SweepHeldTaskAfterClose(tk, 1000)
@@ -1054,7 +1055,7 @@ func TestAHeldTaskStaysThroughALimitStop(t *testing.T) {
 	p.doing[tid] = true
 	const set = true
 	check(db.SetCurrentTask(tk.Q, "a", tid, set))
-	check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+	check(sessiontest.Set(tk.Q, "a", states.Idle, 0, ""))
 	closed := func(at int64) { must(tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", at)) }
 	turnEnd := func(at int64, kind, payload string) {
 		must(tk.Q.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(?, 'a', ?, ?)", at, kind, payload))
@@ -1102,7 +1103,7 @@ func heldHolders(t *testing.T, delivered bool) (*Tick, *Timebox, *tbPorts, int64
 	p.doing[tid] = true
 	check(db.SetCurrentTask(tk.Q, "a", tid, asCurrent))
 	for _, agent := range w.agents {
-		check(db.SetAgentState(tk.Q, agent, states.Idle, 0, ""))
+		check(sessiontest.Set(tk.Q, agent, states.Idle, 0, ""))
 		must(tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = ?", int64(500), agent))
 	}
 	check(b.Sweep(tk, 1000))
@@ -1198,7 +1199,7 @@ func TestARefusedHandoffIsTriedThreeTimes(t *testing.T) {
 	p.doing[tid] = true
 	const current = true
 	check(db.SetCurrentTask(tk.Q, "a", tid, current))
-	check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+	check(sessiontest.Set(tk.Q, "a", states.Idle, 0, ""))
 	must(tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", int64(500)))
 	check(b.Sweep(tk, 1000))
 	landHeldAsk(tk, tid, 1000)

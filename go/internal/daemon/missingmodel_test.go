@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/store"
 )
@@ -19,7 +20,7 @@ func TestATurnRefusedForItsModelStopsTheAgentWithTheReason(t *testing.T) {
 	}
 	t.Cleanup(func() { q.Close() })
 	refused := func(agent string) {
-		if err := db.SetAgentState(q, agent, states.Idle, 0, ""); err != nil {
+		if err := sessiontest.Set(q, agent, states.Idle, 0, ""); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := db.AddEvent(q, agent, "StopFailure", db.KV{K: "error", V: "model_not_found"}, db.KV{K: "error_details", V: "the vendor's words"}); err != nil {

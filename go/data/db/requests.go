@@ -166,8 +166,8 @@ func AddRequest(q Q, n NewRequest) (int64, error) {
 	}
 	_, err = q.Exec(string(sqltext.ReplaceAll("INSERT INTO @table(id, ts, requester, target, body, kind, chain_depth, parent_id, state, chain_id, edge_ok, landed_at, state_at, notice) "+
 		"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", "@table", table)),
-		rid, now, n.Requester, n.Target, n.Body, nullStr(n.Kind), n.ChainDepth, parent, state,
-		nullStr(n.ChainID), 1, landedAt, now, notice)
+		rid, now, n.Requester, n.Target, n.Body, NullStr(n.Kind), n.ChainDepth, parent, state,
+		NullStr(n.ChainID), 1, landedAt, now, notice)
 	if err != nil {
 		return 0, err
 	}
@@ -371,7 +371,7 @@ func MarkNoticesDigested(q Q, rids []int64) error {
 func MarkNoticesShown(q Q, rids []int64, session string) error {
 	for _, id := range rids {
 		if _, err := store.ExecRequests(q, "UPDATE @requests SET delivered_at = COALESCE(delivered_at, ?), typed_at = ?, typed_session = ? WHERE id = ? AND notice >= 1 AND state = 'landed'",
-			Now(), Now(), nullStr(session), id); err != nil {
+			Now(), Now(), NullStr(session), id); err != nil {
 			return err
 		}
 	}
@@ -556,7 +556,7 @@ func ClearDeliveredWhileHeld(q Q, rid int64, cursor string, held, writing int64)
 // MarkTyped records that the send went through into session's terminal; not delivered until MarkLanded. The CLI's echo can land the
 // request before the send records its typing: a landed request is stamped only when it has no typing yet.
 func MarkTyped(q Q, rid int64, session string) error {
-	_, err := store.ExecRequests(q, "UPDATE @requests SET typed_at = ?, typed_session = ? WHERE id = ? AND (landed_at IS NULL OR typed_at IS NULL)", Now(), nullStr(session), rid)
+	_, err := store.ExecRequests(q, "UPDATE @requests SET typed_at = ?, typed_session = ? WHERE id = ? AND (landed_at IS NULL OR typed_at IS NULL)", Now(), NullStr(session), rid)
 	return err
 }
 

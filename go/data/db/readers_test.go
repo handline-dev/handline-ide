@@ -18,7 +18,7 @@ func seedTask(t *testing.T, q Q, owner, opener string) int64 {
 // Each reader names its own columns, so a wrong count only shows when the statement runs against the schema: run each once and read a row back.
 func TestEveryRowReaderScansItsColumnsAgainstTheSchema(t *testing.T) {
 	q := open(t)
-	SetAgentState(q, "a", "IDLE", 0, "")
+	_ = EnsureAgentState(q, "a")
 	if rows, err := AllAgentStates(q); err != nil || len(rows) != 1 || rows[0].Agent != "a" {
 		t.Fatal(rows, err)
 	}
@@ -70,8 +70,7 @@ func TestEveryWriterChangesItsRow(t *testing.T) {
 	q := open(t)
 	SetAccount(q, "a", "acct", "assumed")
 	SetLaunchParts(q, "a", `{"x": 1}`)
-	SetClosed(q, "a", "sess")
-	_ = SetResume(q, "a", "") // the row read below says whether it wrote
+	_, _ = q.Exec("UPDATE agent_state SET closed_at = 5 WHERE agent = 'a'")
 	SetNotifiedSession(q, "a", "s9")
 	s, _ := GetAgentState(q, "a")
 	if s.Account.String != "acct" || s.AccountSource.String != "assumed" || s.LaunchParts.String != `{"x": 1}` ||
@@ -150,7 +149,8 @@ func TestEveryWriterChangesItsRow(t *testing.T) {
 
 func TestSingleValueReads(t *testing.T) {
 	q := open(t)
-	SetTerminal(q, "a", "%1", "/w")
+	_ = EnsureAgentState(q, "a")
+	_, _ = q.Exec("UPDATE agent_state SET terminal = '%1' WHERE agent = 'a'")
 	AddEvent(q, "a", "Stop")
 	AddEvent(q, "a", "ask")
 	q.Exec("UPDATE events SET account = 'acct' WHERE kind = 'Stop'")

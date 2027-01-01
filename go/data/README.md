@@ -6,6 +6,7 @@ The daemon's records and the team's files: its own Go module, `github.com/handli
 | Package | What it is |
 |---|---|
 | `db` | The statements on the daemon's tables |
+| `sessionstate` | The one writer of an agent's session state: every other package tells it what happened |
 | `states`, `rowstate` | The states an agent is in, what wakes each, and the words agent_state.state holds |
 | `stream` | The event stream clients subscribe to |
 | `team` | The agents' and accounts' files, routing, standing consent |

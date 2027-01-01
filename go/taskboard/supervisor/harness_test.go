@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/storetest"
@@ -186,7 +187,7 @@ func (a *sessionAgents) Promote(string, string) (delivery.Receipt, error) {
 func (r *rig) agentUp(name string) {
 	r.t.Helper()
 	r.Agents.(*sessionAgents).live[r.k(name)] = true
-	if err := db.SetTerminal(r.DB, r.k(name), "%"+name, "/w/"+name); err != nil {
+	if err := sessionstate.Terminal(r.DB, r.k(name), "%"+name, "/w/"+name); err != nil {
 		r.t.Fatal(err)
 	}
 }

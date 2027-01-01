@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/config"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/doorsig"
 	"github.com/handline/handline/go/internal/hlclient"
@@ -220,7 +221,7 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 	}
 	if p.From != "" && p.From != self {
 		for _, h := range theirs {
-			if err := dbpkg.SetTerminalHandle(tx, h.agent, term.RunnerHandle(p.From, h.handle)); err != nil {
+			if err := sessionstate.TerminalMoved(tx, h.agent, term.RunnerHandle(p.From, h.handle)); err != nil {
 				return err
 			}
 			// Where the session runs is the former main now, not "this machine" as an empty node reads on the board that took over.
@@ -235,7 +236,7 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 		}
 	}
 	for _, h := range mine {
-		if err := dbpkg.SetTerminalHandle(tx, h.agent, h.handle); err != nil {
+		if err := sessionstate.TerminalMoved(tx, h.agent, h.handle); err != nil {
 			return err
 		}
 		if err := dbpkg.SetNode(tx, h.agent, ""); err != nil { // its session runs here now: an empty node is this machine

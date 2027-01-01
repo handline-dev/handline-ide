@@ -12,7 +12,7 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/agentctl/delivery"
-	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/lock"
@@ -27,7 +27,7 @@ func TestTheFoundersWordsAreTypedAtAHeldTerminalButNotAtAShell(t *testing.T) {
 	idle := []string{strings.Repeat("─", 40), "│ > │", strings.Repeat("─", 40), "  ? for shortcuts"}
 	ft.screen = idle
 	p.LC = &Lifecycle{term: ft.term()}
-	dbpkg.SetTerminal(p.db, "alice", "%1", t.TempDir())
+	_ = sessionstate.Terminal(p.db, "alice", "%1", t.TempDir())
 	tr.Hook("alice", "UserPromptSubmit", map[string]any{}, time.Now().Unix())
 	tr.Hook("alice", "Stop", map[string]any{}, time.Now().Unix())
 	if why := p.typeable("alice"); why != "" {
@@ -108,7 +108,7 @@ func TestTheHooksNotTheScreenSayASessionRuns(t *testing.T) {
 		tm := ft.term()
 		tm.Turns = tr
 		p.LC = &Lifecycle{term: tm}
-		dbpkg.SetTerminal(p.db, "alice", "%1", t.TempDir())
+		_ = sessionstate.Terminal(p.db, "alice", "%1", t.TempDir())
 		tr.Hook("alice", "Stop", map[string]any{}, time.Now().Unix())
 		if why := p.typeable("alice"); (why == "") != watched {
 			t.Fatalf("watched %v: %q", watched, why)

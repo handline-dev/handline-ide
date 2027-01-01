@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
@@ -204,7 +205,7 @@ func TestAChangedSettingWaitsForAnIdleMomentAndAnOpenRunnableSession(t *testing.
 		"session not present":        func(tk *Tick, w *world) { w.present = false },
 		"running":                    func(tk *Tick, w *world) { setState(t, tk, "a", states.Running, 0) },
 		"parked":                     func(tk *Tick, w *world) { setState(t, tk, "a", states.Parked, 20_000) },
-		"closed":                     func(tk *Tick, w *world) { db.SetClosed(tk.Q, "a", "s1") },
+		"closed":                     func(tk *Tick, w *world) { sessiontest.Close(tk.Q, "a", "s1") },
 		"no session id to resume":    func(tk *Tick, w *world) { w.status.SessionID = "" },
 	}
 	for name, mutate := range cases {

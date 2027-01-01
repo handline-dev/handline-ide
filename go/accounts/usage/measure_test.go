@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
 )
@@ -76,7 +77,7 @@ func TestAColdStartIsNotMeasuredOnABusyAccountOrOnAFall(t *testing.T) {
 	if raw, _, _ := db.Meta(q, coldKey("x")); raw != "" {
 		t.Fatal("another agent was spending the window at the start")
 	}
-	db.SetAgentState(q, "y", "IDLE", 0, "")
+	_ = sessiontest.Set(q, "y", "IDLE", 0, "")
 	e.BeginColdStart(q, "x", "a")
 	*now += 10
 	writeColdStatus(t, e, "a", 5)

@@ -23,6 +23,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/lessons"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -668,8 +669,8 @@ func TestAResumeWaitsOnItsOwnAccountOnlyWhileItIsPaused(t *testing.T) {
 	r := newLaunchRig(t)
 	r.l.Ports.AccountReading = func(db.Q, string) (string, string, bool) { return "a", "recorded", true }
 	q := r.l.Q
-	db.SetAgentState(q, "ann", states.Idle, 0, "")
-	db.SetClosed(q, "ann", "s-ann")
+	_ = sessiontest.Set(q, "ann", states.Idle, 0, "")
+	sessiontest.Close(q, "ann", "s-ann")
 	row, _ := db.GetAgentState(q, "ann")
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, others: 9}
 	if w := r.l.WakeWait(q, "ann", row); w != nil {
@@ -695,7 +696,7 @@ func TestPlaceGoesWhereThePickSaysOverTheAccountsItMayUse(t *testing.T) {
 	for _, a := range []string{"a", "b", "c", "paused"} {
 		os.MkdirAll(teamtest.AccountDir(t, home, a), 0o755)
 	}
-	db.SetAgentState(q, "ann", states.Idle, 0, "")
+	_ = sessiontest.Set(q, "ann", states.Idle, 0, "")
 	if got, why := r.l.Place("ann", map[string]string{"c": "did not start"}, ForTheDaemon); got != "b" || !slices.Equal(asked, []string{"a", "b"}) {
 		t.Fatalf("%q %q, the pick asked over %v", got, why, asked)
 	}
@@ -1030,7 +1031,7 @@ func TestAUsageMoveGoesOnlyWhereANewStartFitsAndAColdRepickNeedsAClearGain(t *te
 			t.Fatal(err)
 		}
 	}
-	if err := db.SetAgentState(r.l.Q, "ann", states.Idle, 0, ""); err != nil {
+	if err := sessiontest.Set(r.l.Q, "ann", states.Idle, 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, pick: "a", unfit: map[string]bool{"a": true}}
@@ -1294,7 +1295,7 @@ func pastFitRig(t *testing.T) *launchRig {
 	for _, a := range []string{"c", "d", "walled", "paused", "own"} {
 		os.MkdirAll(teamtest.AccountDir(t, r.l.Home, a), 0o755)
 	}
-	db.SetAgentState(r.l.Q, "ann", states.Idle, 0, "")
+	_ = sessiontest.Set(r.l.Q, "ann", states.Idle, 0, "")
 	return r
 }
 
@@ -1333,8 +1334,8 @@ func TestAResumeOntoAPausedAccountWaitsAndSaysItIsPaused(t *testing.T) {
 	r.l.Ports.AccountReading = func(db.Q, string) (string, string, bool) { return "a", "recorded", true }
 	r.l.Ports.CurrentAccount = func(db.Q, string) string { return "a" }
 	q := r.l.Q
-	db.SetAgentState(q, "ann", states.Idle, 0, "")
-	db.SetClosed(q, "ann", "s-ann")
+	_ = sessiontest.Set(q, "ann", states.Idle, 0, "")
+	sessiontest.Close(q, "ann", "s-ann")
 	row, _ := db.GetAgentState(q, "ann")
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true, Paused: true}}
 	w := r.l.WakeWait(q, "ann", row)
@@ -1789,7 +1790,7 @@ func TestATerminalOutsideTheRepoIsNotRecordedAsTheWorkFolder(t *testing.T) {
 	desk := filepath.Join(t.TempDir(), "desk")
 	git(repo, "worktree", "add", "-q", "-b", "side", desk)
 	teamtest.Set(t, r.l.Home, "ann", "repo", repo)
-	if err := db.SetDesk(r.l.Q, "ann", desk, "side", 1); err != nil {
+	if err := db.SetDesk(r.l.Q, "ann", desk, "side"); err != nil {
 		t.Fatal(err)
 	}
 	saved := func() string {

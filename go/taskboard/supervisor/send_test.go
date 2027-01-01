@@ -3,7 +3,7 @@ package supervisor
 import (
 	"testing"
 
-	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 )
 
 func TestWallReasonCoversALimitAndAMovableParkOnly(t *testing.T) {
@@ -12,7 +12,7 @@ func TestWallReasonCoversALimitAndAMovableParkOnly(t *testing.T) {
 	if w := r.wallReason(r.DB, r.k(("bob")), nil); r.named(w) != "" {
 		t.Fatal(w)
 	}
-	db.SetAgentState(r.DB, r.k(("bob")), "PARKED", r.clock+100, "usage")
+	_ = sessiontest.Set(r.DB, r.k(("bob")), "PARKED", r.clock+100, "usage")
 	_, _ = r.exec("INSERT INTO handoff(id, agent, trigger_kind, step, state, updated) VALUES('h', 'bob', 'usage', 'done', 'done', 5)")
 	if w := r.wallReason(r.DB, r.k(("bob")), nil); r.named(w) != "bob is parked until its usage window rolls over" {
 		t.Fatal(w)

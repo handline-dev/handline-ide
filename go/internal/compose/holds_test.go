@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/agentview"
 	"github.com/handline/handline/go/kit/hold"
@@ -32,7 +34,7 @@ func (s *startsAt) SpawnWith(agent, _ string, _ lifecycle.SpawnOpts) (bool, stri
 }
 func (s *startsAt) start(agent string) (bool, string, error) {
 	s.calls[agent]++
-	return true, "", db.SetTerminal(s.p.db, agent, "%"+agent, s.wt)
+	return true, "", sessionstate.Terminal(s.p.db, agent, "%"+agent, s.wt)
 }
 
 // Three agents, each with a task waiting, are held by one reason and then a second on top of it; the reasons clear in either order, and
@@ -60,10 +62,10 @@ func TestStackedReasonsClearInEitherOrderAndEachAgentStartsOnceForItsTask(t *tes
 			request := map[string]int64{}
 			for _, agent := range agents {
 				if agent != r.agent { // closed, with the worktree its last session had
-					if err := db.SetTerminal(r.p.db, agent, "", r.wt); err != nil {
+					if err := sessionstate.Terminal(r.p.db, agent, "", r.wt); err != nil {
 						t.Fatal(err)
 					}
-					if err := db.SetClosed(r.p.db, agent, ""); err != nil {
+					if err := sessiontest.Close(r.p.db, agent, ""); err != nil {
 						t.Fatal(err)
 					}
 				}

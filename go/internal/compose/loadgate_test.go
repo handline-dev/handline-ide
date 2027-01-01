@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/kit/actor"
@@ -39,11 +41,11 @@ func TestStartSeesTheTerminalOpenedBeforeItTookTheLock(t *testing.T) {
 	ft := newFakeTerminals()
 	p, lc, _, _ := wiredWith(t, ft)
 	const agent = "bob"
-	if err := db.SetAgentState(p.db, agent, states.Idle, 0, ""); err != nil {
+	if err := sessiontest.Set(p.db, agent, states.Idle, 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	lc.Manager.Typing = startLock{onTake: func() {
-		if err := db.SetTerminal(p.db, agent, "pane", ""); err != nil {
+		if err := sessionstate.Terminal(p.db, agent, "pane", ""); err != nil {
 			t.Fatal(err)
 		}
 	}}
@@ -147,10 +149,10 @@ func TestTheFoundersMessagePassesTheMachinesCPULimit(t *testing.T) {
 	lc.Gate.Reasons = func(string) hold.List {
 		return hold.List{{Kind: hold.CPULimit, Name: "Mac mini", Cause: "it is at its CPU limit"}}
 	}
-	if err := db.SetTerminal(p.db, "bob", "t1", "/wt"); err != nil {
+	if err := sessionstate.Terminal(p.db, "bob", "t1", "/wt"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetClosed(p.db, "bob", "sess-1"); err != nil {
+	if err := sessiontest.Close(p.db, "bob", "sess-1"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.AddRequest(p.db, db.NewRequest{Requester: actor.OwnerKey, Target: "bob", Body: "look at this", Kind: "say"}); err != nil {

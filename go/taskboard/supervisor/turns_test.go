@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/taskboard/taskwrites"
@@ -297,7 +298,7 @@ func TestTheFoundersAnswerJoinsABusyHoldersTurn(t *testing.T) {
 	r.agentUp(r.k("alice"))
 	r.agentUp(r.k("bob"))
 	tid := r.beginCurrent(r.k("bob"), r.k("alice"), "the beta")
-	r.must(db.SetAgentState(r.DB, r.k("bob"), states.Running, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("bob"), states.Running, 0, ""))
 	r.task(r.k("bob"), r.k("alice"), "other work") // older, not yet told
 	pop := func(by, note string) *db.Request {
 		r.turnCall(r.k("bob"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"over to you","turn":%q,"request_id":"p%s"}`, tid, by, note))

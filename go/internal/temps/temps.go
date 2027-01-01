@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/hold"
@@ -124,7 +125,7 @@ func (e *Env) seatFor(origin string) (string, error) {
 
 // fresh has seat's next session start a new conversation with nothing carried from its last task, on its agent's tool and model.
 func (e *Env) fresh(seat string) error {
-	if err := db.SetResume(e.DB, seat, ""); err != nil {
+	if err := sessionstate.ForgetConversation(e.DB, seat); err != nil {
 		return err
 	}
 	if err := db.ClearHandoff(e.DB, seat); err != nil {

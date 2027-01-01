@@ -10,6 +10,8 @@ import (
 	"time"
 
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -188,10 +190,10 @@ func TestTheTriggerIsWhatTheTickWouldHandTheAgentOffFor(t *testing.T) {
 		t.Fatalf("a closed agent's triggers do not apply: %q", got)
 	}
 	// Her triggers apply once her session runs in a terminal.
-	if err := dbpkg.ClearClosed(d, "alice"); err != nil {
+	if err := sessionstate.Up(d, "alice"); err != nil {
 		t.Fatal(err)
 	}
-	if err := dbpkg.SetTerminal(d, "alice", "%1", wt); err != nil {
+	if err := sessionstate.Terminal(d, "alice", "%1", wt); err != nil {
 		t.Fatal(err)
 	}
 	if got := fire(); got != "usage" {
@@ -250,7 +252,7 @@ func TestAWakeHeldByItsWorkspacesCapIsACapAndNoAccountsWall(t *testing.T) {
 	if err := team.SetRule(d, ws, team.RuleAgentCap, int64(1), "p1", 1); err != nil {
 		t.Fatal(err)
 	}
-	dbpkg.SetAgentState(d, bob, states.Running, 0, "")
+	_ = sessiontest.Set(d, bob, states.Running, 0, "")
 	dbpkg.SetAccount(d, bob, "a1", "")
 	row, _ := dbpkg.GetAgentState(d, alice)
 	if w, err := (lifecycleStarter{m: lc.Manager}).AccountWait(d, alice); err != nil || w != "full" {

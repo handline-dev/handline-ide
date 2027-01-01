@@ -13,6 +13,8 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/term"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -28,7 +30,7 @@ func termTickRig(t *testing.T) (*Parts, *fakeTerminals, string) {
 	if err := dbpkg.SetAccount(p.db, bob, "a1", "recorded"); err != nil {
 		t.Fatal(err)
 	}
-	if err := dbpkg.SetTerminal(p.db, bob, "%1", wt); err != nil {
+	if err := sessionstate.Terminal(p.db, bob, "%1", wt); err != nil {
 		t.Fatal(err)
 	}
 	ft.live["%1"] = true
@@ -191,7 +193,7 @@ func TestAHandoffReadsATerminalAgentsSessionAndItsPidFromTheSessionFile(t *testi
 func TestATerminalAgentsViewRowSaysWhatItsSessionFileSays(t *testing.T) {
 	p, _, wt := termTickRig(t)
 	bob := teamtest.Key(t, p.home, "bob")
-	if err := dbpkg.SetAgentState(p.db, bob, "IDLE", 0, ""); err != nil { // a row that has not caught up with a turn that began
+	if err := sessiontest.Set(p.db, bob, "IDLE", 0, ""); err != nil { // a row that has not caught up with a turn that began
 		t.Fatal(err)
 	}
 	tu := tickUsage{p: p, u: p.LC.usage, roster: p.LC.roster}
@@ -221,7 +223,7 @@ func TestATerminalAgentsViewRowSaysWhatItsSessionFileSays(t *testing.T) {
 	if v := stored(av, "running"); v["needs_you"] != nil { // busy session: the turn is running whatever the row says
 		t.Fatal(v)
 	}
-	if err := dbpkg.SetAgentState(p.db, bob, "RUNNING", 0, ""); err != nil { // the prompt arrives mid-turn: the row stays running
+	if err := sessiontest.Set(p.db, bob, "RUNNING", 0, ""); err != nil { // the prompt arrives mid-turn: the row stays running
 		t.Fatal(err)
 	}
 	writeSession(t, p, "a1", os.Getpid(), `{"cwd":"`+wt+`","sessionId":"s1","status":"waiting","waitingFor":"permission prompt","updatedAt":5000000}`)
@@ -231,7 +233,7 @@ func TestATerminalAgentsViewRowSaysWhatItsSessionFileSays(t *testing.T) {
 		t.Fatal(v)
 	}
 	writeSession(t, p, "a1", os.Getpid(), `{"cwd":"`+wt+`","sessionId":"s1","status":"idle"}`)
-	if err := dbpkg.SetAgentState(p.db, bob, "IDLE", 0, ""); err != nil { // the turn ended: the Stop hook moved the row
+	if err := sessiontest.Set(p.db, bob, "IDLE", 0, ""); err != nil { // the turn ended: the Stop hook moved the row
 		t.Fatal(err)
 	}
 	if v := stored(av, "idle"); v["needs_you"] != nil || v["has_dialog"] != false {
@@ -247,7 +249,7 @@ func loginRig(t *testing.T) (*Parts, *Tick, string) {
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte("{}"), 0o600)
 	writeSession(t, p, "a1", os.Getpid(), `{"cwd":"`+wt+`","sessionId":"s1","status":"idle"}`)
-	if err := dbpkg.SetAgentState(p.db, teamtest.Key(t, p.home, "bob"), "IDLE", 0, ""); err != nil {
+	if err := sessiontest.Set(p.db, teamtest.Key(t, p.home, "bob"), "IDLE", 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	return p, p.Tick(cfgOf(p), TickConfig{Terminals: true}), wt
@@ -352,14 +354,14 @@ func TestAStopHookWritesATerminalAgentsViewIdleAtOnceThoughItsSessionFileStillSa
 	}
 	// claude marks its session file idle only after the Stop hook has run
 	writeSession(t, p, "a1", os.Getpid(), `{"cwd":"`+wt+`","sessionId":"s1","status":"busy"}`)
-	if err := dbpkg.SetAgentState(p.db, bob, "RUNNING", 0, ""); err != nil {
+	if err := sessiontest.Set(p.db, bob, "RUNNING", 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	tracker.Hook(bob, "UserPromptSubmit", map[string]any{}, 100)
 	if s := state(); s != "running" {
 		t.Fatalf("after the prompt: %s", s)
 	}
-	if err := dbpkg.SetAgentState(p.db, bob, "IDLE", 0, ""); err != nil { // what the Stop hook does to the row
+	if err := sessiontest.Set(p.db, bob, "IDLE", 0, ""); err != nil { // what the Stop hook does to the row
 		t.Fatal(err)
 	}
 	tracker.Hook(bob, "Stop", map[string]any{}, 101)

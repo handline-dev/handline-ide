@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/states/statestest"
 )
@@ -91,7 +92,7 @@ func TestARefusedWakeRetriesAfterASuccessOnAnEligibleAccount(t *testing.T) {
 	tk, w := newWorld(t)
 	w.alive["a"] = false
 	setState(t, tk, "a", states.Idle, 0)
-	if err := db.SetClosed(tk.Q, "a", "session"); err != nil {
+	if err := sessiontest.Close(tk.Q, "a", "session"); err != nil {
 		t.Fatal(err)
 	}
 	fail := func() {
@@ -143,7 +144,7 @@ func TestARefusedLoginWithNoSessionReturnsToTheStartPath(t *testing.T) {
 		supervise(tk, "a")
 		w.alive["a"] = false
 		if closed {
-			if err := db.SetClosed(tk.Q, "a", "session"); err != nil {
+			if err := sessiontest.Close(tk.Q, "a", "session"); err != nil {
 				t.Fatal(err)
 			}
 		}

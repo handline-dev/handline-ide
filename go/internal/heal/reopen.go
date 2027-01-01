@@ -3,6 +3,7 @@ package heal
 import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -63,7 +64,7 @@ func (h *Healer) reopen(q db.Q, agent string, now int64) (bool, error) {
 	if why == "" {
 		return false, nil
 	}
-	if err := db.RetryNow(q, agent, "tried again: "+why); err != nil {
+	if err := sessionstate.Retry(q, agent, "tried again: "+why); err != nil {
 		return false, err
 	}
 	if seen != 0 {

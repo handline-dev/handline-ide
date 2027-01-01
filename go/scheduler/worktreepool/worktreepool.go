@@ -621,7 +621,7 @@ func (p *Pool) agentRow(agent string) (last, branch string, err error) {
 }
 
 func (p *Pool) setAgent(agent, desk, branch string) error {
-	return db.SetDesk(p.DB, agent, desk, branch, p.now())
+	return db.SetDesk(p.DB, agent, desk, branch)
 }
 
 // head is the branch checked out in desk, "" for a detached HEAD.

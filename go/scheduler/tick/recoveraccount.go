@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 )
@@ -62,7 +63,7 @@ func (t *Tick) recoverAccount(a *agentTurn) {
 		// The wake resumes on the account the row records, the blocked one: owe it the move to the room found.
 		must(db.AddEvent(q, agent, states.MoveOwedKind, db.KV{K: "to", V: to}, db.KV{K: "trigger", V: "login"}))
 	}
-	check(db.RetryNow(q, agent, "a compatible account has room again"))
+	check(sessionstate.Retry(q, agent, "a compatible account has room again"))
 	t.recovered = true
 	a.act("%s: STALLED -> QUEUED (an account has room again)", agent)
 }

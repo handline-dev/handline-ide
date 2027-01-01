@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -52,8 +54,8 @@ func closedWithDesk(t *testing.T, give string) (*Manager, *fakeTerm, *fakeDesks)
 	tm.launchOK = true
 	desks := &fakeDesks{give: give, q: m.Q}
 	m.Desks, m.Agents = desks, fakeAgents{repo: "/repo"}
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetClosed(m.Q, "a", "sess-1")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+	sessiontest.Close(m.Q, "a", "sess-1")
 	db.AddEvent(m.Q, "a", "Stop")
 	return m, tm, desks
 }
@@ -236,7 +238,7 @@ func TestItsOwnFolderGoneHoldsAnAgentOnlyWhenNothingElseIsItsRepository(t *testi
 		t.Fatalf("%q", got)
 	}
 	clone, _ := repoWithOrigin(t)
-	check(db.SetTerminal(r.l.Q, ann, "", clone))
+	check(sessionstate.Terminal(r.l.Q, ann, "", clone))
 	if got := held(ann); got != "" {
 		t.Fatalf("its own clone works: %q", got)
 	}

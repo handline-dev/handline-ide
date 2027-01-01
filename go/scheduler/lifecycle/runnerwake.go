@@ -5,7 +5,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/textsafe"
 )
@@ -49,7 +49,7 @@ func (m *Manager) dropGonePane(agent, wt, why string) bool {
 	if _, _, ok := term.OnRunner(handle); !ok || !(strings.Contains(why, "is not alive") || strings.Contains(why, "no server running")) {
 		return false
 	}
-	check(db.SetTerminal(m.Q, agent, "", wt))
+	check(sessionstate.Terminal(m.Q, agent, "", wt))
 	check(db.CloseAgentTerminal(m.Q, handle))
 	must(db.AddEvent(m.Q, agent, "terminal_gone", db.KV{K: "handle", V: handle}, db.KV{K: "why", V: textsafe.Cut(why, 160)}))
 	return true
@@ -92,12 +92,11 @@ func (m *Manager) leaveGoneSession(agent string, st SessionStatus, o goneOpts) b
 		}
 	}
 	row := must(db.GetAgentState(m.Q, agent))
-	check(db.SetTerminal(m.Q, agent, "", row.Worktree.String)) // its folder is kept: the wake starts in it, or takes a desk
+	check(sessionstate.Terminal(m.Q, agent, "", row.Worktree.String)) // its folder is kept: the wake starts in it, or takes a desk
 	check(db.CloseAgentTerminal(m.Q, handle))
-	check(db.SetResume(m.Q, agent, "")) // its conversation is on the machine that is gone
+	check(sessionstate.ForgetConversation(m.Q, agent)) // its conversation is on the machine that is gone
 	if !row.Closed() {
-		check(db.SetClosed(m.Q, agent, ""))
-		check(db.SetAgentState(m.Q, agent, states.Idle, 0, "its machine is "+gone))
+		check(sessionstate.MachineGone(m.Q, agent, "its machine is "+gone))
 	}
 	must(db.AddEvent(m.Q, agent, "terminal_gone", db.KV{K: "handle", V: handle}, db.KV{K: "why", V: "its machine is " + gone}))
 	return true

@@ -6,6 +6,8 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -39,7 +41,7 @@ func newPlaceRig(t *testing.T, accounts ...string) *placeRig {
 	for _, a := range accounts {
 		teamtest.Account(t, env.Home, a)
 		run := "run-" + a
-		db.SetAgentState(q, run, states.Running, 0, "")
+		_ = sessiontest.Set(q, run, states.Running, 0, "")
 		db.SetAccount(q, run, a, "")
 	}
 	u := &UsageAdapter{Env: env, Q: q}
@@ -122,7 +124,7 @@ func TestAHeldSlotCountsUntilItsLookBackEndsThenGoes(t *testing.T) {
 		}
 	}
 	// A session that has reported counts by its state, whatever the age of its hold.
-	db.SetAgentState(r.q, "x", states.Running, 0, "")
+	_ = sessiontest.Set(r.q, "x", states.Running, 0, "")
 	db.SetAccount(r.q, "x", "alpha", "")
 	if n := activeOn(t, r.u, r.q, "alpha", ""); n != 2 {
 		t.Fatalf("running: %d", n)
@@ -187,8 +189,8 @@ func TestAWakeChoosesAndHoldsItsSlotUnderThePlacementLock(t *testing.T) {
 	var held bool
 	var missed []string
 	m.Launch = lockedLaunch{q: m.Q, held: &held, missed: &missed}
-	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	db.SetClosed(m.Q, "a", "")
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+	sessiontest.Close(m.Q, "a", "")
 	db.AddEvent(m.Q, "a", "Stop")
 	if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)

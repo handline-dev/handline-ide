@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -377,5 +378,22 @@ func TestStartInOnARunnerDoesNotWaitForASessionThisMachineCannotSee(t *testing.T
 	s := &Spawns{Q: openDB(t), Host: &fakeHost{handle: "n-box:%3"}, Launch: fakeLaunch{}, Delivery: upDelivery{up: false}}
 	if ok, said, _ := s.StartIn("a", wt, "x"); !ok || strings.Contains(said, "no session is running") {
 		t.Fatalf("%v %q", ok, said)
+	}
+}
+
+// A closed agent started fresh is open as soon as its session is seen up, not only after the next sweep.
+func TestASpawnSeenUpClearsTheClosedMark(t *testing.T) {
+	s, _, repo := spawnRig(t)
+	if err := sessionstate.Terminal(s.Q, "a", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := sessionstate.Ended(s.Q, "a", "", "closed"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, said, err := s.SpawnWith("a", repo, SpawnOpts{}); !ok || err != nil {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if row, _ := db.GetAgentState(s.Q, "a"); row.Closed() {
+		t.Fatalf("%+v", row)
 	}
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/kit/hold"
@@ -26,7 +27,7 @@ func TestEachAgentIsServedWithItsStateAndReason(t *testing.T) {
 	r.sess.alive["idle"] = true
 	r.state(t, "gone", states.Idle, "")
 	r.state(t, "work", states.Queued, "")
-	if err := db.SetParked(r.env.Q, "nap", states.Parked, 9000, string(verdict.ParkByHand), states.ByHandMark); err != nil {
+	if err := sessiontest.Park(r.env.Q, "nap", states.Parked, 9000, string(verdict.ParkByHand), states.ByHandMark); err != nil {
 		t.Fatal(err)
 	}
 	r.moving(t, "move")
@@ -146,12 +147,12 @@ func TestTheLimitBannerNamesTheWaitAndNoneWhileMoving(t *testing.T) {
 	r.state(t, "walled", states.Queued, "")
 	for _, a := range []string{"nap", "napper"} { // parked for the window; a message waits for napper only
 		r.bg.wall[a] = a + " is parked until its usage window rolls over"
-		if err := db.SetAgentState(r.env.Q, a, states.Parked, 9000, "5h limit; wakes at "+timefmt.Stamp(9000, timefmt.Clock)); err != nil {
+		if err := sessiontest.Set(r.env.Q, a, states.Parked, 9000, "5h limit; wakes at "+timefmt.Stamp(9000, timefmt.Clock)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// sleeper is parked with a message waiting too, but by no limit: the supervisor finds no wall
-	if err := db.SetAgentState(r.env.Q, "sleeper", states.Parked, 9000, "wakes at "+timefmt.Stamp(9000, timefmt.Clock)); err != nil {
+	if err := sessiontest.Set(r.env.Q, "sleeper", states.Parked, 9000, "wakes at "+timefmt.Stamp(9000, timefmt.Clock)); err != nil {
 		t.Fatal(err)
 	}
 	for _, a := range []string{"napper", "sleeper"} {

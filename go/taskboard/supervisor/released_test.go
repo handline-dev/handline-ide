@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -27,7 +28,7 @@ func (r *rig) bobsCurrent() int64 {
 
 func (r *rig) bobIs(state string) {
 	r.t.Helper()
-	r.must(db.SetAgentState(r.DB, r.k("bob"), state, 0, ""))
+	r.must(sessiontest.Set(r.DB, r.k("bob"), state, 0, ""))
 }
 
 func (r *rig) release(tid int64) {

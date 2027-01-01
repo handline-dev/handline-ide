@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 )
 
 // bareEndKey marks that agent's last session ended on a runner before it did any work: its next start is fresh from the handoff.
@@ -33,7 +34,7 @@ func (r *Reconciler) noteRunnerEnd(agent string, actions *[]string) error {
 	if err := db.SetMeta(r.Q, bareEndKey(agent), "1"); err != nil {
 		return err
 	}
-	stopped, raised, err := db.Stop(r.Q, agent, db.Cause{Kind: verdict.StuckWake, What: WakeStall, Why: "its session on a runner ended before it did anything"})
+	stopped, raised, err := sessionstate.Failed(r.Q, agent, sessionstate.Cause{Kind: verdict.StuckWake, What: WakeStall, Why: "its session on a runner ended before it did anything"})
 	if err != nil {
 		return err
 	}

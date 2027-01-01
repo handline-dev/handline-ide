@@ -6,6 +6,8 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -47,7 +49,7 @@ func trustManager(t *testing.T) *trustRig {
 	r := &trustRig{m: m, tm: &screenTerm{trust: true, folder: dir}, ag: &trustAgents{}}
 	m.Term, m.Agents = r.tm, r.ag
 	m.Log = func(f string, a ...any) { r.logs = append(r.logs, f) }
-	if err := db.SetTerminal(m.Q, "a", "t1", dir); err != nil {
+	if err := sessionstate.Terminal(m.Q, "a", "t1", dir); err != nil {
 		t.Fatal(err)
 	}
 	return r
@@ -110,7 +112,7 @@ func TestAStartupDialogNoTableRowAnswersIsLeftToThePersonWithNoTask(t *testing.T
 // Seen live: a relaunch held at the trust screen (a locked account config left the folder unmarked) failed and retried, asking nobody.
 func TestALaunchThatStopsAtTheTrustScreenIsRaisedNotRetried(t *testing.T) {
 	r := trustManager(t)
-	db.SetClosed(r.m.Q, "a", "sess-1")
+	sessiontest.Close(r.m.Q, "a", "sess-1")
 	ok, why, err := r.m.wake("a", WakeOpts{Force: true})
 	if err != nil || ok || !strings.Contains(why, TrustStall) {
 		t.Fatalf("%v %q %v", ok, why, err)

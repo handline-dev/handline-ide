@@ -16,6 +16,8 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/term"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/scheduler/lifecycle"
@@ -176,8 +178,8 @@ func TestAWakesLaunchIsShownStartingAtOnceAndUntilItsSessionsFirstHook(t *testin
 	dir, _ := team.AccountConfigDir(p.home, teamtest.Account(t, p.home, "a1"))
 	dbpkg.SetAccount(d, bob, "a1", "recorded")
 	ft.started = sessionRecordIn(dir)
-	dbpkg.SetTerminal(d, bob, "", wt)
-	dbpkg.SetClosed(d, bob, "11111111-1111-4111-8111-111111111111")
+	_ = sessionstate.Terminal(d, bob, "", wt)
+	sessiontest.Close(d, bob, "11111111-1111-4111-8111-111111111111")
 	dbpkg.AddRequest(d, dbpkg.NewRequest{Requester: "p1", Target: bob, Body: "begin", Kind: "ask"})
 	state := func() string {
 		t.Helper()
@@ -216,8 +218,8 @@ func TestAClosedTerminalAgentIsWokenInANewTerminalResumingItsSession(t *testing.
 		t.Fatal(err)
 	}
 	ft.started = sessionRecordIn(dir)
-	dbpkg.SetTerminal(d, bob, "", wt) // its pane was closed with its session
-	if err := dbpkg.SetClosed(d, bob, "11111111-1111-4111-8111-111111111111"); err != nil {
+	_ = sessionstate.Terminal(d, bob, "", wt) // its pane was closed with its session
+	if err := sessiontest.Close(d, bob, "11111111-1111-4111-8111-111111111111"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := dbpkg.AddRequest(d, dbpkg.NewRequest{Requester: "p1", Target: bob, Body: "begin", Kind: "ask"}); err != nil {
