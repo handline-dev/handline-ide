@@ -132,6 +132,58 @@ func TestAnInviteThatRanOutIsExpiredByTheDaemon(t *testing.T) {
 	}
 }
 
+// A new link goes to the same person, for an invite that ran out or got no link only; one that cannot be made leaves the row as it was.
+func TestANewLinkKeepsThePersonAndAFailureChangesNothing(t *testing.T) {
+	t.Parallel()
+	d, _, owner := signedInOwner(t)
+	inviteLink(t, d, owner)
+	relink := func(req string) map[string]any {
+		return rpcAs(owner, "person.new_link", `{"person":"p2","request_id":"`+req+`"}`)
+	}
+	if r := relink("early"); gate(r) != "invite" {
+		t.Fatalf("a link that still works: %v", r)
+	}
+	if _, err := d.db.Exec("UPDATE people SET join_state = ? WHERE id = 2", team.StateExpired); err != nil {
+		t.Fatal(err)
+	}
+	invite := d.people.Invite
+	d.people.Invite = func(string, string, string, int64) (string, time.Time, error) {
+		return "", time.Time{}, rpc.Refused("the account server made no invite", "signin", "")
+	}
+	if r := relink("new"); gate(r) != "signin" || stateOf(t, d, 2) != team.StateExpired {
+		t.Fatalf("a failure: %v, state %s", r, stateOf(t, d, 2))
+	}
+	d.people.Invite = invite
+	r := relink("new")
+	if res, _ := r["result"].(map[string]any); res == nil || res["person"] != "p2" || res["link"] == nil || stateOf(t, d, 2) != team.StateInvited {
+		t.Fatalf("a new link: %v, state %s", r, stateOf(t, d, 2))
+	}
+}
+
+// Asking again after no link could be made takes that person over, with the role asked for now: no second row.
+func TestInvitingAgainAfterNoLinkLeavesOneRow(t *testing.T) {
+	t.Parallel()
+	d, _, owner := signedInOwner(t)
+	rpcAs(owner, "person.rename", `{"name":"Sam Lee","request_id":"me"}`)
+	invite := d.people.Invite
+	d.people.Invite = func(string, string, string, int64) (string, time.Time, error) {
+		return "", time.Time{}, rpc.Refused("the account server made no invite", "signin", "")
+	}
+	rpcAs(owner, "person.invite", `{"request_id":"first"}`)
+	d.people.Invite = invite
+	r := rpcAs(owner, "person.invite", `{"role":"owner","request_id":"second"}`)
+	var rows int
+	if err := d.db.QueryRow("SELECT COUNT(*) FROM people").Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := r["result"].(map[string]any); res == nil || res["person"] != "p2" || rows != 2 {
+		t.Fatalf("asked again: %v, %d people", r, rows)
+	}
+	if role, err := team.Role(d.db, 2); err != nil || role != "owner" {
+		t.Fatalf("the role: %q %v", role, err)
+	}
+}
+
 // A person who left at the account server while the main computer was off is no longer in the team here.
 func TestAPersonWhoLeftAtTheServerWhileTheMainWasOffIsRemovedHere(t *testing.T) {
 	t.Parallel()

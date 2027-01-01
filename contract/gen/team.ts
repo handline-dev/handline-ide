@@ -257,7 +257,7 @@ export type Person = {
   invited_until: Timestamp | null;
   /** When person.invite made their invite. Kept on every row whose invited_until is not null. null otherwise. */
   invited_at: Timestamp | null;
-  /** The invite link person.invite gave last, before acceptance. To an owner only. */
+  /** The invite link person.invite or person.new_link gave last, before acceptance. To an owner only. */
   invite_link?: string;
   /** The person's own Handline account, as the account server named it: for the owner, the main computer's sign-in (absent while it is signed out, signin.out); for an invitee, the account they accepted with. To that person and to owners only. */
   account?: {
@@ -430,6 +430,18 @@ export interface TeamMethods {
   "person.invite": { params: {
   /** member when left out. */
   role?: "owner" | "member";
+  request_id: RequestId;
+}; result: {
+    accepted: true;
+    /** The invited person's key in people.list. Once they accept, the row can show their account profile name before a device joins. */
+    person: PersonRef;
+    /** The invite link, https://handline.dev/join/<ticket>, with the inviter's name, the team's name and, for an account server that is not Handline's own, its address (as) in the fragment. It works once, until expires_at. */
+    link: string;
+    expires_at: Timestamp;
+  } };
+  "person.new_link": { params: {
+  /** The person's key in people.list, whose join_state is failed or expired. */
+  person: PersonRef;
   request_id: RequestId;
 }; result: {
     accepted: true;
@@ -821,6 +833,7 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "people.list": { role: "agent", callers: null, write: false, since: 1 },
   "presence.office": { role: "member", callers: null, write: true, since: 1 },
   "person.invite": { role: "owner", callers: null, write: true, since: 1 },
+  "person.new_link": { role: "owner", callers: null, write: true, since: 1 },
   "person.rename": { role: "member", callers: null, write: true, since: 1 },
   "person.set_look": { role: "member", callers: null, write: true, since: 1 },
   "person.join": { role: "anonymous", callers: null, write: true, since: 1 },
@@ -865,12 +878,13 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "presence.office" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.move.now" | "action.dismiss" | "action.cancel" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "groups.change" | "groups.undo"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "presence.office" | "person.invite" | "person.new_link" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.move.now" | "action.dismiss" | "action.cancel" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "groups.change" | "groups.undo"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
   "proposal.secret_save": {"kind": "decided", "label": "save secrets"},
   "presence.office": false,
   "person.invite": {"kind": "decided", "label": "invite"},
+  "person.new_link": {"kind": "decided", "label": "new link"},
   "person.rename": {"kind": "decided", "label": "rename"},
   "person.set_look": {"kind": "decided", "label": "set look"},
   "person.join": false,

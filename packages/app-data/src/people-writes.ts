@@ -15,6 +15,7 @@ const change = (c: Ctx, person: string, f: (p: Person) => Person) =>
 
 export const peopleWrites: Record<string, Patch> = {
   'person.invite': { confirm },
+  'person.new_link': { confirm },
   'person.remove': {
     confirm,
     reconcile: (c, p) => change(c, (p as { person: string }).person, (x) => ({ ...x, removed: true })),

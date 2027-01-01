@@ -152,5 +152,8 @@ func StateOf(q PeopleQ, id int64) (JoinState, error) {
 // InviteOpen is whether the person's invite can still be accepted or joined through: invited, or accepted and not yet joined.
 func (s JoinState) InviteOpen() bool { return s == StateInvited || s == StateAccepted }
 
+// NeedsLink is whether the person's invite has no link that works and a new one can be asked for: none could be made, or it ran out.
+func (s JoinState) NeedsLink() bool { return s == StateLinkFailed || s == StateExpired }
+
 // OnBoard is whether the person is on the board: not removing and not removed.
 func (s JoinState) OnBoard() bool { return s != StateRemoving && s != StateRemoved }

@@ -233,6 +233,7 @@ export function coreCall({
       return ok('office told');
     }
     case 'person.invite':
+    case 'person.new_link':
     case 'person.rename':
     case 'person.set_look':
     case 'person.set_role':

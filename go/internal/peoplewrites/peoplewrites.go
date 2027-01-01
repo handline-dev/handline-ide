@@ -1,4 +1,4 @@
-// Package peoplewrites serves the people methods: an owner invites a person by a link (person.invite), changes a role
+// Package peoplewrites serves the people methods: an owner invites a person by a link (person.invite, and person.new_link for an invite that ran out or got no link), changes a role
 // (person.set_role) and removes a person (person.remove); each person names themself (person.rename), picks their look (person.set_look)
 // and leaves (person.leave). The people topic tells each
 // change from the table itself.
@@ -36,6 +36,9 @@ type Env struct {
 	// Kept is the protected store, where a person's owner role is proved (owners.Keep); nil keeps no role there.
 	Kept  devices.Kept
 	roles sync.Mutex
+	// linking is the people whose new link is being made (holdLink).
+	linkMu  sync.Mutex
+	linking map[int64]bool
 	// Invite makes a person invite at the account server for person, the inviter and the invited role named in its link: the link, and
 	// when it expires, which it also keeps on the board. A *rpc.Error refusal when this master is not signed in as an owner machine;
 	// nil Invite is never signed in.
@@ -52,6 +55,7 @@ type Env struct {
 // Register adds the people methods.
 func Register(s *rpc.Server, e *Env) {
 	s.Register("person.invite", rpc.Method{Handler: e.invite, Fresh: e.inviteLink})
+	s.Register("person.new_link", rpc.Method{Handler: e.newLink, Fresh: e.freshLink})
 	s.Register("person.rename", rpc.Method{Handler: e.rename})
 	s.Register("person.set_look", rpc.Method{Handler: e.setLook})
 	s.Register("person.set_role", rpc.Method{Handler: e.setRole})
@@ -77,7 +81,7 @@ func (e *Env) invite(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, notSignedIn()
 	}
 	res, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-		id, err := team.InvitePerson(tx, role, time.Now().Unix())
+		id, err := e.invitee(tx, role, time.Now().Unix())
 		if err != nil {
 			return nil, err
 		}
@@ -315,6 +319,9 @@ func (e *Env) takeOut(c *rpc.Conn, id int64, turnsTo string) (any, error) {
 		} else if err != nil {
 			return nil, err
 		}
+		if e.linkHeld(id) {
+			return nil, linkBusy()
+		}
 		if was == "owner" {
 			if err := notLastOwner(tx, id); err != nil {
 				return nil, err
@@ -322,7 +329,7 @@ func (e *Env) takeOut(c *rpc.Conn, id int64, turnsTo string) (any, error) {
 		}
 		now := time.Now().Unix()
 		if err := team.RemovePerson(tx, id, now); errors.Is(err, team.ErrNoStep) {
-			return nil, rpc.Refused("their invite link is being made: try again in a moment", "invite", "")
+			return nil, linkBusy()
 		} else if err != nil {
 			return nil, err
 		}

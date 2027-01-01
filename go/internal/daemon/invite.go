@@ -31,7 +31,7 @@ func (d *Daemon) invitePerson(person, inviter, role string, inviterID int64) (st
 	_, id, _ := actor.Parse(person)
 	if state, err := team.StateOf(d.db, id); err != nil {
 		return "", time.Time{}, err
-	} else if state != team.StateMakingLink && state != team.StateInvited {
+	} else if state != team.StateMakingLink && state != team.StateInvited && !state.NeedsLink() {
 		return "", time.Time{}, rpc.Refused("this invite has already been accepted or cancelled", "invite", "")
 	}
 	k, ok := accountsrv.Load(d.cfg.Home)
@@ -63,7 +63,7 @@ func (d *Daemon) invitePerson(person, inviter, role string, inviterID int64) (st
 		d.cfg.Log("people: the invite link of %s was not kept: %v", person, err)
 		return "", time.Time{}, rpc.Refused("the invite link could not be kept: try again", "invite", "")
 	}
-	if _, err := team.StepPerson(d.db, id, team.EventLinkMade, team.Step{Until: exp}); errors.Is(err, team.ErrNoStep) {
+	if err := team.LinkMade(d.db, id, exp); errors.Is(err, team.ErrNoStep) || errors.Is(err, team.ErrNoInvite) {
 		return "", time.Time{}, rpc.Refused("this invite has already been accepted or cancelled", "invite", "")
 	} else if err != nil {
 		return "", time.Time{}, err

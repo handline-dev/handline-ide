@@ -54,6 +54,32 @@ func BeginLink(q PeopleQ, id int64) error {
 	return err
 }
 
+// LinkMade records that person id's link works until until (unix seconds). One whose last link failed or ran out takes the step to
+// making it in the same write (BeginLink), so they are listed as they were until there is a link.
+func LinkMade(db *sql.DB, id, until int64) error {
+	tx, err := db.BeginTx(bg, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }() // after the commit it does nothing
+	if err := BeginLink(tx, id); err != nil {
+		return err
+	}
+	if _, err := StepPerson(tx, id, EventLinkMade, Step{Until: until}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Retake gives person id, whose invite link could not be made, to a new invite as role: they are making a link again.
+func Retake(q PeopleQ, id int64, role string, now int64) error {
+	if _, err := q.ExecContext(bg, "UPDATE people SET role = ?, created_at = ? WHERE id = ?", role, now, id); err != nil {
+		return err
+	}
+	_, err := StepPerson(q, id, EventTryAgain, Step{})
+	return err
+}
+
 // OpenInvites is the people whose invite can still be accepted, invited or expired by their time, with when it ends.
 func OpenInvites(q PeopleQ) (map[int64]int64, error) {
 	rows, err := q.QueryContext(bg, "SELECT id, COALESCE(invite_expires_at, 0) FROM people WHERE join_state = ?", StateInvited)

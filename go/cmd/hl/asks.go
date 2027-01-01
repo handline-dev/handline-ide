@@ -52,6 +52,8 @@ var askVerbs = []askVerb{
 		form: "<device> (it becomes the main computer)", example: "hl device make-master dev_1a2b3c"},
 	{noun: "person", verb: "invite", method: "person.invite", opts: map[string]string{"--role": "role"},
 		form: "[--role owner|member]", example: "hl person invite --role member"},
+	{noun: "person", verb: "new-link", method: "person.new_link", pos: []string{"person"},
+		form: "<person p<n>>", example: "hl person new-link p3"},
 	{noun: "person", verb: "role", method: "person.set_role", pos: []string{"person", "role"},
 		form: "<person p<n>> <owner|member>", example: "hl person role p3 member"},
 	{noun: "person", verb: "remove", method: "person.remove", pos: []string{"person"},

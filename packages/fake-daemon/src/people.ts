@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { LOOKS, type Person } from '@handline/contract';
 import type { Conn } from '#src/conn.ts';
-import { badRequest, invalidParams, refused, settledGone } from '#src/errors.ts';
+import { badRequest, Failure, invalidParams, refused, settledGone } from '#src/errors.ts';
 import { PERSON_LOOK_RULE, personLookIn } from '#src/looks.ts';
 import { OWNER, PEOPLE } from '#src/names.ts';
 import { EMAIL } from '#src/signin.ts';
@@ -30,6 +30,9 @@ export class FakePeople {
   private people: Person[] = PEOPLE.map((p) => ({ ...p }));
   private next = 2;
   private accounts = new Map<string, NonNullable<Person['account']>>(); // the owner's sign-in is the main's
+
+  /** The invited people no link could be made for; their invited_until is when they were added. */
+  private unmade = new Set<string>();
 
   /** The office each connection of the owner's told last (presence.office), newest last; null for none. */
   private offices = new Map<Conn, string | null>();
@@ -60,11 +63,13 @@ export class FakePeople {
         p.join_state =
           p.invited_until === null
             ? 'joined'
-            : account
-              ? 'accepted'
-              : new Date(p.invited_until).getTime() <= this.now().getTime()
-                ? 'expired'
-                : 'invited';
+            : this.unmade.has(p.key)
+              ? 'failed'
+              : account
+                ? 'accepted'
+                : new Date(p.invited_until).getTime() <= this.now().getTime()
+                  ? 'expired'
+                  : 'invited';
         if (account && (role === 'owner' || (p.key === caller && caller !== OWNER))) p.account = account;
         if (per.tools) p.tools = per.tools(p.key);
         if (per.waits && p.key !== caller) p.waits = per.waits(p.key);
@@ -161,9 +166,35 @@ export class FakePeople {
     const expires_at = new Date(this.now().getTime() + INVITE_DAYS * 86_400_000).toISOString();
     const ticket = person.key.toUpperCase() + Math.random().toString(36).slice(2, 8).toUpperCase();
     const link = `https://handline.dev/join/${ticket}`;
+    this.unmade.delete(person.key);
     person.invited_until = expires_at;
     person.invite_link = link;
     return { accepted: true, person: person.key, link, expires_at };
+  }
+
+  /** A seed's open invite that ran out, or that no link was made for. */
+  addInvite(state: 'expired' | 'failed', role: Person['role']): string {
+    const added = new Date(this.now().getTime() - (state === 'expired' ? 8 * 86_400_000 : 60_000)).toISOString();
+    const person = this.invitee(role, added);
+    person.invited_until = state === 'expired' ? new Date(new Date(added).getTime() + INVITE_DAYS * 86_400_000).toISOString() : added;
+    if (state === 'failed') this.unmade.add(person.key);
+    return person.key;
+  }
+
+  private invitee(role: unknown, invited_at: string): Person {
+    const person: Person = {
+      key: `p${this.next++}`,
+      display_name: '',
+      handle: null,
+      role: role === 'owner' ? 'owner' : 'member',
+      removed: false,
+      invited_until: null,
+      invited_at,
+      here: false,
+      office: null,
+    };
+    this.people.push(person);
+    return person;
   }
 
   /** `c` shows `office`, or none; whether the owner's office moved. The fake tracks only the owner's office. */
@@ -204,19 +235,19 @@ export class FakePeople {
     switch (method) {
       case 'person.invite': {
         this.checkInviter(caller);
-        const person: Person = {
-          key: `p${this.next++}`,
-          display_name: '',
-          handle: null,
-          role: p.role === 'owner' ? 'owner' : 'member',
-          removed: false,
-          invited_until: null,
-          invited_at: this.now().toISOString(),
-          here: false,
-          office: null,
-        };
-        this.people.push(person);
-        return this.issueInvite(person);
+        const failed = [...this.people].reverse().find((x) => this.unmade.has(x.key) && !x.removed);
+        const now = this.now().toISOString();
+        if (failed) Object.assign(failed, { role: p.role === 'owner' ? 'owner' : 'member', invited_at: now });
+        return this.issueInvite(failed ?? this.invitee(p.role, now));
+      }
+      case 'person.new_link': {
+        const who = this.find(String(p.person));
+        if (!who) throw new Failure('not_found', `no such person: ${p.person}`, { what: 'person' });
+        const ranOut = !!who.invited_until && !this.accounts.has(who.key) && new Date(who.invited_until) <= this.now();
+        if (!ranOut && !this.unmade.has(who.key))
+          throw refused({ gate: 'invite', reason: 'a new link is for an invite that ran out or got no link' });
+        this.checkInviter(caller);
+        return this.issueInvite(who);
       }
       case 'person.rename': {
         const name = String(p.name ?? '').trim();

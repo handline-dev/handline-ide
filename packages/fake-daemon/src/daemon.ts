@@ -348,7 +348,7 @@ export class FakeDaemon {
     const spec = METHODS[method as MethodName];
     if (!spec?.write || typeof p.request_id !== 'string' || UNKEPT.has(method)) return this.dispatch(c, method, p);
     const apply = () => this.dispatch(c, method, p) as Record<string, unknown>;
-    const inviting = method === 'person.invite';
+    const inviting = method === 'person.invite' || method === 'person.new_link';
     const fresh = (reply: Record<string, unknown>) =>
       inviting ? this.people.refreshInvite(String(reply.person), c.caller.key) : this.chat.refreshed(reply);
     const preferenceDecision =

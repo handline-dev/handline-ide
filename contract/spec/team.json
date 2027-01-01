@@ -739,7 +739,7 @@
      },
      "invite_link": {
       "type": "string",
-      "description": "The invite link person.invite gave last, before acceptance. To an owner only."
+      "description": "The invite link person.invite or person.new_link gave last, before acceptance. To an owner only."
      },
      "account": {
       "type": "object",
@@ -1578,7 +1578,84 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "Adds the person with their role (member when left out) and makes their invite at the account server. After acceptance the team can show the account profile name as a starting value. The first iPhone joining through the invite uses the name chosen on that device. Another first device supplies a name when no profile name has been set. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id gives a new link for the same person while the invite is pending.",
+   "description": "Adds the person with their role (member when left out) and makes their invite at the account server. After acceptance the team can show the account profile name as a starting value. The first iPhone joining through the invite uses the name chosen on that device. Another first device supplies a name when no profile name has been set. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id gives a new link for the same person while the invite is pending. A person whose earlier link could not be made (join_state failed) is taken over instead of adding a row: the same key, with the role given now.",
+   "x-gates": [
+    "own_name",
+    "signin"
+   ]
+  },
+  {
+   "name": "person.new_link",
+   "summary": "Give an invite that ran out, or got no link, a new link for the same person.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "person",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "x-ref": "person",
+      "description": "The person's key in people.list, whose join_state is failed or expired."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "accepted": {
+       "type": "boolean",
+       "const": true
+      },
+      "person": {
+       "type": "string",
+       "description": "The invited person's key in people.list. Once they accept, the row can show their account profile name before a device joins.",
+       "x-ref": "person"
+      },
+      "link": {
+       "type": "string",
+       "description": "The invite link, https://handline.dev/join/<ticket>, with the inviter's name, the team's name and, for an account server that is not Handline's own, its address (as) in the fragment. It works once, until expires_at."
+      },
+      "expires_at": {
+       "$ref": "#/components/schemas/Timestamp"
+      }
+     },
+     "required": [
+      "accepted",
+      "person",
+      "link",
+      "expires_at"
+     ]
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-asks": "Give {person} a new invite link",
+   "x-app-write": {
+    "kind": "decided",
+    "label": "new link"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "description": "The person keeps their row, key and role: they become invited with a new link, which works for 7 days. Refused, gate `invite`, for a person in any other join_state; gates `own_name` and `signin` as person.invite. When no link can be made the row stays as it was and the refusal says why. A retry with the same request_id gives another new link while the invite is pending.",
    "x-gates": [
     "own_name",
     "signin"

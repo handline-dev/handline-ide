@@ -108,6 +108,7 @@ export const DEVICE_BY_NAME = [
   'limit-low-data',
   'limit-relay-cellular',
   'copy-update',
+  'invites',
 ];
 
 export const DEVICE_SEED_EXCLUSIONS = Object.keys({ ...LOGIN_SEEDS, ...RUNS_ON_SEEDS });
@@ -312,6 +313,13 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     const [toOwner, toMina] = [turn(OWNER, mina, 'Which of the two titles?'), turn(mina, OWNER, 'Is the report right for you?')];
     d.tasks.seed({ ...open, ...toOwner, id: 9604, from: mina, title: 'Name the weekly report', created: ago(40) });
     d.tasks.seed({ ...open, ...toMina, id: 9605, from: OWNER, title: 'Check the report before it goes out', created: ago(30) });
+  },
+  /** Invites (HANDLINE_FAKE_SEEDS=all,invites): the owner named and signed in, one invite link that ran out and one never made. */
+  invites: (d) => {
+    d.people.call('person.rename', { name: 'Alex Park' }, OWNER);
+    d.pairing.signin.signedIn = true;
+    d.people.addInvite('expired', 'member');
+    d.people.addInvite('failed', 'member');
   },
   /** Placement (HANDLINE_FAKE_SEEDS=all,placement): a member with two accounts of her own and no account_split yet, so her rows carry
    *  placement_ask until she answers (setting.set account_split with person). */

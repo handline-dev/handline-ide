@@ -11,6 +11,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `people.list` | agent |  | none | `{people}` | `bad_request` |  | `people`, fed by people |
 | `presence.office` | member | yes | `workspace`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | not from the app |
 | `person.invite` | owner | yes | `role?`, `request_id` | `{accepted, person, link, expires_at}` | `refused`, `not_found`, `bad_request` | own_name, signin | decided: invite |
+| `person.new_link` | owner | yes | `person`, `request_id` | `{accepted, person, link, expires_at}` | `refused`, `not_found`, `bad_request` | own_name, signin | decided: new link |
 | `person.rename` | member | yes | `name`, `request_id` | `{accepted, handle}` | `refused`, `not_found`, `bad_request` |  | decided: rename |
 | `person.set_look` | member | yes | `look`, `request_id` | `{accepted}` | `refused`, `not_found`, `bad_request` |  | decided: set look |
 | `person.join` | anonymous | yes | `name?`, `email?`, `look?`, `device_name`, `kind?`, `node?`, `machine?`, `request_id` | `{accepted, person, handle, token, device, node, relay}` | `refused`, `bad_request` | invite, approval | not from the app |
@@ -62,7 +63,11 @@ A person's app tells the daemon the workspace whose office it has open, or none.
 
 ### `person.invite`
 
-Invite a person: a link that joins them from anywhere, with a sign-in and their own name. Adds the person with their role (member when left out) and makes their invite at the account server. After acceptance the team can show the account profile name as a starting value. The first iPhone joining through the invite uses the name chosen on that device. Another first device supplies a name when no profile name has been set. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id gives a new link for the same person while the invite is pending.
+Invite a person: a link that joins them from anywhere, with a sign-in and their own name. Adds the person with their role (member when left out) and makes their invite at the account server. After acceptance the team can show the account profile name as a starting value. The first iPhone joining through the invite uses the name chosen on that device. Another first device supplies a name when no profile name has been set. Refused, gate `own_name`, while the inviting person has not named themself (person.rename), as the first person has not before their first invite; gate `signin` while this master is not signed in at the account server. A retry with the same request_id gives a new link for the same person while the invite is pending. A person whose earlier link could not be made (join_state failed) is taken over instead of adding a row: the same key, with the role given now.
+
+### `person.new_link`
+
+Give an invite that ran out, or got no link, a new link for the same person. The person keeps their row, key and role: they become invited with a new link, which works for 7 days. Refused, gate `invite`, for a person in any other join_state; gates `own_name` and `signin` as person.invite. When no link can be made the row stays as it was and the refusal says why. A retry with the same request_id gives another new link while the invite is pending.
 
 ### `person.rename`
 

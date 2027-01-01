@@ -70,6 +70,29 @@ test('People shows invite acceptance before the first device joins and restricts
   assert.equal(removed.invite_link, undefined);
 });
 
+test('A new link goes to the same person, only for an invite that ran out or got no link; inviting again takes a failed one over', async (t) => {
+  const { daemon, client: owner } = setup();
+  t.after(() => owner.close());
+  await owner.start();
+  daemon.pairing.signin.signedIn = true;
+  await owner.call('person.rename', { name: 'Alex Park', request_id: 'name' });
+  const expired = daemon.people.addInvite('expired', 'member');
+  const failed = daemon.people.addInvite('failed', 'member');
+  const row = async (key: string) => (await owner.call('people.list', {})).people.find((p) => p.key === key);
+  assert.equal((await row(expired))?.join_state, 'expired');
+  assert.equal((await row(failed))?.join_state, 'failed');
+
+  const renewed = await owner.call('person.new_link', { person: expired, request_id: 'renew' });
+  assert.equal(renewed.person, expired);
+  assert.equal((await row(expired))?.invite_link, renewed.link);
+  await assert.rejects(owner.call('person.new_link', { person: OWNER, request_id: 'joined' }), { code: 'refused' });
+
+  const again = await owner.call('person.invite', { role: 'owner', request_id: 'again' });
+  assert.equal(again.person, failed);
+  assert.equal((await row(failed))?.join_state, 'invited');
+  assert.equal((await row(failed))?.role, 'owner');
+});
+
 function joinConnection(daemon: FakeDaemon, options: AcceptOptions) {
   const [client, server] = memoryPair();
   daemon.accept(server, { role: 'anonymous', network: true, door: 'relay', ...options });
