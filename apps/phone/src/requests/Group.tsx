@@ -99,7 +99,7 @@ function Body(a: { kind: string; members: RequestsViewRow[]; opened: ReadonlySet
     });
   const picked = members.filter(ticked);
   const unread = useAnyUnread(members.map((p) => Number(p.id)));
-  const decide = useWrite('proposal.decide');
+  const decide = useWrite('proposal.decide', undefined, { inline: true }); // each row says its own refusal
   const listed = useProposals().data?.proposals;
   const busy = usePending('proposal.decide').some((w) => members.some((p) => Number(p.id) === w.proposal));
   const [held, setHeld] = useState<{ decision: Decision; subjects: Map<string, string | undefined> } | null>(null);

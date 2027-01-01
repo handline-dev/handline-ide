@@ -1,9 +1,8 @@
 // Later on the phone: put a Requests row, or a task's rows, off until a time, with the Mac's own choices and words.
 import { ActionSheetIOS } from 'react-native';
 import { laterChoices, laterKey, laterPress, taskLater } from '@handline/app-core/requests';
-import { useRequests, useWrite, why } from '@handline/app-data';
+import { useRequests, useWrite } from '@handline/app-data';
 import type { RequestsViewRow } from '@handline/client';
-import { notice } from '#src/ui/toasts.ts';
 import type { MenuAction } from '@expo/ui/community/menu';
 
 /** The time that brings a row back now. */
@@ -13,7 +12,7 @@ const NOW = new Date(0).toISOString();
 export function usePutOff() {
   const prefs = useWrite('prefs.set');
   return (keys: string[], until: string) => {
-    for (const key of keys) prefs.mutate({ changes: { nav: { later: { [key]: { until } } } } }, { onError: (e) => notice(why(e)) });
+    for (const key of keys) prefs.mutate({ changes: { nav: { later: { [key]: { until } } } } });
   };
 }
 

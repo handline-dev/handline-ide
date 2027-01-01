@@ -118,7 +118,7 @@ function RunStory({ t }: { t: TaskDetail }) {
   const navigation = useNavigation();
   const { ready, drafts, open } = useStoryDrafts(t);
   const press = () => {
-    if (t.state !== 'draft' && runsAtOnce(drafts, open)) queue.mutate({ tasks: [drafts[0].id] }, { onError: refusedPress });
+    if (t.state !== 'draft' && runsAtOnce(drafts, open)) queue.mutate({ tasks: [drafts[0].id] });
     else navigation.navigate('RunPlan', { task: t.id });
   };
   const n = drafts.filter((d) => !isChanging(d)).length;

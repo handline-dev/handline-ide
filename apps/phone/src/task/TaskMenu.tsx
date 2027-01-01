@@ -22,14 +22,13 @@ export function TaskMenu({ t }: { t: TaskDetail }) {
   const draft = useWrite('task.draft');
   const ended = t.state === 'done' || t.state === 'discarded';
   const open = !ended;
-  const refused = { onError: (e: unknown) => notice(why(e)) };
   /** Open work that serves a request goes with it, so the person is asked first. */
   const discardAsked = async () => {
     const question = t.request === t.id ? await askDiscard([t.id]) : null;
-    if (!question) return discard.mutate({ task: t.id }, refused);
+    if (!question) return discard.mutate({ task: t.id });
     Alert.alert(question.title, question.line || undefined, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => discard.mutate({ task: t.id, confirm_request_work: true }, refused) },
+      { text: 'Discard', style: 'destructive', onPress: () => discard.mutate({ task: t.id, confirm_request_work: true }) },
     ]);
   };
   const actions: MenuAction[] = [
@@ -43,10 +42,10 @@ export function TaskMenu({ t }: { t: TaskDetail }) {
   const pick = (id: string) => {
     if (id.startsWith('later:')) return later?.put(id.slice('later:'.length));
     if (id === 'assign') return nav.navigate('AssignTo', { task: t.id, now: true });
-    if (id === 'done') return done.mutate({ task: t.id }, refused);
-    if (id === 'reopen') return reopen.mutate({ task: t.id }, refused);
-    if (id === 'draft') return draft.mutate({ tasks: [t.id] }, refused);
-    if (id === 'discard') return void discardAsked().catch(refused.onError);
+    if (id === 'done') return done.mutate({ task: t.id });
+    if (id === 'reopen') return reopen.mutate({ task: t.id });
+    if (id === 'draft') return draft.mutate({ tasks: [t.id] });
+    if (id === 'discard') return void discardAsked().catch((e: unknown) => notice(why(e)));
   };
   return <MenuButton label="More" icon={Ellipsis} actions={actions} onPick={pick} />;
 }

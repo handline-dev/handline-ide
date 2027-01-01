@@ -71,7 +71,7 @@ function Window({ story }: { story: TaskDetail }) {
   const nav = useNavigation();
   const theme = useTheme();
   const nameOf = useNameOf();
-  const queue = useWrite('task.queue');
+  const queue = useWrite('task.queue', undefined, { inline: true }); // the foot says a refusal itself
   const ask = useAskChange();
   const { drafts, open } = useStoryDrafts(story);
   const [skipped, setSkipped] = useState<Set<number>>(new Set());
@@ -132,7 +132,7 @@ function Window({ story }: { story: TaskDetail }) {
           send={(note) =>
             void ask.ask(changing, note).then(
               () => setChanging(undefined),
-              (e: unknown) => setRefusal(why(e)),
+              () => {}, // the write's own alert says it
             )
           }
           close={() => setChanging(undefined)}

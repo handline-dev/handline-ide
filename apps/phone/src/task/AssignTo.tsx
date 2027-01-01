@@ -6,13 +6,12 @@ import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { ownerOf } from '@handline/app-core/shared';
 import { assignGroups } from '@handline/app-core/tasks';
-import { useAgents, useDirectory, useNameOf, useTask, useWrite, why } from '@handline/app-data';
+import { useAgents, useDirectory, useNameOf, useTask, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { setAssignTo } from '#src/task/assignTo.ts';
 import { Face } from '#src/ui/Face.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
-import { notice } from '#src/ui/toasts.ts';
 
 export function AssignTo({ route }: StaticScreenProps<{ task: number; now?: boolean }>) {
   const { task, now = false } = route.params;
@@ -35,7 +34,7 @@ export function AssignTo({ route }: StaticScreenProps<{ task: number; now?: bool
   const pick = (name: string) => {
     nav.goBack();
     if (!now) return setAssignTo(task, name === holder ? null : name);
-    if (name !== holder) edit.mutate({ task, owner: name }, { onError: (e) => notice(why(e)) });
+    if (name !== holder) edit.mutate({ task, owner: name });
   };
   return (
     // Kept as a view of its own: flattened away, the sheet finds the list itself and lays it over the title and the search.

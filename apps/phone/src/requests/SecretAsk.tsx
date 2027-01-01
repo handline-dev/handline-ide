@@ -10,7 +10,6 @@ import type { Proposal } from '@handline/client';
 import { Button } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { useTheme } from '#src/ui/theme.ts';
-import { notice } from '#src/ui/toasts.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 type Ask = NonNullable<Proposal['secret']>;
@@ -47,10 +46,6 @@ export function useSecretAsk(
         onError: (e) => setElsewhere(settledOf(e)),
       },
     );
-  const deny = async () => {
-    const r = await answer('reject');
-    if (r.end === 'refused' && r.said) notice(r.said);
-  };
   const line = (n: Name) => {
     if (n.op === 'mode')
       return (
@@ -123,7 +118,7 @@ export function useSecretAsk(
   const bar =
     answerable && !saved && !elsewhere ? (
       <View style={s.bar}>
-        <Button label="Deny" icon={X} busy={asked === 'reject'} disabled={busy} onPress={() => void deny()} style={s.fill} />
+        <Button label="Deny" icon={X} busy={asked === 'reject'} disabled={busy} onPress={() => void answer('reject')} style={s.fill} />
         <Button
           label={deletes ? 'Delete' : 'Save'}
           icon={deletes ? Trash2 : Check}

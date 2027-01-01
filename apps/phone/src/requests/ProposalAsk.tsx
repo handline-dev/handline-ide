@@ -297,7 +297,7 @@ function Step(p: {
   );
 }
 
-/** Deny, and Allow or Run, each held to add words; a refusal is said. `flush`: inside content that has its own margins. `place`: where the
+/** Deny, and Allow or Run, each held to add words. `flush`: inside content that has its own margins. `place`: where the
  *  screen says a thing will hang. */
 export function ProposalBar(b: { id: number; kind?: Proposal['kind']; worktrees: Worktrees; flush?: boolean; place?: HangPlace }) {
   const { id, kind, worktrees, flush = false, place } = b;
@@ -317,7 +317,6 @@ export function ProposalBar(b: { id: number; kind?: Proposal['kind']; worktrees:
     setPressed(null);
     if (r.end === 'taken') setTyped('');
     if (r.end === 'changed') notice('Proposal changed · open it first');
-    else if (r.end === 'refused' && r.said) notice(r.said);
   };
   const busy = asked ?? pressed;
   const cannotAllow = changed || noPlace || unread;
