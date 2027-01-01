@@ -116,10 +116,10 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 		{"p1", line(kims, "chat.working", `{}`), true}, {"p2", line(kims, "chat.working", `{}`), false},
 		{"p1", line(bob, "chat.working", `{}`), false}, {"p2", line(bob, "chat.working", `{}`), true},
 		{"p2", line(bob, "chat.message", `{"id": 1}`), true}, {"p2", line(bob, "chat.transcript", `{"id": 0}`), true}, // an older daemon's
-		{"p1", inbox(2), true}, {"p2", inbox(2), false}, // Kim's word in bob's inbox
+		{"p1", inbox(2), true}, {"p2", inbox(2), true}, // Kim's word in an agent's inbox
 		{"p1", inbox(3), true}, {"p2", inbox(3), false}, // an item of Kim's own inbox
 		{"p1", inbox(5), false}, {"p2", inbox(5), true}, // an item of the owner's
-		{"p2", inbox(6), false}, // another agent's task to bob: shared
+		{"p2", inbox(6), true}, // another agent's task to bob is not in Kim's inbox
 	} {
 		if got := e.EventHidden(c.person, c.ev); got != c.hidden {
 			t.Errorf("%s %s %s: hidden %v", c.person, c.ev.Type, c.ev.Data, got)

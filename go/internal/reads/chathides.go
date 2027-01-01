@@ -4,15 +4,14 @@ import (
 	"context"
 
 	"github.com/handline/handline/go/data/stream"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/requestref"
 )
 
 // EventHidden is whether person is kept from an event, as the chat and inbox reads keep them (stream Hub.Hides): a chat line or the
 // working state of an agent whose session is not theirs (requestref.SessionRefusal), a line of another person's chat with an agent
-// (requestref.OthersChat), an agent row of another person's seat, an inbox item of a request to another person or of another person's
-// chat with an agent, and a chat event of a type it does not know. Every other event is not hidden.
+// (requestref.OthersChat), an agent row of another person's seat, an inbox item not addressed to them or of another person's chat
+// with an agent, and a chat event of a type it does not know. Every other event is not hidden.
 func (e *Env) EventHidden(person string, ev *stream.Event) bool {
 	switch {
 	case ev.Topic == "chat":
@@ -61,11 +60,10 @@ func eventID(ev *stream.Event) (int64, bool) {
 	return rpc.AsInt(m["id"])
 }
 
-// othersInboxItem is whether request id is in another person's inbox (sent to them) or is another person's chat with an agent. A failed
-// read counts as one.
+// othersInboxItem is whether request id is outside the person's inbox or is another person's chat with an agent. A failed read counts as one.
 func (e *Env) othersInboxItem(person string, id int64) bool {
 	var target string
 	var other bool
 	err := e.DB.QueryRowContext(context.Background(), string("SELECT target, "+requestref.OthersChatSQL+" FROM requests WHERE id = ?"), person, id).Scan(&target, &other)
-	return err != nil || other || (actor.IsPerson(target) && target != person)
+	return err != nil || other || target != person
 }
