@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/scheduler/leases"
 	"github.com/handline/handline/go/scheduler/runs"
@@ -50,5 +51,62 @@ func TestALeaseAskWaitsAsAGateOnTheAgentsTask(t *testing.T) {
 	}
 	if l, err := d.leases.Take(nil, shots, "a2", true, 0, time.Minute); err != nil || l == nil || l.Reserved() {
 		t.Fatalf("a2 again: %+v %v", l, err)
+	}
+}
+
+func TestDeferredGrantAfterStrayGateCheck(t *testing.T) {
+	const hold, all, wired = true, false, true
+	d, agents := tellDaemon(t, wired)
+	first := teamtest.Key(t, d.cfg.Home, "alice")
+	second := teamtest.Key(t, d.cfg.Home, "bob")
+	if err := runs.Set(d.db, runs.Run{Name: "shots", Cmds: []string{"@browser"}, AtOnce: 1, SetBy: first}); err != nil {
+		t.Fatal(err)
+	}
+	d.runs.Changed()
+	for _, entry := range []struct {
+		agent string
+		task  int
+	}{{first, 1}, {second, 2}} {
+		if _, err := d.db.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(?, 'work', ?, 'p1', 1, 'p1')", entry.task, entry.agent); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.db.Exec("INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'RUNNING', 1, ?)", entry.agent, entry.task); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := d.leases.Take(nil, "mac:shots", first, hold, 0, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	_, err := d.leases.Take(nil, "mac:shots", second, hold, 0, time.Minute)
+	var blocked *leases.Blocked
+	if !errors.As(err, &blocked) {
+		t.Fatalf("expected gate: %v", err)
+	}
+	if _, err := d.db.Exec("UPDATE tasks SET created_at = 1 WHERE id = ?", blocked.Gate); err != nil {
+		t.Fatal(err)
+	}
+	told := func() int {
+		agents.mu.Lock()
+		defer agents.mu.Unlock()
+		return len(agents.typed[second])
+	}
+	before := told()
+	_, tell := d.leases.EndAgent(first, "", all, "ended")
+	d.leases.Check(nil)
+	tell()
+	if blockers, err := db.TaskBlockers(d.db, 2); err != nil || len(blockers) != 0 {
+		t.Fatalf("gate still blocks: %+v %v", blockers, err)
+	}
+	reserved := false
+	for _, pool := range d.leases.View() {
+		if pool.Kind == "mac:shots" && len(pool.Held) == 1 && pool.Held[0].Reserved() {
+			reserved = true
+		}
+	}
+	if !reserved {
+		t.Fatal("reservation was lost")
+	}
+	if notices := told() - before; notices != 1 {
+		t.Fatalf("task holder got %d notices", notices)
 	}
 }

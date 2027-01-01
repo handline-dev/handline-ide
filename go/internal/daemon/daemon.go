@@ -194,19 +194,20 @@ type Config struct {
 
 // Daemon is a running daemon. Close stops the listeners and waits for the connections to end.
 type Daemon struct {
-	cliupdatesOnce sync.Once
-	cliupdatesEnv  *cliupdates.Env // the updates of vendors' CLIs on machines (device.update_cli)
-	cliVersions    cliupdate.Versions
-	cfg            Config
-	db             *sql.DB
-	lent           func() // takes db back from the shared handles (store.Lend)
-	copier         *boardcopy.Copier
-	stores         boardcopy.Stores // the copies of the person stores this board machine holds
-	hooks          *hooks.Recorder
-	files          *filerw.Env        // file.read, file.write and the shared docs
-	pause          pauseClock         // the founder's pause of new work: its until tells the status topic
-	health         healthWatch        // the health the status topic was last told
-	hclock         *reads.HealthClock // since when health has had its level, for every server
+	sessionReleaseLocks sync.Map
+	cliupdatesOnce      sync.Once
+	cliupdatesEnv       *cliupdates.Env // the updates of vendors' CLIs on machines (device.update_cli)
+	cliVersions         cliupdate.Versions
+	cfg                 Config
+	db                  *sql.DB
+	lent                func() // takes db back from the shared handles (store.Lend)
+	copier              *boardcopy.Copier
+	stores              boardcopy.Stores // the copies of the person stores this board machine holds
+	hooks               *hooks.Recorder
+	files               *filerw.Env        // file.read, file.write and the shared docs
+	pause               pauseClock         // the founder's pause of new work: its until tells the status topic
+	health              healthWatch        // the health the status topic was last told
+	hclock              *reads.HealthClock // since when health has had its level, for every server
 
 	// cancels is each kind of long action's own cancel, which action.cancel calls.
 	cancels actioncancel.Registry

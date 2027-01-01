@@ -382,13 +382,13 @@ func TestInterruptRecordsAStopWithoutAskingForANudge(t *testing.T) {
 func TestATurnsEndIsToldOnceApplied(t *testing.T) {
 	h := testRecorder(t)
 	var told []string
-	h.TurnEnded = func(agent, kind string) { told = append(told, agent+":"+kind) }
+	h.TurnEnded = func(agent, kind, launch string) { told = append(told, agent+":"+kind+":"+launch) }
 	for i, kind := range []string{"PostToolUse", "Stop", "StopFailure", "SubagentStop", "SessionEnd"} {
-		if err := h.apply("w", kind, map[string]any{}, "t"+strconv.Itoa(i), time.Now().Unix()); err != nil {
+		if err := h.apply("w", kind, map[string]any{"handline_launch": "launch"}, "t"+strconv.Itoa(i), time.Now().Unix()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if want := "w:Stop w:StopFailure w:SessionEnd"; strings.Join(told, " ") != want {
+	if want := "w:Stop:launch w:StopFailure:launch w:SessionEnd:launch"; strings.Join(told, " ") != want {
 		t.Fatalf("told %v, want %s", told, want)
 	}
 }

@@ -73,6 +73,14 @@ func (t *Tracker) Prepared(agent, launch string) {
 	t.mu.Unlock()
 }
 
+// Current reports whether launch is the one Prepared named, or none was named.
+func (t *Tracker) Current(agent, launch string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	tr := t.agents[agent]
+	return tr == nil || tr.noted == "" || tr.noted == launch
+}
+
 // AcceptViewQuiet checks the launch and applies a runner view under the same lock.
 func (t *Tracker) AcceptViewQuiet(agent string, v View, tagged bool) bool {
 	t.mu.Lock()

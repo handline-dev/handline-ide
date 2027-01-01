@@ -41,12 +41,13 @@ const (
 // Registry is the runners linked to this master now, by node id. Home is the master's; Launch builds a launch a runner's hl launch asks
 // for (nil starts none).
 type Registry struct {
-	afterBeatKeep func(*rpc.Conn)
-	roots         rootsCache // the folders of workspaces on runners, as Where reads them
-	DB            *sql.DB
-	Home          string
-	Launch        LaunchFunc
-	Log           func(format string, a ...any)
+	SessionPrepared func(agent string)
+	afterBeatKeep   func(*rpc.Conn)
+	roots           rootsCache // the folders of workspaces on runners, as Where reads them
+	DB              *sql.DB
+	Home            string
+	Launch          LaunchFunc
+	Log             func(format string, a ...any)
 	// Door, when set, is this master's doors now (host:port each) and the fingerprint they present: every address another machine can
 	// dial it at, which a runner keeps in place of the list it has.
 	Door func() (addrs []string, fingerprint string)
@@ -307,6 +308,9 @@ func (r *Registry) Prepared(agent, launch string) {
 		r.Turns.Prepared(agent, launch)
 	}
 	r.mu.Unlock()
+	if r.SessionPrepared != nil {
+		r.SessionPrepared(agent)
+	}
 }
 
 // keepTurn answers whether the link is current and whether the view was accepted.

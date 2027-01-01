@@ -63,6 +63,47 @@ func blockedOn(t *testing.T, err error) *Blocked {
 	return bl
 }
 
+func TestEndAgentDefersGrantUntilTold(t *testing.T) {
+	const hold = false
+	now := int64(1000)
+	m, board := boardManager(&now)
+	if _, err := m.Take(nil, Web, "a", hold, 7, long); err != nil {
+		t.Fatal(err)
+	}
+	_, err := m.Take(nil, Web, "b", hold, 8, long)
+	_ = blockedOn(t, err)
+	count, tell := m.EndAgent("a", "", hold, "ended")
+	held := pool(m, Web).Held
+	if count != 1 || len(held) != 1 || !held[0].Reserved() || len(board.granted) != 0 {
+		t.Fatalf("count %d held %+v granted %v", count, held, board.granted)
+	}
+	if _, err := m.Take(nil, Web, "c", hold, 9, long); err == nil {
+		t.Fatal("another agent took a reserved lease")
+	}
+	_, secondTell := m.EndAgent("c", "", hold, "ended")
+	secondTell()
+	m.Check(nil)
+	tell()
+	if len(board.granted) != 1 || !pool(m, Web).Held[0].Reserved() {
+		t.Fatalf("held %+v granted %v", pool(m, Web).Held, board.granted)
+	}
+}
+
+func TestReleaseAgentTellsBeforeReturning(t *testing.T) {
+	const hold = false
+	now := int64(1000)
+	m, board := boardManager(&now)
+	if _, err := m.Take(nil, Web, "a", hold, 7, long); err != nil {
+		t.Fatal(err)
+	}
+	_, err := m.Take(nil, Web, "b", hold, 8, long)
+	_ = blockedOn(t, err)
+	m.ReleaseAgent("a", "", hold, "ended")
+	if len(board.granted) != 1 {
+		t.Fatalf("grant not told: %v", board.granted)
+	}
+}
+
 func TestAnAgentsAskWaitsAsAGateOnItsTaskAndComesBackReserved(t *testing.T) {
 	now := int64(1000)
 	m, b := boardManager(&now)

@@ -43,3 +43,43 @@ func TestAPauseInAWebTabHoldsUntilTheTabGoes(t *testing.T) {
 		t.Fatalf("%q still holds a tab that is gone", who)
 	}
 }
+
+func TestReplacedSessionCannotReleaseTheNewSessionsTab(t *testing.T) {
+	d, _ := startPort(t, func(cfg *Config) { cfg.Auth = fakeAuth{key: "k", agent: "alice"} })
+	token, _ := pair(t, d, "viewer")
+	app, agent := helloAs(t, d, token), pipeTo(t, d, "")
+	if _, err := d.db.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(1,'alice','session_prepared','{"launch":"new"}')`); err != nil {
+		t.Fatal(err)
+	}
+	d.nodes.Prepared("alice", "new")
+	if reply := askCall(t, app, "webtab.serve", map[string]any{"request_id": "serve"}); reply["result"] == nil {
+		t.Fatal(reply)
+	}
+	agent.say(`{"jsonrpc":"2.0","id":2,"method":"webtab.open","params":{"request_id":"open","url":"https://example.com"}}`)
+	open := nextPageNotice(t, app, "webtab_open")["open"]
+	set := func(request, digit string, opening any) {
+		t.Helper()
+		params := map[string]any{"tab": "t1", "url": "u", "title": "", "request_id": request,
+			"endpoint": "http://127.0.0.1:4100/" + strings.Repeat(digit, 64)}
+		if opening != nil {
+			params["open"] = opening
+		}
+		if reply := askCall(t, app, "webtab.set", params); reply["result"] == nil {
+			t.Fatal(reply)
+		}
+	}
+	set("first", "a", open)
+	nextPageNotice(t, app, "webtab_user")
+	set("fresh", "b", nil)
+	if reply := agent.next(); reply["result"] == nil {
+		t.Fatal(reply)
+	}
+	d.hooks.TurnEnded("alice", "SessionEnd", "old")
+	if _, _, ok := d.webtabs.Mine("alice"); !ok {
+		t.Fatal("old session released the new tab")
+	}
+	d.nodes.Prepared("alice", "next")
+	if _, _, ok := d.webtabs.Mine("alice"); ok {
+		t.Fatal("new launch did not release the old tab")
+	}
+}

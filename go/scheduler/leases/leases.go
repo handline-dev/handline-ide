@@ -188,11 +188,17 @@ type Manager struct {
 
 // unlock lets mu go and runs what was left for after it.
 func (m *Manager) unlock() {
+	m.unlockLater()()
+}
+
+func (m *Manager) unlockLater() func() {
 	fs := m.after
 	m.after = nil
 	m.mu.Unlock()
-	for _, f := range fs {
-		f()
+	return func() {
+		for _, f := range fs {
+			f()
+		}
 	}
 }
 
@@ -721,8 +727,14 @@ func (m *Manager) Release(id int64, agent string) bool {
 // ReleaseAgent ends agent's leases: of kind ("" for every kind), only its holds when holdsOnly. It is how many ended. A reservation is
 // its task's, so it stays.
 func (m *Manager) ReleaseAgent(agent, kind string, holdsOnly bool, why string) int {
+	n, tell := m.EndAgent(agent, kind, holdsOnly, why)
+	tell()
+	return n
+}
+
+// EndAgent releases leases before returning their deferred notifications.
+func (m *Manager) EndAgent(agent, kind string, holdsOnly bool, why string) (int, func()) {
 	m.mu.Lock()
-	defer m.unlock()
 	var ids []int64
 	for _, l := range m.held {
 		if l.Agent == agent && (kind == "" || l.Kind == kind) && (l.Hold || !holdsOnly) && !l.Reserved() {
@@ -732,7 +744,7 @@ func (m *Manager) ReleaseAgent(agent, kind string, holdsOnly bool, why string) i
 	for _, id := range ids {
 		m.drop(id, why)
 	}
-	return len(ids)
+	return len(ids), m.unlockLater()
 }
 
 // Check notes each lease's processes from a sample and frees a command's lease once its hl use process and every process last seen

@@ -2,6 +2,72 @@ package db
 
 import "testing"
 
+func TestCurrentHookLaunchUsesTheNewestPreparation(t *testing.T) {
+	const current, replaced = true, false
+	q := open(t)
+	check := func(launch string, want bool) {
+		t.Helper()
+		got, err := CurrentHookLaunch(q, "agent", launch)
+		if err != nil || got != want {
+			t.Fatalf("launch %q: got %v, %v; want %v", launch, got, err, want)
+		}
+	}
+	check("old", current)
+	if _, err := q.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(1,'agent','session_prepared','{}')`); err != nil {
+		t.Fatal(err)
+	}
+	check("old", current)
+	if _, err := q.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(2,'agent','session_prepared','{"launch":"new"}')`); err != nil {
+		t.Fatal(err)
+	}
+	check("new", current)
+	check("old", replaced)
+	check("", replaced)
+}
+
+func TestLaunchSessionIdentityIgnoresReplacedHooks(t *testing.T) {
+	for _, lateKind := range []string{"Stop", "StopFailure"} {
+		for _, resumed := range []bool{false, true} {
+			q := open(t)
+			oldSession, newSession := "old", "new"
+			if resumed {
+				oldSession = newSession
+			}
+			for _, event := range []struct{ kind, payload string }{
+				{"session_prepared", `{"launch":"new"}`},
+				{"UserPromptSubmit", `{"session_id":"` + newSession + `","handline_launch":"new"}`},
+				{lateKind, `{"session_id":"` + oldSession + `","handline_launch":"old","inferred_turn":true}`},
+			} {
+				if _, err := q.Exec("INSERT INTO events(ts,agent,kind,payload) VALUES(1,'agent',?,?)", event.kind, event.payload); err != nil {
+					t.Fatal(err)
+				}
+			}
+			session, launch, err := LaunchSessionIdentity(q, "agent")
+			if err != nil || session != newSession || launch != "new" {
+				t.Fatalf("%s resumed=%v: %q %q %v", lateKind, resumed, session, launch, err)
+			}
+		}
+	}
+}
+
+func TestLaunchSessionIdentityWithoutTaggedPreparationUsesLatestHook(t *testing.T) {
+	for _, prepared := range []bool{false, true} {
+		q := open(t)
+		if prepared {
+			if _, err := q.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(1,'agent','session_prepared','{}')`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := q.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(2,'agent','Stop','{"session_id":"s","handline_launch":"launch"}')`); err != nil {
+			t.Fatal(err)
+		}
+		session, launch, err := LaunchSessionIdentity(q, "agent")
+		if err != nil || session != "s" || launch != "launch" {
+			t.Fatalf("prepared=%v: %q %q %v", prepared, session, launch, err)
+		}
+	}
+}
+
 func TestCurrentSessionUsesOnlyCurrentStart(t *testing.T) {
 	const tagged, untagged = true, false
 	q := open(t)

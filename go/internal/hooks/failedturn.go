@@ -62,18 +62,18 @@ type hosted struct {
 }
 
 type hostedSession struct {
-	session, transcript string
-	failedAt            int64
-	failedID            string
+	session, transcript, launch string
+	failedAt                    int64
+	failedID                    string
 }
 
 // hostedStart is an agent's newest session as the hooks a runner forwarded named it.
 type hostedStart struct {
-	agent, session, transcript string
+	agent, session, transcript, launch string
 }
 
 // note keeps what a forwarded event says of agent's session.
-func (s *hosted) note(agent, kind string, data map[string]any, at int64) {
+func (s *hosted) note(agent, kind string, data map[string]any, at int64, current bool) {
 	switch kind {
 	case "SessionStart", "UserPromptSubmit", "Stop", "StopFailure":
 	default:
@@ -85,9 +85,10 @@ func (s *hosted) note(agent, kind string, data map[string]any, at int64) {
 		s.agents = map[string]hostedSession{}
 	}
 	a := s.agents[agent]
-	if t, _ := data["transcript_path"].(string); t != "" { // any event names it: a session that outlived the runner's restart too
+	if t, _ := data["transcript_path"].(string); current && t != "" { // any event names it: a session that outlived the runner's restart too
 		a.session, _ = data["session_id"].(string)
 		a.transcript = t
+		a.launch, _ = data["handline_launch"].(string)
 	}
 	if kind == "StopFailure" && at >= a.failedAt {
 		a.failedAt = at
@@ -111,7 +112,7 @@ func (s *hosted) starts() []hostedStart {
 	var out []hostedStart
 	for agent, a := range s.agents {
 		if a.transcript != "" {
-			out = append(out, hostedStart{agent, a.session, a.transcript})
+			out = append(out, hostedStart{agent, a.session, a.transcript, a.launch})
 		}
 	}
 	return out
@@ -140,7 +141,7 @@ func (h *Recorder) NoteFailedTurns() error {
 		if acct == "" || !h.FailedTurns.Hookless(acct) {
 			continue
 		}
-		session, err := db.LaunchSession(h.DB, row.Agent)
+		session, launch, err := db.LaunchSessionIdentity(h.DB, row.Agent)
 		if err != nil {
 			return err
 		}
@@ -158,7 +159,7 @@ func (h *Recorder) NoteFailedTurns() error {
 			}
 			continue
 		}
-		raw := failedTurnEvent(session, transcript, turn)
+		raw := failedTurnEvent(session, transcript, launch, turn)
 		if err := h.apply(row.Agent, "StopFailure", raw, failedTurnPrefix+turn.TurnID, turn.At); err != nil {
 			return err
 		}
@@ -174,7 +175,7 @@ func (h *Recorder) forwardFailedTurns() error {
 		if !ok || h.hosted.ended(s.agent, turn.At, turn.TurnID) {
 			continue
 		}
-		raw, rid := failedTurnEvent(s.session, s.transcript, turn), failedTurnPrefix+turn.TurnID
+		raw, rid := failedTurnEvent(s.session, s.transcript, s.launch, turn), failedTurnPrefix+turn.TurnID
 		var err error
 		h.heardMu.Lock()
 		if spoolWaiting(h.Home) { // after what waits there, in order
@@ -207,9 +208,12 @@ func (h *Recorder) failedTurn(acct, transcript string) (agent.FailedTurn, bool) 
 	return h.FailedTurns.FailedTurn(acct, transcript)
 }
 
-func failedTurnEvent(session, transcript string, turn agent.FailedTurn) map[string]any {
+func failedTurnEvent(session, transcript, launch string, turn agent.FailedTurn) map[string]any {
 	event := map[string]any{"hook_event_name": "StopFailure", "session_id": session, "transcript_path": transcript,
 		"error": turn.Error, "error_details": turn.Why, "turn_id": turn.TurnID, "inferred_turn": true}
+	if launch != "" {
+		event["handline_launch"] = launch
+	}
 	if turn.MayPass {
 		event[mayPass] = true
 	}

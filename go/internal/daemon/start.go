@@ -24,7 +24,6 @@ import (
 	"github.com/handline/handline/go/internal/macask"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/placement"
-	"github.com/handline/handline/go/internal/proposalwrites"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/transcript"
@@ -214,6 +213,7 @@ func (d *Daemon) wireTurns() {
 func (d *Daemon) wireNodes() error {
 	cfg, db := d.cfg, d.db
 	d.nodes = nodes.New(db, cfg.Home)
+	d.nodes.SessionPrepared = d.releasePreparedSession
 	d.nodes.RelayKeys = d.cachedRelayKeys
 	d.nodes.Door = d.doorList
 	d.nodes.Log = cfg.Log
@@ -381,43 +381,7 @@ func (d *Daemon) wireHooks() {
 	d.hooks.FreshEyes = func(agent, session, toolUseID string, pictures []string) error {
 		return fresheyes.RecordStart(db, agent, session, toolUseID, pictures, time.Now().Unix())
 	}
-	d.hooks.TurnEnded = func(agent, kind string) {
-		proposalwrites.TurnEnded(agent)
-		d.screenEnv().EndControl(agent) // an Allow until Stop ends with the turn
-		if key, err := paths.AgentKeyIn(db, agent); err != nil || key == "" {
-			cfg.Log("carry: %s's turn: no agent key: %v", agent, err)
-		} else if kind == "Stop" { // a failed turn or a session's end leaves the carry for the next launch to give again
-			if err := dbpkg.EndCarry(db, key, time.Now().Unix()); err != nil { // the first turn of a lead that carried chats on ends the loading
-				cfg.Log("carry: %s's turn: %v", agent, err)
-			}
-		}
-		d.screens.Unstop(agent) // an owner's stop of its screens lasts until its next task
-		// A hold lasts the turn; a session's end also ends the commands' leases its hl use processes did not give back, and lets go of
-		// its web tabs.
-		if kind == "SessionEnd" {
-			d.leases.ReleaseAgent(agent, "", allLeases, "the session ended")
-			d.webtabs.Ended(agent)
-		} else {
-			d.leases.ReleaseAgent(agent, "", holdsOnly, "the turn ended")
-		}
-		if kind == "Stop" {
-			if err := team.ModelWorked(db, cfg.Home, agent); err != nil {
-				cfg.Log("model refusals: %s's turn: %v", agent, err)
-			}
-			if act := d.env().ActNow; act != nil {
-				act(agent)
-			}
-		}
-		if kind == "StopFailure" {
-			noteRefusal(db, cfg.Home, agent, cfg.Log)
-			if err := stopOnMissingModel(db, cfg.Home, agent); err != nil {
-				cfg.Log("missing model: %s's refused turn: %v", agent, err)
-			}
-			if act := d.env().ActNow; act != nil { // its login or billing stall is decided now, not at the next tick
-				act(agent)
-			}
-		}
-	}
+	d.hooks.TurnEnded = d.turnEnded
 }
 
 // wireLeases makes the port leases and the shared runs' turns.

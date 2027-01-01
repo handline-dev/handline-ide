@@ -38,7 +38,7 @@ type Recorder struct {
 	ingestMu    sync.Mutex
 	heardSpool  map[string]time.Time
 	// TurnEnded is told each Stop, StopFailure and SessionEnd once it is applied.
-	TurnEnded func(agent, kind string)
+	TurnEnded func(agent, kind, launch string)
 	// Elsewhere is whether agent's session runs on a runner, whose own tracker watches it and tells this daemon its turn (node.turn):
 	// Turns is not told its hooks. nil is none.
 	Elsewhere func(agent string) (bool, error)
@@ -69,7 +69,8 @@ func (h *Recorder) hearLocked(agent, kind string, data map[string]any, requestID
 	if h.Turns != nil {
 		h.Turns.Hook(agent, kind, data, at)
 	}
-	h.hosted.note(agent, kind, data, at)
+	launch, _ := data["handline_launch"].(string)
+	h.hosted.note(agent, kind, data, at, h.Turns == nil || h.Turns.Current(agent, launch))
 }
 
 // ErrUnreached is Forward's error while the master cannot be reached.
@@ -247,7 +248,8 @@ func (h *Recorder) apply(agent, kind string, data map[string]any, requestID stri
 		}
 	}
 	if h.TurnEnded != nil && (kind == "Stop" || kind == "StopFailure" || kind == "SessionEnd") {
-		h.TurnEnded(agent, kind)
+		launch, _ := data["handline_launch"].(string)
+		h.TurnEnded(agent, kind, launch)
 	}
 	return nil
 }

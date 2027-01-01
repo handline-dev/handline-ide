@@ -319,15 +319,26 @@ func LastEventOfTS(q Q, agent string, kinds []string) (int64, bool, error) {
 // LaunchSession is the session of the agent's latest launch, as its own hooks reported it after that launch began (by event id, since a
 // late hook keeps its own time); "" while that session has reported nothing, so a hook of the session before is never taken for it.
 func LaunchSession(q Q, agent string) (string, error) {
-	var id sql.NullString
-	err := q.QueryRow("SELECT json_extract(payload, '$.session_id') FROM events WHERE agent = ?1 AND kind IN "+
+	session, _, err := LaunchSessionIdentity(q, agent)
+	return session, err
+}
+
+// LaunchSessionIdentity returns the session and launch from the same hook.
+func LaunchSessionIdentity(q Q, agent string) (string, string, error) {
+	current, err := preparedLaunch(q, agent)
+	if err != nil {
+		return "", "", err
+	}
+	var id, launch sql.NullString
+	err = q.QueryRow("SELECT json_extract(payload, '$.session_id'), json_extract(payload, '$.handline_launch') FROM events WHERE agent = ?1 AND kind IN "+
 		"('SessionStart', 'UserPromptSubmit', 'Stop', 'StopFailure', 'PostCompact') AND json_valid(payload) "+
 		"AND json_extract(payload, '$.session_id') IS NOT NULL "+
-		"AND id > COALESCE((SELECT MAX(id) FROM events WHERE agent = ?1 AND kind = 'launching'), 0) ORDER BY id DESC LIMIT 1", agent).Scan(&id)
+		"AND (?2 = '' OR json_extract(payload, '$.handline_launch') = ?2) "+
+		"AND id > COALESCE((SELECT MAX(id) FROM events WHERE agent = ?1 AND kind = 'launching'), 0) ORDER BY id DESC LIMIT 1", agent, current).Scan(&id, &launch)
 	if err == sql.ErrNoRows {
-		return "", nil
+		return "", "", nil
 	}
-	return id.String, err
+	return id.String, launch.String, err
 }
 
 // NeverPrompted is whether the agent's session began as an empty conversation (its hook said startup or clear) and no prompt came after:

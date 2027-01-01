@@ -1,8 +1,6 @@
 package daemon
 
 import (
-	"database/sql"
-
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/sessionstate"
@@ -12,7 +10,7 @@ import (
 
 // stopOnMissingModel stops an agent whose newest turn was refused for a model its CLI or login does not have: the same start would be
 // refused again, so no retry and no restart, and its card says which model and on which device.
-func stopOnMissingModel(q *sql.DB, home, agent string) error {
+func stopOnMissingModel(q db.Q, home, agent string) error {
 	id, payload, found, err := db.LastEvent(q, agent, "StopFailure")
 	if err != nil || !found || payload["error"] != verdict.ModelNotFound {
 		return err

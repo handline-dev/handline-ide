@@ -28,13 +28,12 @@ func TestARefusedTurnIsKeptForItsAccountAndModel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	log := func(f string, a ...any) { t.Errorf(f, a...) }
 	add(`{"error": "rate_limit", "limit": "rate_limit"}`)
-	if noteRefusal(d, home, "a", log); len(refusedBy(t, d, model)) != 0 {
+	if err := recordRefusal(d, home, "a"); err != nil || len(refusedBy(t, d, model)) != 0 {
 		t.Fatal("a usage wall was kept as a refusal")
 	}
 	add(`{"error": "rate_limit", "error_code": "credits_required"}`)
-	if noteRefusal(d, home, "a", log); !refusedBy(t, d, model)["acct"] {
+	if err := recordRefusal(d, home, "a"); err != nil || !refusedBy(t, d, model)["acct"] {
 		t.Fatal("not kept")
 	}
 }
@@ -53,12 +52,12 @@ func TestAFailedTurnHasItsAgentSupervisedAtOnce(t *testing.T) {
 	d := startNet(t)
 	var acted []string
 	d.env().ActNow = func(agents ...string) { acted = append(acted, agents...) }
-	d.hooks.TurnEnded("a", "Stop")
+	d.hooks.TurnEnded("a", "Stop", "")
 	if len(acted) != 1 || acted[0] != "a" {
 		t.Fatalf("idle turn acted on %v", acted)
 	}
 	acted = nil
-	d.hooks.TurnEnded("a", "StopFailure")
+	d.hooks.TurnEnded("a", "StopFailure", "")
 	if len(acted) != 1 || acted[0] != "a" {
 		t.Fatalf("acted on %v", acted)
 	}

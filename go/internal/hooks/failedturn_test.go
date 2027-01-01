@@ -60,7 +60,7 @@ func TestTwoInferredFailuresInOneSecondCannotEndEachOthersTurn(t *testing.T) {
 			t.Fatalf("%s already seen=%v err=%v", id, seen, err)
 		}
 		turn := agent.FailedTurn{TurnID: id, At: at, Error: "rate_limit"}
-		if err := h.apply("w", "StopFailure", failedTurnEvent("s", "rollout", turn), failedTurnPrefix+id, at); err != nil {
+		if err := h.apply("w", "StopFailure", failedTurnEvent("s", "rollout", "", turn), failedTurnPrefix+id, at); err != nil {
 			t.Fatal(err)
 		}
 		want := turns.Working
@@ -91,7 +91,7 @@ func TestReplayedPromptCannotMakeAnOldFailureEndTheCurrentTurn(t *testing.T) {
 	prompt("new", strconv.FormatInt(base+2, 10))
 	prompt("old", strconv.FormatInt(base+1, 10))
 	for _, id := range []string{"old", "new"} {
-		failure := failedTurnEvent("s", "rollout", agent.FailedTurn{TurnID: id, At: at, Error: "rate_limit"})
+		failure := failedTurnEvent("s", "rollout", "", agent.FailedTurn{TurnID: id, At: at, Error: "rate_limit"})
 		if err := h.apply("w", "StopFailure", failure, "failure-"+id, at); err != nil {
 			t.Fatal(err)
 		}
@@ -151,7 +151,7 @@ func TestReplayedPromptAndFailureAfterRestart(t *testing.T) {
 			for _, id := range []string{"old", "new"} {
 				reader.turn = agent.FailedTurn{TurnID: id, At: at, Error: "rate_limit", Why: "usage limit"}
 				if forwarded {
-					_, err := h.Record(&rpc.Conn{}, map[string]any{"agent": "w", "kind": "StopFailure", "data": failedTurnEvent("s", path, reader.turn), "request_id": "failure-" + id, "at": json.Number(strconv.FormatInt(at, 10))})
+					_, err := h.Record(&rpc.Conn{}, map[string]any{"agent": "w", "kind": "StopFailure", "data": failedTurnEvent("s", path, "", reader.turn), "request_id": "failure-" + id, "at": json.Number(strconv.FormatInt(at, 10))})
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -217,7 +217,7 @@ func TestACodexTurnRefusedAtTheLimitIsRecordedAsTheWall(t *testing.T) {
 	if _, err := h.DB.Exec("UPDATE agent_state SET account = 'cx' WHERE agent = 'w'"); err != nil {
 		t.Fatal(err)
 	}
-	start := map[string]any{"session_id": "s1", "source": "startup", "transcript_path": rollout}
+	start := map[string]any{"session_id": "s1", "source": "startup", "transcript_path": rollout, "handline_launch": "launch"}
 	if err := h.apply("w", "SessionStart", start, "s", ended-60); err != nil {
 		t.Fatal(err)
 	}
@@ -233,6 +233,9 @@ func TestACodexTurnRefusedAtTheLimitIsRecordedAsTheWall(t *testing.T) {
 	}
 	if n := count(t, h.DB, walls, ended); n != 1 {
 		t.Fatalf("%d walls recorded, want 1", n)
+	}
+	if n := count(t, h.DB, "SELECT COUNT(*) FROM events WHERE kind = 'StopFailure' AND json_extract(payload, '$.handline_launch') = 'launch'"); n != 1 {
+		t.Fatalf("%d inferred failures kept the launch", n)
 	}
 	// If the old record was removed, a later prompt does not prevent recording the wall again.
 	if _, err := h.DB.Exec("DELETE FROM events WHERE kind = 'StopFailure'; DELETE FROM hook_applied WHERE request_id LIKE 'failed-turn:%'"); err != nil {
@@ -280,7 +283,7 @@ func TestARunnerForwardsACodexTurnRefusedAtTheLimit(t *testing.T) {
 		return "", nil
 	}}
 	const ended = int64(1797207906)
-	if _, err := h.Record(&rpc.Conn{}, map[string]any{"agent": "w", "kind": "SessionStart", "data": map[string]any{"session_id": "s1", "transcript_path": rollout}, "request_id": "s", "at": json.Number(strconv.FormatInt(ended-60, 10))}); err != nil {
+	if _, err := h.Record(&rpc.Conn{}, map[string]any{"agent": "w", "kind": "SessionStart", "data": map[string]any{"session_id": "s1", "transcript_path": rollout, "handline_launch": "launch"}, "request_id": "s", "at": json.Number(strconv.FormatInt(ended-60, 10))}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.Record(&rpc.Conn{}, map[string]any{"agent": "w", "kind": "UserPromptSubmit", "data": map[string]any{}, "request_id": "p1", "at": json.Number(strconv.FormatInt(ended, 10))}); err != nil {
@@ -310,7 +313,7 @@ func TestARunnerForwardsACodexTurnRefusedAtTheLimit(t *testing.T) {
 		t.Fatalf("want the wall sent once, got %v", got)
 	}
 	w := got[2]
-	if w.kind != "StopFailure" || w.at != ended || w.data["error"] != "rate_limit" || w.data["session_id"] != "s1" ||
+	if w.kind != "StopFailure" || w.at != ended || w.data["error"] != "rate_limit" || w.data["session_id"] != "s1" || w.data["handline_launch"] != "launch" ||
 		w.rid != failedTurnPrefix+"01a271f0-5970-7ec2-9593-688af204d2d5" {
 		t.Fatalf("the wall forwarded as %+v", w)
 	}
