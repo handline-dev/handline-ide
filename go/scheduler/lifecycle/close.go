@@ -825,7 +825,6 @@ func (m *Manager) RestartHung(agent string, st SessionStatus, fresh bool, by, ca
 	if !ok {
 		return false, said, nil
 	}
-	check(sessionstate.TurnEnded(m.Q, agent, "its hung turn was ended"))
 	if fresh {
 		if ok, said, err := m.CloseFresh(agent, st, CloseOpts{}); err != nil || !ok {
 			return false, said, err

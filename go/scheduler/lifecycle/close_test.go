@@ -269,6 +269,10 @@ type heldTyping struct{}
 
 func (heldTyping) TakeTerminal(string) (func(), bool) { return nil, false }
 
+type onReleaseTyping struct{ release func() }
+
+func (t onReleaseTyping) TakeTerminal(string) (func(), bool) { return t.release, true }
+
 // The sweep may mark the agent closed while its session is still ending: no wake starts it before that session is gone.
 func TestAWakeWaitsForASessionTheSweepTookForClosed(t *testing.T) {
 	m, d, tm := newManager(t)
@@ -858,6 +862,36 @@ func TestRestartHungEndsABusyTurnWithoutWaitingAndWakesItInANewTerminal(t *testi
 	const fresh = false
 	if ok, said, _ := m.RestartHung("a", SessionStatus{SessionID: "sess-1"}, fresh, "the daemon", "heal"); ok || len(sp.startedIn) != 1 {
 		t.Fatalf("a second session was started over one that still runs: %q %v", said, sp.startedIn)
+	}
+}
+
+func TestRestartHungDoesNotEndANewTurnAfterReleasingTheTerminal(t *testing.T) {
+	m, _, tm := newManager(t)
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+	_ = sessiontest.Set(m.Q, "a", states.Running, 0, "")
+	run := sessionUp(m, tm)
+	run.status = "busy"
+	released := false
+	m.Typing = onReleaseTyping{release: func() {
+		if released {
+			return
+		}
+		released = true
+		if err := sessionstate.Terminal(m.Q, "a", "t2", "/wt"); err != nil {
+			t.Fatal(err)
+		}
+		if err := sessionstate.Up(m.Q, "a"); err != nil {
+			t.Fatal(err)
+		}
+		if err := sessionstate.TurnStarted(m.Q, "a", 0); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	const fresh = false
+	_, _, _ = m.RestartHung("a", SessionStatus{SessionID: "sess-1"}, fresh, "daemon", "heal")
+	row, err := db.GetAgentState(m.Q, "a")
+	if err != nil || !released || row.State != states.Running {
+		t.Fatalf("new turn changed: row=%+v released=%v err=%v", row, released, err)
 	}
 }
 
