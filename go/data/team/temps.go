@@ -18,6 +18,7 @@ import (
 // TempInstructions tells a helper how it reports to the agent it stands in for.
 func TempInstructions(agent string) string {
 	return fmt.Sprintf("You are a temp of %s, given this while it is busy: you have its role, lessons and memory, not its conversation. "+
+		"Do the whole task yourself through to its end; your agent is busy and will not continue it for you. "+
 		"You report to %s only: what you write on this task (a comment, a turn) goes to it alone, a say reaches it alone, "+
 		"and it answers you or asks the owner for you. When the owner asked for the task, hand it to %s with the result, and it reports; "+
 		"else your done is the report. You may still hand a branch to land, or work, to another agent. You go idle once the task is over.",

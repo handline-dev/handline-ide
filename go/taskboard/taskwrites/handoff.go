@@ -40,7 +40,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			e.Data = map[string]any{"what": "agent", "name": to}
 			return nil, e
 		}
-		paths, err := attachments.FilePaths(p)
+		filePaths, err := attachments.FilePaths(p)
 		if err != nil {
 			return nil, err
 		}
@@ -95,6 +95,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			}
 			to = screen.routedTo(to)
 		}
+		helperTip, helperTipErr := readHelperTip(c.Server().DB, home, me, to, tid, copy)
 		var tests map[string]foundTest // each test answer as the change shows it: read before the write
 		if len(given) > 0 {
 			if actor.IsPerson(me) || actor.IsPerson(to) || !goesToLandBy(c.Server().DB, tid, to) {
@@ -103,13 +104,14 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			tests = finishTests(tid, screen, given)
 		}
 		store := attachments.New(home)
-		files, err := store.AddFiles(c.Server().DB, home, me, false, paths) // read before the write: a video is large; one never linked is swept
+		const personWords = false
+		files, err := store.AddFiles(c.Server().DB, home, me, personWords, filePaths) // read before the write: a video is large; one never linked is swept
 		if err != nil {
 			return nil, err
 		}
 		attached := make([]finishFile, len(files))
 		for i, f := range files {
-			attached[i] = finishFile{path: paths[i], name: f.Name, attachment: f.ID}
+			attached[i] = finishFile{path: filePaths[i], name: f.Name, attachment: f.ID}
 		}
 		in := &handoffIn{home: home, tell: tell, tid: tid, me: me, to: to, said: said, screen: screen, noScreen: noScreen, sum: sum, files: files,
 			store: store, agents: agents}
@@ -125,6 +127,13 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			}
 			if err := copy.checkCurrent(tx, me, tid); err != nil {
 				return nil, err
+			}
+			if helperTipErr == nil {
+				if why, err := helperHandbackRefusal(tx, tell, tid, me, to, helperTip.change.Tip != ""); err != nil {
+					return nil, err
+				} else if why != "" {
+					return nil, &rpc.CommitThen{Err: refusal(why)}
+				}
 			}
 			if err := screen.found.checkCommitClaims(tx, tid); err != nil {
 				return nil, err
@@ -395,30 +404,5 @@ func shiftTask(tx *sql.Tx, tell Teller, h *Handover, why string, now bool, chang
 	} else if !held {
 		return db.SetCurrentTask(tx, h.To, h.Task, true)
 	}
-	return nil
-}
-
-// HandOffAsDaemon hands task tid to `to` on the daemon's own account, with the note: the timebox's step when a holder leaves a task unchanged
-// after it was asked to act.
-func HandOffAsDaemon(d *sql.DB, home string, tell Teller, tid int64, to, note string) error {
-	tx, err := d.Begin()
-	if err != nil {
-		return err
-	}
-	h, asked, err := handOff(tx, home, tell, tid, "daemon", to, note, paths.ListAgents(home), asSystem)
-	if err == nil && !asked.OK {
-		err = fmt.Errorf("handing T%d to %s was refused: %s", tid, to, asked.Msg)
-	}
-	if err == nil {
-		err = tx.Commit()
-	}
-	if err != nil {
-		tx.Rollback()
-		return err
-	}
-	if asked.After != nil {
-		h.After = asked.After
-	}
-	tell.HandedOver(h)
 	return nil
 }

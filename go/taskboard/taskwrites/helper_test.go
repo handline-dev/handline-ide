@@ -14,6 +14,66 @@ import (
 
 type selfHandoffTeller struct{ fakeTeller }
 
+type busyHelperTeller struct{ fakeTeller }
+
+func (*busyHelperTeller) AtWork(string) bool { return true }
+
+func TestHelperHandbackIsRefusedOnce(t *testing.T) {
+	home := t.TempDir()
+	database := teamtest.Seed(t, home, "crew", "crew/worker", "crew/helper")
+	worker := teamtest.Key(t, home, "crew/worker")
+	helper := teamtest.Key(t, home, "crew/helper")
+	execArgs(t, database, "UPDATE agents SET hired_from = ?, hired_for = 1 WHERE 'a' || id = ?", worker, helper)
+	execArgs(t, database, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'work', ?, ?, 1)", helper, worker)
+	teller := &busyHelperTeller{}
+	server := writesServer(helper, database, home, teller)
+	request := func(id string) map[string]any {
+		return call(t, server, fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"task.handoff","params":{"task":1,"to":%q,"note":"cannot continue","request_id":%q}}`, worker, id))[0]
+	}
+	if result := request("first"); result["error"] == nil {
+		t.Fatalf("first handback was accepted: %v", result)
+	}
+	if result := request("second"); result["result"] == nil {
+		t.Fatalf("second handback was refused: %v", result)
+	}
+}
+
+func TestHelperHandbackWithCommitDoesNotSpendReminder(t *testing.T) {
+	home := t.TempDir()
+	database := teamtest.Seed(t, home, "crew", "crew/worker", "crew/helper")
+	worker := teamtest.Key(t, home, "crew/worker")
+	helper := teamtest.Key(t, home, "crew/helper")
+	execArgs(t, database, "UPDATE agents SET hired_from = ?, hired_for = 1 WHERE 'a' || id = ?", worker, helper)
+	execArgs(t, database, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'work', ?, ?, 1)", helper, worker)
+	tx, err := database.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	teller := &busyHelperTeller{}
+	const hasCommit = true
+	if why, err := helperHandbackRefusal(tx, teller, 1, helper, worker, hasCommit); err != nil || why != "" {
+		t.Fatalf("handback with a commit: %q, %v", why, err)
+	}
+	if why, err := helperHandbackRefusal(tx, teller, 1, helper, worker, !hasCommit); err != nil || why == "" {
+		t.Fatalf("handback without a commit: %q, %v", why, err)
+	}
+}
+
+func TestHelperHandbackWithOwnBranchCommitPasses(t *testing.T) {
+	e := newScreenEnv(t)
+	e.worktree()
+	e.plainTask(1, "helper-change", "main")
+	e.edit("go/a.go", 0, 1, "change")
+	e.git("commit", "-q", "-m", "change")
+	execArgs(t, e.d, "UPDATE agents SET hired_from = ?, hired_for = 1 WHERE 'a' || id = ?", e.checker, e.worker)
+	server := writesServer(e.worker, e.d, e.home, &busyHelperTeller{})
+	result := call(t, server, fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"task.handoff","params":{"task":1,"to":%q,"note":"done","request_id":"with-commit"}}`, e.checker))[0]
+	if result["result"] == nil {
+		t.Fatalf("handback with a commit was refused: %v", result)
+	}
+}
+
 func (teller *selfHandoffTeller) TaskAsk(tx *sql.Tx, in AskReq) (*Asked, error) {
 	if in.From == in.To && !in.System {
 		return &Asked{Msg: "an agent cannot ask itself"}, nil
