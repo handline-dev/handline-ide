@@ -76,6 +76,7 @@ type LifecycleConfig struct {
 
 // Lifecycle builds the manager over p's runner. The database must be bound.
 func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
+	p.nodes = cfg.Nodes
 	q, home := p.db, cfg.Home
 	roster := team.NewRoster(home)
 	uenv := &usage.Env{Home: home, Now: func() float64 { return float64(nowOf(cfg.Now)().UnixNano()) / 1e9 },

@@ -121,6 +121,9 @@ func (c chatTerm) Headless(handle string) bool {
 }
 
 func (c chatTerm) Interrupt(handle string) error {
+	if port := c.stream(); port != nil {
+		return port.Interrupt(c.agent(handle))
+	}
 	line := claudecode.Driver{}.InterruptLine(fmt.Sprintf("hl_interrupt_%d", time.Now().UnixNano()))
 	return holder.Write(paths.ChatSocket(c.home, c.agent(handle)), line)
 }

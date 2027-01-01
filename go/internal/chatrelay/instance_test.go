@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"path/filepath"
 	"testing"
 
 	"github.com/handline/handline/go/agentctl/holder"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -16,6 +18,21 @@ type bound struct {
 	instance string
 	result   map[string]any
 	err      error
+}
+
+func TestOlderRunnerListCanProveAHolderAbsentButNotIdentifyOne(t *testing.T) {
+	f := &fakeRunners{linked: true, live: true}
+	b := &bound{fakeRunners: f, err: rpc.BadRequestError("no such method", "method", rpc.NoSuchMethod)}
+	name := filepath.Base(paths.ChatSocket("", "bob"))
+	if _, err := Serves(b, "n1", "instance", name); err == nil {
+		t.Fatal("a listed holder does not prove which instance serves")
+	}
+	f.mu.Lock()
+	f.live = false
+	f.mu.Unlock()
+	if serves, err := Serves(b, "n1", "instance", name); err != nil || serves {
+		t.Fatal("an absent holder was not proven ended", serves, err)
+	}
 }
 
 func (b *bound) Call(node, method string, p map[string]any) (map[string]any, error) {
@@ -86,14 +103,14 @@ func TestInstanceRequestsOverTheRelay(t *testing.T) {
 	}
 	b.err = nil
 
-	if serves, err := Serves(b, "n1", "one"); !serves || err != nil {
+	if serves, err := Serves(b, "n1", "one", ""); !serves || err != nil {
 		t.Fatalf("serves %v %v", serves, err)
 	}
-	if serves, err := Serves(b, "n1", "two"); serves || err != nil {
+	if serves, err := Serves(b, "n1", "two", ""); serves || err != nil {
 		t.Fatalf("serves another %v %v", serves, err)
 	}
 	f.drop()
-	if _, err := Serves(b, "n1", "one"); err == nil {
+	if _, err := Serves(b, "n1", "one", ""); err == nil {
 		t.Fatal("a disconnected runner said something of its holder")
 	}
 	if err := write(); err == nil || errors.Is(err, holder.ErrUnsettled) {

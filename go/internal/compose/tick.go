@@ -240,7 +240,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 	tk := &Tick{Tick: t, Loop: loop, dev: dev, Startup: startup, gates: &gates.Sweep{DB: q, Home: home, Tell: env, Log: cfg.Log}}
 	if tc.Terminals && p.chat != nil {
 		tk.chat = func(ctx context.Context) {
-			p.chat.Run(ctx, func() []string { return paths.ListAgents(home) }, time.Second)
+			p.chat.Run(ctx, p.chatAgents, time.Second)
 		}
 	}
 	return tk
@@ -280,9 +280,7 @@ func (t *Tick) Start() (done <-chan struct{}) {
 	d := make(chan struct{})
 	gatesStop, gatesDone := make(chan struct{}), make(chan struct{})
 	chatCtx, chatStop := context.WithCancel(context.Background())
-	if t.chat != nil {
-		go t.chat(chatCtx)
-	}
+	chatDone := make(chan struct{})
 	go func() {
 		defer close(gatesDone)
 		if t.gates != nil {
@@ -294,9 +292,15 @@ func (t *Tick) Start() (done <-chan struct{}) {
 		if t.Startup != nil {
 			t.Startup()
 		}
+		if t.chat != nil {
+			go func() { defer close(chatDone); t.chat(chatCtx) }()
+		} else {
+			close(chatDone)
+		}
 		t.restarted = t.Loop.Run()
 		close(gatesStop) // the loop ended (a stop or a restart): the gate pass stops too, and done waits for it
 		chatStop()
+		<-chatDone
 		<-gatesDone
 	}()
 	return d

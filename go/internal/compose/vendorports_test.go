@@ -2,9 +2,11 @@ package compose
 
 import (
 	"testing"
+	"time"
 
 	cli "github.com/handline/handline/go/agentctl/agent"
 	_ "github.com/handline/handline/go/agentctl/agent/opencode"
+	"github.com/handline/handline/go/agentctl/chatport"
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/team/teamtest"
 )
@@ -16,6 +18,18 @@ func (n namedPort) Structured(string) bool { return n.name != "none" }
 func (n namedPort) Live(string) bool       { return true }
 func (n namedPort) Send(_, _, _ string, _ delivery.Delivery) (delivery.Receipt, error) {
 	return delivery.Receipt{Op: n.name}, nil
+}
+
+func TestRewatchUsesSavedChatBindingWhileTheRunnerIsAway(t *testing.T) {
+	chat := &chatport.Port{Chat: func(string) cli.Chat { return nil },
+		LoadBinding: func(string) (string, error) { return `{"instance":"holder","node":"runner"}`, nil }}
+	mixed := mixedAgents{peer: namedPort{"terminal"}, chat: chat, isChat: func(string) bool { return false }}
+	if !mixed.Rewatch("agent", "op", time.Now()) {
+		t.Fatal("saved Chat write was not watched while the runner was away")
+	}
+	if mixed.of("agent") != chat {
+		t.Fatal("saved Chat binding was routed to the terminal port")
+	}
 }
 
 func TestChatOnlyVendorUsesChatPortAndHandlesNoSession(t *testing.T) {

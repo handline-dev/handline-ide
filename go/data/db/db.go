@@ -244,6 +244,12 @@ func Cursor(q Q, name string) (int64, error) {
 	return id, err
 }
 
+// LockCursor waits for an earlier writer before a transaction reads this cursor.
+func LockCursor(q Q, name string) error {
+	_, err := q.Exec("UPDATE cursors SET row_id = row_id WHERE name = ?", name)
+	return err
+}
+
 // SetCursor writes the row id under name, stamped now.
 func SetCursor(q Q, name string, id int64) error {
 	_, err := q.Exec("INSERT INTO cursors(name, row_id, updated) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET row_id=excluded.row_id, updated=excluded.updated",

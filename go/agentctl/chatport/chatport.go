@@ -30,6 +30,10 @@ type Port struct {
 	// OnDelivered: the CLI took op. OnFailed: it refused or dropped it (written), or it could not be written.
 	OnDelivered func(agent, op string)
 	OnFailed    func(agent, op, why string, written bool)
+	// SettleFailed records a failed operation durably; an error keeps the old binding so settling can be retried.
+	SettleFailed func(agent, op, why string, written bool) error
+	// WriteHeld records the attempt before a held message may reach the holder.
+	WriteHeld func(agent, op string, write func() error) error
 	// OnSession is told the session id the CLI runs under; OnTurnEnd that a turn ended. Either may be nil.
 	OnSession   func(agent, id string)
 	SaveSession func(agent, id string) error
@@ -47,10 +51,20 @@ type Port struct {
 	Ask func(ctx context.Context, agent string, ask agent.Event) (a agent.AskAnswer, ok bool)
 	// Write and Open reach the holder; nil is package holder.
 	Write func(socket string, line []byte) error
-	Open  func(ctx context.Context, socket string, from int64) (*holder.Reader, error)
+	// WriteTo is Write to one holder instance only; nil is package holder.
+	WriteTo func(socket, instance string, line []byte) error
+	Open    func(ctx context.Context, socket string, from int64) (*holder.Reader, error)
+	// Binding is the last identified holder and its physical node, kept before anything is sent.
+	LoadBinding func(agent string) (string, error)
+	SaveBinding func(agent, instance string) error
+	Self        string
+	Serves      func(agent, node, instance string) (bool, error)
 
-	mu     sync.Mutex
-	agents map[string]*session
+	mu       sync.Mutex
+	agents   map[string]*session
+	wg       sync.WaitGroup
+	ctx      context.Context
+	stopping bool
 	// waited, when set, is told each ask whose wait has ended and cleaned up after itself.
 	waited func(request string)
 }
@@ -58,14 +72,20 @@ type Port struct {
 type held struct{ op, text string }
 
 type session struct {
-	watching bool
-	dialing  bool
-	ready    bool
+	bound, reading, dialing, loaded, legacy, proven, settling, releasing bool
+	instance, node                                                       string
+	ready                                                                bool
 	// active are the commands written or started and not yet finished, by uuid: a turn runs while any is.
-	active   map[string]bool
-	held     []held
-	ops      map[string]string // uuid -> op written and not yet confirmed
-	receipts map[string]delivery.Receipt
+	active     map[string]bool
+	held       []held
+	ops        map[string]string // uuid -> op written and not yet confirmed
+	receipts   map[string]delivery.Receipt
+	inflight   map[string]chan struct{}
+	heldWrites map[string]chan struct{}
+	writes     uint64
+	generation uint64
+	writeMu    sync.Mutex
+	releaseMu  sync.Mutex
 	// What the stream last said: the turn ("" before it said), the background work, and the usage limit.
 	state      string
 	tasks      []agent.Task
@@ -92,7 +112,7 @@ func (p *Port) state(a string) *session {
 	}
 	s := p.agents[a]
 	if s == nil {
-		s = &session{ops: map[string]string{}, receipts: map[string]delivery.Receipt{}, active: map[string]bool{}, asks: map[string]*pendingAsk{}}
+		s = &session{ops: map[string]string{}, receipts: map[string]delivery.Receipt{}, active: map[string]bool{}, asks: map[string]*pendingAsk{}, inflight: map[string]chan struct{}{}, heldWrites: map[string]chan struct{}{}}
 		p.agents[a] = s
 	}
 	return s
@@ -105,24 +125,40 @@ func (p *Port) write(socket string, line []byte) error {
 	return holder.Write(socket, line)
 }
 
+// answerWrite gives the CLI an answer to an ask read from instance. A holder that told its instance takes it once, and only that
+// instance: after an error that settles nothing the same call is made again, and a replacement session is told ErrReplaced. A holder
+// from before instances (none told) has no such check.
+func (p *Port) answerWrite(socket, instance string, line []byte) error {
+	switch {
+	case instance == "":
+		return p.write(socket, line)
+	case p.WriteTo != nil:
+		return p.WriteTo(socket, instance, line)
+	}
+	return holder.WriteTo(socket, instance, line)
+}
+
 // Structured: a Chat agent is always delivered to through this port.
-func (p *Port) Structured(a string) bool { return p.Chat(a) != nil }
+func (p *Port) Structured(a string) bool { return p.Chat(a) != nil || p.HasBinding(a) }
 
 // Live says whether the agent's holder answers.
 func (p *Port) Live(a string) bool {
-	if p.Chat(a) == nil {
-		return false
-	}
 	p.mu.Lock()
 	s := p.state(a)
-	watching := s.watching
+	bound, settling := s.bound, s.settling
 	p.mu.Unlock()
-	return watching
+	return settling || bound && p.Chat(a) != nil
 }
 
 // Send writes text under op's uuid: Now at once, Queue at once when no turn runs, else held until the turn ends. The same op twice
 // writes once. An error means nothing was written.
 func (p *Port) Send(a, op, text string, d delivery.Delivery) (delivery.Receipt, error) {
+	p.mu.Lock()
+	if receipt, ok := p.state(a).receipts[op]; ok {
+		p.mu.Unlock()
+		return receipt, nil
+	}
+	p.mu.Unlock()
 	c := p.Chat(a)
 	if c == nil {
 		return delivery.Receipt{}, errors.New(a + " does not run in Chat mode")
@@ -134,7 +170,7 @@ func (p *Port) Send(a, op, text string, d delivery.Delivery) (delivery.Receipt, 
 		p.mu.Unlock()
 		return r, nil
 	}
-	if !s.watching {
+	if !s.bound || !s.proven || s.legacy && !s.reading || p.stopping {
 		p.mu.Unlock()
 		return delivery.Receipt{}, errors.New(a + " has no live Chat session")
 	}
@@ -148,15 +184,54 @@ func (p *Port) Send(a, op, text string, d delivery.Delivery) (delivery.Receipt, 
 	// Recorded before the write: the CLI's frames for it can come before the write returns, and a second Send of op finds it.
 	r := delivery.Receipt{Op: op, UUID: uuid, State: delivery.Sent}
 	s.ops[uuid], s.receipts[op], s.active[uuid] = op, r, true
+	writeDone := make(chan struct{})
+	s.inflight[uuid] = writeDone
+	p.wg.Add(1)
+	instance, legacy, generation := s.instance, s.legacy, s.generation
 	p.mu.Unlock()
-	if err := p.write(p.Socket(a), c.UserLine(uuid, text)); err != nil {
-		p.mu.Lock()
+	defer p.wg.Done()
+	line := c.UserLine(uuid, text)
+	var err error
+	s.writeMu.Lock()
+	p.mu.Lock()
+	still := s.bound && s.proven && s.generation == generation && s.legacy == legacy && (!legacy || s.reading) && !p.stopping && (p.ctx == nil || p.ctx.Err() == nil)
+	before := s.writes
+	if still {
+		s.writes++
+	}
+	p.mu.Unlock()
+	if !still {
+		err = holder.ErrReplaced
+	} else if legacy {
+		// A plain write may reach a replacement; only its echo confirms it, and an uncertain result is never retried.
+		err = p.write(p.Socket(a), line)
+	} else {
+		err = p.answerWrite(p.Socket(a), instance, line)
+	}
+	s.writeMu.Unlock()
+	p.mu.Lock()
+	delete(s.inflight, uuid)
+	close(writeDone)
+	current, present := s.receipts[op]
+	if present && current.State == delivery.Confirmed {
+		p.mu.Unlock()
+		return current, nil
+	}
+	stillBound := s.bound && s.generation == generation
+	if err != nil && !errors.Is(err, holder.ErrUnsettled) {
 		delete(s.ops, uuid)
 		delete(s.receipts, op)
 		delete(s.active, uuid)
 		p.mu.Unlock()
-		p.release(a)
 		return delivery.Receipt{}, err
+	}
+	if !stillBound && s.ops[uuid] == op {
+		p.mu.Unlock()
+		return r, nil
+	}
+	p.mu.Unlock()
+	if errors.Is(err, holder.ErrUnsettled) && !legacy && instance != "" {
+		p.retry(a, op, uuid, instance, generation, before, line)
 	}
 	return r, nil
 }
@@ -166,6 +241,9 @@ func (p *Port) Withdraw(a, op string) (delivery.Receipt, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	s := p.state(a)
+	if s.settling || s.heldWrites[op] != nil {
+		return s.receipts[op], false, agent.ErrWriting
+	}
 	for i, h := range s.held {
 		if h.op == op {
 			s.held = append(s.held[:i], s.held[i+1:]...)
@@ -182,11 +260,27 @@ func (p *Port) Withdraw(a, op string) (delivery.Receipt, bool, error) {
 func (p *Port) Promote(a, op string) (delivery.Receipt, error) {
 	p.mu.Lock()
 	s := p.state(a)
+	if p.stopping {
+		p.mu.Unlock()
+		return delivery.Receipt{}, context.Canceled
+	}
+	if !s.bound || s.settling {
+		p.mu.Unlock()
+		return delivery.Receipt{}, errors.New("the Chat session is being settled")
+	}
 	var text string
 	found := false
+	var done chan struct{}
 	for i, h := range s.held {
 		if h.op == op {
+			if s.heldWrites[op] != nil {
+				p.mu.Unlock()
+				return delivery.Receipt{}, errors.New("the held message is already being written")
+			}
 			text, found = h.text, true
+			done = make(chan struct{})
+			s.heldWrites[op] = done
+			p.wg.Add(1)
 			s.held = append(s.held[:i], s.held[i+1:]...)
 			delete(s.receipts, op)
 			break
@@ -197,25 +291,30 @@ func (p *Port) Promote(a, op string) (delivery.Receipt, error) {
 	if !found {
 		return r, nil
 	}
-	got, err := p.Send(a, op, text, delivery.Now)
+	defer p.wg.Done()
+	var got delivery.Receipt
+	write := func() error {
+		var err error
+		got, err = p.Send(a, op, text, delivery.Now)
+		return err
+	}
+	var err error
+	if p.WriteHeld != nil {
+		err = p.WriteHeld(a, op, write)
+	} else {
+		err = write()
+	}
 	if err != nil { // not written: it stays held
 		p.mu.Lock()
 		s.held = append([]held{{op, text}}, s.held...)
 		s.receipts[op] = delivery.Receipt{Op: op, UUID: delivery.UUIDFor(op), State: delivery.Queued}
 		p.mu.Unlock()
 	}
-	return got, err
-}
-
-// Rewatch takes op, written by an earlier daemon, back into what the receipts confirm. False when agent is not a Chat agent.
-func (p *Port) Rewatch(a, op string, _ time.Time) bool {
-	if p.Chat(a) == nil { // Chat is nil once the holder is gone
-		return false
-	}
 	p.mu.Lock()
-	p.state(a).ops[delivery.UUIDFor(op)] = op
+	delete(s.heldWrites, op)
+	close(done)
 	p.mu.Unlock()
-	return true
+	return got, err
 }
 
 // Interrupt stops the running turn.
@@ -224,7 +323,7 @@ func (p *Port) Interrupt(a string) error {
 	if c == nil {
 		return errors.New(a + " does not run in Chat mode")
 	}
-	return p.write(p.Socket(a), c.InterruptLine(fmt.Sprintf("hl_interrupt_%d", time.Now().UnixNano())))
+	return p.plainWrite(a, c.InterruptLine(fmt.Sprintf("hl_interrupt_%d", time.Now().UnixNano())))
 }
 
 // Close ends the session's input: the CLI finishes its turn and exits.
@@ -240,83 +339,6 @@ func (p *Port) Ready(a string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.state(a).ready
-}
-
-// Watch reads agent's holder until it ends, unless a reader already does. It returns at once.
-func (p *Port) Watch(ctx context.Context, a string) {
-	c := p.Chat(a)
-	if c == nil {
-		return
-	}
-	p.mu.Lock()
-	s := p.state(a)
-	if s.watching || s.dialing {
-		p.mu.Unlock()
-		return
-	}
-	s.dialing = true
-	p.mu.Unlock()
-	open := p.Open
-	if open == nil {
-		open = holder.Open
-	}
-	r, err := open(ctx, p.Socket(a), 0)
-	p.mu.Lock()
-	s.dialing = false
-	s.watching = err == nil
-	p.mu.Unlock()
-	if err == nil {
-		if p.OnRead != nil {
-			p.OnRead(a)
-		}
-		go p.read(ctx, a, c, r)
-	}
-}
-
-func (p *Port) read(ctx context.Context, a string, c agent.Chat, r *holder.Reader) {
-	why := agent.ErrAskHeld // the CLI still waits on its asks unless the holder says it exited
-	defer func() {
-		r.Close()
-		p.mu.Lock()
-		s := p.state(a)
-		s.watching, s.ready, s.active = false, false, map[string]bool{}
-		s.state, s.tasks, s.tasksKnown, s.limit = "", nil, false, agent.Limit{}
-		lost, unsent, asks := s.ops, s.held, s.asks
-		s.ops, s.held, s.receipts, s.asks = map[string]string{}, nil, map[string]delivery.Receipt{}, map[string]*pendingAsk{}
-		s.reader, s.seen, s.ackedFor = nil, 0, 0
-		p.mu.Unlock()
-		for _, ask := range asks {
-			ask.cancel(why)
-		}
-		for _, op := range lost {
-			p.failed(a, op, "the session ended before it took the message", true)
-		}
-		for _, h := range unsent {
-			p.failed(a, h.op, "the session ended while the message waited for its turn", false)
-		}
-	}()
-	p.mu.Lock()
-	p.state(a).reader = r
-	p.mu.Unlock()
-	for {
-		rec, err := r.Next()
-		if err != nil {
-			return
-		}
-		if rec.Holder == "exit" { // the CLI is gone, and with it every ask: all of it is read
-			_ = r.Ack(rec.Seq)
-			why = nil
-			return
-		}
-		if !p.rows(ctx, a, c, rec) {
-			return
-		}
-		p.handle(a, c, rec)
-		p.mu.Lock()
-		p.state(a).seen = rec.Seq
-		p.mu.Unlock()
-		p.ack(a)
-	}
 }
 
 // canPass is whether a write error can end by itself: the database is busy or locked, or a deadline ran out.
@@ -445,7 +467,7 @@ func (p *Port) handle(a string, c agent.Chat, rec holder.Record) {
 		p.state(a).limit = ev.Limit
 		p.mu.Unlock()
 	case agent.EventAsk:
-		p.ask(a, c, ev, rec.Seq)
+		p.ask(a, c, ev, rec.Seq, rec.ID)
 	case agent.EventCancel:
 		p.mu.Lock()
 		if ask, ok := p.state(a).asks[ev.Request]; ok {
@@ -453,15 +475,19 @@ func (p *Port) handle(a string, c agent.Chat, rec holder.Record) {
 		}
 		p.mu.Unlock()
 	case agent.EventRequest:
-		_ = p.write(p.Socket(a), c.Unserved(ev))
+		_ = p.plainWrite(a, c.Unserved(ev))
 	}
 }
 
 // ask waits for the answer to a tool ask apart from the reader, which goes on meanwhile, and writes it. An ask already waiting (read
 // again after a reconnect) is left to the wait it has; an older one is stale and goes.
-func (p *Port) ask(a string, c agent.Chat, ev agent.Event, seq int64) {
+func (p *Port) ask(a string, c agent.Chat, ev agent.Event, seq int64, instance string) {
 	p.mu.Lock()
 	s := p.state(a)
+	if p.stopping {
+		p.mu.Unlock()
+		return
+	}
 	if _, dup := s.asks[ev.Request]; dup {
 		p.mu.Unlock()
 		return
@@ -469,6 +495,7 @@ func (p *Port) ask(a string, c agent.Chat, ev agent.Event, seq int64) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	me := &pendingAsk{seq: seq, cancel: cancel}
 	s.asks[ev.Request] = me
+	p.wg.Add(1)
 	p.mu.Unlock()
 	p.cancelAsks(a, ev.Request)
 	// mine is whether the entry for the request is still this wait's: a reader after this one may hold one of its own.
@@ -482,6 +509,7 @@ func (p *Port) ask(a string, c agent.Chat, ev agent.Event, seq int64) {
 		return ok
 	}
 	go func() {
+		defer p.wg.Done()
 		defer cancel(nil)
 		if p.waited != nil {
 			defer p.waited(ev.Request)
@@ -491,14 +519,64 @@ func (p *Port) ask(a string, c agent.Chat, ev agent.Event, seq int64) {
 			answer, ok = p.Ask(ctx, a, ev)
 		}
 		if ctx.Err() != nil || !mine(false) { // the session went, or the CLI took the ask back: nothing to answer
-			mine(true)
+			if mine(true) {
+				p.ack(a)
+			}
 			return
 		}
 		if !ok {
 			answer = agent.AskAnswer{Message: NoAnswer}
 		}
 		// Written before the entry goes, so nothing is acknowledged past the ask until its answer is on the stream.
-		_ = p.write(p.Socket(a), c.Answer(ev, answer))
+		line := c.Answer(ev, answer)
+		delay := 100 * time.Millisecond
+		var before uint64
+		first := true
+		for {
+			if ctx.Err() != nil || !mine(false) {
+				if mine(true) {
+					p.ack(a)
+				}
+				return
+			}
+			err := p.writeAskWithin(a, instance, line, &before, &first)
+			if err == nil {
+				break
+			}
+			p.mu.Lock()
+			legacy := s.legacy
+			p.mu.Unlock()
+			if legacy && errors.Is(err, holder.ErrUnsettled) {
+				<-ctx.Done() // an unbound retry could answer a replacement session
+				if mine(true) {
+					p.ack(a)
+				}
+				return
+			}
+			if errors.Is(err, holder.ErrReplaced) { // the CLI that asked is gone, and so is its ask
+				mine(true)
+				p.ack(a)
+				return
+			}
+			if errors.Is(err, errRetryWindow) {
+				<-ctx.Done() // the answer may have arrived; leave its ask unacknowledged until the CLI resolves it
+				if mine(true) {
+					p.ack(a)
+				}
+				return
+			}
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				if mine(true) {
+					p.ack(a)
+				}
+				return
+			case <-timer.C:
+			}
+			delay = min(delay*2, 5*time.Second)
+		}
 		mine(true)
 		p.ack(a)
 	}()
@@ -519,6 +597,10 @@ func (p *Port) cancelAsks(a, keep string) {
 func (p *Port) ack(a string) {
 	p.mu.Lock()
 	s := p.state(a)
+	if p.stopping || p.ctx != nil && p.ctx.Err() != nil {
+		p.mu.Unlock()
+		return
+	}
 	r, n := s.reader, s.seen
 	p.mu.Unlock()
 	if r == nil {
@@ -594,20 +676,19 @@ func (p *Port) failed(a, op, why string, written bool) {
 func (p *Port) release(a string) {
 	p.mu.Lock()
 	s := p.state(a)
-	if len(s.active) > 0 {
+	p.mu.Unlock()
+	s.releaseMu.Lock()
+	defer s.releaseMu.Unlock()
+	p.mu.Lock()
+	if len(s.active) > 0 || !s.bound || !s.proven || s.legacy && !s.reading || p.stopping || p.ctx != nil && p.ctx.Err() != nil {
 		p.mu.Unlock()
 		return
 	}
-	next := s.held
-	s.held = nil
-	for _, h := range next {
-		delete(s.receipts, h.op)
-	}
+	next := append([]held(nil), s.held...)
 	p.mu.Unlock()
 	for _, h := range next {
-		if _, err := p.Send(a, h.op, h.text, delivery.Now); err != nil {
-			const written = false
-			go p.failed(a, h.op, err.Error(), written)
+		if _, err := p.Promote(a, h.op); err != nil {
+			return
 		}
 	}
 }
@@ -615,16 +696,16 @@ func (p *Port) release(a string) {
 // Run watches each agent names lists whose holder is up, every tick, until ctx ends: a session just launched and one a restarted
 // daemon finds are read the same way.
 func (p *Port) Run(ctx context.Context, names func() []string, every time.Duration) {
+	p.runContext(ctx)
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
 		for _, a := range names() {
-			if !p.Live(a) {
-				p.Watch(ctx, a)
-			}
+			p.Watch(ctx, a)
 		}
 		select {
 		case <-ctx.Done():
+			p.stopReaders()
 			return
 		case <-t.C:
 		}
@@ -640,11 +721,11 @@ func (p *Port) Idle(a string) (idle, known bool) {
 }
 
 // peek is a's state without keeping one for an agent never seen.
-func (p *Port) peek(a string) session {
+func (p *Port) peek(a string) *session {
 	if s := p.agents[a]; s != nil {
-		return *s
+		return s
 	}
-	return session{}
+	return &session{}
 }
 
 // Background is the work agent's session still runs behind its turn; known is false while its stream has not listed it.
@@ -675,7 +756,7 @@ func (p *Port) StopTask(a, id string) error {
 	if len(line) == 0 {
 		return errors.New("this session cannot stop one piece of its background work")
 	}
-	return p.write(p.Socket(a), line)
+	return p.plainWrite(a, line)
 }
 
 // StopBackground asks the session to stop each piece of background work it listed, or while it has listed none, each of ids; n is how
@@ -697,7 +778,7 @@ func (p *Port) StopBackground(a string, ids []string) (n int, err error) {
 		if len(line) == 0 {
 			continue
 		}
-		if err := p.write(p.Socket(a), line); err != nil {
+		if err := p.plainWrite(a, line); err != nil {
 			return n, err
 		}
 		n++

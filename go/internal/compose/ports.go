@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/handline/handline/go/agentctl/agent"
@@ -186,4 +187,13 @@ func (t peerTell) SessionNotDelivered(agent, op, why string, written bool) error
 		return d.SessionNotDelivered(agent, op, why, written)
 	}
 	return nil
+}
+
+func (t peerTell) SessionNotDeliveredDurable(agent, op, why string, written bool) error {
+	if d, ok := t.p.tell.(interface {
+		SessionNotDeliveredDurable(string, string, string, bool) error
+	}); ok {
+		return d.SessionNotDeliveredDurable(agent, op, why, written)
+	}
+	return errors.New("durable delivery settlement is not available")
 }

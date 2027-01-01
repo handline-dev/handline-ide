@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -49,6 +50,36 @@ func TestShutdownWaitsForTheTickInHandBeforeTheDatabaseCloses(t *testing.T) {
 	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the loop did not return after the tick finished")
+	}
+}
+
+func TestShutdownWaitsForTheChatReaderBeforeReturning(t *testing.T) {
+	p, _, _, _ := wired(t)
+	stop := make(chan struct{})
+	tk := p.Tick(cfgOf(p), TickConfig{Stop: stop})
+	tk.Startup = nil
+	tk.Tick.Passes = nil
+	started, exiting, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	tk.chat = func(ctx context.Context) {
+		close(started)
+		<-ctx.Done()
+		close(exiting)
+		<-release
+	}
+	done := tk.Start()
+	<-started
+	close(stop)
+	<-exiting
+	select {
+	case <-done:
+		t.Fatal("the tick returned before its Chat reader ended")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the tick did not return after its Chat reader ended")
 	}
 }
 

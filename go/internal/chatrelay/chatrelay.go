@@ -8,8 +8,10 @@ package chatrelay
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -189,12 +191,16 @@ type relay struct {
 	node, name string
 	sock       string
 
-	ln     net.Listener
-	mine   os.FileInfo
-	mu     sync.Mutex
-	reader net.Conn
-	done   chan struct{}
-	once   sync.Once
+	ln      net.Listener
+	mine    os.FileInfo
+	mu      sync.Mutex
+	writeMu sync.Mutex
+	reader  net.Conn
+	// unsettled is each line whose write may have been taken, as it was sent, by the name it is known by.
+	unsettled map[string]preparedLine
+	settled   []string
+	done      chan struct{}
+	once      sync.Once
 }
 
 func (r *relay) start() error {
@@ -268,7 +274,8 @@ func (r *relay) client(c net.Conn) {
 	case req.Attach != nil:
 		r.read(c, br, *req.Attach, attachedRead)
 	case req.Write != nil:
-		r.prepareWrite(c, br, *req.Write, func(line string) holder.Reply {
+		key := fmt.Sprintf("%x", sha256.Sum256([]byte(*req.Write)))
+		r.prepareWrite(c, br, *req.Write, "\x00"+key, func(line string) holder.Reply {
 			return r.tell("runner.chat.write", map[string]any{"holder": r.name, "line": line})
 		})
 	case req.Close:
@@ -276,8 +283,9 @@ func (r *relay) client(c net.Conn) {
 	case req.Identify:
 		answer(c, r.identify())
 	case req.Bound != nil:
-		r.prepareWrite(c, br, req.Bound.Line, func(line string) holder.Reply {
-			write := *req.Bound
+		write := *req.Bound
+		key := fmt.Sprintf("%x", sha256.Sum256([]byte(write.Line)))
+		r.prepareWrite(c, br, write.Line, write.Instance+"\x00"+key, func(line string) holder.Reply {
 			write.Line = line
 			return r.writeBound(write)
 		})
@@ -286,29 +294,33 @@ func (r *relay) client(c net.Conn) {
 	}
 }
 
-func (r *relay) prepareWrite(c net.Conn, br *bufio.Reader, line string, send func(string) holder.Reply) {
+// prepareWrite makes the line the runner is given and sends it. A line is made anew at each try and can differ (a file it names came
+// or went), and the holder identifies a line by its bytes: so after a write that may have been taken, the
+// line as it was sent is sent again, whatever Of the runner knows.
+func (r *relay) prepareWrite(c net.Conn, br *bufio.Reader, line, of string, send func(string) holder.Reply) {
+	r.writeMu.Lock()
+	defer r.writeMu.Unlock()
 	gone := make(chan struct{})
 	go func() {
 		defer close(gone)
 		_, _ = br.ReadByte()
 	}()
-	line, err := r.m.Runners.ChatLineForRunner(r.node, line)
+	prepared, err := r.m.Runners.ChatLineForRunner(r.node, line)
 	if err != nil {
 		answer(c, holder.Reply{Err: err.Error()})
 		return
+	}
+	if previous, again := r.unsettledLine(of); again {
+		prepared = previous
 	}
 	select {
 	case <-gone:
 		c.Close()
 	default:
-		answer(c, send(line))
+		rep := send(prepared)
+		r.keepUnsettled(of, prepared, rep)
+		answer(c, rep)
 	}
-}
-
-func answer(c net.Conn, rep holder.Reply) {
-	defer c.Close()
-	b, _ := json.Marshal(rep)
-	_, _ = c.Write(append(b, '\n'))
 }
 
 // Whether a reader is told the instance before its records.

@@ -130,6 +130,57 @@ func TestRefusedWriteWaitsForTellingRecords(t *testing.T) {
 	}
 }
 
+func TestDurableSettlementWaitsForTheSendLedger(t *testing.T) {
+	r, _ := structuredRig(t)
+	agent, op := r.k("bob"), "pending"
+	tx, err := r.DB.Begin()
+	r.must(err)
+	defer func() { _ = tx.Rollback() }()
+	r.must(db.SetCursor(tx, ledgerKey(agent, op), sendWritten))
+	result := make(chan error, 1)
+	const written = true
+	go func() { result <- r.SessionNotDeliveredDurable(agent, op, "replaced", written) }()
+	var early error
+	select {
+	case early = <-result:
+		if early == nil {
+			t.Fatal("settlement accepted an uncommitted ledger")
+		}
+	case <-time.After(100 * time.Millisecond):
+	}
+	r.must(tx.Commit())
+	if early == nil {
+		select {
+		case early = <-result:
+		case <-time.After(5 * time.Second):
+			t.Fatal("settlement did not finish after commit")
+		}
+	}
+	if early != nil {
+		r.must(r.SessionNotDeliveredDurable(agent, op, "replaced", written))
+	}
+	state, err := db.Cursor(r.DB, ledgerKey(agent, op))
+	r.must(err)
+	if state != sendUnknown {
+		t.Fatalf("ledger = %d, want unknown", state)
+	}
+}
+
+func TestDurableSettlementMayRepeatAfterAHeldMessageWasOwed(t *testing.T) {
+	r, _ := structuredRig(t)
+	agent, op := r.k("bob"), "held"
+	r.must(db.SetCursor(r.DB, ledgerKey(agent, op), sendHeld))
+	const written = false
+	for range 2 {
+		r.must(r.SessionNotDeliveredDurable(agent, op, "session ended", written))
+	}
+	state, err := db.Cursor(r.DB, ledgerKey(agent, op))
+	r.must(err)
+	if state != 0 {
+		t.Fatalf("held ledger = %d, want cleared", state)
+	}
+}
+
 func TestSendOnceNeverWritesAnOperationTwice(t *testing.T) {
 	r, fa := structuredRig(t)
 	for i := 0; i < 3; i++ {
@@ -211,6 +262,59 @@ func TestAHeldMessageThatLosesItsSessionIsOwedAgain(t *testing.T) {
 	fa.state, fa.seen = delivery.Sent, nil // a new session knows nothing of the old one's operations
 	if state, _ := r.sendOnce(r.DB, r.k(("bob")), "request:7", "hi", delivery.Queue); state != Written {
 		t.Fatalf("never written, so it goes out again: %v", state)
+	}
+}
+
+func TestRestartWatchesAStartedHeldWrite(t *testing.T) {
+	r, _ := structuredRig(t)
+	agent, op := r.k("bob"), "pending"
+	r.must(db.SetCursor(r.DB, ledgerKey(agent, op), sendWritingHeld))
+	watched := false
+	r.must(r.ResumeSends(r.DB, agent, func(got string, _ time.Time) bool {
+		watched = got == op
+		return true
+	}))
+	state, err := db.Cursor(r.DB, ledgerKey(agent, op))
+	r.must(err)
+	if !watched || state != sendWritingHeld {
+		t.Fatalf("started write was requeued: watched=%t state=%d", watched, state)
+	}
+	const written = true
+	r.must(r.SessionNotDeliveredDurable(agent, op, "session replaced", written))
+	state, err = db.Cursor(r.DB, ledgerKey(agent, op))
+	r.must(err)
+	if state != sendUnknown {
+		t.Fatalf("started write settlement = %d, want unknown", state)
+	}
+}
+
+func TestStartedHeldWriteIsNotMistakenForAReleasedMessage(t *testing.T) {
+	r, _ := structuredRig(t)
+	agent, op := r.k("bob"), "pending"
+	r.must(db.SetCursor(r.DB, ledgerKey(agent, op), sendWritingHeld))
+	called := false
+	if err := r.WriteHeld(agent, op, func() error { called = true; return nil }); err == nil || called {
+		t.Fatal("a started write was treated as finished", called, err)
+	}
+}
+
+func TestAStoppedChatSessionOwesItsUnwrittenHeldMessageAgain(t *testing.T) {
+	r, _ := structuredRig(t)
+	agent := r.k("bob")
+	rid := r.ask(r.k("alice"), agent, "waiting", "say")
+	op := requestOp(rid)
+	r.must(db.SetCursor(r.DB, ledgerKey(agent, op), sendHeld))
+	const notWritten = false
+	r.must(r.SessionNotDelivered(agent, op, "session ended while held", notWritten))
+	state, err := db.Cursor(r.DB, ledgerKey(agent, op))
+	r.must(err)
+	if state != 0 {
+		t.Fatal("an unwritten held operation was not made eligible again", state)
+	}
+	row, err := db.GetRequest(r.DB, rid)
+	r.must(err)
+	if row.DeliveredAt.Valid {
+		t.Fatal("an unwritten held message was marked delivered")
 	}
 }
 

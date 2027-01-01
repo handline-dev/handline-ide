@@ -16,7 +16,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/lock"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -29,7 +28,7 @@ func (p *Parts) SettlePeerSends(agents supervisor.Agents) {
 		return
 	}
 	r, _ := agents.(rewatcher)
-	for _, agent := range paths.ListAgents(p.home) {
+	for _, agent := range p.chatAgents() {
 		var rewatch func(op string, written time.Time) bool
 		if r != nil {
 			rewatch = func(op string, written time.Time) bool { return r.Rewatch(agent, op, written) }
@@ -170,6 +169,9 @@ type mixedAgents struct {
 var _ supervisor.Agents = mixedAgents{}
 
 func (m mixedAgents) of(agent string) supervisor.Agents {
+	if binding, ok := m.chat.(interface{ HasBinding(string) bool }); ok && binding.HasBinding(agent) {
+		return m.chat
+	}
 	if m.isChat != nil && m.isChat(agent) {
 		return m.chat
 	}

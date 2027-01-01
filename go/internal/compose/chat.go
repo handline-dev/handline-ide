@@ -2,7 +2,10 @@ package compose
 
 import (
 	"context"
+	"errors"
 	"maps"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
@@ -12,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/agenthost"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/chatrelay"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/internal/proposalwrites"
@@ -24,6 +28,10 @@ func (p *Parts) chatPort(tell peerDelivery) *chatport.Port {
 	p.chatOnce.Do(func() {
 		drv := claudecode.Driver{Host: agenthost.Host(p.home)}
 		env := NewPeerEnv(p.home, p.db, p.panePid, nil, tell, agent.DeliverEnv{}, p.log)
+		self := ""
+		if p.nodes != nil {
+			self = p.nodes.Self
+		}
 		p.chat = &chatport.Port{
 			Chat: func(a string) agent.Chat {
 				if !p.chatSession(a) {
@@ -37,8 +45,26 @@ func (p *Parts) chatPort(tell peerDelivery) *chatport.Port {
 				return drv
 			},
 			Socket:      func(a string) string { return paths.ChatSocket(p.home, a) },
+			LoadBinding: p.loadChatBinding,
+			SaveBinding: p.saveChatBinding,
+			Self:        self,
+			Serves:      p.chatServes,
 			OnDelivered: env.OnDelivered,
 			OnFailed:    env.OnFailed,
+			WriteHeld: func(a, op string, write func() error) error {
+				if p.tell == nil {
+					return errors.New("the delivery ledger is not available")
+				}
+				return p.tell.WriteHeld(a, op, write)
+			},
+			SettleFailed: func(a, op, why string, written bool) error {
+				if durable, ok := tell.(interface {
+					SessionNotDeliveredDurable(string, string, string, bool) error
+				}); ok {
+					return durable.SessionNotDeliveredDurable(a, op, why, written)
+				}
+				return errors.New("durable delivery settlement is not available")
+			},
 			SaveSession: func(a, session string) error {
 				account, err := team.CurrentAccount(p.db, a)
 				if err != nil {
@@ -124,6 +150,63 @@ func (p *Parts) SetPrompts(e *prompts.Env) {
 
 // ChatPort is the port that reads the Chat holders' streams, nil until the parts are bound.
 func (p *Parts) ChatPort() *chatport.Port { return p.chatBuilt.Load() }
+
+func (p *Parts) loadChatBinding(a string) (string, error) {
+	if p.db == nil {
+		return "", nil
+	}
+	value, _, err := db.Meta(p.db, "chat-instance:"+a)
+	return value, err
+}
+
+func (p *Parts) saveChatBinding(a, instance string) error {
+	if p.db == nil {
+		return errors.New("the board is not open")
+	}
+	if instance == "" {
+		return db.ClearMeta(p.db, "chat-instance:"+a)
+	}
+	return db.SetMeta(p.db, "chat-instance:"+a, instance)
+}
+
+func (p *Parts) chatServes(a, node, instance string) (bool, error) {
+	if p.nodes == nil {
+		return false, errors.New("the runner cannot be asked about its holder")
+	}
+	name := ""
+	if sessions, err := p.nodes.SessionsOn(node); err == nil {
+		for opened, key := range sessions {
+			if key == a {
+				name = filepath.Base(paths.ChatSocket("", opened))
+				break
+			}
+		}
+	}
+	return chatrelay.Serves(p.nodes, node, instance, name)
+}
+
+// chatAgents also watches saved bindings whose relay socket is absent while a runner is away.
+func (p *Parts) chatAgents() []string {
+	names := paths.ListAgents(p.home)
+	if p.db == nil {
+		return names
+	}
+	keys, err := db.MetaNames(p.db, "chat-instance:")
+	if err != nil {
+		return names
+	}
+	seen := make(map[string]bool, len(names))
+	for _, name := range names {
+		seen[name] = true
+	}
+	for _, key := range keys {
+		name := strings.TrimPrefix(key, "chat-instance:")
+		if name != "" && !seen[name] {
+			names = append(names, name)
+		}
+	}
+	return names
+}
 
 // chatSession is whether agent's session runs under a Chat holder now: its socket is there. The setting says how the next one runs.
 func (p *Parts) chatSession(a string) bool { return chatterm.Running(p.home, a) }

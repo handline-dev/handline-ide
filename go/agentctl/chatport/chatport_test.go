@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,122 @@ import (
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/agentctl/holder"
 )
+
+func TestAnswerWriteRetriesWithoutAcknowledgingOrAskingAgain(t *testing.T) {
+	driver := claudecode.Driver{}
+	attempts := make(chan string, 3)
+	allow := make(chan struct{})
+	finished := make(chan string, 1)
+	asked := 0
+	port := &Port{Socket: func(string) string { return "" }, waited: func(id string) { finished <- id },
+		Ask: func(context.Context, string, agent.Event) (agent.AskAnswer, bool) {
+			asked++
+			return agent.AskAnswer{Message: "see /master/attachments/image.png"}, true
+		},
+		Write: func(_ string, line []byte) error {
+			attempts <- string(line)
+			select {
+			case <-allow:
+				return nil
+			default:
+				return errors.New("attachment transfer failed")
+			}
+		}}
+	port.mu.Lock()
+	port.state("a").bound, port.state("a").proven, port.state("a").legacy, port.state("a").reading = true, true, true, true
+	port.mu.Unlock()
+	port.ask("a", driver, agent.Event{Request: "r"}, 4, "")
+	first := <-attempts
+	if got := port.ackable("a", 9); got != 3 {
+		t.Fatalf("acknowledged unwritten answer: %d", got)
+	}
+	close(allow)
+	select {
+	case second := <-attempts:
+		if first != second || !strings.Contains(second, "/master/attachments/image.png") {
+			t.Fatalf("answer changed on retry: %q, %q", first, second)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("answer was not retried")
+	}
+	<-finished
+	if asked != 1 || port.ackable("a", 9) != 9 {
+		t.Fatal("answer not completed after retry", asked)
+	}
+}
+
+// A lost reply is retried to the instance that asked, never as an unbound write a replacement session could take.
+func TestAnswerRetriesToTheInstanceThatAsked(t *testing.T) {
+	driver := claudecode.Driver{}
+	var instances []string
+	finished := make(chan string, 1)
+	port := &Port{Socket: func(string) string { return "" }, waited: func(id string) { finished <- id },
+		Ask: func(context.Context, string, agent.Event) (agent.AskAnswer, bool) {
+			return agent.AskAnswer{Allow: true}, true
+		},
+		Write: func(string, []byte) error { t.Error("unbound write of an answer"); return nil },
+		WriteTo: func(_, instance string, _ []byte) error {
+			instances = append(instances, instance)
+			if len(instances) == 1 {
+				return holder.ErrUnsettled
+			}
+			return nil
+		}}
+	port.mu.Lock()
+	port.state("a").bound, port.state("a").proven, port.state("a").instance = true, true, "inst-1"
+	port.mu.Unlock()
+	port.ask("a", driver, agent.Event{Request: "r"}, 4, "inst-1")
+	<-finished
+	if !slices.Equal(instances, []string{"inst-1", "inst-1"}) || port.ackable("a", 9) != 9 {
+		t.Fatal("answer not retried to its instance:", instances)
+	}
+}
+
+func TestAnswerIsDroppedWhenAReplacementSessionServes(t *testing.T) {
+	driver := claudecode.Driver{}
+	calls := 0
+	finished := make(chan string, 1)
+	port := &Port{Socket: func(string) string { return "" }, waited: func(id string) { finished <- id },
+		Ask: func(context.Context, string, agent.Event) (agent.AskAnswer, bool) {
+			return agent.AskAnswer{Allow: true}, true
+		},
+		WriteTo: func(string, string, []byte) error { calls++; return holder.ErrReplaced }}
+	port.mu.Lock()
+	port.state("a").bound, port.state("a").proven, port.state("a").instance = true, true, "inst-1"
+	port.mu.Unlock()
+	port.ask("a", driver, agent.Event{Request: "r"}, 4, "inst-1")
+	<-finished
+	if calls != 1 || port.ackable("a", 9) != 9 {
+		t.Fatal("answer kept for a session that is gone:", calls)
+	}
+}
+
+func TestCancelledAnswerStopsRetrying(t *testing.T) {
+	driver := claudecode.Driver{}
+	attempted := make(chan struct{}, 1)
+	finished := make(chan string, 1)
+	port := &Port{Socket: func(string) string { return "" }, waited: func(id string) { finished <- id },
+		Write: func(string, []byte) error { attempted <- struct{}{}; return errors.New("unavailable") }}
+	port.mu.Lock()
+	port.state("a").bound, port.state("a").proven, port.state("a").legacy, port.state("a").reading = true, true, true, true
+	port.mu.Unlock()
+	port.ask("a", driver, agent.Event{Request: "r"}, 4, "")
+	<-attempted
+	port.cancelAsks("a", "")
+	select {
+	case <-finished:
+	case <-time.After(5 * time.Second):
+		t.Fatal("retry did not stop")
+	}
+	if port.ackable("a", 9) != 9 {
+		t.Fatal("cancelled ask still holds records")
+	}
+	select {
+	case <-attempted:
+		t.Fatal("cancelled answer retried")
+	default:
+	}
+}
 
 func TestMain(m *testing.M) {
 	if os.Getenv("CHATPORT_FAKE_CLI") == "1" {
@@ -48,21 +165,15 @@ func (e *events) has(f func() bool) bool {
 
 func setup(t *testing.T) (*Port, *events, string) { return setupAsking(t, nil) }
 
-func TestFailedSendDoesNotWaitForHeldFailureCallback(t *testing.T) {
-	entered := make(chan string, 1)
-	release := make(chan struct{})
+func TestFailedSendKeepsTheHeldMessageForRetry(t *testing.T) {
 	p := &Port{
 		Chat:   func(string) agent.Chat { return claudecode.Driver{} },
 		Socket: func(string) string { return "socket" },
 		Write:  func(string, []byte) error { return errors.New("offline") },
-		OnFailed: func(_, op, _ string, _ bool) {
-			entered <- op
-			<-release
-		},
 	}
 	p.mu.Lock()
 	s := p.state("a")
-	s.watching = true
+	s.bound, s.proven, s.legacy, s.reading = true, true, true, true
 	s.active["previous"] = true
 	p.mu.Unlock()
 	if _, err := p.Send("a", "held", "waiting", delivery.Queue); err != nil {
@@ -71,27 +182,15 @@ func TestFailedSendDoesNotWaitForHeldFailureCallback(t *testing.T) {
 	p.mu.Lock()
 	delete(s.active, "previous")
 	p.mu.Unlock()
-	returned := make(chan error, 1)
-	go func() { _, err := p.Send("a", "now", "message", delivery.Now); returned <- err }()
-	select {
-	case err := <-returned:
-		if err == nil {
-			t.Fatal("write succeeded")
-		}
-	case <-time.After(time.Second):
-		close(release)
-		t.Fatal("Send waited on the held callback")
+	if _, err := p.Send("a", "now", "message", delivery.Now); err == nil {
+		t.Fatal("write succeeded")
 	}
-	select {
-	case op := <-entered:
-		if op != "held" {
-			t.Fatalf("failed operation %q", op)
-		}
-	case <-time.After(time.Second):
-		close(release)
-		t.Fatal("held failure was not reported")
+	p.release("a")
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(s.held) != 1 || s.held[0].op != "held" {
+		t.Fatal("failed held message was not kept for retry", s.held)
 	}
-	close(release)
 }
 
 // setupAsking starts a holder over the fake CLI and a port reading it, with ask answering its tool asks.

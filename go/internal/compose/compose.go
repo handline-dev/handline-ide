@@ -91,6 +91,7 @@ type Parts struct {
 	workPuller    *workcopy.Puller
 
 	db       *sql.DB
+	nodes    *nodes.Registry
 	home     string
 	notified bool // Config.NotifiedNeedsYou
 	turns    *turns.Tracker

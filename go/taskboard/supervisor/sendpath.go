@@ -282,7 +282,7 @@ func (e *Env) WriteHeld(agent, op string, write func() error) error {
 	}
 	if !started {
 		state, err := db.Cursor(e.DB, key)
-		if err == nil && state == sendWritten {
+		if err == nil && (state == sendWritten || state == sendWritingHeld) {
 			return errors.New("the queued send is still being recorded")
 		}
 		return err
@@ -312,6 +312,17 @@ func actedOn(q db.Q, op string) bool {
 // SessionNotDelivered settles a failed send. A request known not to have been written is owed again; a possibly written message remains
 // unknown and is not sent twice. Its ledger, event and sender's note are recorded together.
 func (e *Env) SessionNotDelivered(agent, op, why string, written bool) (err error) {
+	const requireLedger = false
+	return e.sessionNotDelivered(agent, op, why, written, requireLedger)
+}
+
+// SessionNotDeliveredDurable waits for earlier writes before checking the ledger, so a send in another transaction is visible.
+func (e *Env) SessionNotDeliveredDurable(agent, op, why string, written bool) error {
+	const requireLedger = true
+	return e.sessionNotDelivered(agent, op, why, written, requireLedger)
+}
+
+func (e *Env) sessionNotDelivered(agent, op, why string, written, requireLedger bool) (err error) {
 	defer Catch(&err)
 	var rids []int64
 	if !written {
@@ -323,10 +334,17 @@ func (e *Env) SessionNotDelivered(agent, op, why string, written bool) (err erro
 	tx := must(e.DB.Begin())
 	defer tx.Rollback()
 	key := ledgerKey(agent, op)
-	if must(db.Cursor(tx, key)) != sendWritten { // not a message that was out and unconfirmed: nothing to settle
+	if requireLedger {
+		// Take the SQLite writer lock before reading: the send may have recorded its ledger in an uncommitted transaction.
+		if err := db.LockCursor(tx, key); err != nil {
+			return err
+		}
+	}
+	state := must(db.Cursor(tx, key))
+	if state != sendWritten && state != sendWritingHeld && (written || state != sendHeld) { // an unwritten held message is owed again too
 		return nil
 	}
-	if !written && len(rids) != 0 {
+	if !written && (len(rids) != 0 || state == sendHeld || state == sendWritingHeld) {
 		check(db.ClearCursor(tx, key))
 		for _, rid := range rids {
 			e.oweAgain(tx, agent, rid)
@@ -334,7 +352,7 @@ func (e *Env) SessionNotDelivered(agent, op, why string, written bool) (err erro
 		}
 		return tx.Commit()
 	}
-	check(moveLedger(tx, key, sendWritten, sendUnknown))
+	check(moveLedger(tx, key, state, sendUnknown))
 	must(db.AddEvent(tx, agent, "needs_you", db.KV{K: "reason", V: "a message was not delivered: " + why}, db.KV{K: "op", V: op}))
 	if written {
 		e.deliveryUnknown(tx, agent, op, "was written to its session, and its transcript never showed it ("+why+"): it may or may not have been read",

@@ -1,12 +1,42 @@
 package nodes
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/handline/handline/go/internal/homefiles"
 )
+
+func TestChatLineTransfersAndTranslatesNestedAttachmentPaths(t *testing.T) {
+	r, _, _, hold := forwardRig(t, callHonorsCancel)
+	defer close(hold)
+	link := r.links["n1"]
+	r.homes[link] = "/runner/store"
+	path := filepath.Join(r.Home, "attachments", "image.png")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("image"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	line, _ := json.Marshal(map[string]any{"answer": map[string]any{"text": "see " + path}})
+	got, err := r.ChatLineForRunner("n1", string(line))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]map[string]string
+	if err := json.Unmarshal([]byte(got), &decoded); err != nil || decoded["answer"]["text"] != "see /runner/store/attachments/image.png" {
+		t.Fatalf("line %s: %v", got, err)
+	}
+	r.links["n1"] = nil
+	if _, err := r.ChatLineForRunner("n1", string(line)); err == nil {
+		t.Fatal("disconnected runner accepted attachment")
+	}
+}
 
 // A path under the master's home is the same path under the runner's, in every text of an answer; a path that only starts like the
 // home, or holds it inside, is left alone. The attachments a text names are found, a sentence's last stop not taken for part of the path.
