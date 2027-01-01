@@ -2,7 +2,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { Keyboard, RotateCw, Square, TriangleAlert, Check } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ago, span } from '@handline/app-core/shared';
+import { ago, runOutcome, span } from '@handline/app-core/shared';
 import { useWrite } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { Command } from '#src/requests/ProposalAsk.tsx';
@@ -38,7 +38,7 @@ export function RunCard({ p }: { p: Proposal }) {
     : failed
       ? `Failed · exit ${run.exit ?? '?'}`
       : run.state === 'stopped'
-        ? 'Stopped'
+        ? ['Stopped', runOutcome(p)?.why].filter(Boolean).join(' · ')
         : `Ran · ${took ?? ''}`.replace(/ · $/, '');
   const Mark = running ? RotateCw : failed || run.state === 'stopped' ? TriangleAlert : Check;
   const bad = failed || run.state === 'stopped';

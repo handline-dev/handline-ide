@@ -124,7 +124,7 @@ function ProposalItem({ p, listed, gone }: Asked) {
   const shown = listed?.state === 'open' ? listed : p;
   const body = !listed && !gone && shown.kind === 'preferences' ? { ...shown, changes: undefined } : shown;
   let bar: ReactNode = <ProposalBar id={shown.id} kind={shown.kind} worktrees={picked} place={shown.hang?.place} />;
-  if (end) bar = <EndedBar icon={PROPOSAL_ICON[end.mark]} said={end.word} />;
+  if (end) bar = <EndedBar icon={PROPOSAL_ICON[end.mark]} said={[end.word, end.why].filter(Boolean).join(' · ')} />;
   else if (gone && !listed) bar = <GoneBar />;
   return (
     <Whole bar={bar}>

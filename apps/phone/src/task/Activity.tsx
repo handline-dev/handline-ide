@@ -113,7 +113,7 @@ function Run({ p }: { p: NonNullable<ThreadItem['proposal']> }) {
       <Command text={runCommand(p)} secrets={p.run?.secrets} />
       {end ? (
         <Txt kind="sub" tone="muted">
-          {end.word}
+          {[end.word, end.why].filter(Boolean).join(' · ')}
         </Txt>
       ) : (
         <ProposalBar id={p.id} worktrees={{}} flush />
