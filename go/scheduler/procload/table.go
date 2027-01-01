@@ -12,7 +12,7 @@ import (
 // Raw is one row of the process table.
 type Raw struct {
 	PID, PPID int
-	RSS       int64   // resident bytes
+	RSS       int64   // memory in bytes: the physical footprint where the kernel gives it (macOS), else resident
 	CPUSecs   float64 // CPU time used since the process began
 	Reaped    float64 // CPU time of the children it has reaped, theirs and their own reaped children's
 	Rusage    bool    // CPUSecs and Reaped are the kernel's rusage; false leaves CPUSecs ps's and Reaped 0 (another user's process)
@@ -47,12 +47,15 @@ func psTable(ctx context.Context) ([]Raw, error) {
 	kept := rows[:0]
 	for _, r := range rows {
 		r.At, r.Listed = listed, before
-		own, reaped, ok, gone := cpuTimes(r.PID)
+		own, reaped, footprint, ok, gone := kernelUsage(r.PID)
 		if gone { // ended since ps: left for the next sample to find gone, so its reaper's reading is not taken against a partial one
 			continue
 		}
 		if ok {
 			r.CPUSecs, r.Reaped, r.Rusage, r.At = own, reaped, true, readingTime()
+			if footprint > 0 {
+				r.RSS = footprint
+			}
 		}
 		kept = append(kept, r)
 	}

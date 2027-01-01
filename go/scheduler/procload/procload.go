@@ -59,7 +59,7 @@ type Proc struct {
 	invoked   string
 	Start     int64   // epoch seconds
 	CPU       float64 // percent of one core over the time since the last sample
-	RSS       int64   // resident bytes
+	RSS       int64   // memory in bytes (Raw.RSS)
 	At        int64   // the sample this row is from
 	Gone      bool    // it ended after At: this is its last row
 	// Mine is whether the process is proven this home's: under one of its panes, its HANDLINE_HOME is the home, or it descends from a

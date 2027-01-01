@@ -503,7 +503,7 @@ export type Resources = {
   agents: { [key: string]: {
     /** CPU in percent of one core, summed over the tree (ps %cpu): over 100 on several cores. */
     cpu_pct: number;
-    /** Resident memory summed over the tree. */
+    /** Memory summed over the tree: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere. */
     rss_bytes: number;
   } };
   machine: {
@@ -1202,7 +1202,7 @@ export interface CoreMethods {
     total: {
       /** Summed CPU of the running processes, in percent of one core. */
       cpu_pct: number;
-      /** Summed resident memory. */
+      /** Summed memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere. */
       rss_bytes: number;
       /** How many are running. */
       processes: number;
@@ -1211,7 +1211,7 @@ export interface CoreMethods {
     agents: {
       /** Summed CPU of the running processes, in percent of one core. */
       cpu_pct: number;
-      /** Summed resident memory. */
+      /** Summed memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere. */
       rss_bytes: number;
       /** How many are running. */
       processes: number;
@@ -1237,7 +1237,7 @@ export interface CoreMethods {
         started: string;
         /** CPU in percent of one core over the time between its last two samples (a process first seen is its CPU time over its age). */
         cpu_pct: number;
-        /** Resident memory. */
+        /** Memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere. */
         rss_bytes: number;
         /** false: it ended after `sampled`, and this is its last row, kept for 15 minutes. */
         running: boolean;
@@ -1249,7 +1249,7 @@ export interface CoreMethods {
     handline: {
       /** Summed CPU of the running processes, in percent of one core. */
       cpu_pct: number;
-      /** Summed resident memory. */
+      /** Summed memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere. */
       rss_bytes: number;
       /** How many are running. */
       processes: number;
@@ -1269,7 +1269,7 @@ export interface CoreMethods {
         started: string;
         /** CPU in percent of one core over the time between its last two samples (a process first seen is its CPU time over its age). */
         cpu_pct: number;
-        /** Resident memory. */
+        /** Memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere. */
         rss_bytes: number;
         /** false: it ended after `sampled`, and this is its last row, kept for 15 minutes. */
         running: boolean;
@@ -1281,7 +1281,7 @@ export interface CoreMethods {
     other: {
       /** Summed CPU of the running processes, in percent of one core. */
       cpu_pct: number;
-      /** Summed resident memory. */
+      /** Summed memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere. */
       rss_bytes: number;
       /** How many are running. */
       processes: number;
@@ -1301,7 +1301,7 @@ export interface CoreMethods {
         started: string;
         /** CPU in percent of one core over the time between its last two samples (a process first seen is its CPU time over its age). */
         cpu_pct: number;
-        /** Resident memory. */
+        /** Memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere. */
         rss_bytes: number;
         /** false: it ended after `sampled`, and this is its last row, kept for 15 minutes. */
         running: boolean;
@@ -1325,7 +1325,7 @@ export interface CoreMethods {
       started: string;
       /** CPU in percent of one core over the time between its last two samples (a process first seen is its CPU time over its age). */
       cpu_pct: number;
-      /** Resident memory. */
+      /** Memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere. */
       rss_bytes: number;
       /** false: it ended after `sampled`, and this is its last row, kept for 15 minutes. */
       running: boolean;
@@ -1347,7 +1347,7 @@ export interface CoreMethods {
       cpu_avg_pct: number;
       /** Highest. */
       cpu_max_pct: number;
-      /** Mean resident memory. */
+      /** Mean memory. */
       rss_avg_bytes: number;
       /** Highest. */
       rss_max_bytes: number;

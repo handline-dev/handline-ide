@@ -3047,7 +3047,7 @@
         },
         "rss_bytes": {
          "type": "integer",
-         "description": "Resident memory summed over the tree."
+         "description": "Memory summed over the tree: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere."
         }
        },
        "required": [
@@ -5484,7 +5484,7 @@
           "rss_bytes": {
            "type": "integer",
            "minimum": 0,
-           "description": "Summed resident memory."
+           "description": "Summed memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere."
           },
           "processes": {
            "type": "integer",
@@ -5512,7 +5512,7 @@
            "rss_bytes": {
             "type": "integer",
             "minimum": 0,
-            "description": "Summed resident memory."
+            "description": "Summed memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere."
            },
            "processes": {
             "type": "integer",
@@ -5591,7 +5591,7 @@
               "rss_bytes": {
                "type": "integer",
                "minimum": 0,
-               "description": "Resident memory."
+               "description": "Memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere."
               },
               "running": {
                "type": "boolean",
@@ -5642,7 +5642,7 @@
           "rss_bytes": {
            "type": "integer",
            "minimum": 0,
-           "description": "Summed resident memory."
+           "description": "Summed memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere."
           },
           "processes": {
            "type": "integer",
@@ -5706,7 +5706,7 @@
              "rss_bytes": {
               "type": "integer",
               "minimum": 0,
-              "description": "Resident memory."
+              "description": "Memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere."
              },
              "running": {
               "type": "boolean",
@@ -5753,7 +5753,7 @@
           "rss_bytes": {
            "type": "integer",
            "minimum": 0,
-           "description": "Summed resident memory."
+           "description": "Summed memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere."
           },
           "processes": {
            "type": "integer",
@@ -5817,7 +5817,7 @@
              "rss_bytes": {
               "type": "integer",
               "minimum": 0,
-              "description": "Resident memory."
+              "description": "Memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere."
              },
              "running": {
               "type": "boolean",
@@ -5910,7 +5910,7 @@
            "rss_bytes": {
             "type": "integer",
             "minimum": 0,
-            "description": "Resident memory."
+            "description": "Memory: on macOS the physical footprint, which counts what is compressed or swapped; resident memory elsewhere."
            },
            "running": {
             "type": "boolean",
@@ -5981,7 +5981,7 @@
             "rss_avg_bytes": {
              "type": "integer",
              "minimum": 0,
-             "description": "Mean resident memory."
+             "description": "Mean memory."
             },
             "rss_max_bytes": {
              "type": "integer",

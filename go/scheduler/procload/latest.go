@@ -48,7 +48,7 @@ func (t *Tracker) Busy() (all, agents float64, ok bool) {
 	return all / cores, agents / cores, true
 }
 
-// AgentsMemory is when the latest sample was taken and each agent's resident bytes in it; 0 and nil before the first.
+// AgentsMemory is when the latest sample was taken and each agent's memory in bytes in it; 0 and nil before the first.
 func (t *Tracker) AgentsMemory() (at int64, rss map[string]int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

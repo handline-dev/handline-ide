@@ -181,13 +181,16 @@ func TestCPUTimesReadsThisProcess(t *testing.T) {
 	for x, end := 0, time.Now().Add(300*time.Millisecond); time.Now().Before(end); x++ {
 		_ = x * x
 	}
-	own, _, ok, _ := cpuTimes(os.Getpid())
+	own, _, footprint, ok, _ := kernelUsage(os.Getpid())
 	var ru syscall.Rusage
 	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &ru); err != nil {
 		t.Fatal(err)
 	}
 	want := time.Duration(ru.Utime.Nano() + ru.Stime.Nano()).Seconds()
 	if !ok || own < want*0.8 || own > want*1.2+0.05 {
-		t.Errorf("cpuTimes %v ok %v, getrusage %v", own, ok, want)
+		t.Errorf("kernelUsage %v ok %v, getrusage %v", own, ok, want)
+	}
+	if runtime.GOOS == "darwin" && (footprint < 1<<20 || footprint > 8<<30) {
+		t.Errorf("footprint %d of this process", footprint)
 	}
 }
