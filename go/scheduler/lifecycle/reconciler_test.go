@@ -469,6 +469,18 @@ func TestAClosedMarkIsClearedWhenASessionStartedAfterItAndIsDrawn(t *testing.T) 
 	}
 }
 
+// A runner's report that the session ended outweighs what its screen still draws.
+func TestAnEndedRunnerSessionIsRecordedClosedThoughItsScreenStillDrawsIt(t *testing.T) {
+	r, acts := runnerEndedRec(t)
+	r.Ports.StillDrawn = func(string) bool { return true }
+	if err := r.Sweep(acts); err != nil {
+		t.Fatal(err)
+	}
+	if row, _ := db.GetAgentState(r.Q, "a"); !row.Closed() {
+		t.Fatalf("left open: %+v %v", row, *acts)
+	}
+}
+
 func runnerEndedRec(t *testing.T) (*Reconciler, *[]string) {
 	r, _ := newRec(t, map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true, Ended: true}})
 	if err := sessionstate.Terminal(r.Q, "a", "n1:%1", "/wt"); err != nil {

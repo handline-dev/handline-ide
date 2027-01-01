@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -118,19 +119,33 @@ func (p *Parts) sessionOfRow(agent string, row *db.AgentState, live map[string]b
 		}
 	}
 	for _, acct := range accts {
-		dir, err := team.AccountConfigDir(p.home, acct)
-		if err != nil {
-			continue
+		dirs, err := recordDirs(p.home, acct)
+		if err != nil && len(dirs) > 0 { // an account with no config directory at all holds no session
+			result = sessionUnknown // a directory that cannot be named may hold the session
 		}
-		records := filepath.Join(dir, team.SessionRecordsDir(team.AccountVendor(p.home, acct)))
-		switch rec, found := sessionIn(records, wt, mine); found {
-		case sessionFound:
-			return rec, acct, sessionFound
-		case sessionUnknown:
-			result = sessionUnknown
+		for _, records := range dirs {
+			switch rec, found := sessionIn(records, wt, mine); found {
+			case sessionFound:
+				return rec, acct, sessionFound
+			case sessionUnknown:
+				result = sessionUnknown
+			}
 		}
 	}
 	return sessionRec{}, "", result
+}
+
+// recordDirs is the session record folders of acct's config directories, one that a later login links to the one before listed once.
+func recordDirs(home, acct string) ([]string, error) {
+	configs, err := team.SessionConfigDirs(home, acct)
+	var dirs, real []string
+	for _, config := range configs {
+		dir := filepath.Join(config, team.SessionRecordsDir(team.AccountVendor(home, acct)))
+		if r := resolvedDir(dir); !slices.Contains(real, r) {
+			dirs, real = append(dirs, dir), append(real, r)
+		}
+	}
+	return dirs, err
 }
 
 // sessionPid is the pid of a terminal agent's running session, 0 when none is found.
@@ -233,12 +248,15 @@ func sessionIn(dir, wt string, mine func(pid int) bool) (sessionRec, lookup) {
 // live pid cannot be read, as that session is then not known.
 func runningSessions(home string) ([]housekeeping.Running, error) {
 	var out []housekeeping.Running
+	var dirs []string
 	for _, acct := range paths.ListAccounts(home) {
-		dir, err := team.AccountConfigDir(home, acct)
+		of, err := recordDirs(home, acct)
 		if err != nil {
 			return nil, err
 		}
-		dir = filepath.Join(dir, team.SessionRecordsDir(team.AccountVendor(home, acct)))
+		dirs = append(dirs, of...)
+	}
+	for _, dir := range dirs {
 		entries, err := os.ReadDir(dir)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err

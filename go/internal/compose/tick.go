@@ -128,7 +128,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			}
 			return sent
 		}, restartOnNewLogin),
-		StillDrawn:       func(string) bool { return false },
+		StillDrawn:       env.SessionStillDrawn,
 		ResumableSession: func(q db.Q, agent string) string { return p.resumableSession(q, agent, tu) },
 		Resolve: func(id int64, why string) error {
 			_, _, err := env.Resolve(q, supervisor.ResolveIn{RID: id, Verdict: why})
