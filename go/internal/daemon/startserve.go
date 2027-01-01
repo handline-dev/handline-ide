@@ -132,6 +132,7 @@ func (d *Daemon) wireTerminals() {
 		Held:     func(agent string) string { return d.screens.HeldTab(agent) },
 		Stopped:  func(agent string) bool { return d.screens.Stopped(agent) },
 		Gone:     func(agent string) { d.screens.TabGone(agent) },
+		Moved:    func(agent string) { d.screens.TabMoved(agent) },
 		Reopened: func(agent string) { d.screens.Reopened(agent) },
 		Machine:  d.ownName,
 		Owner: func() string {

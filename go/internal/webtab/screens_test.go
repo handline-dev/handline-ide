@@ -390,3 +390,78 @@ func TestAWebTabsPageMoveTellsItsAgentsView(t *testing.T) {
 		t.Error("back with nothing there was taken, or forward with a page there refused")
 	}
 }
+
+// A login wait is of the tab the agent used when it asked: it ends as the agent takes another tab.
+func TestALoginWaitEndsAsTheAgentTakesAnotherTab(t *testing.T) {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "gp", "gp/ann")
+	ann := teamtest.Key(t, home, "gp/ann")
+	tabs := New()
+	hub := &screenpipe.Hub{WebTab: tabs.Tab, TabUse: tabs.TabUse}
+	tabs.Hooks = Hooks{Gone: hub.TabGone}
+	agent := func() *peer { return dialPeer(t, tabs, hubServer(d, hub, ann), "agent") }
+	app := func() *peer { return dialPeer(t, tabs, hubServer(d, hub, ""), "founder") }
+	a := agent()
+	useTab(t, a, app(), "t1", "first")
+	left := needLogin(t, hub, ann, agent(), "left")
+	useTab(t, a, app(), "t2", "next")
+	select {
+	case r := <-left:
+		if !strings.Contains(errText(r), "was closed") {
+			t.Fatalf("the left tab's wait: %v", r)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the left tab's wait is still waiting")
+	}
+	if rows := hub.Sources(ann); len(rows) != 1 || rows[0].(map[string]any)["needs"] != nil {
+		t.Fatalf("the wait shown on the new tab: %v", rows)
+	}
+}
+
+// A person's Open here takes the agent's page with them: its login wait goes on, on the tab the page is on now.
+func TestALoginWaitGoesWithThePageOpenedHere(t *testing.T) {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "gp", "gp/ann")
+	ann := teamtest.Key(t, home, "gp/ann")
+	tabs := New()
+	hub := &screenpipe.Hub{WebTab: tabs.Tab, TabUse: tabs.TabUse}
+	tabs.Hooks = Hooks{Gone: hub.TabGone, Moved: hub.TabMoved}
+	agent := func() *peer { return dialPeer(t, tabs, hubServer(d, hub, ann), "agent") }
+	app := func() *peer { return dialPeer(t, tabs, hubServer(d, hub, ""), "founder") }
+	useTab(t, agent(), app(), "t1", "first")
+	early := needLogin(t, hub, ann, agent(), "early")
+
+	here := app()
+	set := func(n int) {
+		result(t, here.call("webtab.set", fmt.Sprintf(`"tab":"t2","url":"u","title":"","endpoint":"http://127.0.0.1:%d/%s","request_id":"here-%d"`,
+			4200+n, token, n)))
+	}
+	result(t, here.call("webtab.serve", `"request_id":"serve-here"`))
+	set(1)
+	opened := make(chan map[string]any, 1)
+	go func() {
+		opened <- here.call("webtab.here", fmt.Sprintf(`"agent":%q,"tab":"t2","request_id":"open-here"`, ann))
+	}()
+	for here.notice("webtab_user")["agent"] == nil {
+	}
+	set(2)
+	result(t, <-opened)
+
+	later := needLogin(t, hub, ann, agent(), "later")
+	select {
+	case r := <-early:
+		t.Fatalf("the wait as the page moved: %v", r)
+	case <-time.After(200 * time.Millisecond):
+	}
+	result(t, here.call("webtab.drop", `"tab":"t2","request_id":"drop"`))
+	for _, got := range []chan map[string]any{early, later} {
+		select {
+		case r := <-got:
+			if !strings.Contains(errText(r), "was closed") {
+				t.Fatalf("a wait as the tab goes: %v", r)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("still waiting after the tab went")
+		}
+	}
+}

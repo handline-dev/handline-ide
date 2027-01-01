@@ -26,6 +26,7 @@ type need struct {
 	what  string
 	tab   uint64 // the use of the web tab it waits on (Hub.TabUse), 0 for the agent's own browser
 	held  bool   // a person has held the page since the need began
+	calls int    // the calls waiting on it
 	done  chan struct{}
 	ended string // "", "done", "stopped" or "closed"
 }
@@ -213,10 +214,25 @@ func (h *Hub) TabGone(agent string) {
 	h.mu.Unlock()
 }
 
-// hungUp ends n, the need whose call ended, and no other: another may have taken its place meanwhile.
+// TabMoved is an agent whose page a person took to another tab: a login it waits for on a tab goes with the page, and the hold that counts
+// is one of the page where it is now. A wait on its own browser stays one: a move that fails leaves that browser.
+func (h *Hub) TabMoved(agent string) {
+	if h == nil {
+		return
+	}
+	k := key{agent, "browser"}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if n := h.needs[k]; n != nil && n.tab != 0 {
+		n.tab, n.held = h.tabUse(agent), false
+	}
+}
+
+// hungUp is a call that waited on n ending: n ends with the last of them, and no other need does, as one may have taken its place.
 func (h *Hub) hungUp(k key, n *need) {
 	h.mu.Lock()
-	if n.ended == "" {
+	n.calls--
+	if n.calls <= 0 && n.ended == "" {
 		endNeed(h, k, n, "gone")
 		h.announceNeedLocked(k, "", "")
 	}
@@ -275,6 +291,7 @@ func (h *Hub) needCall(c *rpc.Conn, params map[string]any) (any, error) {
 		h.needs[k] = n
 	}
 	n.what = what
+	n.calls++
 	n.held = n.held || len(h.heldLocked(k)) > 0
 	if fresh {
 		h.announceNeedLocked(k, "login", what)
@@ -286,6 +303,9 @@ func (h *Hub) needCall(c *rpc.Conn, params map[string]any) (any, error) {
 	select {
 	case <-n.done:
 	case <-timer.C:
+		h.mu.Lock()
+		n.calls--
+		h.mu.Unlock()
 		return map[string]any{"accepted": true, "done": false, "said": "still waiting for the person: call again to keep waiting"}, nil
 	case <-c.Done():
 		h.hungUp(k, n) // nobody waits for the person now

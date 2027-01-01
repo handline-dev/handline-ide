@@ -237,3 +237,61 @@ func TestANeedsEndIsQueuedBeforeAnotherCanTakeItsPlace(t *testing.T) {
 		})
 	}
 }
+
+// Calls that wait on one need are told nothing of each other's end: it stays while one of them waits, and goes with the last.
+func TestALoginNeedStaysWhileACallWaitsOnIt(t *testing.T) {
+	w := newWorld(t)
+	first, second := dial(t, w.agent, ""), dial(t, w.agent, "")
+	result(t, first.call("screen.act", `"source":"browser","kind":"read"`))
+	wait := func(p *client, what string) chan map[string]any {
+		got, id := make(chan map[string]any, 1), req()
+		go func() { got <- p.call("screen.need", `"source":"browser","for":"`+what+`"`+id) }()
+		deadline := time.Now().Add(5 * time.Second)
+		for rowOf(w.hub, "browser")["needs_for"] != what {
+			if time.Now().After(deadline) {
+				t.Fatalf("the wait %q did not begin", what)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		return got
+	}
+	wait(first, "one")
+	stays := wait(second, "two")
+	_ = first.cl.Close()
+	select {
+	case r := <-stays:
+		t.Fatalf("answered as the other call hung up: %v", r)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if rowOf(w.hub, "browser")["needs"] != "login" {
+		t.Fatal("the need went with one of its two calls")
+	}
+	_ = second.cl.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for rowOf(w.hub, "browser")["needs"] != nil {
+		if time.Now().After(deadline) {
+			t.Fatal("the need stays with no call waiting")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// A wait that moves with its page is of a login there: a hold of the page it left does not answer it.
+func TestAMovedLoginNeedForgetsTheHoldOfThePageItLeft(t *testing.T) {
+	h := &Hub{TabUse: func(string) uint64 { return 2 }}
+	h.init()
+	k := key{"a1", "browser"}
+	n := &need{tab: 1, held: true, done: make(chan struct{})}
+	h.needs[k] = n
+	h.TabMoved(k.agent)
+	h.settleNeed(k)
+	if h.needs[k] != n || n.tab != 2 || n.ended != "" {
+		t.Fatalf("the moved need: %v tab %d %q", h.needs[k], n.tab, n.ended)
+	}
+	own := &need{done: make(chan struct{})}
+	h.needs[k] = own
+	h.TabMoved(k.agent)
+	if own.tab != 0 {
+		t.Fatalf("a wait on the agent's own browser became a tab's: %d", own.tab)
+	}
+}

@@ -44,7 +44,7 @@ func (t *Tabs) here(c *rpc.Conn, p map[string]any) (any, error) {
 	by, had := t.byAgent[tab]
 	t.byAgent[tab] = agent
 	t.mu.Unlock()
-	_, endpoint, err := t.assign(tab, agent, unlessUsed)
+	_, endpoint, err := t.give(tab, agent, unlessUsed, t.Hooks.Moved)
 	if err != nil {
 		t.mu.Lock()
 		if had {

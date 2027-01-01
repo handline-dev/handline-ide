@@ -33,8 +33,10 @@ type Hooks struct {
 	// (Reopened tells that it did).
 	Stopped  func(agent string) bool
 	Reopened func(agent string)
-	// Gone is told the agent whose web tab went away: the app dropped it, closed or not.
-	Gone func(agent string)
+	// Gone is told an agent whose tab the app dropped, closed or not, or that assign gave another tab or none.
+	// Moved is told instead when a person's Open here took its page to another tab.
+	Gone  func(agent string)
+	Moved func(agent string)
 	// Held is the person who holds the agent's page, "" for none, the agent being turned away by it: it is given no endpoint then.
 	Held func(agent string) string
 	// Changed is told an agent whose web tab changed, so its view follows.
@@ -259,6 +261,11 @@ func (t *Tabs) fresh(c *rpc.Conn, tab, agent, was string) (string, error) {
 // assign makes agent (or "" for none) the tab's user, atomically: with free, a tab another agent uses is refused. The agent's other
 // tab is let go of. It says the user the tab had and the endpoint it was served on. The app, the views and a hold left behind follow.
 func (t *Tabs) assign(tab, agent string, free bool) (was, endpoint string, err error) {
+	return t.give(tab, agent, free, nil)
+}
+
+// give is assign; moved, when the agent's page goes with it to the tab, is told in place of Gone.
+func (t *Tabs) give(tab, agent string, free bool, moved func(agent string)) (was, endpoint string, err error) {
 	node := ""
 	if agent != "" {
 		node, _ = t.runsOn(agent)
@@ -301,6 +308,16 @@ func (t *Tabs) assign(tab, agent string, free bool) (was, endpoint string, err e
 	}
 	t.broadcast()
 	t.mu.Unlock()
+	// A login wait is told first: the end of a hold left behind would else answer it done.
+	switch {
+	case was != agent && moved != nil:
+		moved(agent)
+	case len(dropped) > 0 && t.Hooks.Gone != nil:
+		t.Hooks.Gone(agent)
+	}
+	if was != agent && was != "" && t.Hooks.Gone != nil {
+		t.Hooks.Gone(was)
+	}
 	if len(dropped) > 0 && t.Hooks.Unhold != nil {
 		t.Hooks.Unhold(agent) // a hold of the tab it left ends with it
 	}
