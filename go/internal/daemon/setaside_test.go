@@ -92,14 +92,16 @@ func TestAHomeThatLeftGetsBackTheBoardItsJoinSetAside(t *testing.T) {
 	}
 }
 
-// A master outranked by another (becomeRunner, which keeps the master with joined.Become) records nothing: the cluster's board it set aside never comes back, even when its
+// A master outranked by another (becomeRunner, which steps to joined) records nothing: the cluster's board it set aside never comes back, even when its
 // credential goes.
 func TestAnOutrankedMastersBoardIsNotPutBack(t *testing.T) {
 	t.Parallel()
 	home, file := boardHome(t, "cluster")
-	if err := joined.Become(home, joined.Master{Addrs: []string{"master:1"}, Token: "hld_x", Device: "dev_1", At: 7}); err != nil {
+	outranked := &joined.Master{Addrs: []string{"master:1"}, Token: "hld_x", Device: "dev_1", At: 7}
+	if _, err := joined.Step(home, joined.NewerFound, joined.With{Join: outranked}); err != nil {
 		t.Fatal(err)
 	}
+	must(t, joined.Finish(home))
 	if err := SetBoardAside(home, file, time.Unix(100, 0)); err != nil {
 		t.Fatal(err)
 	}

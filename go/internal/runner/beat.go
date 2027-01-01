@@ -79,6 +79,12 @@ func (r *Runner) SendBeat() error {
 		return err
 	}
 	r.sawMaster()
+	if failed, ok := beat["take_over_failed"].(map[string]any); ok { // it has it now
+		at, _ := rpc.AsInt(failed["at"])
+		if err := joined.Told(r.cfg.Home, at); err != nil {
+			r.cfg.Log("runner: that the main computer was told of the failed take over was not kept: %v", err)
+		}
+	}
 	if doors, ok := got["doors"]; ok {
 		r.keepDoors(doors)
 	}
@@ -244,6 +250,7 @@ func (r *Runner) beat() (map[string]any, map[string]session) {
 	if s, ok := joined.SetAsideOf(r.cfg.Home); ok {
 		b.SetAside = &s
 	}
+	b.TakeOverFailed = joined.StandingOf(r.cfg.Home).Untold
 	if a, ok := r.author.Get(); ok {
 		b.Author = &BeatAuthor{Name: a.Name, Email: a.Email}
 	}

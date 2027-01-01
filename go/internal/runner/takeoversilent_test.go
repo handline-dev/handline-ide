@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -39,7 +40,12 @@ func (m *silentMaster) Close() error {
 }
 
 func TestATakeoverFromASilentMasterDoesNotWaitForThePullAskingIt(t *testing.T) {
+	t.Setenv("HANDLINE_AGENT", "") // the daemon writes the protected store; an agent running this test may not
 	home := t.TempDir()
+	if err := joined.Keep(home, joined.Master{Token: "hld_x"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = joined.Forget(home) })
 	m := &silentMaster{asked: make(chan struct{}), closed: make(chan struct{})}
 	l := rpc.NewLink(m, nil)
 	go func() { _ = l.Run(0) }()

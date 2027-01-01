@@ -10,6 +10,7 @@ import (
 
 // The board set aside when a newer master outranked this one is the first set aside from then on, not one set aside before.
 func TestFindTakesTheBoardSetAsideWhenOutranked(t *testing.T) {
+	t.Setenv("HANDLINE_AGENT", "")
 	home, dir := t.TempDir(), t.TempDir()
 	if _, ok := Find(home, dir); ok {
 		t.Fatal("found a board with none set aside")
@@ -19,7 +20,7 @@ func TestFindTakesTheBoardSetAsideWhenOutranked(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := joined.KeepSetAside(home, joined.SetAside{Since: 150, Master: 3}); err != nil {
+	if _, err := joined.Step(home, joined.NewerFound, joined.With{SetAside: &joined.SetAside{Since: 150, Master: 3}}); err != nil {
 		t.Fatal(err)
 	}
 	if f, ok := Find(home, dir); !ok || filepath.Base(f) != "db.set-aside-200.sqlite" {

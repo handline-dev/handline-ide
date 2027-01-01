@@ -43,6 +43,7 @@ export const NOT_QUERIES = [
   'node.heartbeat',
   'node.handover',
   'node.took_over',
+  'node.handover_failed',
   // A runner's own: the founder at its terminal makes it the master (hl node promote).
   'node.promote',
   // An agent's post-commit hook on the main computer.

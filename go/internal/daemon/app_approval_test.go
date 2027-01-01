@@ -35,9 +35,7 @@ func TestAppAccountOwnerOpensThroughDeviceApproval(t *testing.T) {
 	decideAppAccount(t, home, key, ownHome, approver, approveAsk)
 	checkApprovedAppHome(t, daemon, home, ownerGrant)
 	master, _ := joined.Of(home)
-	if err := joined.Lead(home, master); err != nil {
-		t.Fatal(err)
-	}
+	takeOver(t, home, master)
 	device := hlclient.Joining{Kind: "mac", DeviceName: "Next Mac"}
 	if id, err := hlclient.OpenAppTeam(t.Context(), home, key, "", device, ownHome, nil); err != nil || id != "" {
 		t.Fatalf("opening the team as its new main computer: id=%q, err=%v", id, err)
@@ -240,5 +238,21 @@ func checkApprovedAppHome(t *testing.T, daemon *Daemon, home string, owner bool)
 	connection := helloAs(t, daemon, master.Token)
 	if reply := askCall(t, connection, "device.asks", map[string]any{}); reply["result"] == nil {
 		t.Fatalf("the kept token did not open the board: %v", reply)
+	}
+}
+
+// takeOver makes home, a runner of master, the main computer, as a take over from its copy does.
+func takeOver(t *testing.T, home string, master joined.Master) {
+	t.Helper()
+	for _, step := range []struct {
+		event joined.Event
+		with  joined.With
+	}{{joined.TakeOver, joined.With{}}, {joined.Restored, joined.With{Lead: &joined.Lead{Master: master, Promotion: joined.Promotion{Number: 2}}}}} {
+		if _, err := joined.Step(home, step.event, step.with); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := joined.Finish(home); err != nil {
+		t.Fatal(err)
 	}
 }

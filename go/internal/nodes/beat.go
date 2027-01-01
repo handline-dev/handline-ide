@@ -692,6 +692,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		r.GitHubChanged()
 	}
 	r.logOutLeft(node, retryLogout)
+	if f := b.TakeOverFailed; f != nil && r.TakeOverFailed != nil {
+		r.TakeOverFailed(node, f.Why, f.At)
+	}
 	placed := map[string]placedSession{}
 	rs, err := r.DB.QueryContext(context.Background(), "SELECT agent, handle, session FROM node_sessions WHERE node = ?", node)
 	if err != nil {

@@ -84,6 +84,7 @@ func Start(cfg Config) (*Daemon, error) {
 		db.Close()
 		return nil, err
 	}
+	d.holdWhileChecking() // before a listener takes a call
 	d.wireBoardCopy()
 	d.opened()
 	d.wireHooks()
@@ -229,7 +230,7 @@ func (d *Daemon) wireNodes() error {
 	d.app.appReported = func(version string, update *runner.AppUpdating) {
 		d.updates.appReported(d.nodes.Self, version, update)
 	}
-	d.nodes.AppReported, d.nodes.PressAsked = d.updates.appReported, d.carriedUpdateAsked
+	d.nodes.AppReported, d.nodes.PressAsked, d.nodes.TakeOverFailed = d.updates.appReported, d.carriedUpdateAsked, d.moveFailed
 	if err := d.readNumber(); err != nil {
 		return err
 	}

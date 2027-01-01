@@ -258,7 +258,7 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return joined.DropPromotion(home)
+	return joined.Promoted(home)
 }
 
 // outrankedBy asks each door at once whether a master above this one is there (MasterSays.Above), and joins the highest that is; true
@@ -286,22 +286,22 @@ func (d *Daemon) outrankedBy(doors []runner.NodeDoor) bool {
 		return false
 	}
 	d.cfg.Log("master: %s is the main computer, number %d, above this one's %d: this machine joins it as a runner", best.Node, says.Number, mine)
-	d.becomeRunner(joined.Master{Addrs: []string{best.Addr}, Fingerprint: best.FP, Signer: best.Signer, Token: own.Token, Device: own.Device,
+	d.becomeRunner(joined.NewerFound, joined.Master{Addrs: []string{best.Addr}, Fingerprint: best.FP, Signer: best.Signer, Token: own.Token, Device: own.Device,
 		At: time.Now().Unix(), Node: best.Node, Number: says.Number})
 	return true
 }
 
-// becomeRunner holds the writes, keeps m as the master this home joined with its own device's token and the owner machines' keys, and
-// has main stop the tick and start it again: as a runner, which sets this board aside unchanged.
-func (d *Daemon) becomeRunner(m joined.Master) {
+// becomeRunner holds the writes, steps this computer to joined by event, with m as the main computer it joins by its own device's token
+// and the owner machines' keys, and has main stop the tick and start it again: as a runner, which sets this board aside unchanged.
+func (d *Daemon) becomeRunner(event joined.Event, m joined.Master) {
 	d.master.hold(d.ownName() + " is no longer the main computer: it joins the main computer at " + m.First())
 	d.replaceRunnerSessions()
 	m.Keys = d.relayKeys()
-	if err := joined.KeepSetAside(d.cfg.Home, joined.SetAside{Since: time.Now().Unix(), Master: m.Number}); err != nil {
-		d.cfg.Log("master: the set-aside board was not noted: %v", err)
-	}
-	if err := joined.Become(d.cfg.Home, m); err != nil { // started again as master, its start check tries again
+	aside := joined.SetAside{Since: time.Now().Unix(), Master: m.Number}
+	if _, err := joined.Step(d.cfg.Home, event, joined.With{Join: &m, SetAside: &aside}); err != nil { // started again as it was, it finds m again
 		d.cfg.Log("master: the main computer to join was not kept: %v", err)
+	} else if err := joined.Finish(d.cfg.Home); err != nil {
+		d.cfg.Log("master: joining it did not finish, so the next start does: %v", err)
 	}
 	d.master.startAgain()
 }

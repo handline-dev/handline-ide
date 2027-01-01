@@ -176,7 +176,8 @@ function otherCall(method: string): never {
   // a master has no node.promote
   if (method === 'node.promote') throw Object.assign(badRequest('no such method: node.promote', 'method'), { rpc: -32601 });
   if (method === 'node.handover') throw refused({ gate: 'node', reason: "node.handover is a runner's own call, on its link" });
-  if (method === 'node.took_over') throw refused({ gate: 'node', reason: 'this main computer handed over to no machine on this link' });
+  if (method === 'node.took_over' || method === 'node.handover_failed')
+    throw refused({ gate: 'node', reason: 'this main computer handed over to no machine on this link' });
   throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
 }
 

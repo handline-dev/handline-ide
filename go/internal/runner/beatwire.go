@@ -36,6 +36,8 @@ type Beat struct {
 	Door *Door `json:"door,omitempty"`
 	// SetAside is the board this machine set aside when a newer master outranked it as master, nil when it set none aside so.
 	SetAside *joined.SetAside `json:"set_aside,omitempty"`
+	// TakeOverFailed is a take over of this machine's that did not finish, until the main computer has it.
+	TakeOverFailed *joined.Failure `json:"take_over_failed,omitempty"`
 	// App is the Mac app around this runner (a cluster engine's), nil for none.
 	App *App `json:"app,omitempty"`
 	// Origins is what each folder of the workspaces on this machine is cloned from, by folder ("" for none another machine can

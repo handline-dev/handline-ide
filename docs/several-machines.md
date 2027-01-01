@@ -177,6 +177,34 @@ app attaches to a runner's terminal through the main computer, which relays the 
   not on the list, and Make main on it is refused until it is updated; one that is behind but can open the board takes over like any. Each machine reads the list of copy holders the main computer's
   last heartbeat gave it, so all name the same one (two lists a heartbeat apart may name two; the higher machine id then stays master and the other sets its board aside, losing at most that minute); it reads the relay again just before it takes over. A main computer that was only cut
   off asks the shared machines each heartbeat (and at once after a long pause), finds the higher number and joins it as a runner.
+- **Where a computer stands** is one record in its protected store (`go/kit/joined`), written whole at each step and read at every
+  start; each step is one of these, by its event, and any other is refused. A move that does not finish says why on the make main
+  action of the computer that was to take over.
+
+  ```mermaid
+  stateDiagram-v2
+    Main --> Stopping: handover_asked
+    Stopping --> LastCopy: stopped
+    LastCopy --> HandingOver: copied
+    HandingOver --> Joined: took_over
+    Stopping --> Main: failed
+    LastCopy --> Main: failed
+    HandingOver --> Main: failed
+    HandingOver --> Checking: no_word, restarted
+    Stopping --> Checking: no_word, restarted
+    LastCopy --> Checking: no_word, restarted
+    Checking --> Checking: restarted
+    Checking --> Joined: newer_found
+    Checking --> Main: none_found
+    Main --> Joined: newer_found
+    Joined --> TakingOver: take_over
+    TakingOver --> TakingOver: restored
+    TakingOver --> Main: started
+    TakingOver --> Joined: failed
+  ```
+
+  A computer in `checking` takes no write. It asks the shared devices for a main computer above it for a minute from its start or wake,
+  and is the main one again only when a last ask after that minute finds none.
 - **One main computer:** runners and apps obey only the highest main computer number they have seen. A runner whose link drops asks
   each shared machine it was told of and joins the main computer with the highest number. An old main computer that comes
   back learns the higher number, becomes a runner with its own device, and sets its board aside unchanged.

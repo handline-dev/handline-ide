@@ -175,17 +175,17 @@ func KeepOwn(home string, o Own) error {
 	return protected.New(home).Put(ns, ownName, string(b))
 }
 
-// Become makes home a runner of m: m kept as the master it joined, its own device forgotten, as m.Token is now that device's token there.
-func Become(home string, m Master) error {
+// become makes home a runner of m: m kept as the master it joined, its own device forgotten, as m.Token is now that device's token there.
+func become(home string, m Master) error {
 	if err := Keep(home, m); err != nil {
 		return err
 	}
 	return protected.New(home).Delete(ns, ownName)
 }
 
-// Lead makes home a master: the token it joined with is kept as its own device, and the master it joined forgotten with any removed
+// lead makes home a master: the token it joined with is kept as its own device, and the master it joined forgotten with any removed
 // mark. The record of its own board goes: it runs the cluster's board now, and its own stays aside.
-func Lead(home string, m Master) error {
+func lead(home string, m Master) error {
 	if err := KeepOwn(home, Own{Token: m.Token, Device: m.Device}); err != nil {
 		return err
 	}

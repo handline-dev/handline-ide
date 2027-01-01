@@ -31,6 +31,7 @@ import (
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/version"
@@ -151,6 +152,7 @@ func main() {
 	}
 	_ = os.Unsetenv("HANDLINE_PROMOTED_ACCOUNTS_HOME")
 	paths.UseHomeTools(homeDir)
+	resumeStanding(homeDir)
 	if m, ok := joined.Of(homeDir); ok && m.Version != version.Sha {
 		if kept := runner.KeptBuild(homeDir, m.Version); kept != "" && !sameFile(kept) { // the master's build it took
 			log.Printf("handlined: the main computer runs Handline %s, which this home keeps: starting on it", m.Version)
@@ -280,11 +282,14 @@ func main() {
 	if *exitWithStdin {
 		ctx = untilClosed(ctx, os.Stdin)
 	}
-	<-d.Checked() // the owner's other machines were asked whether one is master above this one: no timer fires before
+	select {
+	case <-d.Checked(): // the owner's other machines were asked whether one is master above this one: no timer fires before
+	case <-ctx.Done(): // a check after a handover takes up to a minute
+	}
 	tickCtx, stopTick := context.WithCancel(ctx)
 	context.AfterFunc(work, stopTick)
 	devRestart := make(chan struct{}) // closed when the tick ended by itself: dev mode found a changed executable
-	if startTick != nil && work.Err() == nil && !closed(d.StartAgain()) {
+	if startTick != nil && ctx.Err() == nil && work.Err() == nil && !closed(d.StartAgain()) {
 		done := startTick(tickCtx)
 		go func() {
 			<-done
@@ -317,6 +322,19 @@ func main() {
 	}
 	if closed(d.StartAgain()) {
 		startAgain(homeDir, "")
+	}
+}
+
+// resumeStanding brings the home's standing on after a start (joined.Resume), before how the daemon runs is picked. It holds the
+// daemon's lock for it: with another daemon on the home, this one does not start.
+func resumeStanding(home string) {
+	single := lock.TakeSingleton(home, "daemon")
+	if single == nil {
+		log.Fatalf("handlined: another daemon holds this home: not starting a second")
+	}
+	defer single.Release()
+	if err := joined.Resume(home); err != nil {
+		log.Fatalf("handlined: going on with the move of the main computer: %v", err)
 	}
 }
 

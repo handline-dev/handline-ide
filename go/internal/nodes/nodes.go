@@ -90,6 +90,8 @@ type Registry struct {
 	CopiesChanged func()
 	// PressAsked hears that node was asked to update for a press on another of its person's machines (CarryPress); nil for none.
 	PressAsked func(node string)
+	// TakeOverFailed hears that node did not take over as the main computer, at at and why, as its heartbeat says; nil for none.
+	TakeOverFailed func(node, why string, at int64)
 	// AppReported, when set, is told each update-capable app report as the registry keeps its runner's heartbeat, with mu held.
 	AppReported func(node, version string, update *runner.AppUpdating)
 	// Own, when set, is the master's own heartbeat, made when asked (Heard) and never among the runners' kept ones. It is asked with no

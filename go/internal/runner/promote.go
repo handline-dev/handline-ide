@@ -231,16 +231,20 @@ func (r *Runner) claim() error {
 
 // takeOver makes this claimed machine the master: handed over by the master on the link, or from its copy when the master does not
 // answer. Failed, the claim is let go; made the master, it stays so until the start again.
-func (r *Runner) takeOver() (map[string]any, error) {
-	done := false
+func (r *Runner) takeOver() (got map[string]any, err error) {
+	if _, err := joined.Step(r.cfg.Home, joined.TakeOver, joined.With{}); err != nil {
+		r.promoting.Store(false)
+		return nil, err
+	}
+	var handed *rpc.Link // the link the main computer handed over on
 	defer func() {
-		if !done {
+		if err != nil {
 			r.promoting.Store(false)
+			r.tookOverNot(handed, err)
 		}
 	}()
 	m := r.master()
 	p := joined.Promotion{Number: max(m.Number, 1) + 1, From: m.Node}
-	handedOver := false
 	l := r.linked()
 	if l != nil {
 		r.cfg.Log("runner: asking the main computer to hand over")
@@ -259,31 +263,47 @@ func (r *Runner) takeOver() (map[string]any, error) {
 				p.Number = n
 			}
 			r.keepHandover(got)
-			handedOver = true // it joins this machine as a runner once told it took over
+			handed = l // it joins this machine as a runner once told it took over
 		}
 	}
 	r.pulling.Lock()
 	defer r.pulling.Unlock()
-	if !handedOver && r.unshared.Load() { // its Share went off while it waited: the mirror dropped the copy
+	if handed == nil && r.unshared.Load() { // its Share went off while it waited: the mirror dropped the copy
 		return nil, errors.New("this machine is no longer shared, so it keeps no copy to take over from")
 	}
 	r.leading = true // no pull writes into the copy from here
 	if err := r.lead(boardcopy.Dir(r.cfg.Home), m, p); err != nil {
 		r.leading = false
-		joined.DropPromotion(r.cfg.Home)
-		if handedOver {
-			l.Close() // the old master waits for word: the link ending has it stay the main computer
-		}
 		return nil, err
 	}
-	done = true
-	if handedOver {
+	if handed != nil {
 		if _, err := l.Call("node.took_over", map[string]any{}, HandoverWait); err != nil {
 			r.cfg.Log("runner: the old main computer was not told this machine took over (%v): it finds out by asking", err)
 		}
 	}
 	r.cfg.Log("runner: made the main computer, number %d", p.Number)
-	return map[string]any{"number": p.Number, "handed_over": handedOver}, nil
+	return map[string]any{"number": p.Number, "handed_over": handed != nil}, nil
+}
+
+// tookOverNot steps back to a runner after a take over that did not finish, for why, and tells the main computer that handed over on
+// handed at once; one not told here hears it with a heartbeat.
+func (r *Runner) tookOverNot(handed *rpc.Link, why error) {
+	st, err := joined.Step(r.cfg.Home, joined.Failed, joined.With{Why: why.Error()})
+	if err != nil {
+		r.cfg.Log("runner: the failed take over was not kept: %v", err)
+	}
+	if handed == nil {
+		return
+	}
+	defer handed.Close() // the link ending has the old main computer check, if it did not take the word
+	if st.Untold == nil {
+		return
+	}
+	if _, err := handed.Call("node.handover_failed", map[string]any{"reason": st.Untold.Why, "at": st.Untold.At}, HandoverWait); err != nil {
+		r.cfg.Log("runner: the old main computer was not told this machine did not take over: %v", err)
+	} else if err := joined.Told(r.cfg.Home, st.Untold.At); err != nil {
+		r.cfg.Log("runner: that the main computer was told was not kept: %v", err)
+	}
 }
 
 // lead makes this home the master: the copy restored as its board, p kept for its first start, and its join token its own device.
@@ -306,10 +326,10 @@ func (r *Runner) lead(dir string, m joined.Master, p joined.Promotion) error {
 	if err := protected.New(r.cfg.Home).Delete(devices.GenerationNS, devices.GenerationName); err != nil {
 		return err
 	}
-	if err := joined.KeepPromotion(r.cfg.Home, p); err != nil {
+	if _, err := joined.Step(r.cfg.Home, joined.Restored, joined.With{Lead: &joined.Lead{Master: m, Promotion: p}}); err != nil {
 		return err
 	}
-	return joined.Lead(r.cfg.Home, m)
+	return joined.Finish(r.cfg.Home)
 }
 
 // restoreStores makes each person's store file of this home (people/<person>/store.sqlite) from the copy kept in that person's folder, a

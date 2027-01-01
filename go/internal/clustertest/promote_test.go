@@ -355,6 +355,7 @@ func TestAFailedTakeoverLeavesTheMasterInPlace(t *testing.T) {
 	if _, ok := c.Master.Joined(); ok {
 		t.Fatal("the main computer joined the machine that did not take over")
 	}
+	failedWith(t, c.Master, node1, "the copy did not restore") // node.promote, pressed on the runner, leaves its record too
 }
 
 // pairPhone pairs a phone with master through its network door and answers the phone's device token.

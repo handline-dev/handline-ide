@@ -13,6 +13,7 @@ import (
 
 // runner.set_aside reads the board this machine set aside when it was outranked, and refuses when it keeps none.
 func TestRunnerReadsTheBoardItSetAside(t *testing.T) {
+	t.Setenv("HANDLINE_AGENT", "")
 	home, dir := t.TempDir(), t.TempDir()
 	r := &Runner{cfg: Config{Home: home, DBFile: filepath.Join(dir, "db.sqlite")}}
 	if _, err := r.setAside(map[string]any{"table": asideboard.Tasks}); err == nil {
@@ -32,7 +33,7 @@ func TestRunnerReadsTheBoardItSetAside(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.Close()
-	if err := joined.KeepSetAside(home, joined.SetAside{Since: 100, Master: 2}); err != nil {
+	if _, err := joined.Step(home, joined.NewerFound, joined.With{SetAside: &joined.SetAside{Since: 100, Master: 2}}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := r.setAside(map[string]any{"table": asideboard.Tasks, "limit": 5})

@@ -37,7 +37,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.macos_ask` | member |  | `row` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.transcript` | member |  | `agent`, `session`, `at`, `rows` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
-| `node.heartbeat` | member |  | `version`, `wire?`, `min_wire?`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `metered?`, `low_data?`, `door?`, `set_aside?`, `build_refused?`, `origins?`, `app?`, `jobs?` | `{stop, doors, relay_keys, copy_holders, login_owner, promotion_logins, build, folders, forget_jobs, cellular_limit, cluster, app_update}` | `refused`, `bad_request` | node | not cached |
+| `node.heartbeat` | member |  | `version`, `wire?`, `min_wire?`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `metered?`, `low_data?`, `door?`, `set_aside?`, `take_over_failed?`, `build_refused?`, `origins?`, `app?`, `jobs?` | `{stop, doors, relay_keys, copy_holders, login_owner, promotion_logins, build, folders, forget_jobs, cellular_limit, cluster, app_update}` | `refused`, `bad_request` | node | not cached |
 | `node.tokens` | member |  | `account`, `calls` | `object` | `refused`, `bad_request` | node | not cached |
 | `node.copy.pull` | member |  | `store?`, `snapshot?`, `upto?`, `parts?` | `{send, more}` | `refused` | node, owner, copy | not cached |
 | `node.copy.stores` | member |  | none | `{stores}` |  | node | not cached |
@@ -46,6 +46,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.promote` | owner |  | none | `{number, handed_over}` | `refused` | board, door, copy | not cached |
 | `node.handover` | member |  | `confirms?` | `{number, share_approvals}` | `refused` | node, copy, door, device | not cached |
 | `node.took_over` | member |  | none | `object` | `refused` | node | not cached |
+| `node.handover_failed` | member |  | `reason`, `at` | `object` | `refused` | node | not cached |
 | `node.launch` | member |  | `agent`, `params?` | `{binary_local, argv, env, warnings, files, shipped, agent_dir, memory_dir}` | `refused` | node, not_on_node, prompt_file, launch, state | not cached |
 | `node.agent_files` | member |  | `agent`, `files?`, `deleted?` | `Accepted` | `refused`, `bad_request` | node, not_on_node, path | not cached |
 | `node.agent_upload` | member |  | `agent`, `files?` | `Accepted` | `refused`, `bad_request` | node, not_on_node | not cached |
@@ -215,6 +216,10 @@ The master hands over to the runner that is made the master. Only on a runner's 
 ### `node.took_over`
 
 The runner a master handed over to says it is the main computer. Only on the link of the runner whose node.handover this master answered with `confirms` (gate `node`), once that runner's board is restored and it will start as master. The master then joins it as a runner.
+
+### `node.handover_failed`
+
+The runner a master handed over to says it did not take over. Only on the link of the runner whose node.handover this master answered with `confirms` (gate `node`). The master stays the main computer, ends the make main action as failed with the reason and starts again.
 
 ### `node.launch`
 

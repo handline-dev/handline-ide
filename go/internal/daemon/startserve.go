@@ -501,6 +501,9 @@ func (d *Daemon) runWatch(w *watcher.Watcher) {
 // runMastership starts a master's watch that no machine of the owner is master above it (watchOutranked).
 func (d *Daemon) runMastership() {
 	if !d.moves() {
+		if d.checking() { // with no door and no copy there is none to ask
+			d.noneFound()
+		}
 		close(d.master.checked)
 		return
 	}

@@ -583,6 +583,8 @@ export interface DevicesMethods {
   door?: { [key: string]: unknown };
   /** The board it set aside when it was master and a newer master outranked it: since (unix seconds) and master (the number that outranked it). */
   set_aside?: { [key: string]: unknown };
+  /** A take over of this machine's that did not finish: at (unix seconds) and why. Sent until a heartbeat is answered. */
+  take_over_failed?: { [key: string]: unknown };
   /** Why it refused the master's build it was offered (a file whose sha256 is not the one named); its row says so in place of taking work. */
   build_refused?: string;
   /** What each folder the master's last answer listed (folders) is cloned from, by folder: its origin's URL with any password cut and, but over ssh, the user too; '' for none another machine can reach. A folder git could not read is left out. The master keeps them on the workspace, and a move off this machine while it is offline clones from them. */
@@ -681,6 +683,10 @@ export interface DevicesMethods {
     share_approvals: { [key: string]: { [key: string]: unknown } };
   } };
   "node.took_over": { params: { [key: string]: unknown }; result: { [key: string]: unknown } };
+  "node.handover_failed": { params: {
+  reason: string;
+  at: number;
+}; result: { [key: string]: unknown } };
   "node.launch": { params: {
   /** The agent whose session asks, as the runner proved it. */
   agent: string;
@@ -789,6 +795,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "node.promote": { role: "owner", callers: null, write: false, since: 1 },
   "node.handover": { role: "member", callers: null, write: false, since: 1 },
   "node.took_over": { role: "member", callers: null, write: false, since: 1 },
+  "node.handover_failed": { role: "member", callers: null, write: false, since: 1 },
   "node.launch": { role: "member", callers: null, write: false, since: 1 },
   "node.agent_files": { role: "member", callers: null, write: false, since: 1 },
   "node.agent_upload": { role: "member", callers: null, write: false, since: 1 },
@@ -797,7 +804,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "device.cli_update" | "app.state" | "device.share_asks" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.took_over" | "node.launch" | "node.agent_files" | "node.agent_upload" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "device.cli_update" | "app.state" | "device.share_asks" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.took_over" | "node.handover_failed" | "node.launch" | "node.agent_files" | "node.agent_upload" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "device.ask_wait": false,
   "device.asks": {"resource": "device_asks", "feed": "device_asks"},
   "devices.list": {"resource": "devices", "feed": "devices"},
@@ -820,6 +827,7 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
   "node.promote": false,
   "node.handover": false,
   "node.took_over": false,
+  "node.handover_failed": false,
   "node.launch": false,
   "node.agent_files": false,
   "node.agent_upload": false,

@@ -22,7 +22,7 @@ func TestLeadDropsTheRecordOfTheOwnBoard(t *testing.T) {
 	if err := Keep(home, m); err != nil {
 		t.Fatal(err)
 	}
-	if err := Lead(home, m); err != nil {
+	if err := lead(home, m); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := BoardOf(home); ok || Holds(home) {

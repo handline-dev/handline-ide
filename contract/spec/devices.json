@@ -3184,6 +3184,14 @@
      }
     },
     {
+     "name": "take_over_failed",
+     "required": false,
+     "schema": {
+      "type": "object",
+      "description": "A take over of this machine's that did not finish: at (unix seconds) and why. Sent until a heartbeat is answered."
+     }
+    },
+    {
      "name": "build_refused",
      "required": false,
      "schema": {
@@ -3731,6 +3739,48 @@
     "node"
    ],
    "description": "Only on the link of the runner whose node.handover this master answered with `confirms` (gate `node`), once that runner's board is restored and it will start as master. The master then joins it as a runner.",
+   "x-app-cache": false
+  },
+  {
+   "name": "node.handover_failed",
+   "summary": "The runner a master handed over to says it did not take over.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "reason",
+     "required": true,
+     "schema": {
+      "type": "string"
+     },
+     "description": "Why it did not, as the make main action then says it."
+    },
+    {
+     "name": "at",
+     "required": true,
+     "schema": {
+      "type": "integer"
+     },
+     "description": "When it failed (unix seconds): the same failure is recorded once."
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object"
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "x-gates": [
+    "node"
+   ],
+   "description": "Only on the link of the runner whose node.handover this master answered with `confirms` (gate `node`). The master stays the main computer, ends the make main action as failed with the reason and starts again.",
    "x-app-cache": false
   },
   {

@@ -43,6 +43,12 @@ func TestATakeOverRefusesABoardThisCodeCannotOpen(t *testing.T) {
 		}
 		db.Close()
 		r := &Runner{cfg: Config{Home: home, DBFile: filepath.Join(home, "db.sqlite"), Log: func(string, ...any) {}}}
+		if err := joined.Keep(home, joined.Master{Token: "hld_x"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := joined.Step(home, joined.TakeOver, joined.With{}); err != nil {
+			t.Fatal(err)
+		}
 		err = r.lead(boardcopy.Dir(home), joined.Master{}, joined.Promotion{Number: 2})
 		if opens && err != nil || !opens && !errors.Is(err, store.ErrNewer) {
 			t.Fatalf("a step ahead, additive %d: %v", additive, err)
