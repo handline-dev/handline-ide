@@ -49,6 +49,7 @@ test('placement checks match the agent node to the named device', async () => {
 });
 
 test('a timed out successful read is missing, while a read error stays a failure', async () => {
+  await assert.rejects(poll('placement', async () => { throw new Error('first read'); }, Boolean, 0), /first read/);
   await assert.rejects(poll('placement', async () => null, Boolean, 1), Missing);
   await assert.rejects(poll('placement', async () => { throw new Error('connection lost'); }, Boolean, 1), /connection lost/);
   await assert.rejects(poll('board', async () => { throw new Error('relay: no main computer answered on the relay'); }, Boolean, 1), Missing);

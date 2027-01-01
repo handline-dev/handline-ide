@@ -5,12 +5,12 @@ export async function poll(what, read, accept, timeout = 30_000, classify) {
   const end = Date.now() + timeout;
   let last;
   let lastError;
-  while (Date.now() < end) {
+  do {
     try { last = await read(); lastError = undefined; }
     catch (error) { lastError = error; await sleep(250); continue; }
     if (accept(last)) return last;
     await sleep(250);
-  }
+  } while (Date.now() < end);
   if (lastError) {
     if (lastError.message.includes('relay: no main computer answered on the relay')) {
       throw new Missing(`${what}: ${lastError.message}`, { cause: lastError });
