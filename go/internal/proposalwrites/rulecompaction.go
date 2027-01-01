@@ -2,7 +2,6 @@ package proposalwrites
 
 import (
 	"errors"
-	"time"
 
 	"github.com/handline/handline/go/data/lessons"
 	"github.com/handline/handline/go/taskboard/rulesfold"
@@ -35,9 +34,7 @@ func (e *Env) publishRuleReview(review lessons.RuleReview, props []*Prop) error 
 			current = true
 			continue
 		}
-		if state := prop.str("state"); state == "proposed" || state == "approved" {
-			prop.set("state", "withdrawn")
-			prop.set("decided", time.Now().Unix())
+		if prop.move(eventWithdraw) == nil { // one still waiting: Open or Approved
 			if err := e.save(prop); err != nil {
 				return err
 			}
@@ -50,23 +47,20 @@ func (e *Env) publishRuleReview(review lessons.RuleReview, props []*Prop) error 
 	prop.set("id", review.ID)
 	prop.set("kind", rulesfold.ReviewKind)
 	prop.set("agent", review.Person)
-	prop.set("state", "proposed")
+	prop.startOpen()
 	prop.set("created", review.CreatedAt)
 	prop.set("set.compaction", review.Plan)
 	return e.save(prop)
 }
 
-func (e *Env) applyRuleReview(prop *Prop, note string) (bool, string, error) {
-	const tellAgents = false
+func (e *Env) applyRuleReview(prop *Prop) (bool, string, error) {
 	err := rulesfold.ApplyRuleReview(e.DB, prop.str("agent"), prop.id(), prop.str("set.compaction"))
 	switch {
 	case errors.Is(err, rulesfold.ErrReviewChanged), errors.Is(err, lessons.ErrLessonsFull):
-		const applied = false
-		return e.record(prop, applied, err.Error(), note, tellAgents)
+		return false, err.Error(), nil
 	case err != nil:
 		return false, "", err
 	default:
-		const applied = true
-		return e.record(prop, applied, "Preferences updated.", note, tellAgents)
+		return true, "Preferences updated.", nil
 	}
 }

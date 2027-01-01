@@ -43,6 +43,27 @@ closing and restarting agents, settings, cancelling a queued message, HR decisio
 | `hl office` / `kinds` / `history`                                                                                                                | Your team's office in the town: each piece and the square it stands on, what hangs where, and its changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `hl office place` / `move` / `remove` / `hang` / `unhang` / `undo`                                                                               | Arrange the office. `hl office hang <https://... \| /page \| file path>` hangs a site, an app page or a local file on a stand placed for it, near `--at <column>,<row>` or the door; with a piece and a kind it goes on that piece. The workspace's `office_arrange` and `office_hang` rules say who may; an agent that may not hang asks the owner with a card. `--say "<why>"` keeps why, `--dry-run` only checks.                                                                                                                                          |
 
+### What a proposal goes through
+
+```mermaid
+stateDiagram-v2
+  [*] --> Open: an agent proposes
+  Open --> Rejected
+  Open --> Withdrawn
+  Open --> Approved: Allow or Run
+  Approved --> WaitingTurn: an agent it touches is in a turn
+  Approved --> Applying: at once, also after a restart
+  WaitingTurn --> Applying: turns ended, or apply now
+  WaitingTurn --> Withdrawn
+  Applying --> Applied
+  Applying --> Open: refused, with why
+  Applying --> Interrupted: the daemon stopped in the middle
+  Interrupted --> Applied: found done
+  Interrupted --> Open: not done, or not known, said as it is
+```
+
+Applying is stored before the first effect, so an approval a restart finds still Approved is applied by the daemon itself, and one it finds Applying is found out: a roster change, schedule, rule and sandbox entry by the mark their transaction commits, settings by the answer each key kept, a call by its kept answer (none says it may have been applied already), a secret by what is kept, a rule review by its applied flag, a command by its start record. What was not done, or cannot be known, opens again with that said, and is applied only by the owner's next Allow.
+
 ## Install and the daemon's own
 
 |                                                                                                          |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |

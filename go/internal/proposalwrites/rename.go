@@ -59,6 +59,9 @@ func (e *Env) renameMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		if err := e.recordDecision(prop.id(), "approved", prop.subject(), nil, nil, ""); err != nil {
 			return nil, err
 		}
+		if err := prop.move(eventAllow); err != nil {
+			return nil, err
+		}
 		got, done := e.await(prop.id())
 		defer done()
 		if err := e.hold(prop, []string{agent}); err != nil {

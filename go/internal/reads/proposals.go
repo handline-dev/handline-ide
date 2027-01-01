@@ -38,9 +38,9 @@ var proposalKinds = map[string]bool{"add": true, "retire": true, "rename": true,
 	rulesfold.ReviewKind: true}
 
 // proposalState is the wire word for a proposal file's state: "proposed" waits for the founder, and so does "approved", an approval whose
-// apply never finished; "applying" waits for running turns to end, "applied" is done. "enacting" and "failed" are a human's own change,
+// apply never began or is being applied (the daemon goes on with it); "applying" waits for running turns to end, "applied" is done. "enacting" and "failed" are a human's own change,
 // and are not served.
-var proposalState = map[string]string{"proposed": "open", "approved": "open", "applying": "applying", "applied": "approved",
+var proposalState = map[string]string{"proposed": "open", "approved": "open", "in_progress": "open", "interrupted": "open", "applying": "applying", "applied": "approved",
 	"rejected": "rejected", "withdrawn": "withdrawn"}
 
 func sha256Hex(s string) string {

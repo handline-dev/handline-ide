@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
 
 	"github.com/handline/handline/go/kit/jsontext"
@@ -33,7 +32,7 @@ func (e *Env) askCall(c *rpc.Conn, method, label, why string, params map[string]
 	callMu.Lock() // the scan for the same call and the write of a new one are one step
 	defer callMu.Unlock()
 	for _, p := range e.listing() {
-		if p.kind() == "call" && slices.Contains([]string{"proposed", "approved", applying}, p.str("state")) && p.str("set.method") == method && p.str("set.params") == text {
+		if p.kind() == "call" && p.state().pending() && p.str("set.method") == method && p.str("set.params") == text {
 			return e.askedReply(c, p, label)
 		}
 	}

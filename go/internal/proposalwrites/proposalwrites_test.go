@@ -256,7 +256,7 @@ func (r *rig) behind(method, params string, ready func() bool) (answer func() ma
 
 func (r *rig) anyHeld() bool {
 	for _, p := range r.e.listing() {
-		if p.str("state") == applying {
+		if p.state() == stateWaitingTurn {
 			return true
 		}
 	}
@@ -1519,9 +1519,8 @@ func TestApprovingARenameThatIsAlreadyInEffectSettlesItAsApplied(t *testing.T) {
 	if err := r.e.save(again); err != nil {
 		t.Fatal(err)
 	}
-	m := r.decide(id, "approve", again.subject(), "h9")
-	if m["result"] == nil || r.state("aaaa0011") != "applied" {
-		t.Fatalf("second approve settles it: %v %s", m, r.state("aaaa0011"))
+	if err := r.e.goOn(again); err != nil || r.state("aaaa0011") != "applied" { // the daemon goes on with an approval it left
+		t.Fatalf("going on settles it: %v %s", err, r.state("aaaa0011"))
 	}
 	if v := r.e.ProposalView("aaaa0011"); v["error"] != nil {
 		t.Fatalf("no error left: %v", v)

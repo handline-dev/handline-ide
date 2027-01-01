@@ -325,6 +325,9 @@ func (e *Env) run(prop *Prop) (bool, string, error) {
 	if err != nil {
 		return fail(err)
 	}
+	if err := markApplied(tx, prop); err != nil {
+		return fail(err)
+	}
 	if err := tx.Commit(); err != nil {
 		snap.removeFolders(added) // after the lock is gone: an add in between could lose its folder, a rare case kept
 

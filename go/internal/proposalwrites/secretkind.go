@@ -210,8 +210,8 @@ func (e *Env) secretSaveMethod(c *rpc.Conn, params map[string]any) (any, error) 
 	if why != "" {
 		return nil, e.settledEnd(prop, prop.str("state"), "approved")
 	}
-	if st := now.str("state"); st != "proposed" && st != "approved" {
-		return nil, e.settledEnd(now, st, "approved")
+	if st := now.state(); st != stateOpen {
+		return nil, e.settledEnd(now, string(st), "approved")
 	}
 	if now.subject() != subject {
 		return nil, e.refusal("proposal_changed", fmt.Sprintf("proposal %s changed after you read it: read it again", prop.id()), prop)

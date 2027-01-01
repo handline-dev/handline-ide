@@ -10,11 +10,10 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 )
 
-// A change that renames or retires an agent with a session running is not refused: the proposal is held (state applying, with the agents
+// A change that renames or retires an agent with a session running is not refused: the proposal is held (WaitingTurn, with the agents
 // in waiting_on), and SweepHeld, run each tick, closes each of those sessions once it is at its prompt, applies the change when none is
-// left running, and starts again under its new name each agent the change renamed.
-
-const applying = "applying"
+// left running, and starts again under its new name each agent the change renamed. The sweep also goes on with an approval a stopped
+// daemon left (Approved) and finds out what a stop in the middle of an apply did (Applying, Interrupted).
 
 // HeldPorts are the session calls SweepHeld makes.
 type HeldPorts struct {
@@ -47,7 +46,9 @@ func (e *Env) heldBy(prop *Prop) []string {
 }
 
 func (e *Env) hold(prop *Prop, busy []string) error {
-	prop.set("state", applying)
+	if err := prop.move(eventHold); err != nil {
+		return err
+	}
 	prop.set("waiting_on", strings.Join(busy, ","))
 	prop.set("waiting_since", time.Now().Unix())
 	return e.save(prop)
@@ -58,9 +59,11 @@ func (e *Env) SweepHeld(p HeldPorts) error {
 	for _, prop := range e.listing() {
 		var err error
 		switch {
-		case prop.str("state") == applying:
+		case prop.state() == stateWaitingTurn:
 			err = e.carry(prop, p)
-		case prop.str("state") == "applied" && prop.str("start_agent") != "":
+		case prop.state() == stateApproved, prop.state() == stateApplying, prop.state() == stateInterrupted:
+			err = e.goOn(prop)
+		case prop.state() == stateApplied && prop.str("start_agent") != "":
 			err = e.retryStart(prop, p)
 		default:
 			continue
@@ -86,9 +89,11 @@ func watchedBy(prop *Prop) []string {
 func (e *Env) carry(prop *Prop, p HeldPorts) error {
 	heldMu.Lock()
 	defer heldMu.Unlock()
-	if cur, err := e.load(prop.id()); err != nil || cur == nil || cur.str("state") != applying {
+	cur, err := e.load(prop.id())
+	if err != nil || cur == nil || cur.state() != stateWaitingTurn {
 		return err // given up since it was listed
 	}
+	prop = cur
 	waiting := strings.Split(prop.str("waiting_on"), ",")
 	running, interrupted := false, false
 	for _, a := range watchedBy(prop) {
@@ -124,6 +129,9 @@ func (e *Env) carry(prop *Prop, p HeldPorts) error {
 		return nil // the next tick looks again
 	}
 	const tellProposer = true
+	if err := e.begin(prop); err != nil {
+		return err
+	}
 	if why := e.unapproved(prop); why != "" {
 		const applied = false
 		_, _, err := e.record(prop, applied, why, "", tellProposer)
@@ -131,7 +139,11 @@ func (e *Env) carry(prop *Prop, p HeldPorts) error {
 	}
 	ok, said, err := e.runApproved(prop)
 	if err != nil {
-		return err
+		const tellProposer = true
+		if ok, _, cerr := e.cut(prop, err, tellProposer); !ok {
+			return cerr
+		}
+		return nil
 	}
 	var unstarted []string
 	if ok {

@@ -178,6 +178,11 @@ func (e *Env) started(p *Prop) (bool, error) {
 // startRun is the apply of an approved run proposal: its window is opened in its cwd. A start that fails leaves it approved with the error,
 // and approving it again tries again.
 func (e *Env) startRun(prop *Prop) (bool, string, error) {
+	if ran, err := e.started(prop); err != nil {
+		return false, "", err
+	} else if ran { // a command runs once, whatever carries the apply on
+		return true, "its command was started already; you are told how it ends", nil
+	}
 	if e.Runs == nil {
 		return false, "this daemon cannot run commands (no terminal host)", nil
 	}

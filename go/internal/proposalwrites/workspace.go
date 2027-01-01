@@ -177,7 +177,7 @@ func (e *Env) workspaceSetEffect(c *rpc.Conn, w workspaceAt, name, add, remove s
 // running session goes on: hl names its agent by the session its process descends from, not by the name it started under.
 func (e *Env) refuseRename(w workspaceAt) error {
 	for _, p := range e.listing() {
-		if st := p.str("state"); st != "proposed" && st != "approved" && st != applying {
+		if !p.state().pending() {
 			continue
 		}
 		for _, kv := range p.pairs {
@@ -284,6 +284,9 @@ func (e *Env) workspaceDelete(c *rpc.Conn, params map[string]any) (any, error) {
 		// Held as the founder's approved change, as agent.retire holds one: SweepHeld closes each session at its prompt and deletes the
 		// workspace once none runs.
 		if err := e.recordDecision(prop.id(), "approved", prop.subject(), answerAll(w.agents, choice), nil, ""); err != nil {
+			return nil, err
+		}
+		if err := prop.move(eventAllow); err != nil {
 			return nil, err
 		}
 		got, done := e.await(prop.id())

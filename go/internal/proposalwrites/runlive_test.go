@@ -101,6 +101,11 @@ func TestARunProposalRunsInARealWindowAndItsAgentIsToldHowItEnded(t *testing.T) 
 	if err := r.e.recordDecision(edited, "approved", p.subject(), nil, nil, ""); err != nil {
 		t.Fatal(err)
 	}
+	p, _ = r.e.load(edited) // the refusal opened it again: approved once more, as the approval now on record says
+	p.set("state", "approved")
+	if err := r.e.save(p); err != nil {
+		t.Fatal(err)
+	}
 	b, _ := os.ReadFile(path)
 	os.WriteFile(path, []byte(strings.Replace(string(b), `\"true\"`, `\"rm -r keep\"`, 1)), 0o644)
 	if ok, said, _ := r.e.apply(edited, rpc.Caller{}, "", tellProposer); ok || !strings.Contains(said, "changed after the owner approved it") {

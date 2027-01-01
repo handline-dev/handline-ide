@@ -447,6 +447,9 @@ func TestAHeldChangeWhoseCallerLeftSaysSo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := prop.move(eventAllow); err != nil {
+		t.Fatal(err)
+	}
 	if err := r.e.hold(prop, []string{r.who("bob")}); err != nil {
 		t.Fatal(err)
 	}

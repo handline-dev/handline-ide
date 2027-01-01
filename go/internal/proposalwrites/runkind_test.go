@@ -178,8 +178,11 @@ func TestAFailedStartIsRetriedAndARunCommandIsNever(t *testing.T) {
 	if err := r.e.save(p); err != nil {
 		t.Fatal(err)
 	}
-	if m := r.decide(n, "approve", subject, "d3"); !strings.Contains(fmt.Sprint(m["error"]), "runs once") || len(f.started) != 1 {
-		t.Fatalf("a started command ran again: %v %q", m, f.started)
+	if err := r.e.goOn(p); err != nil || len(f.started) != 1 || r.state(pid) != "applied" { // the daemon goes on with it: the guard says it ran
+		t.Fatalf("a started command ran again: %v %q %s", err, f.started, r.state(pid))
+	}
+	if m := r.decide(n, "approve", subject, "d3"); !strings.Contains(fmt.Sprint(m["error"]), "Already approved") || len(f.started) != 1 {
+		t.Fatalf("a second Allow ran it again: %v %q", m, f.started)
 	}
 }
 
@@ -195,6 +198,9 @@ func TestACommandEditedAfterTheApproveDoesNotRun(t *testing.T) {
 	p, _ := r.e.load(pid)
 	p.set("state", "approved")
 	if err := r.e.save(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.e.recordDecision(pid, "approved", p.subject(), nil, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(r.home, "proposals", pid+".yaml")

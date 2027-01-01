@@ -154,6 +154,24 @@ func MetaNames(q Q, prefix string) ([]string, error) {
 	return out, rows.Err()
 }
 
+// KeptAnswerIDs is the request ids of the write answers kept under base: base itself and each base-<more>.
+func KeptAnswerIDs(q Q, base string) ([]string, error) {
+	rows, err := q.Query("SELECT request_id FROM write_effects WHERE request_id = ? OR request_id >= ? AND request_id < ?", base, base+"-", base+".")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 // ClearExpiredMeta removes rows under prefix whose values are Unix expiry times at or before now.
 func ClearExpiredMeta(q Q, prefix string, now int64) error {
 	_, err := q.Exec("DELETE FROM meta WHERE name >= ? AND name < ? AND CAST(value AS INTEGER) <= ?", prefix, prefix+"\U0010FFFF", now)

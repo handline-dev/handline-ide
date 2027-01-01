@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
@@ -65,10 +66,10 @@ func (r RunTurns) End(tx *sql.Tx, tid int64, pid, by, outcome, note, told string
 }
 
 // proposalState is the state line of a proposal file.
-var proposalState = regexp.MustCompile(`(?m)^state:\s*"?([a-z]+)`)
+var proposalState = regexp.MustCompile(`(?m)^state:\s*"?([a-z_]+)`)
 
-// runWaits is whether turn u is a run proposal's turn whose proposal still waits for its answer (its file under home's proposals reads
-// proposed, approved or applying). One whose proposal was settled, or cannot be read, is a plain person's turn, which comes off as any does.
+// runWaits is whether turn u is a run proposal's turn whose proposal still waits for its answer (its file under home's proposals
+// reads proposed, approved, applying, in_progress or interrupted). One whose proposal was settled, or cannot be read, is a plain person's turn, which comes off as any does.
 func runWaits(home string, u db.Turn) bool {
 	if u.OnPass != db.TurnOnPassRun || u.Evidence == "" || filepath.Base(u.Evidence) != u.Evidence {
 		return false
@@ -78,7 +79,7 @@ func runWaits(home string, u db.Turn) bool {
 		return false
 	}
 	m := proposalState.FindSubmatch(b)
-	return m != nil && (string(m[1]) == "proposed" || string(m[1]) == "approved" || string(m[1]) == "applying")
+	return m != nil && slices.Contains([]string{"proposed", "approved", "applying", "in_progress", "interrupted"}, string(m[1]))
 }
 
 // topRunWaits is whether turns' top is a run proposal's turn that still waits (runWaits).

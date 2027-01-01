@@ -63,6 +63,9 @@ func (e *Env) retireMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if err := prop.move(eventAllow); err != nil {
+			return nil, err
+		}
 		got, done := e.await(prop.id())
 		defer done()
 		if err := e.hold(prop, []string{agent}); err != nil {

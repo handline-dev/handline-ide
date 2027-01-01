@@ -65,6 +65,9 @@ func (e *Env) applySandbox(prop *Prop) (bool, string, error) {
 	if err := db.SetMeta(tx, db.SettingsByMeta(asker), by); err != nil { // the restart that applies it names the proposer
 		return false, "", err
 	}
+	if err := markApplied(tx, prop); err != nil {
+		return false, "", err
+	}
 	if err := tx.Commit(); err != nil {
 		return false, "", err
 	}

@@ -392,7 +392,7 @@ func newProp(kind, agent, actor, why string) (*Prop, error) {
 	p := &Prop{}
 	for _, kv := range []yamlcompat.Pair{
 		{Key: "id", Val: hex.EncodeToString(idb)}, {Key: "kind", Val: kind}, {Key: "agent", Val: agent},
-		{Key: "requested_by", Val: actor}, {Key: "why", Val: why}, {Key: "created", Val: time.Now().Unix()}, {Key: "state", Val: "proposed"},
+		{Key: "requested_by", Val: actor}, {Key: "why", Val: why}, {Key: "created", Val: time.Now().Unix()}, {Key: "state", Val: string(stateOpen)},
 	} {
 		p.set(kv.Key, kv.Val)
 	}

@@ -88,7 +88,7 @@ func endsOf(agents []string) (n uint64) {
 // It answers the agents the change waits on.
 func (e *Env) carryNow(pid string) []string {
 	prop, err := e.load(pid)
-	if err != nil || prop == nil || prop.str("state") != applying {
+	if err != nil || prop == nil || prop.state() != stateWaitingTurn {
 		return nil
 	}
 	watched := watchedBy(prop)
@@ -146,13 +146,9 @@ func (e *Env) waitHeld(pid string, got <-chan outcome, hungUp <-chan struct{}, l
 	if ok, _ := arrived(); ok { // it ended just before the lock was taken
 		return o, true
 	}
-	if prop, err := e.load(pid); err == nil && prop != nil && prop.str("state") == applying {
+	if prop, err := e.load(pid); err == nil && prop != nil && prop.state() == stateWaitingTurn {
 		waiting := strings.ReplaceAll(prop.str("waiting_on"), ",", ", ")
-		prop.pop("waiting_on")
-		prop.pop("waiting_since")
-		prop.pop("apply_now")
-		prop.pop("apply_now_esc")
-		prop.set("state", "withdrawn")
+		_ = prop.move(eventWithdraw) // allowed from WaitingTurn, which was just read
 		if err := e.save(prop); err != nil {
 			e.logf("  proposal: %s: not withdrawn after the wait: %v", pid, err)
 		}

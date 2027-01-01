@@ -119,7 +119,15 @@ const decisionsNS = "proposal-decisions"
 // recordDecision keeps the founder's answer where no agent can write it; `call` is "approved" or "rejected" and subject what it was decided
 // on. worktrees is their answer, save or force, for each retire step's agent whose worktree holds work (answered reads it).
 func (e *Env) recordDecision(pid, call, subject string, worktrees map[string]string, hangPlace map[string]any, grant string) error {
+	return e.recordDecisionBy(pid, call, subject, "", worktrees, hangPlace, grant)
+}
+
+// recordDecisionBy also keeps who decided, which a sweep that goes on with the approval applies as.
+func (e *Env) recordDecisionBy(pid, call, subject, by string, worktrees map[string]string, hangPlace map[string]any, grant string) error {
 	m := map[string]any{"task": 0, "call": call, "subject": subject, "at": time.Now().Unix()}
+	if by != "" {
+		m["by"] = by
+	}
 	if len(worktrees) > 0 {
 		said := map[string]any{}
 		for agent, answer := range worktrees {
@@ -286,9 +294,9 @@ func (e *Env) applyNowMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	} else if again != nil {
 		prop = again
 	}
-	if st := prop.str("state"); st != applying {
+	if st := prop.state(); st != stateWaitingTurn {
 		finish("ROLLBACK")
-		return nil, e.settledEnd(prop, st, "applied")
+		return nil, e.settledEnd(prop, string(st), "applied")
 	}
 	if prop.str("apply_now") == "" {
 		prop.set("apply_now", time.Now().Unix())
@@ -350,16 +358,11 @@ func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	} else if again != nil {
 		prop = again
 	}
-	st := prop.str("state")
-	if st != "proposed" && st != "approved" && st != applying {
+	st := prop.state()
+	if err := prop.move(eventWithdraw); err != nil {
 		finish("ROLLBACK")
-		return nil, e.settledEnd(prop, st, "withdrawn")
+		return nil, e.settledEnd(prop, string(st), "withdrawn")
 	}
-	for _, k := range []string{"waiting_on", "waiting_since", "apply_now", "apply_now_esc"} {
-		prop.pop(k)
-	}
-	prop.set("state", "withdrawn")
-	prop.set("decided", time.Now().Unix())
 	if err := e.save(prop); err != nil {
 		finish("ROLLBACK")
 		return nil, err
@@ -371,7 +374,7 @@ func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		told = fmt.Sprintf("T%d is your turn again: you withdrew your run proposal %s", runTask(prop), prop.id())
 	}
 	e.endRunTurn(prop, by, db.TurnPass, "withdrew run proposal "+prop.id(), told)
-	if st == applying {
+	if st == stateWaitingTurn {
 		const applied = false
 		e.settled(prop.id(), applied, fmt.Sprintf("proposal %s was withdrawn, so nothing was changed", prop.id()))
 	}
@@ -432,9 +435,9 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 	} else if again != nil {
 		prop = again
 	}
-	if st := prop.str("state"); st != "proposed" && st != "approved" {
+	if st := prop.state(); st != stateOpen {
 		finish("ROLLBACK")
-		return false, fmt.Sprintf("proposal %s is already %s", pid, st), nil
+		return false, fmt.Sprintf("proposal %s is already %s", pid, st.word()), nil
 	}
 	if why := recipientOnly(prop, who); why != "" {
 		finish("ROLLBACK")
@@ -451,7 +454,7 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		}
 		return false, fmt.Sprintf("the command of proposal %s was started already: it runs once; propose it again to run it again", pid), nil
 	}
-	if err := e.recordDecision(pid, call, prop.subject(), worktrees, hangPlace, grant); err != nil {
+	if err := e.recordDecisionBy(pid, call, prop.subject(), who.Actor(), worktrees, hangPlace, grant); err != nil {
 		finish("ROLLBACK")
 		return false, err.Error(), nil
 	}
@@ -459,8 +462,14 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		prop.rememberRejectedInstructions(decisionReader{conn})
 		e.keepProposalContext(prop, "rejected")
 	}
-	prop.set("state", call)
-	prop.pop("error")
+	ev := eventAllow
+	if call == "rejected" {
+		ev = eventReject
+	}
+	if err := prop.move(ev); err != nil {
+		finish("ROLLBACK")
+		return false, "", err
+	}
 	verdict := note
 	if verdict == "" {
 		verdict = call
@@ -515,53 +524,20 @@ func (e *Env) applyDecision(pid string, prop *Prop, who rpc.Caller, note string,
 }
 
 // apply carries out a proposal the founder approved. It refuses anything else, and anything whose recorded approval is not for the draft as it is now.
-// A change to an agent with a session running is held until its turn ends (SweepHeld applies it then).
+// A change to an agent with a session running is held until its turn ends (SweepHeld applies it then). Any other is stored as Applying
+// before its first effect, so a daemon that stops in the middle leaves it to be found out (settleInterrupted), not applied again.
 func (e *Env) apply(pid string, founder rpc.Caller, note string, tell bool) (bool, string, error) {
 	prop, why := e.open(pid)
 	if why != "" {
 		return false, why, nil
 	}
-	switch state := prop.str("state"); {
-	case state == "applied":
+	switch st := prop.state(); {
+	case st == stateApplied:
 		return false, fmt.Sprintf("proposal %s was already applied on %s", pid, stamp(prop.get("applied"))), nil
-	case state != "approved":
-		return false, fmt.Sprintf("proposal %s is %s, not approved - the owner decides it in the app's Proposals tab", pid, state), nil
+	case st != stateApproved:
+		return false, fmt.Sprintf("proposal %s is %s, not approved - the owner decides it in the app's Proposals tab", pid, st.word()), nil
 	}
-	if why := e.unapproved(prop); why != "" {
-		return false, why, nil
-	}
-	if prop.kind() == rulesfold.ReviewKind {
-		return e.applyRuleReview(prop, note)
-	}
-	if prop.kind() == "run" { // a command, not a roster change: nothing to hold for a running turn, nothing of the roster to put back
-		ok, said, err := e.startRun(prop)
-		if err != nil {
-			return false, "", err
-		}
-		return e.record(prop, ok, said, note, tell)
-	}
-	if prop.kind() == "secret" { // its values were kept by the owner's answer (proposal.secret_save)
-		ok, said, err := e.secretsSaved(prop)
-		if err != nil {
-			return false, "", err
-		}
-		return e.record(prop, ok, said, note, tell)
-	}
-	if prop.kind() == "call" { // the call an agent asked for, made as the owner
-		ok, said, err := e.applyCall(prop, founder)
-		if err != nil {
-			return false, "", err
-		}
-		return e.record(prop, ok, said, note, tell)
-	}
-	if prop.kind() == "settings" { // each pair through setting.set, which keeps its own writes
-		ok, said, err := e.applySettings(prop, founder)
-		if err != nil {
-			return false, "", err
-		}
-		return e.record(prop, ok, said, note, tell)
-	}
-	if busy := e.heldBy(prop); len(busy) > 0 {
+	if busy := e.heldBy(prop); len(busy) > 0 && e.unapproved(prop) == "" {
 		if err := e.hold(prop, busy); err != nil {
 			return false, "", err
 		}
@@ -571,11 +547,50 @@ func (e *Env) apply(pid string, founder rpc.Caller, note string, tell bool) (boo
 		}
 		return true, said, nil
 	}
-	ok, said, err := e.runApproved(prop)
-	if err != nil {
+	if err := e.begin(prop); err != nil {
 		return false, "", err
 	}
+	return e.applyBegun(prop, founder, note, tell)
+}
+
+// begin stores the proposal as Applying: called before the first effect of its change.
+func (e *Env) begin(prop *Prop) error {
+	if err := prop.move(eventBegin); err != nil {
+		return err
+	}
+	return e.save(prop)
+}
+
+// applyBegun carries out a proposal that is Applying and records how it went. An error ends the apply without an answer: the proposal is
+// then Interrupted and found out as after a restart, and the error goes on.
+func (e *Env) applyBegun(prop *Prop, founder rpc.Caller, note string, tell bool) (bool, string, error) {
+	if why := e.unapproved(prop); why != "" {
+		const applied = false
+		return e.record(prop, applied, why, note, tell)
+	}
+	tell = tell && prop.kind() != rulesfold.ReviewKind // a preference review tells no agent
+	ok, said, err := e.doKind(prop, founder)
+	if err != nil {
+		return e.cut(prop, err, tell)
+	}
 	return e.record(prop, ok, said, note, tell)
+}
+
+// doKind makes the change of prop by its kind.
+func (e *Env) doKind(prop *Prop, founder rpc.Caller) (bool, string, error) {
+	switch prop.kind() {
+	case rulesfold.ReviewKind:
+		return e.applyRuleReview(prop)
+	case "run": // a command, not a roster change: nothing to hold for a running turn, nothing of the roster to put back
+		return e.startRun(prop)
+	case "secret": // its values were kept by the owner's answer (proposal.secret_save)
+		return e.secretsSaved(prop)
+	case "call": // the call an agent asked for, made as the owner
+		return e.applyCall(prop, founder)
+	case "settings": // each pair through setting.set, which keeps its own writes
+		return e.applySettings(prop, founder)
+	}
+	return e.runApproved(prop)
 }
 
 // unapproved is why prop may not be applied: no approval from the founder on record, or one for another draft. "" when it may.
@@ -593,24 +608,24 @@ func (e *Env) unapproved(prop *Prop) string {
 
 // record keeps how an apply went and tells the proposer: applied, or, refused, open again for the founder with the refusal as its error,
 // so they can answer it differently or reject it. A call waiting on it hears first: one that reads the proposal once it left applying then
-// finds its outcome there.
+// finds its outcome there. The proposal is Applying, or Interrupted when it is found out.
 func (e *Env) record(prop *Prop, ok bool, said, note string, tell bool) (bool, string, error) {
 	pid := prop.id()
 	e.settled(pid, ok, said)
-	prop.pop("waiting_on")
-	prop.pop("waiting_since")
-	prop.pop("apply_now")
-	prop.pop("apply_now_esc")
+	cut := prop.state() == stateInterrupted
 	if !ok {
 		// The approval goes with the refusal: only the founder's next Allow applies it.
 		if err := e.recordDecision(pid, "refused", prop.subject(), nil, nil, ""); err != nil {
 			return false, "", err
 		}
-		prop.set("state", "proposed")
-		prop.set("error", said)
-		for _, k := range []string{"verdict", "decided", "note"} {
-			prop.pop(k)
+		ev := eventRefuse
+		if cut {
+			ev = eventReopen
 		}
+		if err := prop.move(ev); err != nil {
+			return false, "", err
+		}
+		prop.set("error", said)
 		if err := e.save(prop); err != nil {
 			return false, "", err
 		}
@@ -619,10 +634,14 @@ func (e *Env) record(prop *Prop, ok bool, said, note string, tell bool) (bool, s
 		}
 		return false, said, nil
 	}
-	prop.set("state", "applied")
+	ev := eventDone
+	if cut {
+		ev = eventFound
+	}
+	if err := prop.move(ev); err != nil {
+		return false, "", err
+	}
 	e.keepProposalContext(prop, "approved")
-	prop.set("applied", time.Now().Unix())
-	prop.pop("error")
 	if err := e.save(prop); err != nil {
 		return false, "", err
 	}
@@ -671,7 +690,7 @@ func (e *Env) refusal(gate, why string, p *Prop) *rpc.Error {
 // settledEnd is the settled refusal of a call that asked for the end asked (approved, rejected, withdrawn, applied) of a proposal that
 // stands at state: the proposal as it is rides along. A held or applied change is an approval that holds, so it is the end an approve asked.
 func (e *Env) settledEnd(p *Prop, state, asked string) *rpc.Error {
-	end := rpc.Settled{Outcome: state, Same: state == asked || asked == "approved" && (state == applying || state == "applied")}
+	end := rpc.Settled{Outcome: outcomeWord(state), Same: state == asked || asked == "approved" && holdsApproval(state)}
 	if at, err := strconv.ParseInt(p.str("decided"), 10, 64); err == nil {
 		end.At = at
 	}
@@ -712,6 +731,13 @@ func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		shown := state
 		if shown == "" {
 			shown = prop.str("state")
+		}
+		return nil, e.settledEnd(prop, shown, map[string]string{"approve": "approved", "reject": "rejected"}[decision])
+	}
+	if st := prop.state(); st != stateOpen { // allowed already and being carried on: a second Allow applies nothing
+		shown := string(st)
+		if st == stateApproved { // the apps' word for an approval not yet applied
+			shown = string(stateWaitingTurn)
 		}
 		return nil, e.settledEnd(prop, shown, map[string]string{"approve": "approved", "reject": "rejected"}[decision])
 	}
@@ -760,7 +786,7 @@ func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	// counts as held too.
 	if now, err := e.load(prop.id()); err != nil {
 		return nil, err
-	} else if now != nil && (now.str("state") == applying || len(got) > 0) {
+	} else if now != nil && (now.state() == stateWaitingTurn || len(got) > 0) {
 		return e.heldOutcome(c, now, got)
 	}
 	return c.Effect(func(*sql.Tx) (map[string]any, error) {
