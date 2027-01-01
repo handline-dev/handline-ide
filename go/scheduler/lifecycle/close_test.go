@@ -446,6 +446,36 @@ func TestWhatIsOwedAClosedAgentWakesIt(t *testing.T) {
 	}
 }
 
+func TestMovedTaskNoticeStartsOrWakesItsHolder(t *testing.T) {
+	m, _, _ := newManager(t)
+	if _, err := m.Q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'work', 'a', 'p1', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sessionstate.Terminal(m.Q, "a", "t1", "/wt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sessiontest.Close(m.Q, "a", "sess-1"); err != nil {
+		t.Fatal(err)
+	}
+	rid := sayTo(t, m.Q, "a", "T1 (work) moved to this device and is still yours: carry on with it.")
+	if err := db.LinkRequest(m.Q, 1, rid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddEvent(m.Q, "a", "task_resume_notice", db.KV{K: "task_id", V: 1}, db.KV{K: "request_id", V: rid}); err != nil {
+		t.Fatal(err)
+	}
+	row, err := db.GetAgentState(m.Q, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kind, _, err := m.StartOrWakeNeeded("a", row); err != nil || kind != "wake" {
+		t.Fatalf("closed holder: %q %v", kind, err)
+	}
+	if kind, _, err := m.StartOrWakeNeeded("a", nil); err != nil || kind != "start" {
+		t.Fatalf("holder without a terminal: %q %v", kind, err)
+	}
+}
+
 func TestRestartClosedAgentEndsStillDrawnTerminal(t *testing.T) {
 	m, d, tm := newManager(t)
 	d.drawn, d.waitingMsg, d.tookPrompt = true, "Restarted.", true

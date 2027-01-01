@@ -15,6 +15,95 @@ import (
 
 const taskCurrent = true
 
+func TestMovingAWorkingTaskQueuesOneResumeNotice(t *testing.T) {
+	for _, scenario := range []struct {
+		name                                string
+		delivered, blocked, rollback, twice bool
+		want                                int
+	}{
+		{name: "delivered", delivered: true, want: 1},
+		{name: "undelivered"},
+		{name: "blocked", delivered: true, blocked: true},
+		{name: "two moves", delivered: true, twice: true, want: 1},
+		{name: "rollback", delivered: true, rollback: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			home := t.TempDir()
+			q := teamtest.Seed(t, home, "gp", "gp/worker")
+			worker := teamtest.Key(t, home, "gp/worker")
+			if _, err := q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(1, 'work', ?, 'p1', 1, 'old')", worker); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.SetCurrentTask(q, worker, 1, taskCurrent); err != nil {
+				t.Fatal(err)
+			}
+			rid, err := db.AddRequest(q, db.NewRequest{Requester: "p1", Target: worker, Body: "work", Kind: "task"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.LinkRequest(q, 1, rid); err != nil {
+				t.Fatal(err)
+			}
+			if scenario.delivered {
+				if _, err := db.MarkDelivered(q, rid); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario.blocked {
+				if _, err := q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'blocker', ?, 'p1', 1)", worker); err != nil {
+					t.Fatal(err)
+				}
+				if err := db.AddBlock(q, 1, 2); err != nil {
+					t.Fatal(err)
+				}
+			}
+			moves := []DeviceMove{{Task: 1, From: "old", To: "middle", Person: "p1", Holder: worker, At: 2}}
+			if scenario.twice {
+				moves = append(moves, DeviceMove{Task: 1, Claim: 1, From: "middle", To: "new", Person: "p1", Holder: worker, At: 3})
+			}
+			for _, move := range moves {
+				tx, err := q.Begin()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := CommitDeviceMove(tx, &fakeTeller{db: q}, dropForMove, move); err != nil {
+					_ = tx.Rollback()
+					t.Fatal(err)
+				}
+				if scenario.rollback {
+					err = tx.Rollback()
+				} else {
+					err = tx.Commit()
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			requests, err := db.TaskRequests(q, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var notices int
+			for _, request := range requests {
+				if request.Kind.String != "say" {
+					continue
+				}
+				notices++
+				if request.State != "queued" || request.DeliveredAt.Valid || request.Target != worker || !request.SendNow.Valid || request.Body != "T1 (work) moved to this device and is still yours: carry on with it." {
+					t.Fatalf("notice: %+v", request)
+				}
+				var events int
+				if err := q.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'task_resume_notice' AND json_extract(payload, '$.request_id') = ? AND json_extract(payload, '$.task_id') = 1", request.ID).Scan(&events); err != nil || events != 1 {
+					t.Fatalf("notice event %d: %v", events, err)
+				}
+			}
+			if notices != scenario.want {
+				t.Fatalf("notices = %d, want %d", notices, scenario.want)
+			}
+		})
+	}
+}
+
 func TestDeviceMoveFromUnpinnedSessionCarriesTheClaim(t *testing.T) {
 	home := t.TempDir()
 	q := teamtest.Seed(t, home, "gp", "gp/worker")

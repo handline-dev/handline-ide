@@ -117,6 +117,9 @@ func CommitDeviceMove(tx *sql.Tx, tell Teller, dropSession func(*sql.Tx, string,
 		if err := sessionstate.ForgetConversation(tx, holder); err != nil {
 			return out, err
 		}
+		if err := queueMovedTask(tx, in.Task, holder, t.Title); err != nil {
+			return out, err
+		}
 	} else {
 		h := Handover{Task: in.Task, By: in.Person, From: t.Acting, To: holder, Title: t.Title}
 		asked, err := tell.TaskAsk(tx, AskReq{From: in.Person, To: holder, Kind: "task", System: true,
@@ -140,6 +143,35 @@ func CommitDeviceMove(tx *sql.Tx, tell Teller, dropSession func(*sql.Tx, string,
 	}
 	err = addEvent(tx, in.Person, "task_device_moved", kv{"task_id", in.Task}, kv{"from", in.From}, kv{"to", in.To}, kv{"claim", in.Claim + 1}, kv{"at", float64(time.Now().UnixNano()) / 1e9})
 	return out, err
+}
+
+func queueMovedTask(tx *sql.Tx, task int64, holder, title string) error {
+	waits, err := db.TaskWaits(tx, task)
+	if err != nil || waits {
+		return err
+	}
+	requests, err := db.TaskRequests(tx, task)
+	if err != nil {
+		return err
+	}
+	for _, request := range requests {
+		if request.Target == holder && request.State == "queued" && !request.DeliveredAt.Valid {
+			return nil
+		}
+	}
+	body := fmt.Sprintf("T%d (%s) moved to this device and is still yours: carry on with it.", task, title)
+	rid, err := db.AddRequest(tx, db.NewRequest{Requester: db.NoticeRequester, Target: holder, Body: body, Kind: "say"})
+	if err != nil {
+		return err
+	}
+	if _, err := db.MarkSendNow(tx, rid); err != nil {
+		return err
+	}
+	if err := db.LinkRequest(tx, task, rid); err != nil {
+		return err
+	}
+	_, err = db.AddEvent(tx, holder, "task_resume_notice", db.KV{K: "task_id", V: task}, db.KV{K: "request_id", V: rid})
+	return err
 }
 
 func moveCopyNote(in DeviceMove, sha string, copiedAt int64) string {
