@@ -42,6 +42,7 @@ import (
 	"github.com/handline/handline/go/internal/groups"
 	"github.com/handline/handline/go/internal/holepunch"
 	"github.com/handline/handline/go/internal/hooks"
+	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/internal/inputhold"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/office"
@@ -235,21 +236,22 @@ type Daemon struct {
 	acctMu        sync.Mutex        // one account.changed is made and published at a time, so the topic gets a login's moves in order
 	acctSeq       map[string]uint64 // the number of the last move published for each account
 	prompts       *prompts.Env
-	usageSeen     map[string]string  // the usage loop's own: each account's row as last told the accounts topic (usageKey); nil before the first look
-	tchan         *termchan.Env      // the terminal channel and the input hold
-	screens       *screenpipe.Hub    // the agents' screen sources, watched and held
-	helper        computeruse.Client // the helper that reads and captures another app's window, started on first use
-	pages         pageFollows        // the agents' own browsers followed for the page each is on
-	webtabs       *webtab.Tabs       // the desktop app's web tabs an agent can drive
-	presence      *presence.Tracker  // who is here now, by their open connections
-	placer        *placement.Placer  // the machine each session opens on
-	load          *procload.Tracker  // every process and whose it is; nil when the daemon does not watch
-	leases        *leases.Manager    // the port leases and the shared runs' turns
-	runs          *runs.Book         // the shared runs, as the leases and the hook read them
-	holds         *inputhold.Store   // who holds each terminal's input
-	single        *lock.Hold         // the daemon singleton, held while this daemon runs
-	serving       *store.Serving     // the board's serve lock, so no other process migrates it under this daemon
-	stop          chan struct{}      // closed by Close: the spool loop ends
+	usageSeen     map[string]string     // the usage loop's own: each account's row as last told the accounts topic (usageKey); nil before the first look
+	tchan         *termchan.Env         // the terminal channel and the input hold
+	screens       *screenpipe.Hub       // the agents' screen sources, watched and held
+	helper        computeruse.Client    // the helper that reads and captures another app's window, started on first use
+	pages         pageFollows           // the agents' own browsers followed for the page each is on
+	webtabs       *webtab.Tabs          // the desktop app's web tabs an agent can drive
+	presence      *presence.Tracker     // who is here now, by their open connections
+	placer        *placement.Placer     // the machine each session opens on
+	load          *procload.Tracker     // every process and whose it is; nil when the daemon does not watch
+	cleaner       *housekeeping.Orphans // of what agents left running here; nil when the daemon does not watch the processes
+	leases        *leases.Manager       // the port leases and the shared runs' turns
+	runs          *runs.Book            // the shared runs, as the leases and the hook read them
+	holds         *inputhold.Store      // who holds each terminal's input
+	single        *lock.Hold            // the daemon singleton, held while this daemon runs
+	serving       *store.Serving        // the board's serve lock, so no other process migrates it under this daemon
+	stop          chan struct{}         // closed by Close: the spool loop ends
 	started       time.Time
 	ln            net.Listener
 	local         *rpc.Server
@@ -800,6 +802,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	s.Register("node.took_over", rpc.Method{Handler: d.tookOver})
 	s.Register("node.handover_failed", rpc.Method{Handler: d.handoverRefused})
 	s.Register("node.sessions.stop", rpc.Method{Handler: d.stopSessions})
+	d.registerRunning(s)
 	s.Register("device.share_asks", rpc.Method{Handler: d.shareAsks, Read: true})
 	s.Register("device.share_decide", rpc.Method{Handler: d.decideShare})
 	s.Register("node.unshared_preview", rpc.Method{Handler: d.unsharedPreview, Read: true})

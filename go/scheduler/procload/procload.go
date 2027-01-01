@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -25,12 +26,15 @@ import (
 
 const (
 	agentEnv = "HANDLINE_AGENT"
+	keyEnv   = "HANDLINE_AGENT_KEY" // the key of the agent a launch is for, which a rename does not change
 	homeEnv  = "HANDLINE_HOME"
 	// ownerAgentEnv and ownerHomeEnv name the agent whose tool started a process of a scratch Handline (a test app, a scratch daemon)
 	// and the home that agent is of: the scratch process has a home of its own and no agent of its own, so these are what ties it to the
 	// agent that started it once nothing above it is that agent's.
 	ownerAgentEnv = "HANDLINE_OWNER_AGENT"
 	ownerHomeEnv  = "HANDLINE_OWNER_HOME"
+	jobEnv        = "HANDLINE_JOB" // hl detach sets it for the job it starts, and so for all the job runs
+	askedEnv      = "HANDLINE_ASKED"
 	// Every is how often the processes are sampled.
 	Every = 5 * time.Second
 	// Keep is how long the samples, and a process's last row once it ends, stay in memory.
@@ -65,20 +69,46 @@ type Proc struct {
 	// Mine is whether the process is proven this home's: under one of its panes, its HANDLINE_HOME is the home, or it descends from a
 	// session the home recorded. A HANDLINE_AGENT alone is not proof: another daemon on this machine may have an agent of that name.
 	Mine bool
+	// Hidden is that its environment cannot be read (a system program such as /bin/sh, or another user's), so it says nothing of whose
+	// it is; Job that it is, or was started by, an hl detach job (HANDLINE_JOB).
+	Hidden, Job bool
+	// Asked is why the person asked for it, "" for a process not marked so (hl detach --asked).
+	Asked string
+}
+
+// Executable is the path of the program the process runs, its command line's first word where that could not be read.
+func (p Proc) Executable() string {
+	if p.exe != "" {
+		return p.exe
+	}
+	first, _, _ := strings.Cut(p.Cmd, " ")
+	return first
+}
+
+// Processes is every process of the latest sample; ok false before the first, and once the latest is too old to act on.
+func (t *Tracker) Processes() ([]Proc, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	fresh := t.samples > 0 && time.Since(t.sampled) < time.Minute
+	return append([]Proc(nil), t.cur...), fresh
 }
 
 // ProcEnv is what a process's environment says of whose it is.
 type ProcEnv struct {
 	Agent string // HANDLINE_AGENT
+	Key   string // HANDLINE_AGENT_KEY
 	Home  string // HANDLINE_HOME
 	// OwnerAgent and OwnerHome are HANDLINE_OWNER_AGENT and HANDLINE_OWNER_HOME.
 	OwnerAgent, OwnerHome string
+	Job                   bool   // HANDLINE_JOB is set
+	Asked                 string // HANDLINE_ASKED: why the person asked for it (hl detach --asked)
 }
 
 // owner is whose a process is and whether that is proven (Proc.Mine).
 type owner struct {
 	agent, via string
-	mine       bool
+	mine, job  bool
+	asked      string
 }
 
 // Use is a sum over processes.
@@ -176,6 +206,7 @@ type Tracker struct {
 	ring      []sample
 	machine   sysres.Machine
 	at        int64
+	sampled   time.Time // when the latest sample was taken, by this machine's clock
 	acc       map[string]*minuteAcc
 	cost      time.Duration // the last sample's own time
 	costSum   time.Duration
@@ -196,13 +227,18 @@ func (t *Tracker) agentOf(pid int) (owner, bool) {
 		// A scratch Handline's process names the agent that started it and that agent's home: this home's agent is then its owner.
 		if env.OwnerAgent != "" && env.OwnerHome != "" && t.Home != "" && sameDir(env.OwnerHome, t.Home) {
 			o := t.ownerNamed(pid, env.OwnerAgent)
-			o.mine = true
+			o.mine, o.job, o.asked = true, env.Job, env.Asked
 			return o, ok
 		}
-		return owner{}, ok
+		return owner{job: env.Job, asked: env.Asked}, ok
 	}
-	o := t.ownerNamed(pid, env.Agent)
-	o.mine = o.mine || env.Home != "" && t.Home != ""
+	var o owner
+	if env.Home != "" && t.Home != "" && actor.KindOf(env.Key) == actor.Agent {
+		o = owner{agent: env.Key, via: ViaEnv}
+	} else {
+		o = t.ownerNamed(pid, env.Agent)
+	}
+	o.mine, o.job, o.asked = o.mine || env.Home != "" && t.Home != "", env.Job, env.Asked
 	return o, ok
 }
 
@@ -236,6 +272,13 @@ func (t *Tracker) sessionOf(pid int) string {
 // descends is whether pid descends from a session recorded for agent: one record read, where sessionOf reads them all.
 func (t *Tracker) descends(agent string, pid int) bool {
 	return t.Home != "" && sessiontoken.New(t.Home).Verify(agent, pid)
+}
+
+// Listeners is the listening sockets of the last read; ok false before one was read.
+func (t *Tracker) Listeners() ([]Listener, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]Listener(nil), t.listeners...), t.listeners != nil
 }
 
 // Sample measures every process once; now is epoch seconds.
@@ -299,7 +342,7 @@ func (t *Tracker) sample(ctx context.Context, now int64) error {
 			delete(t.ended, k)
 		}
 	}
-	t.cur, t.machine, t.at = procs, m, now
+	t.cur, t.machine, t.at, t.sampled = procs, m, now, time.Now()
 	t.listeners = sockets
 	t.servers = servers
 	if woken != nil {
@@ -340,6 +383,7 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 		paneAgent[pid] = agent
 	}
 	known := map[int]owner{}
+	hidden, jobs, asked := map[int]bool{}, map[int]bool{}, map[int]string{}
 	// The environment decides first; it is read once per process, since a process's environment does not change.
 	for i := range rows {
 		r := &rows[i]
@@ -350,7 +394,9 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 			if o, read = t.agentOf(r.PID); read {
 				t.owners[k] = o
 			}
+			hidden[r.PID] = !read
 		}
+		jobs[r.PID], asked[r.PID] = o.job, o.asked
 		if o.agent != "" {
 			known[r.PID] = o
 		} else if s := t.sticky[k]; s.agent != "" {
@@ -358,7 +404,7 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 		} else if t.SimulatorOf != nil && !t.simAsked[k] && simulator(r.Exe, r.Cmd) {
 			t.simAsked[k] = true
 			if a := t.SimulatorOf(r.Start); a != "" {
-				known[r.PID] = owner{a, ViaTree, true}
+				known[r.PID] = owner{agent: a, via: ViaTree, mine: true}
 			}
 		}
 	}
@@ -369,10 +415,10 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 		}
 		o := owner{}
 		if a, ok := paneAgent[pid]; ok {
-			o = owner{a, ViaTree, true}
+			o = owner{agent: a, via: ViaTree, mine: true}
 		} else if r := byPID[pid]; r != nil && depth < 64 && r.PPID > 1 && r.PPID != pid {
 			if up := resolve(r.PPID, depth+1); up.agent != "" {
-				o = owner{up.agent, ViaTree, up.mine}
+				o = owner{agent: up.agent, via: ViaTree, mine: up.mine}
 			}
 		}
 		known[pid] = o
@@ -386,9 +432,9 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 		live[k] = true
 		o := resolve(r.PID, 0)
 		if o.agent != "" {
-			t.sticky[k] = owner{o.agent, ViaTree, o.mine}
+			t.sticky[k] = owner{agent: o.agent, via: ViaTree, mine: o.mine}
 		}
-		out = append(out, Proc{PID: r.PID, PPID: r.PPID, Agent: o.agent, Via: o.via, Mine: o.mine, Cmd: r.Cmd, exe: r.Exe,
+		out = append(out, Proc{PID: r.PID, PPID: r.PPID, Agent: o.agent, Via: o.via, Mine: o.mine, Cmd: r.Cmd, exe: r.Exe, Hidden: hidden[r.PID], Job: jobs[r.PID], Asked: asked[r.PID],
 			invoked: r.Invoked, Start: r.Start, RSS: r.RSS, At: now})
 	}
 	t.cpu(rows, out, live, now)
@@ -550,6 +596,9 @@ func (t *Tracker) markOwn(procs []Proc, panes map[string]int) {
 		procs[i].Own = procs[i].Agent == "" && mine(procs[i].PID, 0)
 	}
 }
+
+// AppBundle is the app bundle this executable is in, "" when it is in none.
+func AppBundle() string { return appBundle() }
 
 // appBundle is the outermost .app this executable is in, "" when it is in none.
 func appBundle() string {

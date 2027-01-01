@@ -20,7 +20,8 @@ func envOf(pid int) (ProcEnv, bool) {
 	if err != nil {
 		return ProcEnv{}, false
 	}
-	return ProcEnv{Agent: envFrom(buf, agentEnv), Home: envFrom(buf, homeEnv), OwnerAgent: envFrom(buf, ownerAgentEnv), OwnerHome: envFrom(buf, ownerHomeEnv)}, true
+	return ProcEnv{Agent: envFrom(buf, agentEnv), Key: envFrom(buf, keyEnv), Home: envFrom(buf, homeEnv), OwnerAgent: envFrom(buf, ownerAgentEnv), OwnerHome: envFrom(buf, ownerHomeEnv),
+		Job: envFrom(buf, jobEnv) != "", Asked: envFrom(buf, askedEnv)}, true
 }
 
 func processEnvValue(pid int, name string) (string, bool) {

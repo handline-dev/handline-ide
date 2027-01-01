@@ -47,6 +47,7 @@ import (
 	"github.com/handline/handline/go/internal/holepunch"
 	"github.com/handline/handline/go/internal/homefiles"
 	"github.com/handline/handline/go/internal/hooks"
+	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/internal/jobadopt"
 	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/internal/termchan"
@@ -156,6 +157,11 @@ type Runner struct {
 	bare     map[string]time.Time // when each session's pane was first seen with nothing running in it
 	versions cliupdate.Versions   // the version each CLI file printed, read once for each time it changed
 	procs    *procload.Tracker    // every process here and whose it is, and its agents' servers: sampled every procload.Every
+	// shown is the ports open in a web tab as the main computer last said, shownKnown that it did (under mu).
+	shown         []int
+	shownKnown    bool
+	conversations map[string]conversationAge
+	cleaner       *housekeeping.Orphans // of what agents left running; nil for a home that is not this user's own
 
 	forwardCancel bool          // the link's master supports caller cancellation (under mu)
 	linkedTo      joined.Master // the master the link was made to (under mu); cfg.Master may name a later one before the link ends
@@ -250,6 +256,7 @@ type session struct {
 	Memory        string `json:"memory,omitempty"`
 	MemoryUnknown bool   `json:"memory_unknown,omitempty"`
 	Folder        string `json:"folder,omitempty"` // the folder it was opened in: the agent's worktree, whose commits the main computer copies
+	Launch        string `json:"launch,omitempty"` // identity of the launch prepared for this session
 	// Rescued is that what its worktree held was put on a rescue branch: the master no longer places it here.
 	Rescued bool `json:"rescued,omitempty"`
 	// Committed is the commit its worktree's HEAD last stood at when the post-commit hook ran, and Repo the repository folder the
@@ -321,7 +328,8 @@ func Start(cfg Config) (*Runner, error) {
 	r.metered.Store(r.cfg.Metered() != "") // before the first pull, which may run ahead of the first heartbeat
 	r.drops = drops.New(protected.RootFor(cfg.Home))
 	r.sweepDrops() // the windows of what is left from before this start are gone or ended
-	r.procs = &procload.Tracker{Home: cfg.Home, Interval: cfg.Waits.Sample, Panes: r.panes, Log: func(s string) { cfg.Log("runner: %s", s) }}
+	r.procs = &procload.Tracker{Home: cfg.Home, Interval: cfg.Waits.Sample, Panes: r.panes, SimulatorOf: r.simulatorOf,
+		Log: func(s string) { cfg.Log("runner: %s", s) }}
 	control := termchan.NewControlLink(cfg.Control, true)
 	r.streams = termchan.NewStreams(func() *termchan.ControlLink { return control })
 	screens := cfg.Screens
@@ -369,6 +377,7 @@ func Start(cfg Config) (*Runner, error) {
 			go func() { defer r.wg.Done(); r.noteCommit(agent, session) }()
 		}
 	}
+	r.cleaner = r.orphans()
 	r.wg.Add(12)
 	go func() { defer r.wg.Done(); r.procs.Run(r.stop) }()
 	go r.devicesLoop()
@@ -868,6 +877,7 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 		return true, errors.New("the runner is stopping")
 	}
 	r.link, r.relayed, r.lastRelayed, r.onPath = l, relayed, relayed, onPath
+	r.conversations = nil
 	r.wakeHandoffCleanup()
 	r.linkedTo = m
 	r.seenAt = time.Now() // it answered the hello
@@ -959,6 +969,8 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 			return nil, rpc.Refused("could not type into "+str("handle")+": "+why, "terminal", "")
 		}
 		return map[string]any{"accepted": true}, nil
+	case "runner.running.stop":
+		return r.stopRunning(p)
 	case "runner.server.stop":
 		port, ok := rpc.AsInt(p["port"])
 		if !ok || port < 1 || port > 65535 {
@@ -1309,6 +1321,7 @@ func (r *Runner) respawn(handle string) (any, error) {
 		return nil, errors.Join(fmt.Errorf("the new shell of %s could not be recorded, so its terminal is closed", agent), r.save())
 	}
 	current.Pid = pid
+	current.Launch = ""
 	r.sessions[agent] = current
 	return map[string]any{"accepted": true}, r.save()
 }
@@ -1316,6 +1329,12 @@ func (r *Runner) respawn(handle string) (any, error) {
 // launch is hl launch's session.launch_prepare: the master builds the launch for this home and sends the files it starts with, which are
 // written here before hl execs what it answered. An account folder it names is AccountsHome's.
 func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, error) {
+	r.mu.Lock()
+	before, existed := r.sessions[agent]
+	r.mu.Unlock()
+	if !existed {
+		return nil, fmt.Errorf("%s has no session here to launch in", agent)
+	}
 	forwarded := make(map[string]any, len(params)+1)
 	maps.Copy(forwarded, params)
 	forwarded["runner_clis"] = launchCLIs()
@@ -1363,10 +1382,13 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	}
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
-	if ok {
+	if ok && s.same(before) {
 		s.Agent, s.Memory, s.MemoryUnknown = dir, memory, false
+		s.Launch = launchFromEnv(got["env"])
 		r.sessions[agent] = s
 		err = r.save()
+	} else {
+		ok = false
 	}
 	r.mu.Unlock()
 	if !ok {
@@ -1725,6 +1747,7 @@ func (r *Runner) observeLoginHook(kind string, data map[string]any) {
 
 // sendHook is hooks.Recorder's Forward: the event to the master as the agent's own hook.record, its nudge back.
 func (r *Runner) sendHook(agent, kind string, data map[string]any, requestID string, at int64) (string, error) {
+	r.noteStarts(agent, data, at)
 	if folder := r.loginFolder(kind, data); folder != "" {
 		failed := kind == "StopFailure"
 		if failed {

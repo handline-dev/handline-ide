@@ -19,7 +19,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/peer"
@@ -214,45 +213,6 @@ func sessionIn(dir, wt string, mine func(pid int) bool) (sessionRec, lookup) {
 		return sessionRec{}, sessionUnknown
 	}
 	return sessionRec{}, sessionNone
-}
-
-// runningSessions is every session running on this machine under an account of home, whoever started it; an error when a record under a
-// live pid cannot be read, as that session is then not known.
-func runningSessions(home string) ([]housekeeping.Running, error) {
-	var out []housekeeping.Running
-	var dirs []string
-	for _, acct := range paths.ListAccounts(home) {
-		of, err := recordDirs(home, acct)
-		if err != nil {
-			return nil, err
-		}
-		dirs = append(dirs, of...)
-	}
-	for _, dir := range dirs {
-		entries, err := os.ReadDir(dir)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
-		}
-		for _, e := range entries {
-			pid, err := strconv.Atoi(strings.TrimSuffix(e.Name(), ".json"))
-			if err != nil || pid <= 0 || !lock.Alive(pid) {
-				continue
-			}
-			var rec struct {
-				Cwd       string `json:"cwd"`
-				SessionID string `json:"sessionId"`
-			}
-			b, err := os.ReadFile(filepath.Join(dir, e.Name()))
-			if err == nil {
-				err = json.Unmarshal(b, &rec)
-			}
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, housekeeping.Running{Cwd: rec.Cwd, SessionID: rec.SessionID})
-		}
-	}
-	return out, nil
 }
 
 func sameDir(a, b string) bool {

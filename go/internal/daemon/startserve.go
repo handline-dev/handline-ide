@@ -307,6 +307,7 @@ func (d *Daemon) wireStream() {
 	t := d.typing().Term
 	// No holder of the agent's here, no Chat session: that file check spares the terminal host a call per row.
 	d.headless = func(agent, handle string) bool { return chatterm.Running(cfg.Home, agent) && t.Headless(handle) }
+	d.cleaner = d.orphans()
 	d.local = d.newServer("local")
 	d.seedHealth()
 	d.armPause()  // a pause kept across a restart still ends at its until

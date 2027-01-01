@@ -67,9 +67,11 @@ func (r *Runner) SendBeat() error {
 	r.beatMu.Lock()
 	commit := r.commitBeatVersion()
 	beat, sessions := r.beat()
+	sentAt := time.Now().Unix()
 	got, err := l.Call("node.heartbeat", beat, r.cfg.Waits.Beat)
 	if err == nil {
 		r.keepApprovals(got["share_approvals"]) // under beatMu, so an older list never lands over a handover's (keepHandover)
+		r.keepConversations(l, got["conversations"], sentAt)
 	}
 	r.beatMu.Unlock()
 	if err != nil {
@@ -96,6 +98,7 @@ func (r *Runner) SendBeat() error {
 			r.cfg.Log("runner: that the main computer was told of the failed take over was not kept: %v", err)
 		}
 	}
+	r.keepShown(got["shown_ports"])
 	if doors, ok := got["doors"]; ok {
 		r.keepDoors(doors)
 	}
@@ -290,6 +293,9 @@ func (r *Runner) beat() (map[string]any, map[string]session) {
 	b.Metered, b.LowData = mark != "", mark == MarkLowData
 	r.metered.Store(b.Metered)
 	b.Jobs = r.cfg.Jobs.JobAgents()
+	if r.cleaner != nil {
+		b.Running = r.cleaner.Rows()
+	}
 	if m, err := sysres.ReadUntil(r.stop); err == nil {
 		b.Load = LoadOf(m, r.procs)
 	}

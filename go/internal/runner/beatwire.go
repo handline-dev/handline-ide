@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"github.com/handline/handline/go/internal/housekeeping"
 	"time"
 
 	"github.com/handline/handline/go/kit/joined"
@@ -52,6 +53,8 @@ type Beat struct {
 	// Author is the commit author of the Handline account this machine's app is signed in to (its person's typed one, else the default
 	// of their sign-in), nil when it has none: the master keeps it for the person's seats on any machine.
 	Author *BeatAuthor `json:"author,omitempty"`
+	// Running is what its agents started that still runs, as its cleaner's last sweep saw it.
+	Running []housekeeping.Row `json:"running,omitempty"`
 }
 
 // HeldRescue identifies a rescue the main computer has copied.

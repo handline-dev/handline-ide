@@ -1,256 +1,280 @@
 package housekeeping
 
 import (
-	"database/sql"
-	"errors"
-	"path/filepath"
+	"maps"
+	"os"
 	"slices"
-	"strings"
 	"testing"
-	"time"
 
-	"github.com/handline/handline/go/kit/sqltext"
-	"github.com/handline/handline/go/kit/storetest"
+	"github.com/handline/handline/go/scheduler/procload"
 )
 
-const desk = "/work/app.worktrees.noindex/dev"
+const (
+	away = int64(1800)
+	t0   = int64(1_000_000)
+)
 
-// world is a sweep over a fake process list at now; stopped records the pids it was asked to stop.
+// world is a sweep over a fake process list; ended records the pids of each tree it ended.
 type world struct {
-	t       *testing.T
-	d       *sql.DB
-	o       *Orphans
-	now     int64
-	procs   []Proc
-	cwds    map[int]string
-	running []Running
-	jobs    map[int]string
-	stopped []int
+	o        *Orphans
+	procs    []procload.Proc
+	sessions map[string]Here
+	booted   []string
+	watched  bool
+	holds    bool
+	pinned   []string
+	cwds     map[int]string
+	listen   []procload.Listener
+	shown    []int
+	unknown  bool // no app has told of its web tabs
+	ended    [][]int
 }
 
-func newWorld(t *testing.T) *world {
-	t.Helper()
-	d, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { d.Close() })
-	w := &world{t: t, d: d, now: 1_000_000, cwds: map[int]string{}}
-	w.o = &Orphans{Home: "/srv/hl", Log: func(string) {},
-		Running: func() ([]Running, error) { return w.running, nil },
-		JobOf:   func(pid int) (string, error) { return w.jobs[pid], nil },
-		List:    func() ([]Proc, error) { return slices.Clone(w.procs), nil },
-		Cwd:     func(pid int) string { return w.cwds[pid] },
-		Stop:    func(pid int) error { w.stopped = append(w.stopped, pid); return nil }}
-	w.exec("INSERT INTO worktree_folders(path, repo) VALUES(?, '/work/app')", desk)
+func newWorld() *world {
+	w := &world{sessions: map[string]Here{}, cwds: map[int]string{}}
+	w.o = w.sweep()
 	return w
 }
 
-func (w *world) exec(q sqltext.SQL, args ...any) {
-	w.t.Helper()
-	storetest.Exec(w.t, w.d, q, args...)
-}
-
-// works has agent in worktree, its session begun at each start in turn; closed is when it was closed, nil while it runs.
-func (w *world) works(agent, worktree string, closed any, starts ...start) {
-	w.t.Helper()
-	w.exec("INSERT INTO agent_state(agent, state, updated, worktree, closed_at) VALUES(?, 'IDLE', 0, ?, ?)", agent, worktree, closed)
-	for _, s := range starts {
-		w.exec("INSERT INTO p_7031.session_starts(agent, ts, session_id, cause, resumed, text, prompt) VALUES(?, ?, ?, 'wake', ?, '', '')", agent, w.now-s.ago, s.id, s.resumed)
-	}
-}
-
-type start struct {
-	ago     int64
-	id      string
-	resumed bool
-}
-
-// up adds a process left to init ago seconds after its start, working in cwd.
-func (w *world) up(pid int, ago int64, cwd, cmd string) {
-	w.procs = append(w.procs, Proc{PID: pid, PPID: 1, Age: time.Duration(ago) * time.Second, Command: cmd})
-	w.cwds[pid] = cwd
-}
-
-func (w *world) run() {
-	w.t.Helper()
-	if err := w.o.Check(w.d, w.now); err != nil {
-		w.t.Fatal(err)
-	}
-}
-
-func (w *world) wantStopped(pids ...int) {
-	w.t.Helper()
-	if !slices.Equal(w.stopped, pids) {
-		w.t.Fatalf("stopped %v, want %v", w.stopped, pids)
-	}
-}
-
-const hour = int64(3600)
-
-func TestAProcessIsStoppedOnceNoSessionItServedIsLeft(t *testing.T) {
-	for name, c := range map[string]struct {
-		closed any
-		starts []start
-		gone   bool
-	}{
-		"the session that started it runs":             {starts: []start{{ago: 5 * hour, id: "a"}}},
-		"that session, resumed since":                  {starts: []start{{ago: 5 * hour, id: "a"}, {ago: hour, id: "a", resumed: true}}},
-		"a newer session works there":                  {starts: []start{{ago: 5 * hour, id: "a"}, {ago: hour, id: "b"}}, gone: true},
-		"a session whose beginning is not known":       {starts: []start{{ago: hour, id: "a", resumed: true}}},
-		"a session with no start kept":                 {},
-		"its session closed a moment ago":              {closed: 60, starts: []start{{ago: 5 * hour, id: "a"}}},
-		"its session closed for longer than that wait": {closed: hour, starts: []start{{ago: 5 * hour, id: "a"}}, gone: true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			w := newWorld(t)
-			if ago, ok := c.closed.(int); ok {
-				c.closed = w.now - int64(ago)
-			} else if ago, ok := c.closed.(int64); ok {
-				c.closed = w.now - ago
+// sweep is a cleaner of this world, as a daemon that has just started has one.
+func (w *world) sweep() *Orphans {
+	return &Orphans{Log: func(string) {}, Self: 10, App: "/Apps/Handline.app",
+		Processes:       func() ([]procload.Proc, bool) { return w.procs, true },
+		Sessions:        func() (map[string]Here, error) { return w.sessions, nil },
+		SimulatorAgents: func(int64) ([]string, error) { return w.booted, nil },
+		Watched:         func(string) bool { return w.watched },
+		Holds:           func(string) bool { return w.holds },
+		Listening:       func() ([]procload.Listener, bool) { return w.listen, true },
+		Shown:           func() ([]int, bool) { return w.shown, !w.unknown },
+		Pinned:          func() ([]string, error) { return w.pinned, nil },
+		Cwd:             func(pid int) string { return w.cwds[pid] },
+		End: func(t Thing) error {
+			var pids []int
+			for _, p := range t.Procs {
+				pids = append(pids, p.PID)
 			}
-			w.works("a1", desk, c.closed, c.starts...)
-			w.up(500, 3*hour, desk+"/apps/web", "npm exec vite --port 5173")
-			w.run()
-			if !c.gone {
-				w.wantStopped()
-				return
-			}
-			w.wantStopped(500)
-			var n int
-			if err := w.d.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'orphan_stopped'").Scan(&n); err != nil || n != 1 {
-				t.Fatalf("%d events, %v", n, err)
-			}
-		})
-	}
+			slices.Sort(pids)
+			w.ended = append(w.ended, pids)
+			return nil
+		}}
 }
 
-// An agent's browser is its own wherever it was started from: the desk may have another agent's session by now.
-func TestABrowserIsJudgedByTheAgentWhoseProfileItHas(t *testing.T) {
-	w := newWorld(t)
-	w.works("a1", "/work/app.worktrees.noindex/other", nil, start{ago: 5 * hour, id: "a"})
-	w.works("a2", desk, nil, start{ago: hour, id: "b"})
-	chrome := func(dir string) string { return "Google Chrome --user-data-dir=" + dir + " --headless=new about:blank" }
-	w.up(600, 3*hour, desk, chrome("/srv/hl/agents/a1/browser/profile"))
-	w.up(601, 3*hour, "/", chrome("/srv/hl/agents/a2/browser/profile"))
-	w.up(602, 3*hour, "/", chrome(desk+"/.tmp/profile"))
-	w.run()
-	w.wantStopped(601, 602)
+// proc is a process of agent ("" for none) under ppid.
+func proc(pid, ppid int, agent, cmd string) procload.Proc {
+	return procload.Proc{PID: pid, PPID: ppid, Agent: agent, Mine: agent != "", Cmd: cmd, Start: t0 - 10_000}
 }
 
-// What the board's rows miss of a session at work keeps its processes too.
-func TestASessionTheBoardMissesKeepsItsProcesses(t *testing.T) {
-	fresh, closed := start{ago: hour, id: "b"}, start{ago: 5 * hour, id: "a"}
-	for name, c := range map[string]struct {
-		set  func(w *world)
-		gone bool
-	}{
-		"none":                                   {set: func(w *world) { w.works("a1", desk, nil, closed, fresh) }, gone: true},
-		"it was started in a folder of its desk": {set: func(w *world) { w.works("a1", desk+"/apps/other", nil, closed) }},
-		"its row names the repository too":       {set: func(w *world) { w.works("a1", "app::"+desk, nil, closed) }},
-		"it runs though its agent is marked closed": {set: func(w *world) {
-			w.works("a1", desk, w.now-hour, closed)
-			w.running = []Running{{Cwd: desk, SessionID: "a"}}
-		}},
-		"it went back to the older conversation": {set: func(w *world) {
-			w.works("a1", desk, nil, closed, fresh)
-			w.running = []Running{{Cwd: desk, SessionID: "a"}}
-		}},
-		"a conversation the board never saw": {set: func(w *world) {
-			w.works("a1", desk, nil, closed, fresh)
-			w.running = []Running{{Cwd: desk, SessionID: "x"}}
-		}},
-		"the process is its agent's detached job": {set: func(w *world) {
-			w.works("a1", desk, nil, closed, fresh)
-			w.jobs = map[int]string{500: "a1"}
-		}},
-		"another session shares the desk": {set: func(w *world) {
-			w.works("a1", desk, nil, fresh)
-			w.works("a2", desk, nil, closed)
-		}},
-		"it was started after the desk's last session closed": {set: func(w *world) { w.works("a1", desk, w.now-4*hour, closed) }},
-	} {
-		t.Run(name, func(t *testing.T) {
-			w := newWorld(t)
-			c.set(w)
-			w.up(500, 3*hour, desk+"/apps/web", "npm exec vite")
-			w.run()
-			if c.gone {
-				w.wantStopped(500)
-			} else {
-				w.wantStopped()
-			}
-		})
-	}
-}
-
-func TestNothingIsStoppedWhenTheRunningSessionsCannotBeTold(t *testing.T) {
-	w := newWorld(t)
-	w.works("a1", desk, nil, start{ago: hour, id: "b"})
-	w.up(500, 3*hour, desk, "yes")
-	w.o.Running = func() ([]Running, error) { return nil, errors.New("unreadable") }
-	if err := w.o.Check(w.d, w.now); err == nil {
-		t.Fatal("no error")
-	}
-	w.wantStopped()
-}
-
-func TestNothingElseIsStopped(t *testing.T) {
-	w := newWorld(t)
-	w.works("a1", desk, nil, start{ago: hour, id: "b"})
-	w.works("a2", "/work/app.worktrees.noindex/mine", nil, start{ago: hour, id: "c"})
-	w.exec("INSERT INTO worktree_folders(path, repo, pinned_to) VALUES('/work/app.worktrees.noindex/mine', '/work/app', 'founder')")
-	w.up(501, 600, desk, "yes")                                                               // too young
-	w.up(502, 3*hour, desk, "/Applications/Slack.app/Contents/MacOS/Slack")                   // not the agents' work
-	w.up(503, 3*hour, "/elsewhere", "yes")                                                    // a folder of no agent
-	w.up(504, 3*hour, "/work/else.worktrees.noindex/dev", "yes")                              // a worktree the board does not know
-	w.up(505, 3*hour, "/work/app.worktrees.noindex/mine", "npm exec vite")                    // a person's own worktree
-	w.up(506, 3*hour, "", "node /x/node_modules/.bin/vitest run")                             // its folder is unknown
-	w.up(507, 3*hour, desk, "Google Chrome --user-data-dir=/elsewhere/x")                     // a person's Chrome
-	w.up(508, 3*hour, desk+"2", "yes")                                                        // a folder beside the desk
-	w.procs = append(w.procs, Proc{PID: 509, PPID: 4000, Age: 3 * time.Hour, Command: "yes"}) // it has a parent
-	w.cwds[509] = desk
-	w.run()
-	w.wantStopped()
-}
-
-func TestEachKindOfOurWorkIsRecognised(t *testing.T) {
-	for kind, cmd := range map[string]string{
-		"yes":             "/usr/bin/yes",
-		"headless Chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless=new --user-data-dir=/tmp/x --remote-debugging-port=0",
-		"vitest":          "node /w/node_modules/vitest/vitest.mjs run",
-		"vite":            "node /w/node_modules/.bin/vite --port 5173",
-		"go test binary":  "/var/folders/ab/T/go-build123/b001/compose.test -test.v",
-		"Electron":        "/w/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron .",
-	} {
-		if got := kindOf(cmd); got != kind {
-			t.Errorf("%q: %q, want %q", cmd, got, kind)
+// after runs the sweep at t0 and again once the wait is over, and gives what that ended.
+func (w *world) after(t *testing.T) [][]int {
+	t.Helper()
+	for _, now := range []int64{t0, t0 + away} {
+		w.ended = nil
+		if err := w.o.Check(now); err != nil {
+			t.Fatal(err)
 		}
 	}
+	slices.SortFunc(w.ended, slices.Compare)
+	return w.ended
 }
 
-func TestTheSweepLooksOnceEveryTenMinutes(t *testing.T) {
-	w := newWorld(t)
-	w.works("a1", desk, nil, start{ago: hour, id: "b"})
-	w.up(900, 3*hour, desk, "yes")
-	w.run()
-	w.now += OrphanEvery - 1
-	w.run()
-	w.wantStopped(900)
-	w.now++
-	w.run()
-	w.wantStopped(900, 900)
+func want(t *testing.T, got [][]int, trees ...[]int) {
+	t.Helper()
+	if !slices.EqualFunc(got, trees, slices.Equal) {
+		t.Errorf("ended %v, want %v", got, trees)
+	}
 }
 
-func TestPSOutputIsReadWithItsElapsedTimes(t *testing.T) {
-	got := parsePS(strings.Join([]string{
-		"    1     0 12-03:04:05 /sbin/launchd",
-		"  500     1    31:00 yes",
-		"  501   500       05 bad",
-		"  502     1 02:00:00 node /w/node_modules/.bin/vite --port 1",
-	}, "\n"))
-	if len(got) != 3 || got[1].Age != 31*time.Minute || got[2].Age != 2*time.Hour || got[0].Age != 12*24*time.Hour+3*time.Hour+4*time.Minute+5*time.Second ||
-		got[2].Command != "node /w/node_modules/.bin/vite --port 1" {
-		t.Fatalf("%+v", got)
+func TestOrphansEndsAnyProgramOfAnAgentWithNoSession(t *testing.T) {
+	w := newWorld()
+	w.procs = []procload.Proc{proc(100, 1, "a1", "node server.js"), proc(101, 100, "a1", "esbuild")}
+	if err := w.o.Check(t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.o.Check(t0 + away - 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.ended) != 0 {
+		t.Fatalf("ended %v before the wait was over", w.ended)
+	}
+	want(t, w.after(t), []int{100, 101})
+}
+
+// A session that comes back, or a daemon that restarts, begins the wait again.
+func TestOrphansWaitBeginsAgain(t *testing.T) {
+	w := newWorld()
+	w.procs = []procload.Proc{proc(100, 1, "a1", "node")}
+	for i, step := range []func(){func() {}, func() { w.sessions["a1"] = Here{} }, func() { delete(w.sessions, "a1") }, func() { w.o = w.sweep() }} {
+		step()
+		if err := w.o.Check(t0 + int64(i)*(away-1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(w.ended) != 0 {
+		t.Errorf("ended %v", w.ended)
+	}
+}
+
+func TestOrphansShellWhoseEnvironmentCannotBeRead(t *testing.T) {
+	shell := proc(100, 1, "", "/bin/sh bench.sh")
+	shell.Hidden = true
+	w := newWorld()
+	w.procs = []procload.Proc{shell, proc(101, 100, "a1", "node"), proc(102, 101, "a1", "node")}
+	want(t, w.after(t), []int{100, 101, 102})
+
+	w = newWorld()
+	w.procs = []procload.Proc{shell, proc(101, 100, "a1", "node"), proc(102, 100, "a2", "node")}
+	want(t, w.after(t))
+
+	login := shell
+	login.Cmd = "-zsh"
+	w = newWorld()
+	w.procs = []procload.Proc{login, proc(101, 100, "a1", "node")}
+	want(t, w.after(t), []int{101})
+}
+
+func TestOrphansNeverTouched(t *testing.T) {
+	own := proc(100, 1, "", "handlined")
+	own.Own = true
+	other := proc(106, 1, "a1", "node")
+	other.Mine = false
+	w := newWorld()
+	w.procs = []procload.Proc{
+		own,
+		proc(1000, 1, "", "node"), // what no agent started
+		proc(101, 1, "a1", "/usr/bin/tmux -L x new"),
+		proc(102, 1, "a1", "adb -L tcp:5037 fork-server server"),
+		proc(103, 1, "a1", "/Apps/Handline.app/Contents/Resources/hl sim _serve"),
+		proc(104, 1, "a1", "/Xcode.app/Contents/Developer/Applications/Simulator.app/Contents/MacOS/Simulator"),
+		proc(10, 1, "a1", "handlined"),
+		other,
+	}
+	want(t, w.after(t))
+}
+
+// With a session here, only what an older conversation left behind goes: not what this one started, what still has its parent (the
+// session itself after /clear), or a detached job.
+func TestOrphansNewerConversation(t *testing.T) {
+	w := newWorld()
+	w.sessions["a1"] = Here{Began: t0 - 5000}
+	young := proc(101, 1, "a1", "node new")
+	young.Start = t0 - 4000
+	job := proc(102, 1, "a1", "node job")
+	job.Job = true
+	w.procs = []procload.Proc{proc(100, 1, "a1", "node old"), young, job, proc(200, 50, "a1", "claude"), proc(201, 200, "a1", "node"),
+		proc(50, 1, "", "tmux")}
+	if err := w.o.Check(t0); err != nil {
+		t.Fatal(err)
+	}
+	want(t, w.ended, []int{100})
+}
+
+func TestOrphansSimulator(t *testing.T) {
+	sim := proc(100, 1, "a1", "launchd_sim /x/CoreSimulator/Devices/ABC/data/run.plist")
+	w := newWorld()
+	w.booted = []string{"a1", "a2"}
+	w.procs = []procload.Proc{sim, proc(101, 100, "a1", "SpringBoard")}
+	w.sessions["a2"] = Here{}
+	want(t, w.after(t))
+	delete(w.sessions, "a2")
+	w.o = w.sweep()
+	want(t, w.after(t), []int{100, 101})
+	w.watched = true
+	w.o = w.sweep()
+	want(t, w.after(t))
+	if got := simulatorUDID(sim.Cmd); got != "ABC" {
+		t.Errorf("udid %q", got)
+	}
+}
+
+func TestOrphansPinnedFolder(t *testing.T) {
+	w := newWorld()
+	w.pinned = []string{"/work/kept"}
+	w.cwds[100], w.cwds[200] = "/work/kept/app", "/work/dev"
+	w.procs = []procload.Proc{proc(100, 1, "a1", "node"), proc(200, 1, "a1", "node")}
+	want(t, w.after(t), []int{200})
+}
+
+// A server stays while its address is open in a web tab, or while it cannot be said whether it is; what the person asked for stays.
+func TestOrphansKeptServersAndAskedFor(t *testing.T) {
+	w := newWorld()
+	asked := proc(300, 1, "a1", "node")
+	asked.Asked = "a preview for the person"
+	w.procs = []procload.Proc{proc(100, 1, "a1", "vite"), proc(101, 100, "a1", "esbuild"), proc(200, 1, "a1", "node"), asked}
+	w.listen = []procload.Listener{{PID: 101, Port: 5173}, {PID: 200, Port: 8080}}
+	w.shown = []int{5173}
+	want(t, w.after(t), []int{200})
+	w.unknown, w.o = true, w.sweep()
+	want(t, w.after(t))
+	w.unknown, w.shown, w.o = false, nil, w.sweep()
+	want(t, w.after(t), []int{100, 101}, []int{200})
+}
+
+// A device held through hl sim stays across its agent's conversations, and goes as any program once the agent has no session.
+func TestOrphansHeldEmulator(t *testing.T) {
+	w := newWorld()
+	w.holds, w.sessions["a1"] = true, Here{Began: t0 - 5000}
+	w.procs = []procload.Proc{proc(100, 1, "a1", "/sdk/emulator/qemu/qemu-system-aarch64-headless -avd x")}
+	want(t, w.after(t))
+	delete(w.sessions, "a1")
+	want(t, w.after(t), []int{100})
+}
+
+// hl sim's driver and what it runs are Handline's own, and a tree whose folder cannot be read is not taken for being outside a
+// pinned one.
+func TestOrphansDriverAndUnreadableFolder(t *testing.T) {
+	w := newWorld()
+	w.procs = []procload.Proc{proc(100, 1, "a1", "hl sim _serve /tmp/s ABC"), proc(101, 100, "a1", "xcodebuild test")}
+	want(t, w.after(t))
+	w.o, w.pinned, w.procs = w.sweep(), []string{"/work/kept"}, []procload.Proc{proc(200, 1, "a1", "node")}
+	want(t, w.after(t))
+}
+
+// A pid of the sample that is another process by now is left alone.
+func TestStillThoseDropsAReusedPID(t *testing.T) {
+	self := procload.Proc{PID: os.Getpid(), Start: 1}
+	if got, err := stillThose([]procload.Proc{self}); err != nil || len(got) != 0 {
+		t.Errorf("%v, %v", got, err)
+	}
+}
+
+func TestListOnlyReportsEachTreeOnce(t *testing.T) {
+	told := 0
+	end := ListOnly(func(Thing) error { told++; return nil })
+	for range 3 {
+		if err := end(Thing{Procs: []procload.Proc{proc(100, 1, "a1", "node")}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if told != 1 {
+		t.Errorf("told %d times", told)
+	}
+}
+
+// A row says how a thing stands, and a person's Stop ends it whatever that is, through neither the wait nor the list-only end.
+func TestRunningRowsAndStop(t *testing.T) {
+	w := newWorld()
+	var killed []int
+	w.o.Kill = func(thing Thing) error { killed = append(killed, thing.Procs[0].PID); return nil }
+	asked, server := proc(100, 1, "a1", "node"), proc(200, 1, "a1", "python3 -m http.server")
+	asked.Asked = "a preview"
+	w.procs = []procload.Proc{asked, server, proc(300, 1, "a1", "yes")}
+	w.listen, w.shown = []procload.Listener{{PID: 200, Port: 8000}}, []int{8000}
+	if err := w.o.Check(t0); err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]string{}
+	for _, r := range w.o.Rows() {
+		rows[r.ID] = r.Kind + " " + r.State + " " + r.Reason
+	}
+	want := map[string]string{"100.990000": "app asked a preview", "200.990000": "server web_tab ", "300.990000": "app left_over "}
+	if !maps.Equal(rows, want) {
+		t.Errorf("rows %v", rows)
+	}
+	results, err := w.o.Stop([]string{"100.990000", "9.9"}, t0)
+	if err != nil || len(results) != 2 || !results[0].Stopped || results[1].Stopped {
+		t.Errorf("stopped %+v, %v", results, err)
+	}
+	if !slices.Equal(killed, []int{100}) || len(w.ended) != 0 || len(w.o.Rows()) != 2 {
+		t.Errorf("killed %v, swept %v, rows %d", killed, w.ended, len(w.o.Rows()))
 	}
 }

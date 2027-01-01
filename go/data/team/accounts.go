@@ -403,6 +403,7 @@ func (a Accounts) EnvFrom(base map[string]string, acct, agent string) map[string
 	paths.Setenv(env, "ACCOUNT", acct)
 	if agent != "" {
 		paths.Setenv(env, "AGENT", paths.AgentHandle(a.Home, agent)) // its name; hl takes it back to the key (hlclient.Agent)
+		paths.Setenv(env, "AGENT_KEY", agent)                        // whose a process is, where no database says which key a name is
 	}
 	return env
 }

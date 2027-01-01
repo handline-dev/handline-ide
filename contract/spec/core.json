@@ -5382,6 +5382,47 @@
    ]
   },
   {
+   "name": "running.list",
+   "summary": "What agents started that still runs, on every machine, one entry per process tree; each machine's is as its cleaner's last look, at most a minute old, and a machine that is offline has none. What a person started, and what cannot be told to be one agent's, is not listed.",
+   "paramStructure": "by-name",
+   "params": [],
+   "result": {"name": "result", "schema": {"type": "object", "additionalProperties": false, "required": ["things"], "properties": {"things": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["id", "node", "agent", "kind", "name", "folder", "ports", "since", "memory_bytes", "state", "reason", "stops_at", "task"], "properties": {
+"id": {"type": "string", "description": "What running.stop takes: the machine and the thing on it, the same while it runs."},
+"node": {"type": "string", "description": "The machine it runs on."},
+"agent": {"type": ["string", "null"], "description": "The agent that started it, by key; null for a simulator several agents may have booted."},
+"kind": {"type": "string", "enum": ["server", "simulator", "app"]},
+"name": {"type": "string", "description": "A short name: the program and what it was given, or the simulator's or emulator's."},
+"folder": {"type": ["string", "null"], "description": "The folder it runs in, null when it cannot be read."},
+"ports": {"type": "array", "items": {"type": "integer"}, "description": "The ports it listens on."},
+"since": {"type": "string", "format": "date-time"},
+"memory_bytes": {"type": "integer", "minimum": 0, "description": "Memory of all its processes, as load.get counts it."},
+"state": {"type": "string", "enum": ["left_over", "in_use", "asked", "web_tab"], "description": "left_over: to be ended at stops_at. asked: the person asked for it (hl detach --asked), and only their stop ends it. web_tab: its address is open in a web tab, and it stays while it is."},
+"reason": {"type": ["string", "null"], "description": "With asked, why."},
+"stops_at": {"type": ["string", "null"], "format": "date-time", "description": "With left_over, when it will be ended."},
+"task": {"type": ["integer", "null"], "description": "The task the agent had begun last when it started, null when none is kept."}}}}}}},
+   "x-role": "owner",
+   "x-write": false,
+   "x-app-cache": {"resource": "running", "feed": null},
+   "x-since": 1,
+   "errors": []
+  },
+  {
+   "name": "running.stop",
+   "summary": "Stop things running.list gave, whatever their state, and say of each whether it ended. A simulator is shut down; any other thing has each of its processes ended.",
+   "paramStructure": "by-name",
+   "params": [
+    {"name": "ids", "required": true, "schema": {"type": "array", "items": {"type": "string"}, "minItems": 1}},
+    {"name": "request_id", "required": true, "schema": {"$ref": "#/components/schemas/RequestId"}}
+   ],
+   "result": {"name": "result", "schema": {"type": "object", "additionalProperties": false, "required": ["results"], "properties": {"results": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["id", "stopped", "said"], "properties": {"id": {"type": "string"}, "stopped": {"type": "boolean"}, "said": {"type": ["string", "null"], "description": "Why it did not end."}}}}}}},
+   "x-role": "owner",
+   "x-write": true,
+   "x-asks": "Stop running programs",
+   "x-app-write": {"kind": "uncached", "label": "stop running programs"},
+   "x-since": 1,
+   "errors": [{"$ref": "#/components/errors/bad_request"}]
+  },
+  {
    "name": "load.get",
    "summary": "What every process on this machine uses and whose it is: per agent, then Handline's own and the rest of the machine (CPU, memory, process count, heaviest processes), per process, and the machine's totals; with `minutes`, each agent's per-minute series. Read only; no limit is applied from it.",
    "paramStructure": "by-name",

@@ -13,7 +13,6 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/accounts/usagepoll"
-	"github.com/handline/handline/go/agentctl/agent/codex"
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/fresheyes"
 	"github.com/handline/handline/go/data/team"
@@ -207,11 +206,6 @@ func (d *Daemon) wireTurns() {
 	}
 }
 
-func codexSession(home string, db *sql.DB, agent string) bool {
-	account, err := team.CurrentAccount(db, agent)
-	return err == nil && account != "" && team.AccountVendor(home, account) == codex.Vendor
-}
-
 // wireNodes makes the registry of the runners linked to this master and the placer that picks a session's machine.
 func (d *Daemon) wireNodes() error {
 	cfg, db := d.cfg, d.db
@@ -230,6 +224,7 @@ func (d *Daemon) wireNodes() error {
 	d.app.appReported = func(version string, update *runner.AppUpdating) {
 		d.updates.appReported(d.nodes.Self, version, update)
 	}
+	d.nodes.ShownPorts = func() ([]int, bool) { return d.webtabs.ShownPorts() }
 	d.nodes.AppReported, d.nodes.PressAsked, d.nodes.TakeOverFailed = d.updates.appReported, d.carriedUpdateAsked, d.moveFailed
 	if err := d.readNumber(); err != nil {
 		return err

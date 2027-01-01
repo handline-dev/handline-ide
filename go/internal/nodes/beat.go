@@ -758,7 +758,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	} else {
 		reply["folders"] = folders
 	}
-	if err := r.sayData(reply, node); err != nil {
+	if err := r.putRunning(reply, node); err != nil {
 		return nil, err
 	}
 	if r.sayUpdate(reply, node, b) && r.PressAsked != nil {

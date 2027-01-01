@@ -22,7 +22,6 @@ import (
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
-	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/dangling"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/session"
@@ -229,11 +228,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		}
 	}}
 	if paths.IsLive(home) { // a test daemon on a copy of the board knows the folders, not the sessions at work in them
-		jobs := sessiontoken.New(home)
-		orphans := &housekeeping.Orphans{Home: home, Log: logLine, Done: tc.Stop,
-			Running: func() ([]housekeeping.Running, error) { return runningSessions(home) },
-			JobOf:   func(pid int) (string, error) { return jobs.AgentOf(pid), jobs.SessionsReadable() }}
-		loop.Housekeeping = append(loop.Housekeeping, tick.NamedSweep{Name: "orphans", Run: orphans.Check},
+		loop.Housekeeping = append(loop.Housekeeping,
 			tick.NamedSweep{Name: "worktree clean", Run: (&housekeeping.WorktreeClean{Log: logLine}).Check},
 			tick.NamedSweep{Name: "task branches", Run: (&housekeeping.TaskBranches{Home: home, Log: logLine}).Check},
 			tick.NamedSweep{Name: "git maintenance", Run: (&housekeeping.GitMaintenance{Log: logLine, Stop: tc.Stop}).Check})

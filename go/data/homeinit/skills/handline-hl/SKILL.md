@@ -16,7 +16,7 @@ description: The hl commands an agent runs in Handline: chat, tasks, progress, p
 - `hl progress --done N --of M "<what you are doing now>"` reports work in steps on the task.
 - `hl propose run "<command>" --cwd <dir> --why "<why>"` for a command you cannot run yourself; other `hl propose` forms change agents, teams, rules, settings and schedules; when your sandbox blocks a host, command or folder your work needs, `hl propose sandbox <host <name>|command <command>|write <folder>|cert> --why "<one line>"` (cert: the macOS certificate check go, gh and terraform need).
 - `hl lesson add "<text>" --task T<n>` records a correction.
-- `hl use <run|port> -- <command>` takes a shared resource (a port, the simulator, a browser) for one command; `hl detach [--log FILE] -- <command>` starts a background job that outlives your command (a git hook's runner) and stays yours while it runs.
+- `hl use <run|port> -- <command>` takes a shared resource (a port, the simulator, a browser) for one command; `hl detach [--log FILE] -- <command>` starts a background job that outlives your command (a git hook's runner) and stays yours while it runs; what you leave running is stopped once you have no session, so start what the person asked for, or a server whose address you give them to open, with `--asked "<why>"`.
 - `hl browser ...` drives your own browser (the handline-browser skill).
 - `hl chats list|read <id> [--page N]|search <words>` the person's own Claude Code and Codex chats on the machine that holds them (`--machine <node id>`): a page is what was said and one line per command run or file edited.
 - `hl load`, `hl desk list`, `hl version`.

@@ -83,9 +83,26 @@ func TestAJobTheDaemonDoesNotAdoptIsStopped(t *testing.T) {
 
 func TestDetachTakesOnlyItsForm(t *testing.T) {
 	r := newRig(t)
-	for _, args := range [][]string{{"detach"}, {"detach", "--"}, {"detach", "sleep", "1"}, {"detach", "--log"}, {"detach", "--log", "a", "--log", "b", "--", "x"}} {
+	for _, args := range [][]string{{"detach"}, {"detach", "--"}, {"detach", "sleep", "1"}, {"detach", "--log"}, {"detach", "--log", "a", "--log", "b", "--", "x"},
+		{"detach", "--asked", " ", "--", "x"}, {"detach", "--asked", "two\nlines", "--", "x"}} {
 		if _, errs, code := r.run(nil, args...); code != 2 || !strings.Contains(errs, "usage: hl detach") {
 			t.Errorf("%v: %q %d", args, errs, code)
 		}
 	}
+}
+
+// A job marked as asked for carries why, for itself and all it runs.
+func TestDetachAskedMarksTheJob(t *testing.T) {
+	r := newRig(t)
+	r.daemon(map[string]string{"whoami": `{"caller":{"kind":"person"}}`})
+	out := filepath.Join(t.TempDir(), "job.log")
+	if _, errs, code := r.run(nil, "detach", "--log", out, "--asked", "a preview to open", "--", "sh", "-c", `echo "$HANDLINE_ASKED"`); code != 0 {
+		t.Fatalf("%q %d", errs, code)
+	}
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if b, _ := os.ReadFile(out); string(b) == "a preview to open\n" {
+			return
+		}
+	}
+	t.Error("the job did not carry its mark")
 }

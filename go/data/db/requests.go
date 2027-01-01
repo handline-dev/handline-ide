@@ -294,18 +294,23 @@ func OpenAskIDs(q Q, requester string) ([]int64, error) {
 
 // IDs is the first column of each row as an id.
 func IDs(q Q, query sqltext.SQL, args ...any) ([]int64, error) {
+	return column[int64](q, query, args...)
+}
+
+// column is the one column a read gives.
+func column[T any](q Q, query sqltext.SQL, args ...any) ([]T, error) {
 	rows, err := q.Query(string(query), args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []int64
+	var out []T
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var value T
+		if err := rows.Scan(&value); err != nil {
 			return nil, err
 		}
-		out = append(out, id)
+		out = append(out, value)
 	}
 	return out, rows.Err()
 }

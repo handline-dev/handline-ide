@@ -317,3 +317,16 @@ func TestAProcessUnderARenamedSessionIsItsAgent(t *testing.T) {
 		}
 	}
 }
+
+// The launch's key names the agent where no database says which key its name is, and only for a process of this home.
+func TestAgentKeyInTheEnvironment(t *testing.T) {
+	env := ProcEnv{Agent: "bob", Key: "a7", Home: "/srv/hl", Job: true}
+	tracker := &Tracker{Home: "/srv/hl", EnvOf: func(int) (ProcEnv, bool) { return env, true }}
+	if o, _ := tracker.agentOf(100); o.agent != "a7" || !o.mine || !o.job {
+		t.Errorf("owner %+v", o)
+	}
+	env.Home = "/tmp/scratch"
+	if o, _ := tracker.agentOf(100); o.agent != "" {
+		t.Errorf("another home's process is %+v", o)
+	}
+}

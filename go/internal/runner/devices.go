@@ -25,6 +25,11 @@ func (r *Runner) devicesLoop() {
 		case <-t.C:
 		}
 		r.sweepDevices(&sim.Env{Home: r.cfg.Home}, time.Now())
+		if r.cleaner != nil {
+			if err := r.cleaner.Check(time.Now().Unix()); err != nil {
+				r.cfg.Log("runner: orphans: %v", err)
+			}
+		}
 	}
 }
 

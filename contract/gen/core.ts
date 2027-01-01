@@ -1174,6 +1174,45 @@ export interface CoreMethods {
   workspace?: string;
   request_id: RequestId;
 }; result: Accepted };
+  "running.list": { params: { [key: string]: unknown }; result: {
+    things: {
+      /** What running.stop takes: the machine and the thing on it, the same while it runs. */
+      id: string;
+      /** The machine it runs on. */
+      node: string;
+      /** The agent that started it, by key; null for a simulator several agents may have booted. */
+      agent: unknown;
+      kind: "server" | "simulator" | "app";
+      /** A short name: the program and what it was given, or the simulator's or emulator's. */
+      name: string;
+      /** The folder it runs in, null when it cannot be read. */
+      folder: unknown;
+      /** The ports it listens on. */
+      ports: number[];
+      since: string;
+      /** Memory of all its processes, as load.get counts it. */
+      memory_bytes: number;
+      /** left_over: to be ended at stops_at. asked: the person asked for it (hl detach --asked), and only their stop ends it. web_tab: its address is open in a web tab, and it stays while it is. */
+      state: "left_over" | "in_use" | "asked" | "web_tab";
+      /** With asked, why. */
+      reason: unknown;
+      /** With left_over, when it will be ended. */
+      stops_at: unknown;
+      /** The task the agent had begun last when it started, null when none is kept. */
+      task: unknown;
+    }[];
+  } };
+  "running.stop": { params: {
+  ids: string[];
+  request_id: RequestId;
+}; result: {
+    results: {
+      id: string;
+      stopped: boolean;
+      /** Why it did not end. */
+      said: unknown;
+    }[];
+  } };
   "load.get": { params: {
   /** Also give `series` for that many minutes back (0 or absent: none). */
   minutes?: number;
@@ -1688,6 +1727,8 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "run.list": { role: "agent", callers: null, write: false, since: 1 },
   "run.set": { role: "agent", callers: null, write: true, since: 1 },
   "run.remove": { role: "agent", callers: null, write: true, since: 1 },
+  "running.list": { role: "owner", callers: null, write: false, since: 1 },
+  "running.stop": { role: "owner", callers: null, write: true, since: 1 },
   "load.get": { role: "agent", callers: null, write: false, since: 1 },
   "search": { role: "member", callers: null, write: false, since: 1 },
   "operation.get": { role: "member", callers: null, write: false, since: 1 },
@@ -1719,7 +1760,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.slow" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "work.committed" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.see" | "screen.control" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.handoff" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.slow" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "running.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "work.committed" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.see" | "screen.control" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.handoff" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
@@ -1731,6 +1772,7 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
   "lease.extend": false,
   "lease.get": {"resource": "leases", "feed": null},
   "run.list": {"resource": "runs", "feed": null},
+  "running.list": {"resource": "running", "feed": null},
   "load.get": {"resource": "load", "feed": null},
   "search": {"resource": "search", "feed": null},
   "operation.get": {"resource": "operation", "id": "operation", "feed": "operations"},
@@ -1753,11 +1795,12 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.set" | "run.remove" | "prefs.set" | "hook.record" | "subagent.start" | "setting.set" | "secret.set" | "secret.remove" | "secret.mode" | "warning.dismiss" | "screen.always_remove"]: { kind: WriteKind; label: string } | false } = {
+export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.set" | "run.remove" | "running.stop" | "prefs.set" | "hook.record" | "subagent.start" | "setting.set" | "secret.set" | "secret.remove" | "secret.mode" | "warning.dismiss" | "screen.always_remove"]: { kind: WriteKind; label: string } | false } = {
   "daemon.pause": {"kind": "authored", "label": "pause new work"},
   "daemon.resume": {"kind": "authored", "label": "resume new work"},
   "run.set": {"kind": "decided", "label": "keep a shared run"},
   "run.remove": {"kind": "decided", "label": "remove a shared run"},
+  "running.stop": {"kind": "uncached", "label": "stop running programs"},
   "prefs.set": {"kind": "authored", "label": "save view preferences"},
   "hook.record": false,
   "subagent.start": false,

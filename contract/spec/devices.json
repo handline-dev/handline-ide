@@ -3227,6 +3227,17 @@
      }
     },
     {
+     "name": "running",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      },
+      "description": "What its agents started that still runs, as its cleaner's last look saw it (running.list)."
+     }
+    },
+    {
      "name": "jobs",
      "required": false,
      "schema": {
@@ -3270,6 +3281,13 @@
         "type": "object"
        },
        "description": "To one of the owner's machines only: each of the owner's machines that keeps a copy of the board and holds something of it: {node, relay, upto}, relay its id on the relay and upto the last transaction its copy held. A runner keeps it, to know which machine takes over once the master is gone."
+      },
+      "shown_ports": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       },
+       "description": "The ports of the addresses open in a web tab: the runner keeps a server an agent left running while its port is among them. Absent while no app has told the main computer of its tabs, and then the runner ends no server."
       },
       "login_owner": {
        "type": "string",

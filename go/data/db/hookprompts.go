@@ -21,7 +21,16 @@ func HookAfter(q Q, agent string, mark int64) (bool, error) {
 
 // CurrentSession names the session and machine of the newest prepared launch.
 // tagged says the launch carries an identity; prepared says a launch was recorded.
+const (
+	allowUntaggedHooks = false
+	matchingHooksOnly  = true
+)
+
 func CurrentSession(q Q, agent string) (session, node string, tagged, prepared bool, err error) {
+	return currentSession(q, agent, allowUntaggedHooks)
+}
+
+func currentSession(q Q, agent string, taggedOnly bool) (session, node string, tagged, prepared bool, err error) {
 	var mark, at int64
 	var launch, resumes string
 	err = q.QueryRow("SELECT id, ts, COALESCE(json_extract(payload, '$.launch'), ''), COALESCE(json_extract(payload, '$.node'), ''), COALESCE(json_extract(payload, '$.resumes'), '') FROM events WHERE agent = ? AND kind = 'session_prepared' AND json_valid(payload) ORDER BY id DESC LIMIT 1", agent).Scan(&mark, &at, &launch, &node, &resumes)
@@ -36,7 +45,7 @@ func CurrentSession(q Q, agent string) (session, node string, tagged, prepared b
 		return "", "", false, false, err
 	}
 	prepared, tagged = true, launch != ""
-	rows, err := q.Query("SELECT ts, json_extract(payload, '$.session_id') FROM events WHERE agent=?1 AND json_valid(payload) AND COALESCE(json_extract(payload, '$.session_id'), '') != '' AND ((kind='SessionStart' AND ((?2 != '' AND json_extract(payload, '$.handline_launch') = ?2) OR (COALESCE(json_extract(payload, '$.handline_launch'), '') = '' AND id > ?3 AND ts >= ?4))) OR (kind='chat_session' AND ?2 != '' AND json_extract(payload, '$.launch') = ?2)) ORDER BY ts DESC, id DESC", agent, launch, mark, at)
+	rows, err := q.Query("SELECT ts, json_extract(payload, '$.session_id') FROM events WHERE agent=?1 AND kind IN ('SessionStart','chat_session') AND json_valid(payload) AND COALESCE(json_extract(payload, '$.session_id'), '') != '' AND ((kind='SessionStart' AND ((?2 != '' AND json_extract(payload, '$.handline_launch') = ?2) OR (?5 = 0 AND COALESCE(json_extract(payload, '$.handline_launch'), '') = '' AND id > ?3 AND ts >= ?4))) OR (kind='chat_session' AND ?2 != '' AND json_extract(payload, '$.launch') = ?2)) ORDER BY ts DESC, id DESC", agent, launch, mark, at, taggedOnly)
 	if err != nil {
 		return "", node, tagged, prepared, err
 	}

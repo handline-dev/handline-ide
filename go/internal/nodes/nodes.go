@@ -95,6 +95,9 @@ type Registry struct {
 	PressAsked func(node string)
 	// TakeOverFailed hears that node did not take over as the main computer, at at and why, as its heartbeat says; nil for none.
 	TakeOverFailed func(node, why string, at int64)
+	// ShownPorts is the ports open in a web tab (webtab.Tabs.ShownPorts), told to each runner so its cleaner keeps those servers; nil
+	// or not known tells nothing.
+	ShownPorts func() ([]int, bool)
 	// AppReported, when set, is told each update-capable app report as the registry keeps its runner's heartbeat, with mu held.
 	AppReported func(node, version string, update *runner.AppUpdating)
 	// Own, when set, is the master's own heartbeat, made when asked (Heard) and never among the runners' kept ones. It is asked with no

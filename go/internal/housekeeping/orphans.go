@@ -1,247 +1,105 @@
 package housekeeping
 
 import (
-	"context"
-	"errors"
-	"fmt"
-	"os"
-	"os/exec"
+	"cmp"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
+	"sync"
 	"time"
 
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/paths"
-	"github.com/handline/handline/go/scheduler/worktreepaths"
+	"github.com/handline/handline/go/scheduler/procload"
 )
 
 const (
-	// OrphanEvery is how often the sweep looks, and OrphanMinAge how long a process must have run to be looked at, and how long ago an
-	// agent's session must have ended to be over: one closed a moment ago may be coming back (a restart, a move).
-	OrphanEvery  = int64(600)
-	OrphanMinAge = 30 * time.Minute
+	// OrphanAway is how long an agent must have had no session on this device before what it started is left over: one closed a
+	// moment ago may be coming back (a restart, a move).
+	OrphanAway = 30 * time.Minute
+	// orphanStartSlack is how long before its conversation was recorded a session's own processes may have begun.
+	orphanStartSlack = 120
 )
 
-// Proc is one running process: its parent, how long it has run, and its whole command line.
-type Proc struct {
-	PID, PPID int
-	Age       time.Duration
-	Command   string
+// Here is an agent's session on this device.
+type Here struct {
+	Began int64 // when its conversation was started fresh; 0 when that is not kept
 }
 
-// ours are the commands the agents' work leaves behind when its parent dies; each is stopped only where a session worked (leftOver).
-var ours = []struct {
-	kind string
-	re   *regexp.Regexp
-}{
-	{"yes", regexp.MustCompile(`^(?:\S*/)?yes(?:\s|$)`)},
-	{"headless Chrome", regexp.MustCompile(`--headless\b.*--user-data-dir=|--user-data-dir=.*--headless\b`)},
-	{"vitest", regexp.MustCompile(`\bvitest\b`)},
-	{"vite", regexp.MustCompile(`(?:^|[/\s])vite(?:\s|$)`)},
-	{"go test binary", regexp.MustCompile(`^\S*/go-build[^\s]*\.test(?:\s|$)`)},
-	{"Electron", regexp.MustCompile(`Electron\.app/Contents/MacOS/Electron|(?:^|/)electron(?:\s|$)`)},
+// Thing is one tree of processes an agent started.
+type Thing struct {
+	Agent string          // "" for a simulator several agents may have booted
+	Procs []procload.Proc // the top first
+	// StopAt is when it is left over enough to be ended, 0 while it is in use or kept.
+	StopAt int64
+	// Asked is why the person asked for it ("" when nothing marked it so), Ports what it listens on, Tab whether one of them is open
+	// in a web tab.
+	Asked string
+	Ports []int
+	Tab   bool
+	away  bool // its agent had no session when it was looked at
 }
 
-var userDataDir = regexp.MustCompile(`--user-data-dir=(\S+)`)
-
-func under(path, root string) bool {
-	return root != "" && (path == root || strings.HasPrefix(path, root+string(filepath.Separator)))
-}
-
-// kindOf is which of the commands above a command line is, "" for none.
-func kindOf(command string) string {
-	for _, o := range ours {
-		if o.re.MatchString(command) {
-			return o.kind
-		}
+// Memory is the bytes its processes hold.
+func (t Thing) Memory() (bytes int64) {
+	for _, p := range t.Procs {
+		bytes += p.RSS
 	}
-	return ""
+	return bytes
 }
 
-// session is what may have started a process, or still use it: an agent's last session, or a Claude Code running now.
-type session struct {
-	agent   string   // "" for one told by its record alone
-	folders []string // where it works: its desk, and the agent's own folder (its browser's profile)
-	began   int64    // when its conversation began, a resumed one's first start; 0 when not known
-	closed  int64    // 0 while it runs
-}
-
-// board is what the sweep knows of the folders the agents work in.
-type board struct {
-	given    []string // the folders given to agents, and the one that holds the agents' own
-	pinned   []string // those kept for someone's own work
-	sessions []session
-}
-
-// use is a process as the rule sees it: the folders it uses (the one it works in, a browser's profile), when it started, and the agent
-// whose detached job it is, "" for none.
-type use struct {
-	folders []string
-	started int64
-	job     string
-}
-
-// leftOver is whether the session a process served is over: one of its folders' sessions could have started it, and each began after it or
-// closed over OrphanMinAge before now. What cannot be told stays: a folder the board gave to no agent, one kept for a person, a process
-// started while no session worked there, and a job its agent still has a session for.
-func (b board) leftOver(p use, now int64) bool {
-	in := func(root string) bool {
-		return slices.ContainsFunc(p.folders, func(f string) bool { return under(f, root) })
-	}
-	if !slices.ContainsFunc(b.given, in) || slices.ContainsFunc(b.pinned, in) {
-		return false
-	}
-	served := false
-	for _, s := range b.sessions {
-		open := s.closed == 0 || s.closed > now-int64(OrphanMinAge.Seconds())
-		if open && p.job != "" && s.agent == p.job {
-			return false
-		}
-		if !slices.ContainsFunc(s.folders, in) {
-			continue
-		}
-		if open && s.began <= p.started {
-			return false
-		}
-		served = served || s.closed == 0 || p.started <= s.closed
-	}
-	return served
-}
-
-// desk is the given folder path lies in, else path: a session started in a folder of its desk works in the whole of it.
-func (b board) desk(path string) string {
-	path = paths.Resolved(path)
-	if i := slices.IndexFunc(b.given, func(g string) bool { return under(path, g) }); i >= 0 {
-		return b.given[i]
-	}
-	return path
-}
-
-// boardOf reads the board, and adds the sessions running now: one whose agent is marked closed, or that went back to an older
-// conversation, is told by its record alone.
-func (o *Orphans) boardOf(q db.Q, running []Running) (board, error) {
-	given, pinned, err := db.DeskFolders(q)
-	if err != nil {
-		return board{}, err
-	}
-	b := board{given: resolved(given), pinned: resolved(pinned)}
-	last, err := db.LastSessions(q)
-	if err != nil {
-		return b, err
-	}
-	for _, l := range last {
-		s := session{agent: l.Agent, began: l.Began, closed: l.Closed, folders: []string{paths.Resolved(paths.AgentDir(o.Home, l.Agent))}}
-		if path := worktreepaths.RecordedPath(l.Worktree); path != "" {
-			s.folders = append(s.folders, b.desk(path))
-		}
-		b.sessions = append(b.sessions, s)
-	}
-	agents := b.sessions
-	for _, r := range running {
-		s := session{folders: []string{b.desk(r.Cwd)}}
-		for _, a := range agents { // the browser of an agent of that desk is this session's too
-			if slices.Contains(a.folders, s.folders[0]) {
-				s.folders = append(s.folders, a.folders...)
-			}
-		}
-		if s.began, err = db.ConversationBegan(q, r.SessionID); err != nil {
-			return b, err
-		}
-		b.sessions = append(b.sessions, s)
-	}
-	b.given = append(b.given, paths.Resolved(filepath.Join(o.Home, "agents")))
-	return b, nil
-}
-
-func resolved(list []string) []string {
-	out := make([]string, len(list))
-	for i, p := range list {
-		out[i] = paths.Resolved(p)
-	}
-	return out
-}
-
-// Running is a Claude Code session running on this machine: the folder it works in and its conversation.
-type Running struct{ Cwd, SessionID string }
-
-// Orphans stops what an agent's session left running. It reads the process list every OrphanEvery seconds.
+// Orphans ends what agents started and left running, by who started it: a process tree is its agent's while every member that names
+// an agent names that one, and it is left over once the agent has had no session on this device for OrphanAway, or a newer
+// conversation replaced the one that started it. What cannot be told stays. It keeps in memory when each agent was first seen without a
+// session, so after a restart of the daemon the wait begins again.
 type Orphans struct {
-	Home string
-	Log  func(string)
-	// Running is the sessions running now; an error when they cannot all be told, and then nothing is stopped.
-	Running func() ([]Running, error)
-	// JobOf is the agent whose detached job a process is, "" for none; an error when it cannot be told.
-	JobOf func(pid int) (string, error)
-	// List, Cwd and Stop are the machine: nil run ps, lsof and a SIGTERM followed by SIGKILL.
-	List func() ([]Proc, error)
-	Cwd  func(pid int) string
-	Stop func(pid int) error
-	// Done closes when the daemon stops; process reads must not keep its tick alive after that.
+	Log func(string)
+	// Self is the daemon's process and App the app bundle it runs from, "" for none: neither they nor Handline's own are ever touched.
+	Self int
+	App  string
+	// Processes is every process of the newest sample; ok false before the first.
+	Processes func() ([]procload.Proc, bool)
+	// Sessions is the agents with a session on this device now; an error ends nothing.
+	Sessions func() (map[string]Here, error)
+	// SimulatorAgents is every agent that may have booted the simulator that began at start; nil leaves one to its process's owner.
+	SimulatorAgents func(start int64) ([]string, error)
+	// Listening is the machine's listening sockets and Shown the ports open in a web tab; either not known keeps every server.
+	Listening func() ([]procload.Listener, bool)
+	Shown     func() ([]int, bool)
+	// Watched is whether a person is looking at the agent's simulator or emulator, or a job holds it.
+	Watched func(agent string) bool
+	// Holds is whether the agent holds a device through hl sim, which stays its own across its conversations.
+	Holds func(agent string) bool
+	// Pinned is the folders kept for someone's own work.
+	Pinned func() ([]string, error)
+	// Cwd is a process's working directory and End ends a tree; nil asks lsof, and signals.
+	Cwd func(pid int) string
+	End func(Thing) error
+	// Kill ends a tree a person stops; nil signals. End is what the sweep does by itself.
+	Kill func(Thing) error
+	// Done closes when the daemon stops; a read or an end must not keep it waiting.
 	Done <-chan struct{}
 
-	checked int64
+	mu      sync.Mutex // one look at a time: Check and Stop come from different goroutines
+	away    map[string]int64
+	folders map[string]string // a thing's ID -> its folder, asked of the system once
+
+	rowsMu sync.Mutex // never held while the system is asked or anything is ended: a runner's heartbeat reads Rows
+	rows   []Row
 }
 
-// Check runs the sweep at most every OrphanEvery seconds. Each process stopped is an event.
-func (o *Orphans) Check(q db.Q, now int64) error {
-	if o.checked != 0 && now-o.checked < OrphanEvery {
-		return nil
-	}
-	o.checked = now
-	stop := o.Stop
-	if stop == nil {
-		stop = terminate
-	}
-	procs, err := orphanRead(o.Done, func(ctx context.Context) ([]Proc, error) {
-		if o.List != nil {
-			return o.List()
-		}
-		return psList(ctx)
-	})
-	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			return nil
-		}
-		return err
-	}
-	procs = slices.DeleteFunc(procs, func(p Proc) bool {
-		return p.PID <= 1 || p.PID == os.Getpid() || p.PID == os.Getppid() || p.PPID != 1 || p.Age < OrphanMinAge || kindOf(p.Command) == ""
-	})
-	if len(procs) == 0 {
-		return nil
-	}
-	running, err := o.Running()
+// Check ends each thing that is left over at now, and keeps what runs for Rows.
+func (o *Orphans) Check(now int64) error {
+	things, err := o.look(now)
 	if err != nil {
 		return err
 	}
-	b, err := o.boardOf(q, running)
-	if err != nil {
-		return err
+	end := o.End
+	if end == nil {
+		end = o.kill
 	}
-	for _, p := range procs {
-		cwd, err := orphanRead(o.Done, func(ctx context.Context) (string, error) {
-			if o.Cwd != nil {
-				return o.Cwd(p.PID), nil
-			}
-			return lsofCwd(ctx, p.PID), nil
-		})
-		if errors.Is(err, context.Canceled) {
-			return nil
-		}
-		kind := kindOf(p.Command)
-		job, err := o.JobOf(p.PID)
-		if cwd == "" || err != nil {
-			continue
-		}
-		u := use{folders: []string{paths.Resolved(cwd)}, started: now - int64(p.Age.Seconds()), job: job}
-		if m := userDataDir.FindStringSubmatch(p.Command); m != nil {
-			u.folders = append(u.folders, paths.Resolved(m[1]))
-		}
-		if !b.leftOver(u, now) {
+	for _, t := range things {
+		if t.StopAt == 0 || t.StopAt > now {
 			continue
 		}
 		select {
@@ -249,101 +107,175 @@ func (o *Orphans) Check(q db.Q, now int64) error {
 			return nil
 		default:
 		}
-		if err := stop(p.PID); err != nil {
-			o.Log(fmt.Sprintf("orphans: %s %d could not be stopped: %v", kind, p.PID, err))
-			continue
-		}
-		cmd := p.Command
-		if len(cmd) > 200 {
-			cmd = cmd[:200]
-		}
-		if _, err := db.AddEvent(q, "", "orphan_stopped", db.KV{K: "pid", V: p.PID}, db.KV{K: "kind", V: kind}, db.KV{K: "age_s", V: int64(p.Age.Seconds())},
-			db.KV{K: "cwd", V: cwd}, db.KV{K: "command", V: cmd}); err != nil {
+		back, err := o.cameBack(t)
+		if err != nil {
 			return err
 		}
-		o.Log(fmt.Sprintf("orphans: stopped %s %d (%s, up %dm, in %s)", kind, p.PID, filepath.Base(strings.Fields(cmd + " x")[0]), int(p.Age.Minutes()), cwd))
+		if back {
+			continue
+		}
+		if err := end(t); err != nil {
+			o.Log("orphans: process " + strconv.Itoa(t.Procs[0].PID) + " could not be stopped: " + err.Error())
+		}
 	}
 	return nil
 }
 
-// psList is every process: pid, ppid, elapsed time and command line.
-func psList(ctx context.Context) ([]Proc, error) {
-	cmd := exec.CommandContext(ctx, "ps", "-Ao", "pid=,ppid=,etime=,command=")
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
+// look is Things, kept as the rows.
+func (o *Orphans) look(now int64) ([]Thing, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	things, err := o.Things(now)
 	if err != nil {
 		return nil, err
 	}
-	return parsePS(string(out)), nil
+	o.keepRows(things, now)
+	return things, nil
 }
 
-func parsePS(out string) []Proc {
-	var procs []Proc
-	for _, line := range strings.Split(out, "\n") {
-		f := strings.Fields(line)
-		if len(f) < 4 {
-			continue
-		}
-		pid, e1 := strconv.Atoi(f[0])
-		ppid, e2 := strconv.Atoi(f[1])
-		age, ok := parseEtime(f[2])
-		if e1 != nil || e2 != nil || !ok {
-			continue
-		}
-		procs = append(procs, Proc{PID: pid, PPID: ppid, Age: age, Command: strings.Join(f[3:], " ")})
+// cameBack is whether the agent of a tree that is due for having no session has one again: ending others takes long enough.
+func (o *Orphans) cameBack(t Thing) (bool, error) {
+	if !t.away {
+		return false, nil
 	}
-	return procs
-}
-
-// parseEtime reads ps's elapsed time: [[dd-]hh:]mm:ss.
-func parseEtime(s string) (time.Duration, bool) {
-	var days int
-	if d, rest, ok := strings.Cut(s, "-"); ok {
-		n, err := strconv.Atoi(d)
-		if err != nil {
-			return 0, false
-		}
-		days, s = n, rest
-	}
-	parts := strings.Split(s, ":")
-	if len(parts) < 2 || len(parts) > 3 {
-		return 0, false
-	}
-	secs := 0
-	for _, p := range parts {
-		n, err := strconv.Atoi(p)
-		if err != nil {
-			return 0, false
-		}
-		secs = secs*60 + n
-	}
-	return time.Duration(days)*24*time.Hour + time.Duration(secs)*time.Second, true
-}
-
-// lsofCwd is the working directory of a process, "" when it cannot be read.
-func lsofCwd(ctx context.Context, pid int) string {
-	cmd := exec.CommandContext(ctx, "lsof", "-a", "-d", "cwd", "-Fn", "-p", strconv.Itoa(pid))
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
+	sessions, err := o.Sessions()
 	if err != nil {
-		return ""
+		return false, err
 	}
-	for _, line := range strings.Split(string(out), "\n") {
-		if strings.HasPrefix(line, "n") {
-			return line[1:]
-		}
-	}
-	return ""
+	_, running := sessions[t.Agent]
+	return running, nil
 }
 
-// terminate asks a process to end and kills it if it is still there a moment later.
-func terminate(pid int) error {
-	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
-		return err
+// Things is every tree an agent started, with when each is to end.
+func (o *Orphans) Things(now int64) ([]Thing, error) {
+	procs, ok := o.Processes()
+	if !ok {
+		return nil, nil
 	}
-	time.Sleep(2 * time.Second)
-	if syscall.Kill(pid, 0) == nil {
-		return syscall.Kill(pid, syscall.SIGKILL)
+	sessions, err := o.Sessions()
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	pinned, err := o.Pinned()
+	if err != nil {
+		return nil, err
+	}
+	served := o.served()
+	var out []Thing
+	var seen []string
+	for _, members := range o.trees(procs) {
+		agents, simulator, err := o.owners(members)
+		if err != nil {
+			return nil, err
+		}
+		if len(agents) == 0 {
+			continue
+		}
+		seen = append(seen, agents...)
+		t := o.judge(members, agents, simulator, sessions, now)
+		var server bool
+		server, t.Ports, t.Tab = served(members)
+		if t.StopAt != 0 && (server || t.Asked != "" || o.pinned(members, pinned, t.StopAt <= now)) {
+			t.StopAt = 0
+		}
+		out = append(out, t)
+	}
+	for a := range o.away {
+		if !slices.Contains(seen, a) {
+			delete(o.away, a)
+		}
+	}
+	return out, nil
+}
+
+// judge is a tree as the sessions of its agents leave it: when it is to end, before what keeps it for itself.
+func (o *Orphans) judge(members []procload.Proc, agents []string, simulator bool, sessions map[string]Here, now int64) Thing {
+	t := Thing{Procs: members}
+	if len(agents) == 1 {
+		t.Agent = agents[0]
+	}
+	for _, p := range members {
+		t.Asked = cmp.Or(t.Asked, p.Asked)
+	}
+	job := slices.ContainsFunc(members, func(p procload.Proc) bool { return p.Job })
+	over, watched := true, false
+	for _, a := range agents {
+		watched = watched || device(members[0]) && o.Watched != nil && o.Watched(a)
+		here, running := sessions[a]
+		if !running {
+			t.away = true
+			t.StopAt = max(t.StopAt, o.awaySince(a, now)+int64(OrphanAway.Seconds()))
+			continue
+		}
+		delete(o.away, a)
+		// What the session runs has a living parent, and a conversation may begin in a process older than it (/clear): only a
+		// tree whose parent has gone can be an earlier conversation's.
+		older := members[0].PPID <= 1 && here.Began > 0 && members[0].Start < here.Began-orphanStartSlack
+		kept := job || device(members[0]) && o.Holds(a)
+		over = over && !simulator && !kept && older
+		t.StopAt = max(t.StopAt, now)
+	}
+	if !over || watched {
+		t.StopAt = 0
+	}
+	return t
+}
+
+// awaySince is when agent was first seen with no session here.
+func (o *Orphans) awaySince(agent string, now int64) int64 {
+	if o.away == nil {
+		o.away = map[string]int64{}
+	}
+	if _, ok := o.away[agent]; !ok {
+		o.away[agent] = now
+	}
+	return o.away[agent]
+}
+
+// served says of a tree the ports it listens on, whether one is open in a web tab, and whether it is a server to keep: one of those,
+// or any server while that cannot be said. With the sockets not read yet every tree is kept.
+func (o *Orphans) served() func([]procload.Proc) (keep bool, ports []int, tab bool) {
+	listeners, listened := o.Listening()
+	shown, known := o.Shown()
+	return func(members []procload.Proc) (keep bool, ports []int, tab bool) {
+		keep = !listened
+		for _, l := range listeners {
+			if !slices.ContainsFunc(members, func(p procload.Proc) bool { return p.PID == l.PID }) {
+				continue
+			}
+			open := slices.Contains(shown, l.Port)
+			keep, tab = keep || open || !known, tab || open
+			ports = append(ports, l.Port)
+		}
+		slices.Sort(ports)
+		return keep, slices.Compact(ports), tab
+	}
+}
+
+// device is whether a tree is a booted simulator or emulator.
+func device(top procload.Proc) bool {
+	name := program(top)
+	return name == "launchd_sim" || name == "emulator" || strings.HasPrefix(name, "qemu-system-")
+}
+
+// pinned is whether a member of a tree that is due works in a pinned folder; asking each process is left to those that are due.
+func (o *Orphans) pinned(members []procload.Proc, pinned []string, due bool) bool {
+	if !due || len(pinned) == 0 {
+		return false
+	}
+	for _, p := range members {
+		cwd := o.cwd(p.PID)
+		if cwd == "" { // it may be working in one
+			return true
+		}
+		cwd = paths.Resolved(cwd)
+		if slices.ContainsFunc(pinned, func(root string) bool { return under(cwd, paths.Resolved(root)) }) {
+			return true
+		}
+	}
+	return false
+}
+
+func under(path, root string) bool {
+	return root != "" && (path == root || strings.HasPrefix(path, root+string(filepath.Separator)))
 }

@@ -237,6 +237,17 @@ func (e *Env) Pick(agent, want string) (*Booted, error) {
 	return nil, fmt.Errorf("you have %d devices (%s): name one with --device", len(mine), strings.Join(names, ", "))
 }
 
+// Held is whether a device of agent stays when the agent's session is over: a running job holds it, or it was running before the
+// agent took it.
+func (e *Env) Held(agent string) bool {
+	return slices.ContainsFunc(e.All(), func(b *Booted) bool { return b.Agent == agent && (b.Job > 0 || b.Adopted) })
+}
+
+// Holds is whether agent holds a booted device through hl sim.
+func (e *Env) Holds(agent string) bool {
+	return slices.ContainsFunc(e.All(), func(b *Booted) bool { return b.Agent == agent })
+}
+
 // Reap shuts down the devices agent booted; one that was running before its session began is left as it was, and one watched says a person is
 // looking at, or one held by a job of the agent's still running, stays held.
 func (e *Env) Reap(agent string, watched func(*Booted) bool) {

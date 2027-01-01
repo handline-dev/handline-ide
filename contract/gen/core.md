@@ -20,6 +20,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `run.list` | agent |  | `agent?` | `{runs, presets}` |  |  | `runs`, snapshot |
 | `run.set` | agent | yes | `name`, `scope`, `workspace?`, `cmds`, `at_once?`, `why?`, `request_id` | `Accepted` | `bad_request`, `refused` |  | decided: keep a shared run |
 | `run.remove` | agent | yes | `name`, `scope`, `workspace?`, `request_id` | `Accepted` | `not_found`, `bad_request`, `refused` | settled | decided: remove a shared run |
+| `running.list` | owner |  | none | `{things}` |  |  | `running`, snapshot |
+| `running.stop` | owner | yes | `ids`, `request_id` | `{results}` | `bad_request` |  | uncached: stop running programs |
 | `load.get` | agent |  | `minutes?`, `agent?` | `{at, every_s, machine, total, agents, handline, other, processes, sampling, series} \| null` | `bad_request` |  | `load`, snapshot |
 | `search` | member |  | `query`, `limit?` | `{hits, more}` | `bad_request` |  | `search`, snapshot |
 | `operation.get` | member |  | `operation` | `Operation & ReadCursor` | `not_found` |  | `operation` by operation, fed by operations |
@@ -108,6 +110,14 @@ Keeps a shared run, in place of the one of its name in its scope, applied at onc
 ### `run.remove`
 
 Drops a shared run; the turns held now run to their end, and nothing waits for it again. An agent's remove of a run the founder set is refused: set by the founder.
+
+### `running.list`
+
+What agents started that still runs, on every machine, one entry per process tree; each machine's is as its cleaner's last look, at most a minute old, and a machine that is offline has none. What a person started, and what cannot be told to be one agent's, is not listed.
+
+### `running.stop`
+
+Stop things running.list gave, whatever their state, and say of each whether it ended. A simulator is shut down; any other thing has each of its processes ended.
 
 ### `load.get`
 

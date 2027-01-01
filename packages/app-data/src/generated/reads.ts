@@ -6,6 +6,7 @@ export const reads = {
   "daemon.status": { resource: "status", feed: "status" },
   "lease.get": { resource: "leases" },
   "run.list": { resource: "runs" },
+  "running.list": { resource: "running" },
   "load.get": { resource: "load" },
   "search": { resource: "search" },
   "operation.get": { resource: "operation", id: "operation", feed: "operations" },

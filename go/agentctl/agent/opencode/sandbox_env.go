@@ -9,7 +9,7 @@ import (
 // sandboxEnvNames are the variables a session keeps from the daemon's environment, besides OPENCODE_*, XDG_*, LC_* and the provider's key.
 var sandboxEnvNames = map[string]bool{
 	"HOME": true, "USER": true, "LOGNAME": true, "PATH": true, "SHELL": true, "TERM": true, "LANG": true, "TZ": true,
-	"HANDLINE_AGENT": true, "HANDLINE_HOME": true, "HANDLINE_TEST_ROOT": true, "HANDLINE_LAUNCH": true,
+	"HANDLINE_AGENT": true, "HANDLINE_AGENT_KEY": true, "HANDLINE_HOME": true, "HANDLINE_TEST_ROOT": true, "HANDLINE_LAUNCH": true,
 }
 
 var envReference = regexp.MustCompile(`\{env:([A-Za-z_][A-Za-z0-9_]*)\}`)

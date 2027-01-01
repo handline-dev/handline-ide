@@ -595,6 +595,8 @@ export interface DevicesMethods {
   origins?: { [key: string]: string };
   /** The Mac app around this runner (a team engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses), own (its build's own), update (AppUpdating, absent when no update runs) and may_install (whether an update may start by itself now: its switch is on and no window is open; absent counts as true); channel and own '' for a build that reads no updates or an app that quit. */
   app?: { [key: string]: unknown };
+  /** What its agents started that still runs, as its cleaner's last look saw it (running.list). */
+  running?: { [key: string]: unknown }[];
   /** Each agent with detached jobs (hl detach) recorded on this machine: the answer names those no longer agents (forget_jobs). */
   jobs?: string[];
 }; result: {
@@ -606,6 +608,8 @@ export interface DevicesMethods {
     relay_keys?: string[];
     /** To one of the owner's machines only: each of the owner's machines that keeps a copy of the board and holds something of it: {node, relay, upto}, relay its id on the relay and upto the last transaction its copy held. A runner keeps it, to know which machine takes over once the master is gone. */
     copy_holders?: { [key: string]: unknown }[];
+    /** The ports of the addresses open in a web tab: the runner keeps a server an agent left running while its port is among them. Absent while no app has told the main computer of its tabs, and then the runner ends no server. */
+    shown_ports?: number[];
     /** The ownership key of the runner's person's Handline sign-in, or an empty string when unknown. The runner keeps a known key for its next start. */
     login_owner?: string;
     /** To an owner's machine, each board account folder and the matching config path relative to the runner's AI login home. Used to preserve those paths if the runner becomes the main computer. */

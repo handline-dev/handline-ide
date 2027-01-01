@@ -338,7 +338,7 @@ func TestForgetSessionIgnoresACommitNotedSinceTheRead(t *testing.T) {
 
 func TestRespawnKeepsACommitNotedWhileItWaited(t *testing.T) {
 	term := &waitingRespawn{entered: make(chan struct{}), proceed: make(chan struct{})}
-	old := session{Handle: "%1", Session: "one", Pid: 4242, Folder: "/work"}
+	old := session{Handle: "%1", Session: "one", Pid: 4242, Folder: "/work", Launch: "old-launch"}
 	r := &Runner{cfg: Config{Home: t.TempDir(), Term: term, Tokens: &fakeTokens{kept: map[string]int{}}, Log: func(string, ...any) {}}, sessions: map[string]session{"a": old}, ended: map[string]session{}}
 	done := make(chan error, 1)
 	go func() { _, err := r.respawn("%1"); done <- err }()
@@ -354,7 +354,7 @@ func TestRespawnKeepsACommitNotedWhileItWaited(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := r.sessions["a"]
-	if got.Pid != 4243 || got.Committed != "new" {
+	if got.Pid != 4243 || got.Committed != "new" || got.Launch != "" {
 		t.Fatalf("respawn: %+v", got)
 	}
 }
@@ -381,6 +381,10 @@ func TestSessionIdentitySurvivesRespawnAndRescue(t *testing.T) {
 	if first.Session != "first" {
 		t.Fatalf("respawn session: %+v", first)
 	}
+	r.mu.Lock()
+	first.Launch = "first-launch"
+	r.sessions["bob"] = first
+	r.mu.Unlock()
 	r.keepRescued(rescuedWork{Agent: "bob", Session: first.Session, Repo: "/repo", Branch: "rescue", SHA: "sha"})
 	_, err = r.serve("runner.terminal.open", map[string]any{"agent": "bob", "session": "second", "folder": home, "command": "claude"})
 	if err != nil {
@@ -393,7 +397,7 @@ func TestSessionIdentitySurvivesRespawnAndRescue(t *testing.T) {
 	r.mu.Lock()
 	second := r.sessions["bob"]
 	r.mu.Unlock()
-	if second.Handle != first.Handle || second.Session != "second" {
+	if second.Handle != first.Handle || second.Session != "second" || second.Launch != "" {
 		t.Fatalf("replacement: %+v", second)
 	}
 }

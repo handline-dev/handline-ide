@@ -369,3 +369,28 @@ func (t *Tabs) List() []Tab {
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
 }
+
+// ShownPorts is the ports of the addresses open in a web tab now; known false while no app is connected to tell of its tabs (none
+// yet since the daemon started, or it quit), when nothing says that a port is in none.
+func (t *Tabs) ShownPorts() (ports []int, known bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, tab := range t.tabs {
+		u, err := url.Parse(tab.URL)
+		if err != nil {
+			continue
+		}
+		port, err := strconv.Atoi(u.Port())
+		switch {
+		case err == nil:
+		case u.Scheme == "http":
+			port = 80
+		case u.Scheme == "https":
+			port = 443
+		default:
+			continue
+		}
+		ports = append(ports, port)
+	}
+	return ports, len(t.hosts) > 0 || len(t.seen) > 0
+}

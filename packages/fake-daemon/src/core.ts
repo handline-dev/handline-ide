@@ -18,6 +18,7 @@ import type { FakeInbox } from '#src/inbox.ts';
 import type { FakePairing } from '#src/pairing.ts';
 import type { FakePeople } from '#src/people.ts';
 import { agentNode, type Places } from '#src/agentnode.ts';
+import { runningList, runningStop } from '#src/running.ts';
 import { assignLooks } from '#src/looks.ts';
 import { joinPerson } from '#src/personjoin.ts';
 import { endDeviceConnections, revokeDevice } from '#src/devicecalls.ts';
@@ -229,6 +230,10 @@ export function coreCall({
       return daemonStatus(d);
     case 'load.get':
       return loadReply(d.sessions, d.iso(), p);
+    case 'running.list':
+      return runningList(d.sessions, d.sessions.keys().next().value ?? null, d.iso());
+    case 'running.stop':
+      return runningStop(d.sessions, d.iso(), p.ids);
     case 'agents.list': {
       if (p.status !== undefined && typeof p.status !== 'boolean') throw invalidParams('status is true or false', 'status');
       assignLooks(d.sessions);

@@ -33,6 +33,11 @@ func (d *Daemon) devicesLoop() {
 		d.reportOwnCLIs()
 		sweepDevices(d.db, &sim.Env{Home: d.cfg.Home}, d.screens, time.Now().Unix(), d.stop)
 		sweepWindows(d.db, d.screens)
+		if d.cleaner != nil {
+			if err := d.cleaner.Check(time.Now().Unix()); err != nil {
+				d.cfg.Log("orphans: %v", err)
+			}
+		}
 		if d.dev != nil {
 			if err := (dbpkg.DeviceStore{DB: d.db}).PruneRemovals(time.Now().Add(-devices.RemovalRetention).Unix()); err != nil {
 				d.cfg.Log("devices: could not prune removals: %v", err)

@@ -52,10 +52,6 @@ func TestASessionStartedBeforeASignInIsStillFound(t *testing.T) {
 			if rec, _, found := p.terminalSession(bob, map[string]bool{"%1": true}); found != sessionFound || rec.SessionID != "before" {
 				t.Fatalf("%v %+v", found, rec)
 			}
-			running, err := runningSessions(p.home)
-			if err != nil || len(running) != 1 || running[0].SessionID != "before" {
-				t.Fatalf("%v %+v", err, running)
-			}
 			tk := p.Tick(cfgOf(p), TickConfig{Terminals: true})
 			actions := []string{}
 			tk.Tick.Reconcile.Sweep(p.db, &actions)

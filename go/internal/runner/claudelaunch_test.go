@@ -135,7 +135,7 @@ func TestClaudeLaunchWithItsOwnAccountKeepsTheMasterArgsAndEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	argv := []string{"/bin/claude", "--settings", `{"model":"from-master"}`, "--", "prompt"}
-	env := []string{"CLAUDE_CONFIG_DIR=" + filepath.Join(home, "accounts", "test", ".claude"), "TEST=value"}
+	env := []string{"CLAUDE_CONFIG_DIR=" + filepath.Join(home, "accounts", "test", ".claude"), "TEST=value", "HANDLINE_LAUNCH=launch-identity"}
 	m := &launchMaster{answers: make(chan []byte, 1), launch: map[string]any{
 		"files": []any{}, "agent_dir": "agents/example", "argv": argv, "env": env, "trust": true,
 	}}
@@ -149,6 +149,12 @@ func TestClaudeLaunchWithItsOwnAccountKeepsTheMasterArgsAndEnv(t *testing.T) {
 	launch := result.(map[string]any)
 	if !slices.Equal(homefiles.Strings(launch["argv"]), argv) || !slices.Equal(launch["env"].([]string), append(env, runnerHookBin+"="+runner.cfg.HL)) {
 		t.Fatalf("the launch of a runner using its own account was changed")
+	}
+	runner.mu.Lock()
+	stored := runner.sessions["bob"].Launch
+	runner.mu.Unlock()
+	if stored != "launch-identity" {
+		t.Fatalf("launch identity = %q", stored)
 	}
 }
 
