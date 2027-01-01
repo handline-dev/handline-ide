@@ -144,15 +144,14 @@ function Asked({ p }: { p: Proposal }) {
         {end ? 'Asked you to run' : 'Asks you to run'}
       </Txt>
       {p.run?.state ? <RunCard p={p} /> : <Command text={runCommand(p)} secrets={p.run?.secrets} />}
-      {end && !p.run?.state ? (
+      {!end && <ProposalBar id={p.id} worktrees={{}} flush />}
+      {end && !p.run?.state && (
         <View style={s.end}>
           <Mark size={16} color={bad ? theme.block : theme.muted} />
           <Txt kind="sub" tone={bad ? 'block' : 'muted'}>
             {end.word}
           </Txt>
         </View>
-      ) : (
-        <ProposalBar id={p.id} worktrees={{}} flush />
       )}
     </View>
   );
