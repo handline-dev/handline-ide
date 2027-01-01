@@ -1070,6 +1070,74 @@ func TestAWakeDuringAHandoffStartsTheNewSessionNotTheOldOne(t *testing.T) {
 	}
 }
 
+func TestFreshWakeNamesCurrentTaskAlreadyGivenToTheOldSession(t *testing.T) {
+	m, d, tm := newManager(t)
+	d.tookPrompt, tm.launchOK = true, true
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+	sessiontest.Close(m.Q, "a", "sess-1")
+	tid, err := db.NewTask(m.Q, "next work", "a", "b", 0, db.DefaultPriority, "", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SetTaskQueued(m.Q, tid, "b"); err != nil {
+		t.Fatal(err)
+	}
+	rid, err := db.AddRequest(m.Q, db.NewRequest{Requester: "b", Target: "a", Body: "next work", Kind: "task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.LinkRequest(m.Q, tid, rid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Q.Exec("UPDATE board_requests SET delivered_at = 1 WHERE id = ?", rid); err != nil {
+		t.Fatal(err)
+	}
+	const held = true
+	if err := db.SetCurrentTask(m.Q, "a", tid, held); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MarkNoteWait(m.Q, "a", "context", m.now()); err != nil {
+		t.Fatal(err)
+	}
+	if ok, said, err := m.wake("a", WakeOpts{Person: true}); err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	text, err := os.ReadFile(filepath.Join(m.Home, "wake", "a.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(text), "(next work) is yours now and was already given to you: start it") != 1 {
+		t.Fatalf("fresh prompt: %q", text)
+	}
+	const fresh = false
+	prompt, err := m.WakePrompt("a", fresh, WakePromptIn{WasClosed: true, Waiting: "next work", WaitingRequest: rid})
+	if err != nil || strings.Contains(prompt, "was already given to you") {
+		t.Fatalf("task delivered in the first prompt was named twice: %q, %v", prompt, err)
+	}
+	say, err := db.AddRequest(m.Q, db.NewRequest{Requester: "b", Target: "a", Body: "a comment", Kind: "say"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.LinkRequest(m.Q, tid, say); err != nil {
+		t.Fatal(err)
+	}
+	prompt, err = m.WakePrompt("a", fresh, WakePromptIn{WasClosed: true, Waiting: "a comment", WaitingRequest: say})
+	if err != nil || !strings.Contains(prompt, "(next work) is yours now") {
+		t.Fatalf("a linked comment hid current work: %q, %v", prompt, err)
+	}
+	if _, err := db.AddEvent(m.Q, "a", "task_resume_notice", db.KV{K: "task_id", V: tid}, db.KV{K: "request_id", V: say}); err != nil {
+		t.Fatal(err)
+	}
+	prompt, err = m.WakePrompt("a", fresh, WakePromptIn{WasClosed: true, Waiting: "task reminder", WaitingRequest: say})
+	if err != nil || strings.Contains(prompt, "was already given to you") {
+		t.Fatalf("task reminder was repeated: %q, %v", prompt, err)
+	}
+	resumed, err := m.WakePrompt("a", !fresh, WakePromptIn{})
+	if err != nil || strings.Contains(resumed, "was already given to you") {
+		t.Fatalf("resumed session got an extra line: %q, %v", resumed, err)
+	}
+}
+
 // handline.architect (10-27): closed while its context handoff waited for the note, woken 1h40m later, it resumed the 441k session
 // that had already hit the limit, three times. A close after the wait began is never resumed, however late the wake.
 func TestAWakeLongAfterACloseDuringAHandoffStillStartsFresh(t *testing.T) {

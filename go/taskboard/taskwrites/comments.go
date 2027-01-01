@@ -50,6 +50,9 @@ type Teller interface {
 	// (finished) the tasks it was the last blocker of are released; the says it wrote are typed. finished is false when only a leftover request
 	// of an already done task was settled.
 	Done(tid int64, by, owner string, told []db.Notice, finished bool)
+	DoneReserved(tid int64, by, owner string, told []db.Notice, finished bool)
+	// ReserveNext picks the next task in the finish transaction; its telling runs after commit.
+	ReserveNext(tx *sql.Tx, agent string) (string, func(), error)
 	// TaskAsk routes the request that delivers a task to its owner, in the transaction of the write that opens or moves it: the request row (a
 	// refusal's denial row too, which stands), then within once the ask is allowed. The ask's telling waits for the commit
 	// (Asked.After).

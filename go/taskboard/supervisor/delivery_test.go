@@ -413,7 +413,7 @@ func TestATaskTypedBehindTheHeadIsStartedWhenTheHeadEnds(t *testing.T) {
 	r.clock += BatchEveryS
 	_, err = r.DeliverQueued(r.DB, r.k(("bob")))
 	r.must(err)
-	if typed := r.named(strings.Join(r.term.typed, "\n")); !strings.Contains(typed, "is your task now") {
+	if typed := r.named(strings.Join(r.term.typed, "\n")); !strings.Contains(typed, "(second job) is yours now and was already given to you: start it") {
 		t.Fatalf("the next task was never started: %q", typed)
 	}
 }

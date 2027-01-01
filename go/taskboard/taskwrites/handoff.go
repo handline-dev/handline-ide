@@ -117,6 +117,8 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			store: store, agents: agents}
 		var hold *laterHold
 		letGo := false
+		var nextAfter func()
+		var finishLine string
 		if err := copy.publish(c.Server().DB, tid, screen.found.change.Tip); err != nil {
 			return nil, err
 		}
@@ -205,7 +207,24 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 					}
 				}
 			}
-			return in.answer()
+			answer, err := in.answer()
+			if err != nil {
+				return nil, err
+			}
+			if letGo {
+				next, after, err := tell.ReserveNext(tx, me)
+				if err != nil {
+					return nil, err
+				}
+				if next == "" {
+					next = LetGo
+				}
+				nextAfter = after
+				in.out.h.Reserved = true
+				finishLine = next
+				answer["said"] = answer["said"].(string) + "\n" + next
+			}
+			return answer, nil
 		})
 		if err != nil && !committed {
 			copy.undo()
@@ -217,6 +236,9 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		if err != nil {
 			return nil, err
 		}
+		if nextAfter != nil {
+			nextAfter()
+		}
 		if hold != nil {
 			hold.tell(tell, tid, me)
 			return out, nil
@@ -225,11 +247,14 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			h := in.out.h
 			h.After = asked.After
 			if tail := tell.HandedOver(h); tail != "" {
-				out["said"] = out["said"].(string) + "\n" + tail
+				said := out["said"].(string)
+				if letGo {
+					said = strings.TrimSuffix(said, "\n"+finishLine) + "\n" + tail + "\n" + finishLine
+				} else {
+					said += "\n" + tail
+				}
+				out["said"] = said
 			}
-		}
-		if letGo {
-			out["said"] = out["said"].(string) + "\n" + LetGo
 		}
 		if comment := in.out.comment; comment != 0 {
 			told := sum.leads(said)
@@ -349,69 +374,4 @@ func moveTaskWithDelivery(tx *sql.Tx, tell Teller, h *Handover, note string, now
 		return addEvent(tx, h.By, "task_handoff", append([]kv{{"task_id", h.Task}, {"from", h.From}, {"to", h.To}, {"note", note},
 			{"request_id", h.RID}, {"at", at}}, more...)...)
 	})
-}
-
-// shiftTask moves who acts on task h.Task from h.From to h.To in tx, change being the write that does it (a new owner, a turn pushed or
-// popped): h.From's open requests for it close (why) and its slot frees, and h.To gets the task as its delivery h.RID (none for the
-// founder), typed at once (now) or at the front of its queue.
-func shiftTask(tx *sql.Tx, tell Teller, h *Handover, why string, now bool, change func() error) error {
-	reqs, err := taskRequests(tx, h.Task)
-	if err != nil {
-		return err
-	}
-	for _, r := range reqs {
-		if r.State == "queued" && r.Target == h.From && r.ID != h.RID {
-			told, err := tell.HandoffRetire(tx, r.ID, why)
-			if err != nil {
-				return err
-			}
-			if told != nil {
-				h.Retired = append(h.Retired, told)
-			}
-		}
-	}
-	if err := db.EndHeld(tx, h.Task, h.From); err != nil {
-		return err
-	}
-	if err := change(); err != nil {
-		return err
-	}
-	if h.RID != 0 {
-		if err := db.LinkRequest(tx, h.Task, h.RID); err != nil {
-			return err
-		}
-		if now {
-			if _, err := db.MarkSendNow(tx, h.RID); err != nil { // typed on arrival, whatever its holder is doing
-				return err
-			}
-		} else if err := db.PromoteToFront(tx, h.RID); err != nil {
-			return err
-		}
-	}
-	if cur, held, err := db.CurrentTask(tx, h.From); err != nil {
-		return err
-	} else if held && cur == h.Task {
-		h.WasCurrent = true
-		if err := db.SetCurrentTask(tx, h.From, 0, false); err != nil {
-			return err
-		}
-	}
-	if actor.IsPerson(h.To) { // a task the founder acts on is asked of them, so it is queued; a draft its opener asks them on stays one
-		if asked, err := draftAsked(tx, h.Task); err != nil || asked {
-			return err
-		}
-		if _, err := db.SetTaskQueued(tx, h.Task, h.By); err != nil {
-			return err
-		}
-		return syncHandoverStory(tx, h)
-	}
-	if err := syncHandoverStory(tx, h); err != nil {
-		return err
-	}
-	if _, held, err := db.CurrentTask(tx, h.To); err != nil {
-		return err
-	} else if !held {
-		return db.SetCurrentTask(tx, h.To, h.Task, true)
-	}
-	return nil
 }

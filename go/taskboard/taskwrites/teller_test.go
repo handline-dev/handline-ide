@@ -89,7 +89,11 @@ func (f *fakeTeller) Cancelled(tid int64, by, owner string, stop bool, closed []
 func (f *fakeTeller) Done(tid int64, by, owner string, told []db.Notice, finished bool) {
 	f.done = append(f.done, fmt.Sprintf("T%d %s %s %d %v", tid, f.n(by), f.n(owner), len(told), finished))
 }
-func (f *fakeTeller) Notified(told []db.Notice) { f.notified = append(f.notified, f.notices(told)...) }
+func (f *fakeTeller) DoneReserved(tid int64, by, owner string, told []db.Notice, finished bool) {
+	f.Done(tid, by, owner, told, finished)
+}
+func (*fakeTeller) ReserveNext(*sql.Tx, string) (string, func(), error) { return "", nil, nil }
+func (f *fakeTeller) Notified(told []db.Notice)                         { f.notified = append(f.notified, f.notices(told)...) }
 func (f *fakeTeller) Released(tid int64, why string, retired []Retired) []string {
 	f.released = f.retired(retired)
 	return []string{fmt.Sprintf("%d stopped", len(retired))}

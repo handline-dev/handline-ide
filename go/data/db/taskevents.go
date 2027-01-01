@@ -78,3 +78,10 @@ func OpenedAsDraft(q Q, tid int64) (bool, error) {
 	err := q.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'task_new' AND "+eventTask+" = ? AND json_extract(payload, '$.draft') = 1", tid).Scan(&n)
 	return n > 0, err
 }
+
+// TaskResumeNotice reports whether request rid is the daemon's reminder to resume task tid.
+func TaskResumeNotice(q Q, tid, rid int64) (bool, error) {
+	var found int
+	err := q.QueryRow("SELECT EXISTS(SELECT 1 FROM events WHERE kind = 'task_resume_notice' AND "+eventTask+" = ? AND json_extract(payload, '$.request_id') = ?)", tid, rid).Scan(&found)
+	return found != 0, err
+}

@@ -45,6 +45,12 @@ func (d *doneTeller) Done(tid int64, _, _ string, _ []db.Notice, finished bool) 
 	}
 }
 
+func (d *doneTeller) DoneReserved(tid int64, by, owner string, told []db.Notice, finished bool) {
+	d.Done(tid, by, owner, told, finished)
+}
+
+func (*doneTeller) ReserveNext(*sql.Tx, string) (string, func(), error) { return "", nil, nil }
+
 // gateRig is a store with gate T1 (on target o/r#7 of vendor test, deadline at 5000) blocking T2, the task bob waits with.
 func gateRig(t *testing.T) (*sql.DB, *doneTeller, *Sweep) {
 	t.Helper()

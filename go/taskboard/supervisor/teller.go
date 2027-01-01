@@ -177,14 +177,22 @@ func (e *Env) Cancelled(tid int64, by, owner string, stop bool, closed []taskwri
 // and pushed its next task, the tasks it was the last blocker of are released, and the says it wrote are typed. A leftover request settled on
 // an already done task only types its says.
 func (e *Env) Done(tid int64, by, owner string, told []db.Notice, finished bool) {
+	const reserved = false
+	e.done(tid, by, owner, told, finished, reserved)
+}
+
+func (e *Env) DoneReserved(tid int64, by, owner string, told []db.Notice, finished bool) {
+	const reserved = true
+	e.done(tid, by, owner, told, finished, reserved)
+}
+
+func (e *Env) done(tid int64, by, owner string, told []db.Notice, finished, reserved bool) {
 	var out string
 	defer e.guard("telling after a done", &out)
 	var freed []string
 	if finished {
-		if changed, _, err := e.AdvanceCurrentTask(e.DB, owner); err != nil {
-			e.log("  moving %s on after T%d was done failed: %v", owner, tid, err)
-		} else if changed {
-			e.Push(e.DB, owner, 0)
+		if !reserved {
+			e.advanceAfterFinish(e.DB, owner)
 		}
 		var notices []db.Notice
 		notices, freed = e.freeBlockedBy(e.DB, tid, by)
@@ -244,9 +252,6 @@ func (e *Env) HandedOver(h taskwrites.Handover) (out string) {
 	if h.After != nil {
 		add(h.After())
 	}
-	for _, told := range h.Retired {
-		told()
-	}
 	if h.StopHelper {
 		state, err := db.GetAgentState(e.DB, h.From)
 		if err != nil {
@@ -255,12 +260,11 @@ func (e *Env) HandedOver(h taskwrites.Handover) (out string) {
 			e.typeSay(e.DB, h.From, fmt.Sprintf("T%d was taken back by %s - stop work on it", h.Task, addr.Ref(h.By)), db.News("task taken back"))
 		}
 	}
-	if h.WasCurrent {
-		if changed, _, err := e.AdvanceCurrentTask(e.DB, h.From); err != nil {
-			e.log("  moving %s on after T%d was handed over failed: %v", h.From, h.Task, err)
-		} else if changed {
-			e.Push(e.DB, h.From, 0)
-		}
+	if h.WasCurrent && !h.Reserved {
+		e.advanceAfterFinish(e.DB, h.From)
+	}
+	for _, told := range h.Retired {
+		told()
 	}
 	for _, agent := range h.Freed {
 		if changed, _, err := e.AdvanceCurrentTask(e.DB, agent); err != nil {

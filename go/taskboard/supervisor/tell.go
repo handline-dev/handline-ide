@@ -130,8 +130,9 @@ const (
 // Owed is what a start owes the message WaitingPrompt gave it: Told once a session took it, Back when none did, so the message is owed
 // again and the next start is given it.
 type Owed struct {
-	Told func(session string, settled bool) error
-	Back func() error
+	Told    func(session string, settled bool) error
+	Back    func() error
+	Request int64
 }
 
 // WaitingPrompt is the message waiting for a parked agent, as the first prompt of the session that resumes or restarts it, and what to record
@@ -171,7 +172,7 @@ func (e *Env) WaitingPrompt(q db.Q, agent string) (text string, owed Owed, ok bo
 			}
 			return db.ClearDelivered(q, head.ID)
 		}
-		return e.arrivalLine(q, agent, text, requestOp(head.ID)), Owed{Told: told, Back: back}, true, nil
+		return e.arrivalLine(q, agent, text, requestOp(head.ID)), Owed{Told: told, Back: back, Request: head.ID}, true, nil
 	}
 	return "", Owed{}, false, nil
 }

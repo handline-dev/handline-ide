@@ -34,6 +34,10 @@ func (e *Env) linkDelivery(q db.Q, tid int64, owner string, rid int64) {
 // noteRefusal: a delivery of tid was refused. refused (the caller's, if it wants to say so) gets the text, and the event log gets it once -
 // not again while the task's latest event is this same refusal, since every advance for its owner retries it.
 func (e *Env) noteRefusal(q db.Q, agent string, tid int64, msg string, refused map[int64]string) {
+	e.noteRefusalLater(q, agent, tid, msg, refused, nil)
+}
+
+func (e *Env) noteRefusalLater(q db.Q, agent string, tid int64, msg string, refused map[int64]string, later *[]func()) {
 	if refused != nil {
 		refused[tid] = msg
 	}
@@ -50,12 +54,12 @@ func (e *Env) noteRefusal(q db.Q, agent string, tid int64, msg string, refused m
 		}
 	}
 	must(db.AddEvent(q, agent, "task_deliver_refused", db.KV{K: "task_id", V: tid}, db.KV{K: "why", V: msg}))
-	e.tellRefusal(q, agent, tid, msg)
+	e.tellRefusal(q, agent, tid, msg, later)
 }
 
 // tellRefusal tells who opened tid that it sits queued because its delivery was refused: the founder as a warning on his turn
 // (NoteUndelivered) when he opened it, else NoticeTarget, a say; with no one to tell, the task_deliver_refused event alone keeps it.
-func (e *Env) tellRefusal(q db.Q, agent string, tid int64, msg string) {
+func (e *Env) tellRefusal(q db.Q, agent string, tid int64, msg string, later *[]func()) {
 	now := time.Now().Unix()
 	t := must(db.GetTask(q, tid))
 	if t != nil && actor.IsPerson(t.OpenedBy) {
@@ -69,7 +73,11 @@ func (e *Env) tellRefusal(q db.Q, agent string, tid int64, msg string) {
 	text := fmt.Sprintf("T%d could not be delivered to %s and is waiting: %s", tid, addr.Ref(agent), msg)
 	rid := must(db.AddRequest(q, db.NewRequest{Requester: db.NoticeRequester, Target: to, Body: text, Kind: "say"}))
 	check(db.LinkRequest(q, tid, rid))
-	e.Push(q, to, rid)
+	if later != nil {
+		*later = append(*later, func() { e.Push(e.DB, to, rid) })
+	} else {
+		e.Push(q, to, rid)
+	}
 }
 
 // selfDelivery is a task handed back to the agent that queued it: not a request to itself but its own work, carrying the answers that came
@@ -122,10 +130,19 @@ func briefOf(q db.Q, t *db.Task) string {
 // skipped; refused, if given, is filled with {task id: the refusal text} for a caller that owes it to whoever queued the task. Run it after the
 // write that made it due has committed.
 func (e *Env) AdvanceCurrentTask(q db.Q, agent string) (changed bool, refused map[int64]string, err error) {
+	var selected *db.WaitingTask
+	changed, refused, selected, err = e.advanceCurrentTask(q, agent, nil)
+	if err == nil && selected != nil && !e.AtWork(agent) {
+		e.tellAlreadyDelivered(q, agent, selected)
+	}
+	return changed, refused, err
+}
+
+func (e *Env) advanceCurrentTask(q db.Q, agent string, later *[]func()) (changed bool, refused map[int64]string, selected *db.WaitingTask, err error) {
 	defer Catch(&err)
 	refused = map[int64]string{}
 	if actor.IsPerson(agent) || must(db.CurrentTaskStillAsking(q, agent)) {
-		return false, refused, nil
+		return false, refused, nil, nil
 	}
 	cur, hadBefore := ok2(db.CurrentTask(q, agent))
 	waiting, kept := e.releasedLast(q, agent, cur, must(db.WaitingTasks(q, agent)))
@@ -133,15 +150,15 @@ func (e *Env) AdvanceCurrentTask(q db.Q, agent string) (changed bool, refused ma
 		if !ownTask(q, w.Task, agent) && e.seatsBusyFor(q, agent, w.Task.ID) {
 			continue
 		}
-		if e.makeCurrent(q, agent, w, refused) {
-			return true, refused, nil
+		if e.makeCurrentLater(q, agent, w, refused, later) {
+			return true, refused, &w, nil
 		}
 	}
 	if kept {
-		return false, refused, nil // still current, which is how the next advance knows it for the released one
+		return false, refused, nil, nil // still current, which is how the next advance knows it for the released one
 	}
 	check(db.SetCurrentTask(q, agent, 0, false))
-	return hadBefore, refused, nil
+	return hadBefore, refused, nil, nil
 }
 
 // releasedLast is waiting with the agent's current task cur, when it was released, behind the others: it was given up, so it does not come
@@ -162,9 +179,16 @@ func (e *Env) releasedLast(q db.Q, agent string, cur int64, waiting []db.Waiting
 // makeCurrent makes w the agent's current task and delivers it: its own queued request goes to the front, or a new one is asked. False when
 // the routing refused the ask (noted in refused).
 func (e *Env) makeCurrent(q db.Q, agent string, w db.WaitingTask, refused map[int64]string) bool {
+	return e.makeCurrentLater(q, agent, w, refused, nil)
+}
+
+func (e *Env) makeCurrentLater(q db.Q, agent string, w db.WaitingTask, refused map[int64]string, later *[]func()) bool {
 	if w.Req != nil {
 		check(db.SetCurrentTask(q, agent, w.Task.ID, true))
 		check(db.PromoteToFront(q, w.Req.ID))
+		if later != nil && !w.Req.DeliveredAt.Valid {
+			*later = append(*later, func() { e.Push(e.DB, agent, 0) })
+		}
 		return true
 	}
 	if w.Task.QueuedBy.String == agent {
@@ -174,14 +198,18 @@ func (e *Env) makeCurrent(q db.Q, agent string, w db.WaitingTask, refused map[in
 		if movedOff(q, agent, w.Task.ID, rid) {
 			return false
 		}
-		e.Push(q, agent, rid)
+		if later != nil {
+			*later = append(*later, func() { e.Push(e.DB, agent, rid) })
+		} else {
+			e.Push(q, agent, rid)
+		}
 		return true
 	}
 	out, aerr := e.Ask(q, AskIn{Target: agent, Body: queuedBody(q, w.Task, func(branch string) (string, string) { return e.landsOn(q, agent, branch) }, e.takenFor(q, agent, w.Task.ID)), Requester: w.Task.QueuedBy.String, Kind: "task", OnBehalfOf: true, Notify: true,
 		Forward: Forward{Task: w.Task.ID, Carries: db.ForwardQueue}})
 	check(aerr)
 	if !out.OK {
-		e.noteRefusal(q, agent, w.Task.ID, out.Finish(), refused)
+		e.noteRefusalLater(q, agent, w.Task.ID, out.Finish(), refused, later)
 		return false
 	}
 	check(db.SetCurrentTask(q, agent, w.Task.ID, true))
@@ -189,7 +217,11 @@ func (e *Env) makeCurrent(q db.Q, agent string, w db.WaitingTask, refused map[in
 	if movedOff(q, agent, w.Task.ID, out.RID) {
 		return false
 	}
-	out.Finish()
+	if later != nil {
+		*later = append(*later, func() { out.Finish() })
+	} else {
+		out.Finish()
+	}
 	return true
 }
 

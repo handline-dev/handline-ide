@@ -146,6 +146,7 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 			}
 		}
 		var done *DoneResult
+		var nextAfter func()
 		var decided func()
 		var gw gateWait
 		var hold *laterHold
@@ -246,6 +247,17 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 			if err != nil {
 				return nil, err
 			}
+			if tell != nil && res.Owner == by && strings.Contains(res.Said, LetGo) {
+				next, after, err := tell.ReserveNext(tx, by)
+				if err != nil {
+					return nil, err
+				}
+				if next != "" {
+					res.Said = strings.Replace(res.Said, LetGo, next, 1)
+				}
+				nextAfter = after
+				res.NextReserved = true
+			}
 			done = res
 			if unwatched != "" {
 				return accepted(res.Said+"; its pull request's merge is not watched ("+unwatched+")", nil), nil
@@ -254,6 +266,9 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 		})
 		if err != nil && !committed {
 			copy.undo()
+		}
+		if err == nil && nextAfter != nil {
+			nextAfter()
 		}
 		if err == nil && hold != nil {
 			hold.tell(tell, tid, by)
@@ -457,18 +472,23 @@ func waitsRefusal(tx *sql.Tx, by string, t *task, landsCommit bool) error {
 // DoneResult is what a MarkDone leaves for the telling that follows the commit. Finished is false when only a leftover request of an
 // already done task was settled.
 type DoneResult struct {
-	Said       string
-	Owner      string
-	Told       []db.Notice
-	Finished   bool
-	StoryFreed []string
+	Said         string
+	Owner        string
+	Told         []db.Notice
+	Finished     bool
+	StoryFreed   []string
+	NextReserved bool
 	// Keep puts the task's screenshots in place; the caller runs it once the end has committed. nil when there are none.
 	Keep func() error
 }
 
 // Tell advances only the agents freed by an own-part finish, or applies ordinary done telling.
 func (r *DoneResult) Tell(tell Teller, tid int64, by string) {
-	tell.Done(tid, by, r.Owner, r.Told, r.Finished)
+	if r.NextReserved {
+		tell.DoneReserved(tid, by, r.Owner, r.Told, r.Finished)
+	} else {
+		tell.Done(tid, by, r.Owner, r.Told, r.Finished)
+	}
 	if len(r.StoryFreed) > 0 {
 		tell.Edited(Edited{Task: tid, By: by, Freed: r.StoryFreed})
 	}

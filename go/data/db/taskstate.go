@@ -300,7 +300,7 @@ func Waiting(q Q, agent string, t *Task) (*Request, bool, error) {
 	}
 	var req *Request
 	for _, r := range linked {
-		if Asks(r) && r.Kind.String != "say" { // a notice linked to the task never delivers it
+		if r.Target == agent && Asks(r) && r.Kind.String != "say" { // a notice linked to the task never delivers it
 			req = r
 			break
 		}

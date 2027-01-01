@@ -62,17 +62,18 @@ func RestartNotice(by string, resumed bool, settings []string, changed string) s
 
 // WakePromptIn is what wake_prompt is given beyond the agent and whether it resumed.
 type WakePromptIn struct {
-	WasClosed    bool
-	MovedTo      string
-	Cold         bool
-	MoveWhy      string // why it moved, as the sentence opens: "" is its account's usage limit
-	ContextFull  bool   // the last session ended with its context full
-	CompactAsked bool   // the last session ended because someone asked to compact it
-	Waiting      string // what was waiting for a resume, "" for none
-	Stopped      string // the background work the close before this start stopped, "" for none
-	WallCut      bool   // a wall closed the session mid-work with its conversation kept (wallCutKey)
-	RestartNote  string
-	ToolNote     string // ToolMoveNotice, for a start on a new tool
+	WasClosed      bool
+	MovedTo        string
+	Cold           bool
+	MoveWhy        string // why it moved, as the sentence opens: "" is its account's usage limit
+	ContextFull    bool   // the last session ended with its context full
+	CompactAsked   bool   // the last session ended because someone asked to compact it
+	Waiting        string // what was waiting for a resume, "" for none
+	WaitingRequest int64  // request carried by Waiting, if any
+	Stopped        string // the background work the close before this start stopped, "" for none
+	WallCut        bool   // a wall closed the session mid-work with its conversation kept (wallCutKey)
+	RestartNote    string
+	ToolNote       string // ToolMoveNotice, for a start on a new tool
 }
 
 func joinNonEmpty(parts ...string) string {
@@ -162,6 +163,9 @@ func (m *Manager) WakePrompt(agent string, resumed bool, in WakePromptIn) (text 
 	}
 	if note := m.movedNote(agent); note != "" {
 		parts = append(parts, note)
+	}
+	if line := must(supervisor.DeliveredCurrentLine(m.Q, agent, in.WaitingRequest)); line != "" {
+		parts = append(parts, line)
 	}
 	if in.Waiting != "" {
 		parts = append(parts, "This is what woke you; take it first:\n\n"+in.Waiting)
@@ -943,7 +947,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 			}
 			restartNote = RestartNotice(c.restartedBy, resume, c.applying, changed)
 		}
-		text, err := m.WakePrompt(agent, resume, WakePromptIn{WasClosed: closed, MovedTo: c.movedTo, MoveWhy: c.moveWhy(), Cold: cold, ContextFull: why0 == "context_full", CompactAsked: why0 == states.CompactAskedKind, Waiting: waiting.text,
+		text, err := m.WakePrompt(agent, resume, WakePromptIn{WasClosed: closed, MovedTo: c.movedTo, MoveWhy: c.moveWhy(), Cold: cold, ContextFull: why0 == "context_full", CompactAsked: why0 == states.CompactAskedKind, Waiting: waiting.text, WaitingRequest: waiting.Request,
 			Stopped: c.stopped, WallCut: m.wallCut(agent, must(db.GetAgentState(m.Q, agent))),
 			RestartNote: restartNote, ToolNote: m.toolNote(agent, c.restartedBy)})
 		check(err)
