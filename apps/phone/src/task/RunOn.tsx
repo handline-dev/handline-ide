@@ -80,15 +80,17 @@ function PickSheet({ menu, over }: { menu: Menu | null; over: boolean }) {
   const [start, setStart] = useState<{ to: string | undefined } | null>(null);
   const [pressed, setPressed] = useState<string | null>(null);
   const choices = pickable(menu?.choices ?? []);
-  if (!start && menu && choices.length > 0) setStart({ to: choices.find((c) => (menu.takeOver ? menu.moves(c.to) : c.current))?.to });
+  // The device a person picked keeps its check though it is offline.
+  const checkable = (menu?.choices ?? []).filter((c) => !c.unavailable || c.current);
+  if (!start && menu && choices.length > 0) setStart({ to: checkable.find((c) => (menu.takeOver ? menu.moves(c.to) : c.current))?.to });
   // One that dropped out is found no more, so nothing is picked.
-  const picked = choices.find((c) => c.to === (pressed ?? start?.to));
+  const picked = checkable.find((c) => c.to === (pressed ?? start?.to));
   const moves = !!picked && !!menu?.moves(picked.to);
   const now = {
     choices: menu?.choices ?? [],
     picked: picked?.to,
     foot: menu && picked && footOf(menu, picked.to),
-    longest: choices.map((c) => (menu && footOf(menu, c.to)) ?? '').reduce((a, b) => (b.length > a.length ? b : a), ' '),
+    longest: checkable.map((c) => (menu && footOf(menu, c.to)) ?? '').reduce((a, b) => (b.length > a.length ? b : a), ' '),
     keeps: !!picked && !moves && !picked.current,
     label: menu?.takeOver ? 'Change device' : 'Move',
     off: !picked || !!menu?.moving || (picked.current && !moves),

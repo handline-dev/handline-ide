@@ -263,3 +263,17 @@ test('Run on keeps a device that cannot take the task, with why: offline, or the
   ]);
   assert.deepEqual(rows('mine', { unavailable_reason: 'Not logged in', logged_in: false })[0], ['studio', 'Not logged in', true]);
 });
+
+test('Run on says Offline on the device the work is on, and nothing else of it', () => {
+  const air = (online: boolean) => {
+    const task: Task = { state: 'doing', device: 'air', last_action: undefined };
+    const all = places.places.map((p) => (p.node === 'air' ? { ...p, logged_in: false, unavailable_reason: 'Busy' } : p));
+    const at = nodes.map((n) => (n.id === 'air' ? { ...n, online } : n));
+    const read = { ...places, chosen: true, places: all };
+    const { own } = taskPlaceOf({ task, nodes: at, places: read, need: null, me: 'p1', tool: 'Claude' })!.choices;
+    const row = own.find((c) => c.to === 'air')!;
+    return [row.current, row.unavailable, row.offline, row.loginMissing];
+  };
+  assert.deepEqual(air(false), [true, 'Offline', true, false]);
+  assert.deepEqual(air(true), [true, null, false, false]);
+});

@@ -171,7 +171,8 @@ export function choicesOf(o: {
     const node = nodes.find((n) => n.id === p.node);
     const all = asks.flatMap((a) => a.places.filter((x) => x.node === p.node));
     if (!node || all.length < asks.length) return [];
-    const unavailable = p.node === at ? null : refusalOf(node, all);
+    // Of the device the work is on, only that it is offline is said: no row's reason counts there.
+    const unavailable = refusalOf(node, p.node === at ? [] : all);
     const loginMissing = all.some((x) => !x.logged_in) && p.node !== at;
     return [{ ...p, name: node.name, mine: node.person === me, unavailable, offline: unavailable === 'Offline', loginMissing }];
   });
