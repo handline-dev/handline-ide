@@ -29,6 +29,7 @@ func TestAPauseInAWebTabHoldsUntilTheTabGoes(t *testing.T) {
 	call("webtab.serve", map[string]any{"request_id": "serve"})
 	agent.say(`{"jsonrpc":"2.0","id":2,"method":"webtab.open","params":{"request_id":"open","url":"https://example.com"}}`)
 	set(nextPageNotice(t, app, "webtab_open")["open"], "first", "a")
+	nextPageNotice(t, app, "webtab_user")
 	set(nil, "fresh", "b")
 	if reply := agent.next(); reply["result"] == nil {
 		t.Fatalf("open: %v", reply)
