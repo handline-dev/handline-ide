@@ -35,6 +35,7 @@ const FED = new Set<string>(Object.values(reads).flatMap((r) => ('feed' in r ? [
  *  daemon's refusal only; a failure that may pass is still the store's, with its Try again. */
 export interface WriteOptions {
   inline?: boolean;
+  silent?: boolean;
   sayRefused?: (e: unknown) => void;
 }
 
@@ -95,6 +96,7 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string, opts
     onError: (e, p, mine) => {
       const handled = spec.fail?.(ctx(mine?.row), p as never, e) ?? false;
       if (!handled) restore(qc, mine?.snapshot ?? []);
+      if (opts.silent) return;
       const side = olderCall(e, store.client.hello);
       if (side) {
         tellOlder({ side, client: store.client, what: spec.label });

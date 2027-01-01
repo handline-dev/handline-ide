@@ -9,7 +9,7 @@ import { setReading } from '#src/reading.ts';
 
 /** Marks the agent's newest drawn message read while the chat has the keys (`focused`); a chat on screen without them marks nothing. */
 export function useChatReadMarks(agent: string, chat: Pick<Chat, 'status' | 'messages'>, { focused = true } = {}): void {
-  const mark = useWrite('chat.seen', agent);
+  const mark = useWrite('chat.seen', agent, { silent: true });
   // The agent's messages in front of the person leave the FOR YOU list (chat.seen); once per newest number.
   const told = useRef(0);
   const ready = useRef(false);
@@ -34,7 +34,7 @@ export function useChatReadMarks(agent: string, chat: Pick<Chat, 'status' | 'mes
 
   // Results and messages the agent sent to the Inbox are read once its chat is open, never a question that waits or a prompt.
   const inbox = useInbox();
-  const read = useWrite('inbox.mark_read');
+  const read = useWrite('inbox.mark_read', undefined, { silent: true });
   const readIds = useRef(new Set<number>());
   useEffect(() => {
     if (!focused || chat.status !== 'ready') return;

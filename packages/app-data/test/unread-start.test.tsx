@@ -58,6 +58,22 @@ it('starts at the first message past the read point', async () => {
   await until(() => v.get().start === 4, 'the line');
 });
 
+it('does not show an error when automatic read marks fail', async () => {
+  seen = 0;
+  pages = [[line(4)]];
+  const stub = stubClient((method) => {
+    if (method === 'agents.list') return { agents: [{ key: A, founder_seen: 0 }], cursor: 1 };
+    if (method === 'chat.page') return { messages: pages[0], items: [], tasks: [], working: {}, more: false, from: 't0', cursor: 1 };
+    if (method === 'inbox.list') return { items: [{ id: 5, agent: A, kind: 'say', read: false }] };
+    if (method === 'chat.seen' || method === 'inbox.mark_read') throw new Error('read failed');
+    return {};
+  });
+  const { store } = await open(stub);
+  await until(() => stub.count('chat.seen') > 0 && stub.count('inbox.mark_read') > 0, 'both read marks');
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+  expect(store.error).toBeNull();
+});
+
 it('a message sent before the chat opened but heard after is unread; one sent while it is open is not', async () => {
   seen = 3;
   pages = [[line(2), line(3)]];

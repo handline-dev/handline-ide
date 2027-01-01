@@ -190,7 +190,7 @@ function CommentBox(p: { t: TaskDetail; placeholder: string; above: ReactNode; a
   const nameOf = useNameOf();
   const reach = useCommentReach(t, typed, to);
   const add = useWrite('task.comment.add', String(t.id));
-  const read = useWrite('inbox.mark_read', String(t.id)); // goes after the comment
+  const read = useWrite('inbox.mark_read', String(t.id), { silent: true }); // goes after the comment
   const send = (text: string, ids: string[]) => {
     const answers = answeredAsks(t, foundersTurn(t, me) && !t.review?.ready ? turnReply(t) : null, me);
     const words = wordsOf(text, ids);

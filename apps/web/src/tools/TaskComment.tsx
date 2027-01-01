@@ -135,7 +135,7 @@ export function CommentBox({
     });
     if (yes) send('');
   };
-  const read = useWrite('inbox.mark_read');
+  const read = useWrite('inbox.mark_read', undefined, { silent: true });
   const box = `task:${t.id}`;
   const add = useWrite('task.comment.add', String(t.id));
   const edit = useWrite('task.edit');
