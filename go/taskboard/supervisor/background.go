@@ -20,9 +20,7 @@ const (
 	NudgeRetryS = 60
 )
 
-// NudgeScheduleS is how many times a forgotten head is nudged, and how long it must have sat idle for each: ten minutes, thirty, then two
-// hours. Past the last one nothing more is typed at the agent.
-var NudgeScheduleS = []int64{NudgeAfterS, verdict.HungAfterS, 2 * 3600}
+var messageNudgeScheduleS = []int64{NudgeAfterS, verdict.HungAfterS, 2 * 3600}
 
 // TrackBackgroundWork records whether an open session's own footer reports work still running behind its prompt, in whatever state it is
 // waiting. Read every tick, never assumed from a clock. When the footer stops reporting it, the idle clock starts there (IdleSince).
@@ -232,26 +230,33 @@ func (e *Env) nudgeCount(q db.Q, agent string, headID int64) int64 {
 	return int64(must(db.TriesOf(q, db.NudgeChase(agent, tid, headID))).N)
 }
 
-// NudgeExhausted: NudgeScheduleS is used up for this head, so nothing more will be typed at the agent about it.
-func (e *Env) nudgeExhausted(q db.Q, agent string, headID int64) bool {
-	return e.nudgeCount(q, agent, headID) >= int64(len(NudgeScheduleS))
-}
-
-// NudgeForgottenResolve types a reminder at an agent that has left its head request open, again at each rung of NudgeScheduleS for as long as
+// NudgeForgottenResolve types a reminder at an agent that has left its head request open, again at each rung of the message schedule for as long as
 // that stays true, up to its last one. Never resolves for it: the verdict is the agent's to write. Gated like a delivery, and nothing here touches
 // an attempt counter, so it cannot stall an agent.
 func (e *Env) NudgeForgottenResolve(q db.Q, agent string, row *db.AgentState, now int64) (sent bool, err error) {
 	defer Catch(&err)
+	sent, err = e.NudgeStoppedTask(q, agent, now)
+	if err != nil || sent {
+		return sent, err
+	}
+	stopped, err := e.StoppedOnTask(q, agent, now)
+	check(err)
+	if stopped != nil {
+		return false, nil
+	}
 	found := e.forgottenResolve(q, agent, row, now)
 	if found == nil {
 		return false, nil
 	}
 	head := found.Head
+	if head.Kind.String == "task" {
+		return false, nil
+	}
 	if e.headTaskBlocked(q, agent, head) {
 		return false, nil
 	}
 	count := e.nudgeCount(q, agent, head.ID)
-	if count >= int64(len(NudgeScheduleS)) || found.IdleS < NudgeScheduleS[count] {
+	if count >= int64(len(messageNudgeScheduleS)) || found.IdleS < messageNudgeScheduleS[count] {
 		return false, nil
 	}
 	if now-must(db.Cursor(q, "nudge_try:"+agent)) < NudgeRetryS {
@@ -288,7 +293,6 @@ func (e *Env) NudgeForgottenResolve(q db.Q, agent string, row *db.AgentState, no
 		return false, err
 	}
 	if sent {
-		check(db.SetCursor(q, "nudge:"+agent, head.ID)) // a cold close asks whether this head was reminded already
 		must(db.AddEvent(q, agent, "nudged", db.KV{K: "request_id", V: head.ID}, db.KV{K: "idle_s", V: found.IdleS}, db.KV{K: "behind", V: found.Behind}))
 		e.log("  %s: idle %s with request %d open and nothing outstanding - nudged to resolve it", agent, timefmt.Ago(found.IdleS), head.ID)
 	}

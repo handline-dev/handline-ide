@@ -13,34 +13,14 @@ import (
 	"github.com/handline/handline/go/kit/timefmt"
 )
 
-// Four notices about work that has run long, all read from the db every tick: a task past its time box (SweepTaskTimeouts), background
-// work about to outlive the agent's prompt cache (the agent's task opener or contact is told it may be stopped after a veto window), and an agent IDLE with
-// its wait never recorded or nudged about a forgotten head as often as the schedule allows (the task's opener is told once, else the
-// workspace's contact). A notice to an agent is a line sent to its open session, so one that cannot be sent now is tried again; one with
-// nobody to tell is kept only as an event (TellAbout).
+// Notices about a task past its time box and background work about to outlive the prompt cache.
 const (
 	TitleShown = 60
 	// NoticeRetryS: a notice that could not be sent (mid-turn, awaiting a permission, no session) is not tried again for this long, per agent.
 	NoticeRetryS = 60
 	// noticeGapS is the first gap between tries to type one notice; each is longer than the last.
 	noticeGapS = 5 * NoticeRetryS
-	// HandOffRetryS: the first gap after a handoff the daemon was refused, per task; each is longer than the last.
-	HandOffRetryS = 600
-	// IdleHeldS: an agent idle this long, its session open, holding a doing task that waits on nothing, with nothing pending for it, is asked
-	// to act on it as if its session had closed.
-	IdleHeldS = 300
 )
-
-// Forgotten is what an agent holds when it looks like a resolve nobody wrote, with the questions timebox asks about its head: an idle agent whose current head request nobody
-// resolved. Task is the head's task when it is one.
-type Forgotten struct {
-	HeadID    int64
-	Task      *db.Task
-	IdleS     int64
-	Behind    int
-	Blocked   bool // the head's task waits on another
-	Exhausted bool // the nudge schedule is used up
-}
 
 // TimeboxPorts are the foreign calls the notices make: the board's actions and delivery's background bookkeeping.
 type TimeboxPorts interface {
@@ -48,6 +28,8 @@ type TimeboxPorts interface {
 	TaskDoing(q db.Q, t *db.Task) bool
 	// OwnerWaits is whether the agent is stopped waiting for a person.
 	OwnerWaits(q db.Q, agent string) bool
+	// StoppedOnTask reports whether the holder has stopped on this task.
+	StoppedOnTask(q db.Q, agent string, tid, now int64) (bool, error)
 	// Try is supervisor.Env.Try: the permit to send one more try of a chase, ok false once it is given up.
 	Try(q db.Q, c db.Chase, why string, now int64) (db.Permit, bool, error)
 	// Listens is supervisor.Env.Listens: whether something can be typed at the agent now.
@@ -60,16 +42,10 @@ type TimeboxPorts interface {
 	NoticeTarget(q db.Q, to, agent string) string
 	// SendBatch writes text as a notice for the agent's next digest (delivery.ClassBatch).
 	SendBatch(q db.Q, agent, text string, permit db.Permit) error
-	// SayNow is a say to the agent that wakes its closed session, as a request delivered at once; it answers the request.
-	SayNow(q db.Q, agent, text string, permit db.Permit) (int64, error)
-	// HandOffHeld hands task tid to `to` as the daemon, with the note.
-	HandOffHeld(q db.Q, tid int64, to, note string) error
 	BgStale(q db.Q, agent string, now int64) bool
 	BgOwesNothing(q db.Q, agent string) bool
 	BgSilentS(q db.Q, agent string, now int64) (int64, bool)
 	BgSince(q db.Q, agent string) (int64, bool)
-	ForgottenResolve(q db.Q, agent string, row *db.AgentState, now int64) *Forgotten
-	NudgeScheduleLen() int
 	// BgJobs is what still runs, one per job, the last count of them when count is set.
 	BgJobs(q db.Q, agent string, count int, now int64) []BgJob
 	// JobsCPU is jobs with the CPU time each has used so far, where it can be read.
@@ -129,7 +105,7 @@ func (b *Timebox) answerer(t *Tick, agent string, tid int64) (string, int64) {
 
 // SweepTaskTimeouts runs each task's `hl task new -t/--timeout` clock: it counts only while the task is doing and nothing holds it (a
 // blocker, a child, the founder's turn or ask, its agent's park), and goes on from what it had left when the hold ends. Past its length it
-// runs on, over; its holder and db.NoticeTo are told then and each further length, until it is done, extended (`hl task edit --timeout`) or
+// runs on, over; its holder is told then and each further length while working, until it is done, extended (`hl task edit --timeout`) or
 // released. A task with no timeout_s takes the default where it becomes doing.
 func (b *Timebox) SweepTaskTimeouts(t *Tick, now int64) {
 	ownerWaits := must(db.OwnerWaitsOn(t.Q))
@@ -169,9 +145,13 @@ func (b *Timebox) SweepTaskTimeouts(t *Tick, now int64) {
 		if told := must(db.TimeoutNotices(t.Q, tid)); told.N > 0 && over < told.LastOver+box*int64(max(must(db.TriesOf(t.Q, chase)).N, 1)) {
 			continue
 		}
-		permit, ok := b.try(t, chase, "it is still past its timeout", now)
-		if !ok {
-			continue
+		stopped := must(b.Ports.StoppedOnTask(t.Q, row.Acting, tid, now))
+		var permit db.Permit
+		notify := !stopped
+		if !stopped {
+			result, next, err := db.CountTry(t.Q, chase, "it is still past its timeout", now)
+			check(err)
+			permit, notify = next, result == db.TryNow
 		}
 		title := shortTitle(row.Title)
 		text := fmt.Sprintf("T%d (%s), held by %s, has been doing past its %s timeout.%s Do it, hand it on (`hl task handoff T%d <agent> \"<note>\"`), "+
@@ -179,14 +159,9 @@ func (b *Timebox) SweepTaskTimeouts(t *Tick, now int64) {
 			"`hl task release T%d \"<reason>\"` takes it back.",
 			tid, title, addr.Ref(row.Acting), timefmt.Ago(box), behindLine(t, row.Acting, tid), tid, tid, tid, tid)
 		var notified []string
-		if !actor.IsPerson(row.Acting) {
-			opener := b.Ports.NoticeTarget(t.Q, db.NoticeTo(row, row.Acting), row.Acting)
+		if !actor.IsPerson(row.Acting) && notify {
 			check(b.Ports.SendBatch(t.Q, row.Acting, text, permit))
-			check(b.Ports.TellAbout(t.Q, opener, row.Acting, tid, text, permit, now))
 			notified = append(notified, row.Acting)
-			if opener != "" {
-				notified = append(notified, opener)
-			}
 		}
 		// on the holder, whom it is about. deadline is the box's end, over_s how far past it the clock has run.
 		must(db.AddEvent(t.Q, row.Acting, "task_timeout_exceeded", db.KV{K: "task_id", V: tid}, db.KV{K: "timeout_s", V: box}, db.KV{K: "notified", V: notified},
@@ -400,60 +375,13 @@ func listJobs(jobs []BgJob, unnamed int, since, now int64) string {
 	return strings.Join(lines, "; ")
 }
 
-// SweepForgottenResolveCapped: the nudge about a forgotten head stops once its schedule is used up rather than
-// nudging the agent forever - an agent that turns out to be genuinely stuck, not forgetful, still needs someone to look, so the head's
-// task opener (else the workspace's contact) is told once instead. Cleared as soon as it no longer applies, so a later head that is also forgotten and also runs out the
-// schedule is told again.
-func (b *Timebox) SweepForgottenResolveCapped(t *Tick, now int64) {
-	for _, agent := range t.Host.Agents() {
-		toldKey := "forgotten_capped_told:" + agent
-		found := b.Ports.ForgottenResolve(t.Q, agent, must(db.GetAgentState(t.Q, agent)), now)
-		if found == nil || found.Blocked || !found.Exhausted {
-			check(db.ClearCursor(t.Q, toldKey))
-			continue
-		}
-		if must(db.Cursor(t.Q, toldKey)) == found.HeadID {
-			continue
-		}
-		var tid int64
-		if found.Task != nil {
-			tid = found.Task.ID
-		}
-		who, about := b.answerer(t, agent, tid)
-		name := db.MsgName(t.Q, found.HeadID)
-		read, on := fmt.Sprintf("`hl read %s`; ", name), name
-		if found.Task != nil {
-			on = fmt.Sprintf("T%d (%s)", found.Task.ID, name)
-		}
-		after := fmt.Sprintf("after %d reminders", b.Ports.NudgeScheduleLen())
-		more := ""
-		if found.Behind > 0 {
-			more = fmt.Sprintf(" with %d more waiting behind it", found.Behind)
-		}
-		var look string
-		typed := addr.Address(t.Q, who, agent) // the word who can type for it
-		if found.Task != nil {
-			look = fmt.Sprintf("Look at it: %stake it back with `hl task release T%d \"<reason>\"`, or ask %s by message (`hl say %s \"...\"`).",
-				read, found.Task.ID, addr.Ref(agent), typed)
-		} else {
-			look = fmt.Sprintf("Look at it: %smessage %s (`hl say %s \"...\"`).", read, addr.Ref(agent), typed)
-		}
-		text := fmt.Sprintf("%s has been idle %s on %s %s%s. %s", addr.Ref(agent), timefmt.Ago(found.IdleS), on, after, more, look)
-		if b.tell(t, who, agent, about, found.HeadID, "forgotten_resolve", text, now) {
-			check(db.StopChase(t.Q, db.NudgeChase(agent, tid, found.HeadID), fmt.Sprintf("it has been idle on it %s", after)))
-			check(db.SetCursor(t.Q, toldKey, found.HeadID))
-			must(db.AddEvent(t.Q, agent, "forgotten_resolve_capped", db.KV{K: "request_id", V: found.HeadID}, db.KV{K: "idle_s", V: found.IdleS}, db.KV{K: "told", V: who}))
-			t.logf("  %s: idle %s on request %d, nudge cap reached - %s told", agent, timefmt.Ago(found.IdleS), found.HeadID, who)
-		}
-	}
-}
-
 // Sweep runs the notices in order. Each one's failure stops the rest and is returned.
 func (b *Timebox) Sweep(t *Tick, now int64) error {
 	return guard(func() {
 		b.SweepTaskTimeouts(t, now)
-		b.SweepHeldTaskAfterClose(t, now)
+		for _, agent := range t.Host.Agents() {
+			t.Delivery.NudgeForgottenResolve(t.Q, agent, must(db.GetAgentState(t.Q, agent)), now)
+		}
 		b.SweepBackground(t, now)
-		b.SweepForgottenResolveCapped(t, now)
 	})
 }

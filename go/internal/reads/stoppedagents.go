@@ -21,19 +21,32 @@ func (e *Env) stoppedAgentRows(turn, loginRows []map[string]any) ([]map[string]a
 		return nil, err
 	}
 	var rows []map[string]any
-	held := offlineHeld(turn)
+	held := OfflineHeld(turn)
 	for _, a := range agents {
 		kind := verdict.ParseStuckKind(a.str("stop_kind"))
 		if !restartEnds[kind] || !kind.Needed(a.i("stop_tries")) {
 			continue
 		}
 		agent := a.str("agent")
-		if loginHolds(loginRows, e.ShownAs(person, agent)) {
+		if loginHolds(loginRows, e.ShownAs(person, agent)) || e.AgentAway != nil && e.AgentAway(agent) != "" {
 			continue
 		}
 		waiting, err := e.runnableTasks(agent)
 		if err != nil {
 			return nil, err
+		}
+		contactTurns, err := db.StoppedTurnTasks(e.DB, agent)
+		if err != nil {
+			return nil, err
+		}
+		for _, tid := range contactTurns {
+			_, due, err := db.StoppedTurnDue(e.DB, tid, agent, db.Now())
+			if err != nil {
+				return nil, err
+			}
+			if due {
+				waiting = append(waiting, tid)
+			}
 		}
 		tasks := []int64{}
 		for _, id := range waiting {
@@ -56,7 +69,7 @@ func (e *Env) stoppedAgentRows(turn, loginRows []map[string]any) ([]map[string]a
 		row["stopped_agent"] = map[string]any{"agent": agent, "kind": string(kind), "since": since, "tasks": tasks}
 		rows = append(rows, row)
 	}
-	return rows, nil
+	return e.stoppedTaskRows(rows, held, loginRows)
 }
 
 // restartEnds are the stops a Restart ends. A folder-trust or start-up dialog, a login and a model are not: they wait on a person or an account.
@@ -76,8 +89,8 @@ func (e *Env) runnableTasks(agent string) ([]int64, error) {
 	return ids, nil
 }
 
-// offlineHeld is the tasks the offline-device rows in turn stand for.
-func offlineHeld(turn []map[string]any) map[int64]bool {
+// OfflineHeld is the tasks the offline-device rows in turn stand for.
+func OfflineHeld(turn []map[string]any) map[int64]bool {
 	held := map[int64]bool{}
 	for _, r := range turn {
 		device, _ := r["offline_device"].(map[string]any)
@@ -88,6 +101,15 @@ func offlineHeld(turn []map[string]any) map[int64]bool {
 		}
 	}
 	return held
+}
+
+// OfflineHeldForRequests is the offline-device work in the active Requests turn, excluding decisions put off to Later.
+func (e *Env) OfflineHeldForRequests() (map[int64]bool, error) {
+	pending, err := e.oneAnswer().pending(nil)
+	if err != nil {
+		return nil, err
+	}
+	return OfflineHeld(pending.answer), nil
 }
 
 // loginHolds is whether a login row waits on the agent shown as name.

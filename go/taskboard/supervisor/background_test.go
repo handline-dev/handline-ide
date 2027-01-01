@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
@@ -217,7 +216,7 @@ func TestForgottenResolveUsesCurrentTaskPastQueueHead(t *testing.T) {
 	r.must(db.LinkRequest(r.DB, other[0].ID, ask))
 	sent, err := r.NudgeForgottenResolve(r.DB, r.k("bob"), row, r.clock+NudgeAfterS)
 	r.must(err)
-	if !sent || !strings.HasPrefix(r.term.last(), "T2 (#2) is still yours") {
+	if !sent || !strings.Contains(r.term.last(), "T2 (#2) is still yours") {
 		t.Fatalf("current task was not reminded: %v %q", sent, r.term.last())
 	}
 	_, err = r.exec("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(?, ?, 1)", tasks[0].ID, other[0].ID)
@@ -227,10 +226,10 @@ func TestForgottenResolveUsesCurrentTaskPastQueueHead(t *testing.T) {
 	}
 }
 
-func TestNudgeWalksTheScheduleAndStops(t *testing.T) {
+func TestNudgeDoesNotRepeatWithoutAnotherStop(t *testing.T) {
 	r := newRig(t)
 	r.agentUp("bob")
-	head := r.task("bob", r.k("alice"), "the job")
+	r.task("bob", r.k("alice"), "the job")
 	r.DeliverQueued(r.DB, r.k("bob"))
 	r.term.typed = nil
 	row, _ := db.GetAgentState(r.DB, r.k("bob"))
@@ -240,32 +239,12 @@ func TestNudgeWalksTheScheduleAndStops(t *testing.T) {
 	r.clock += NudgeAfterS
 	sent, err := r.NudgeForgottenResolve(r.DB, r.k("bob"), row, r.clock)
 	r.must(err)
-	if !sent || !strings.HasPrefix(r.term.last(), "T1 (#1) is still yours and you have been idle 10m. A command of yours that is still running: poll it until it ends and carry on, do not hand the task on with it unfinished. Done: hand it on (`hl task handoff T1 ...`) or `hl task done T1`.") {
+	if !sent || !strings.Contains(r.term.last(), "T1 (#1) is still yours") {
 		t.Fatalf("%v %q", sent, r.term.last())
-	}
-	if r.nudgeCount(r.DB, r.k("bob"), head) != 1 {
-		t.Fatal("not counted")
-	}
-	// not again inside the retry gap, nor before the second rung
-	if sent, _ := r.NudgeForgottenResolve(r.DB, r.k("bob"), row, r.clock+NudgeRetryS); sent {
-		t.Fatal("nudged before the second rung")
-	}
-	r.clock += verdict.HungAfterS
-	r.term.typed = nil
-	r.DB.Exec("UPDATE events SET ts = ts - 3600 WHERE kind = 'nudged'")
-	if sent, _ := r.NudgeForgottenResolve(r.DB, r.k("bob"), row, r.clock); !sent {
-		t.Fatal("second rung missed")
-	}
-	r.clock += 2 * 3600
-	if sent, _ := r.NudgeForgottenResolve(r.DB, r.k("bob"), row, r.clock); !sent {
-		t.Fatal("third rung missed")
-	}
-	if !r.nudgeExhausted(r.DB, r.k("bob"), head) {
-		t.Fatal("not exhausted")
 	}
 	r.clock += 10 * 3600
 	if sent, _ := r.NudgeForgottenResolve(r.DB, r.k("bob"), row, r.clock); sent {
-		t.Fatal("typed past the last rung")
+		t.Fatal("reminded again without another stop")
 	}
 }
 

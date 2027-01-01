@@ -57,6 +57,11 @@ const (
 
 // pushTurnOn is pushTurnPassing, its person's turn asked again by the one below handled as reask says.
 func pushTurnOn(tx *sql.Tx, home string, tell Teller, tid int64, by, to, ask string, comment int64, onPass, evidence, passTo string, reask reaskMode) (Handover, *Asked, error) {
+	const system = false
+	return pushTurnOnSystem(tx, home, tell, tid, by, to, ask, comment, onPass, evidence, passTo, reask, system)
+}
+
+func pushTurnOnSystem(tx *sql.Tx, home string, tell Teller, tid int64, by, to, ask string, comment int64, onPass, evidence, passTo string, reask reaskMode, system bool) (Handover, *Asked, error) {
 	t, err := getTask(tx, tid)
 	if err != nil {
 		return Handover{}, nil, err
@@ -81,11 +86,8 @@ func pushTurnOn(tx *sql.Tx, home string, tell Teller, tid int64, by, to, ask str
 		asked, err := reaskPerson(tx, t, tid, by, ask, comment)
 		return Handover{}, asked, err
 	}
-	if why, err := turnRefusal(tx, home, t, tid, by); err != nil || why != "" {
-		if err != nil {
-			return Handover{}, nil, err
-		}
-		return Handover{}, nil, refusal(why)
+	if err := authorizeTurn(tx, home, t, tid, by, system); err != nil {
+		return Handover{}, nil, err
 	}
 	if in, err := db.InStack(tx, tid, to); err != nil {
 		return Handover{}, nil, err
@@ -109,7 +111,7 @@ func pushTurnOn(tx *sql.Tx, home string, tell Teller, tid int64, by, to, ask str
 	if ask != "" {
 		body += "\n\n" + ask
 	}
-	asked, err := tell.TaskAsk(tx, AskReq{From: by, To: to, Kind: "task", Body: body, Within: func(rid int64) error {
+	asked, err := tell.TaskAsk(tx, AskReq{From: by, To: to, Kind: "task", System: system, Body: body, Within: func(rid int64) error {
 		h.RID = rid
 		if err := shiftTask(tx, tell, &h, "turn to "+to, true, push); err != nil || comment == 0 {
 			return err
@@ -117,6 +119,23 @@ func pushTurnOn(tx *sql.Tx, home string, tell Teller, tid int64, by, to, ask str
 		return db.LinkCommentTell(tx, comment, to, rid) // the delivery carries the comment: its tell
 	}})
 	return h, asked, err
+}
+
+func authorizeTurn(tx *sql.Tx, home string, t *task, tid int64, by string, system bool) error {
+	if system {
+		if why := openRefusal(t, tid); why != "" {
+			return refusal(why)
+		}
+		return nil
+	}
+	why, err := turnRefusal(tx, home, t, tid, by)
+	if err != nil {
+		return err
+	}
+	if why != "" {
+		return refusal(why)
+	}
+	return nil
 }
 
 // reaskPerson rewrites the question of the person's turn on top of task t (tid) to ask: the founder's turn is their one question slot on

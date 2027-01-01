@@ -364,7 +364,7 @@ func TestAColdSessionIsClosedBeforeWorkOnlyWhenItsWakeWouldStartFresh(t *testing
 	}
 }
 
-func TestColdCloseRemindsTheCurrentTaskPastAnotherHead(t *testing.T) {
+func TestColdCloseDoesNotRetellTheCurrentTaskPastAnotherHead(t *testing.T) {
 	for _, idle := range []int64{599, 600} {
 		m, d, tm := newManager(t)
 		sessionUp(m, tm)
@@ -374,7 +374,7 @@ func TestColdCloseRemindsTheCurrentTaskPastAnotherHead(t *testing.T) {
 		check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
 		row, _ := db.GetAgentState(m.Q, "a")
 		tried, closed, err := m.ColdBeforeTyping("a", row, m.now(), SessionStatus{SessionID: "sess-1"})
-		if err != nil || tried != (idle == 600) || closed != (idle == 600) {
+		if err != nil || tried || closed {
 			t.Fatalf("idle %d: tried %v closed %v: %v", idle, tried, closed, err)
 		}
 	}

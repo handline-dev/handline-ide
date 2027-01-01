@@ -32,7 +32,6 @@ func TestAFailedStatementComesBackAsAnErrorFromEveryExportedReader(t *testing.T)
 		"HasBackgroundWork":  func() error { _, err := r.HasBackgroundWork(q, r.k(("bob"))); return err },
 		"HeadTaskBlocked":    func() error { _, err := r.HeadTaskBlocked(q, r.k(("bob")), head); return err },
 		"IdleSince":          func() error { _, _, err := r.IdleSince(q, r.k(("bob"))); return err },
-		"NudgeExhausted":     func() error { _, err := r.NudgeExhausted(q, r.k(("bob")), 1); return err },
 		"RaiseDecision":      func() error { _, err := r.RaiseDecision(q, r.k(("bob")), "t", "r", "", 0, 0); return err },
 		"SessionChanged":     func() error { _, err := r.SessionChanged(q, r.k(("bob"))); return err },
 		"WallReason":         func() error { _, err := r.WallReason(q, r.k(("bob")), nil); return err },

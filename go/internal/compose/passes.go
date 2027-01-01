@@ -31,7 +31,7 @@ import (
 // settings finds nothing recorded and restarts nobody until it does.
 func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	lc := p.LC
-	timebox := &tick.Timebox{Ports: timeboxPorts{p: p, env: lc.Env, home: cfg.Home}}
+	timebox := &tick.Timebox{Ports: timeboxPorts{p: p, env: lc.Env}}
 	wait := &tick.WaitFor{Decide: waitDecider{lc: lc}, Log: func(s string) { cfg.Log("%s", s) }}
 	apply := &tick.ApplySettings{Ports: settingsPorts{launcher: lc.Launch, env: lc.Env}}
 	modes := &tick.SessionMode{Ports: modePorts{lc: lc}}
@@ -88,7 +88,28 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 			p.awake.Sync(config.KeepAwake.Of(cfg.Home), lc.Active() > 0)
 			return nil
 		}},
-		{Name: "timebox", Run: func(q db.Q, now int64) error { return timebox.Sweep(tk, now) }},
+		{Name: "timebox", Run: func(_ db.Q, now int64) error {
+			if err := timebox.Sweep(tk, now); err != nil {
+				return err
+			}
+			for _, agent := range tk.Host.Agents() {
+				_, err := taskwrites.EscalateStopped(lc.Env.DB, cfg.Home, lc.Env, agent, now, func(q db.Q, agent string, now int64) (*db.Task, int64, int64, error) {
+					stopped, err := lc.Env.StoppedOnTask(q, agent, now)
+					if err != nil || stopped == nil {
+						return nil, 0, 0, err
+					}
+					head := int64(0)
+					if stopped.Delivery != nil {
+						head = stopped.Delivery.ID
+					}
+					return stopped.Task, head, stopped.Since, nil
+				})
+				if err != nil {
+					return err
+				}
+			}
+			return nil
+		}},
 		{Name: "notice-digest", Run: func(q db.Q, now int64) error { return lc.Env.SweepNotices(now) }},
 		{Name: "temps", Run: func(db.Q, int64) error { return hired.Sweep() }},
 		{Name: "task-queue", Run: func(q db.Q, now int64) error { return lc.Env.SweepTaskQueue(now) }},
@@ -292,9 +313,8 @@ func (settingsPorts) CurrentAccount(q db.Q, agent string) string {
 
 // timeboxPorts is tick.TimeboxPorts over the board, and the supervisor's background bookkeeping.
 type timeboxPorts struct {
-	p    *Parts
-	env  *supervisor.Env
-	home string
+	p   *Parts
+	env *supervisor.Env
 }
 
 func (t timeboxPorts) TaskDoing(q db.Q, task *db.Task) bool {
@@ -312,6 +332,11 @@ func (t timeboxPorts) OwnerWaits(q db.Q, agent string) bool {
 	}
 	_, stopped := t.env.SaidThenStopped(q, agent)
 	return stopped
+}
+
+func (t timeboxPorts) StoppedOnTask(q db.Q, agent string, tid, now int64) (bool, error) {
+	stopped, err := t.env.StoppedOnTask(q, agent, now)
+	return stopped != nil && stopped.Task.ID == tid, err
 }
 
 func (t timeboxPorts) Try(q db.Q, c db.Chase, why string, now int64) (db.Permit, bool, error) {
@@ -332,12 +357,6 @@ func (t timeboxPorts) SendBatch(q db.Q, agent, text string, _ db.Permit) error {
 	_, err := t.env.AskNotice(q, agent, text, "timebox")
 	return err
 }
-func (t timeboxPorts) SayNow(q db.Q, agent, text string, permit db.Permit) (int64, error) {
-	return t.env.SayNowWithNotices(q, agent, text, permit), nil
-}
-func (t timeboxPorts) HandOffHeld(_ db.Q, tid int64, to, note string) error {
-	return taskwrites.HandOffAsDaemon(t.env.DB, t.home, t.env, tid, to, note)
-}
 func (t timeboxPorts) BgStale(q db.Q, agent string, now int64) bool {
 	ok, _ := t.env.BgStale(q, agent, now)
 	return ok
@@ -354,20 +373,6 @@ func (t timeboxPorts) BgSince(q db.Q, agent string) (int64, bool) {
 	s, ok, _ := t.env.BgSince(q, agent)
 	return s, ok
 }
-func (t timeboxPorts) ForgottenResolve(q db.Q, agent string, row *db.AgentState, now int64) *tick.Forgotten {
-	f, err := t.env.ForgottenResolve(q, agent, row, now)
-	if err != nil || f == nil {
-		return nil
-	}
-	out := &tick.Forgotten{HeadID: f.Head.ID, IdleS: f.IdleS, Behind: f.Behind}
-	if tasks, err := db.TasksForRequest(q, f.Head.ID); err == nil && len(tasks) > 0 {
-		out.Task = tasks[0]
-	}
-	out.Blocked, _ = t.env.HeadTaskBlocked(q, agent, f.Head)
-	out.Exhausted, _ = t.env.NudgeExhausted(q, agent, f.Head.ID)
-	return out
-}
-func (t timeboxPorts) NudgeScheduleLen() int { return len(supervisor.NudgeScheduleS) }
 
 // BgJobs is what the agent's last Stop said still runs, the last count of them when count is set, each started when this session first
 // recorded its id: its background_started event (a shell), else the first Stop that listed it. 0 when neither did.

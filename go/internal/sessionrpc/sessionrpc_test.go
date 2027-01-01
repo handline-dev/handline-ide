@@ -225,6 +225,58 @@ func TestRestartTakesFlagsAndNoNeedlessLock(t *testing.T) {
 	}
 }
 
+func TestRestartLeavesOfflineTasksOnTheirContactTurns(t *testing.T) {
+	r := newRig(t)
+	seedStoppedContactTurn(t, r)
+	var returned bool
+	r.e.RestartExcludedTasks = func(person string) (map[int64]bool, error) {
+		if person != "p1" {
+			t.Fatalf("person %q", person)
+		}
+		return map[int64]bool{2: true}, nil
+	}
+	r.e.ReturnStoppedTurns = func(agent, person string, excluded map[int64]bool) error {
+		if agent != r.ann || person != "p1" || !excluded[2] {
+			t.Fatalf("returned %q %q %v", agent, person, excluded)
+		}
+		returned = true
+		return nil
+	}
+	c := r.dial(false)
+	result(t, c.call("session.restart", map[string]any{"agent": "ann", "request_id": rid("restart-offline")}))
+	if !returned {
+		t.Fatal("restart did not return eligible stopped turns")
+	}
+}
+
+func seedStoppedContactTurn(t *testing.T, r *rig) {
+	t.Helper()
+	if _, err := r.e.DB.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'work', ?, 'p1', 1, 'p1')", r.ann); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.PushTurn(r.e.DB, 1, db.Turn{Agent: "lead", By: "daemon", Evidence: db.StoppedTurnPrefix + r.ann, Since: 1}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRestartChecksExclusionsBeforeStartingAndRecordsReturnFailure(t *testing.T) {
+	r := newRig(t)
+	seedStoppedContactTurn(t, r)
+	r.e.RestartExcludedTasks = func(string) (map[int64]bool, error) { return nil, errors.New("offline view failed") }
+	r.e.ReturnStoppedTurns = func(string, string, map[int64]bool) error { return errors.New("return failed") }
+	c := r.dial(false)
+	if got := c.call("session.restart", map[string]any{"agent": "ann", "request_id": rid("offline-failed")}); got["error"] == nil || len(r.ctl.calls) != 0 {
+		t.Fatalf("restart ran before exclusions: %v %v", got, r.ctl.calls)
+	}
+	r.e.RestartExcludedTasks = func(string) (map[int64]bool, error) { return nil, nil }
+	request := map[string]any{"agent": "ann", "request_id": rid("return-failed")}
+	first := result(t, c.call("session.restart", request))
+	again := result(t, c.call("session.restart", request))
+	if first["accepted"] != true || !strings.Contains(first["said"].(string), "Restart succeeded") || again["replayed"] != true || len(r.ctl.calls) != 1 {
+		t.Fatalf("restart outcome was not kept: %v %v %v", first, again, r.ctl.calls)
+	}
+}
+
 func TestCompactPassesTheCallerAndNoNeedlessLock(t *testing.T) {
 	r := newRig(t)
 	c := r.dial(false)

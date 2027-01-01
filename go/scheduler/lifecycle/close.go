@@ -12,7 +12,6 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
-	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
 // A failed statement inside the manager unwinds to the exported method that was called, which returns it as the error.
@@ -408,8 +407,7 @@ func (m *Manager) ColdBeforeTyping(agent string, row *db.AgentState, now int64, 
 		head = found.Head
 	}
 	told := head != nil && (found != nil || must(db.Cursor(m.Q, "notify:"+agent)) == head.ID) && !must(m.Delivery.SessionChanged(m.Q, agent))
-	nudge := found != nil && found.IdleS >= supervisor.NudgeAfterS && must(db.Cursor(m.Q, "nudge:"+agent)) != found.Head.ID
-	if (head == nil || told) && !nudge || !m.wakesFresh(agent, row, st.SessionID, now) {
+	if head == nil || told || !m.wakesFresh(agent, row, st.SessionID, now) {
 		return false, false, nil
 	}
 	ok, _, err := m.CloseAgent(agent, st, CloseOpts{})
@@ -418,10 +416,6 @@ func (m *Manager) ColdBeforeTyping(agent string, row *db.AgentState, now int64, 
 	}
 	if !ok {
 		check(db.SetCursor(m.Q, "cold_close_try:"+agent, now))
-	}
-	if ok && nudge {
-		// The wake re-tells the head, which is the reminder; closing again for the same head would be one fresh turn an hour.
-		check(db.SetCursor(m.Q, "nudge:"+agent, found.Head.ID))
 	}
 	return true, ok, nil
 }

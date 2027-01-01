@@ -16,7 +16,7 @@ func (deafAgents) Send(_, _, _ string, _ delivery.Delivery) (delivery.Receipt, e
 	return delivery.Receipt{}, errors.New("not taken")
 }
 
-func TestAReminderThatCannotBeTypedIsCountedAndEnds(t *testing.T) {
+func TestAReminderThatCannotBeTypedIsNotCounted(t *testing.T) {
 	r := newRig(t)
 	r.agentUp("bob")
 	head := r.task("bob", r.k("alice"), "the job")
@@ -27,11 +27,10 @@ func TestAReminderThatCannotBeTypedIsCountedAndEnds(t *testing.T) {
 	row, _ := db.GetAgentState(r.DB, r.k("bob"))
 	for range 8 {
 		r.clock += 3 * 3600
-		if sent, _ := r.NudgeForgottenResolve(r.DB, r.k("bob"), row, r.clock); sent {
-			t.Fatal("a deaf session took it")
-		}
+		_, err := r.NudgeForgottenResolve(r.DB, r.k("bob"), row, r.clock)
+		r.must(err)
 	}
-	if n := r.nudgeCount(r.DB, r.k("bob"), head); n != 3 || !r.nudgeExhausted(r.DB, r.k("bob"), head) {
+	if n := r.nudgeCount(r.DB, r.k("bob"), head); n != 0 {
 		t.Fatalf("counted %d", n)
 	}
 }

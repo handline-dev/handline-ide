@@ -1,6 +1,7 @@
 package db
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -164,6 +165,17 @@ func taskMark(q Q, tid int64) (Mark, error) {
 	err = q.QueryRow("SELECT COALESCE(MAX(updated), 0) FROM meta WHERE value <> '' AND (name = ? OR name IN "+
 		"(SELECT 'progress:' || request_id FROM task_requests WHERE task_id = ?))", fmt.Sprintf("progress-task:%d", tid), tid).Scan(&mark.Note)
 	return mark, err
+}
+
+// TaskMark identifies the last work recorded on a task.
+func TaskMark(q Q, tid int64) (Mark, error) { return taskMark(q, tid) }
+
+// LastTaskAction is the latest task action by agent, excluding daemon notices.
+func LastTaskAction(q Q, tid int64, agent string) (int64, error) {
+	var at sql.NullInt64
+	args := kindArgs([]any{tid, agent}, actedKinds)
+	err := q.QueryRow(string("SELECT MAX(ts) FROM events WHERE "+eventTask+" = ? AND agent = ? AND kind IN ("+sqltext.Marks(len(actedKinds))+")"), args...).Scan(&at)
+	return at.Int64, err
 }
 
 // UnstopChase takes a give-up back that could not be said, so it is said at the next try.

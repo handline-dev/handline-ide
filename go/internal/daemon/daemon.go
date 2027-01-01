@@ -650,6 +650,10 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 			if d.cfg.Session != nil {
 				env := d.cfg.Session()
 				env.Emit = d.operationEvent
+				env.RestartExcludedTasks = func(person string) (map[int64]bool, error) {
+					view := &reads.Env{DB: d.db, Home: d.cfg.Home, Person: person, LoginNeedFor: d.cfg.LoginNeedFor, OfflineDevices: d.offlineDevices}
+					return view.OfflineHeldForRequests()
+				}
 				if env.CancelWorkspaceMove != nil {
 					d.cancels.Add(actions.KindMove, env.CancelMoveAction)
 				}

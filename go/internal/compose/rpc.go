@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/taskboard/rulesfold"
+	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
 // SessionRPC is the env of the session methods over the lifecycle: session.start, wake, stop, restart and interrupt.
@@ -27,6 +28,9 @@ func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 		MoveNow: c.moveNow, CancelMove: c.cancelMove, Now: cfg.Now, Roster: p.LC.roster,
 		ForceStart: c.ForceStart, Unpass: c.Unpass, StartOwed: c.StartOwed, StartFailed: p.LC.Env.FailedSince, Launch: p.LC.prepareLaunch, InOwnPane: p.LC.Launch.InOwnPane, RefreshView: p.RefreshView,
 		Jobs: sessiontoken.New(cfg.Home)}
+	env.ReturnStoppedTurns = func(agent, person string, excluded map[int64]bool) error {
+		return taskwrites.ReturnStoppedTurns(p.db, cfg.Home, p.LC.Env, agent, person, excluded)
+	}
 	if cfg.Nodes != nil {
 		env.Machine = cfg.Nodes.Project
 		env.LeadLogins.Runners = cfg.Nodes.LoggedIn

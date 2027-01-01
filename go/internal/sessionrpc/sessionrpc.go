@@ -63,6 +63,9 @@ type Env struct {
 	DB          *sql.DB
 	Home        string
 	Controls    Controls
+	// RestartExcludedTasks are tasks represented by an offline-device decision; ReturnStoppedTurns leaves those turns alone.
+	RestartExcludedTasks func(person string) (map[int64]bool, error)
+	ReturnStoppedTurns   func(agent, person string, excluded map[int64]bool) error
 	// InterruptTerminal interrupts a terminal agent's turn (Env.PressEsc of the typing Env); nil serves no session.interrupt.
 	InterruptTerminal func(c *rpc.Conn, agent string) error
 	// Turns closes a turn an Esc ended on screen (turns.Tracker); nil leaves it to the transcript.
@@ -315,7 +318,29 @@ func (e *Env) restart(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	return e.run(c, "session.restart", params, func(call Call, agent string) (map[string]any, error) {
-		return done(e.Controls.Restart(call, agent, fresh, force))
+		var excluded map[int64]bool
+		var returnTurns bool
+		if call.Person && e.ReturnStoppedTurns != nil {
+			ids, err := db.StoppedTurnTasks(e.DB, agent)
+			if err != nil {
+				return nil, err
+			}
+			returnTurns = len(ids) > 0
+		}
+		if returnTurns && e.RestartExcludedTasks != nil {
+			excluded, err = e.RestartExcludedTasks(call.By)
+			if err != nil {
+				return nil, err
+			}
+		}
+		ok, said, err := e.Controls.Restart(call, agent, fresh, force)
+		if err != nil || !ok || !returnTurns {
+			return done(ok, said, err)
+		}
+		if err := e.ReturnStoppedTurns(agent, call.By, excluded); err != nil {
+			return done(ok, said+"; Restart succeeded, but the stopped work could not be returned: "+err.Error(), nil)
+		}
+		return done(ok, said, nil)
 	})
 }
 

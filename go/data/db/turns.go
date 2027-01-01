@@ -14,6 +14,14 @@ import (
 // MaxTurns is how many turns a task may carry at once.
 const MaxTurns = 3
 
+// StoppedTurnPrefix marks the contact turn put on a stopped agent's task.
+const StoppedTurnPrefix = "stopped:"
+
+// StoppedTurnTasks returns the tasks whose top contact turn is for agent's stop.
+func StoppedTurnTasks(q Q, agent string) ([]int64, error) {
+	return IDs(q, "SELECT u.task_id FROM task_turns u JOIN tasks t ON t.id = u.task_id WHERE u.evidence = ? AND u.pushed_by = 'daemon' AND u.pos = (SELECT MAX(pos) FROM task_turns WHERE task_id = u.task_id) AND t.done_evidence IS NULL AND t.discarded_by IS NULL", StoppedTurnPrefix+agent)
+}
+
 // Pop outcomes: the turn's work is accepted, or it goes back to the turn below with a note. Cleared is a stack emptied by a done, a draft,
 // a discard or a reopen.
 const (
@@ -226,7 +234,8 @@ func InStack(q Q, tid int64, agent string) (bool, error) {
 
 // ReplaceTopTurn gives task tid's top turn to agent, as a handoff does while turns are open; false when it has none.
 func ReplaceTopTurn(q Q, tid int64, agent string) (bool, error) {
-	res, err := q.Exec("UPDATE task_turns SET agent = ? WHERE task_id = ? AND pos = (SELECT MAX(pos) FROM task_turns WHERE task_id = ?)", agent, tid, tid)
+	res, err := q.Exec("UPDATE task_turns SET agent = ?, evidence = CASE WHEN pushed_by = 'daemon' AND substr(evidence, 1, ?) = ? THEN NULL ELSE evidence END WHERE task_id = ? AND pos = (SELECT MAX(pos) FROM task_turns WHERE task_id = ?)",
+		agent, len(StoppedTurnPrefix), StoppedTurnPrefix, tid, tid)
 	if err != nil {
 		return false, err
 	}

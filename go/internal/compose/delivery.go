@@ -116,6 +116,17 @@ func (d queueReasons) ForgottenResolve(q db.Q, agent string, row *db.AgentState,
 	return f.Head.ID, f.IdleS, true, nil
 }
 
+func (d queueReasons) StoppedTask(q db.Q, agent string, now int64) (int64, int64, error) {
+	if d.p.LC == nil {
+		return 0, 0, nil
+	}
+	stopped, err := d.p.LC.Env.StoppedOnTask(q, agent, now)
+	if err != nil || stopped == nil {
+		return 0, 0, err
+	}
+	return stopped.Task.ID, stopped.Since, nil
+}
+
 // FreshHeld is the supervisor's hold of a task for the fresh session that comes before it.
 func (d queueReasons) FreshHeld(q db.Q, agent string, rid int64) (bool, error) {
 	if d.p.LC == nil || d.p.LC.Env.FreshHeld == nil {

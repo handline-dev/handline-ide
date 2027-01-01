@@ -23,6 +23,9 @@ func (p storyPorts) TaskDoing(q db.Q, t *db.Task) bool {
 	return err == nil && s == "doing"
 }
 func (p storyPorts) OwnerWaits(db.Q, string) bool { return false }
+func (p storyPorts) StoppedOnTask(db.Q, string, int64, int64) (bool, error) {
+	return false, nil
+}
 func (p storyPorts) Try(q db.Q, c db.Chase, why string, now int64) (db.Permit, bool, error) {
 	return p.d.env().Try(q, c, why, now)
 }
@@ -142,10 +145,10 @@ func TestAStoryTellsTheFounderOneNoticeAndAgentsOnlyWhatTheyMustActOn(t *testing
 	if len(idle) != 1 || idle[alice] != 1 {
 		t.Fatalf("bob has nothing to start once the child is done: alice, who gave it, is told once: %v", idle)
 	}
-	if len(timeout) != 2 || timeout[bob] != 1 || timeout[alice] != 1 {
-		t.Fatalf("the timeout goes once to its holder and once to alice, who opened it: %v", timeout)
+	if len(timeout) != 1 || timeout[bob] != 1 {
+		t.Fatalf("the timeout goes only to its holder: %v", timeout)
 	}
-	if total != 7 {
-		t.Fatalf("the story sends %d notices, want 7", total)
+	if total != 6 {
+		t.Fatalf("the story sends %d notices, want 6", total)
 	}
 }

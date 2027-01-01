@@ -81,13 +81,6 @@ func (e *Env) ForgottenResolve(q db.Q, agent string, row *db.AgentState, now int
 	return r0, nil
 }
 
-// NudgeExhausted is nudgeExhausted with a failed statement returned as the error.
-func (e *Env) NudgeExhausted(q db.Q, agent string, headID int64) (r0 bool, err error) {
-	defer Catch(&err)
-	r0 = e.nudgeExhausted(q, agent, headID)
-	return r0, nil
-}
-
 // HeadTaskBlocked is headTaskBlocked with a failed statement returned as the error.
 func (e *Env) HeadTaskBlocked(q db.Q, agent string, head *db.Request) (r0 bool, err error) {
 	defer Catch(&err)
