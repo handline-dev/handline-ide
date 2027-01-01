@@ -1650,7 +1650,7 @@ export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.
   "task.begin": false,
   "task.start": false,
   "task.seen": {"kind": "authored", "label": "mark seen"},
-  "requests.seen_all": {"kind": "authored", "label": "mark all read"},
+  "requests.seen_all": {"kind": "decided", "label": "mark all read"},
   "task.comment.add": {"kind": "authored", "label": "add comment"},
   "task.comment.edit": {"kind": "authored", "label": "edit comment"},
   "task.comment.delete": {"kind": "authored", "label": "delete comment"},

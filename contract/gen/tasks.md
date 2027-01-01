@@ -21,7 +21,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.begin` | agent | yes | `title`, `body?`, `message`, `priority?`, `expects?`, `why?`, `request_id` | `Accepted & {task}` | `refused` |  | not from the app |
 | `task.start` | agent | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found` |  | not from the app |
 | `task.seen` | member | yes | `task`, `upto?`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | authored: mark seen |
-| `requests.seen_all` | member (only member, owner) | yes | `workspace?`, `request_id` | `Accepted` | `bad_request` |  | authored: mark all read |
+| `requests.seen_all` | member (only member, owner) | yes | `workspace?`, `request_id` | `Accepted` | `bad_request` |  | decided: mark all read |
 | `settled.get` | member |  | none | `{settled, settled_since}` |  |  | not cached |
 | `requests.view` | member |  | `decided_limit?` | `RequestsView & ReadCursor` |  |  | `requests-view`, fed by for_you |
 | `task.comment.add` | agent | yes | `task`, `text`, `now?`, `reply?`, `revises?`, `turn?`, `done?`, `owner?`, `later?`, `from?`, `page?`, `files?`, `request_id` | `Accepted & {comment}` | `refused`, `not_found`, `bad_request` |  | authored: add comment |

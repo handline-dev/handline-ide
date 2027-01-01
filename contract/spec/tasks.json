@@ -5277,7 +5277,7 @@
    "x-role": "member",
    "x-callers": ["member", "owner"],
    "x-write": true,
-   "x-app-write": {"kind": "authored", "label": "mark all read"},
+   "x-app-write": {"kind": "decided", "label": "mark all read"},
    "x-since": 1,
    "errors": [{"$ref": "#/components/errors/bad_request"}],
    "description": "Marks the caller's currently ended requests as seen, as in requests.view Done. A workspace limits the action to requests whose last agent is in that workspace. Requests that end later remain unseen; questions and decisions waiting for an answer are not changed."

@@ -39,25 +39,7 @@ export const rowWrites: Record<string, Patch> = {
     patch: (c, p) => agentsRead(c, (a) => a.key === as<{ agent: string }>(p).agent),
   },
   'chat.seen_all': { touches: (d) => [qk.agents(d)], patch: (c) => agentsRead(c, () => true) },
-  'requests.seen_all': {
-    touches: (d) => [qk.resource(d, 'requests.view')],
-    patch: (c, p) => {
-      const { workspace } = as<{ workspace?: string }>(p);
-      const agents = c.qc.getQueryData<{ agents: AgentView[] }>(qk.agents(c.d))?.agents ?? [];
-      edit<RequestsView>({
-        qc: c.qc,
-        key: qk.resource(c.d, 'requests.view'),
-        fn: (view) => {
-          if (!view.ended) return view;
-          const ended = view.ended.filter(
-            (row) => workspace && !agents.some((agent) => agent.key === row.by && agent.workspace === workspace),
-          );
-          const removed = view.ended.length - ended.length;
-          return removed ? { ...view, ended, counts: { ...view.counts, new: view.counts.new - removed } } : view;
-        },
-      });
-    },
-  },
+  'requests.seen_all': { confirm: (d) => [qk.resource(d, 'requests.view')] },
   'daemon.pause': { touches: (d) => [qk.status(d)], patch: (c) => editStatus(c, { starts_held: 'hold' }) },
   // The agents whose work it held are read again: the card of one goes with the press.
   'daemon.resume': {

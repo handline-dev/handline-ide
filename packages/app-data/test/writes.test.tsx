@@ -6,6 +6,8 @@ import { Store } from '@handline/app-core/shared';
 import { RpcError } from '@handline/client';
 import {
   NOT_FOR_STRUCTURED,
+  applyEvent,
+  keyOf,
   makeQueryClient,
   qk,
   useAgents,
@@ -71,37 +73,61 @@ describe('every authored write: the change is on screen before the daemon answer
 });
 
 describe('writes', () => {
-  it('marks only ended requests in the chosen workspace, and all when unscoped', async () => {
-    const stub = stubClient(() => new Promise(() => {}));
-    const w = probe(() => ({ scoped: useWrite('requests.seen_all', 'scoped'), all: useWrite('requests.seen_all', 'all') }));
+  it('keeps finished requests while the call and its confirming read are pending', async () => {
+    const call = deferred();
+    const read = deferred();
+    const stub = stubClient(() => call.promise);
+    const w = probe(() => useWrite('requests.seen_all', 'all'));
+    const { qc } = await mount(openStore(stub), w.node);
+    const key = keyOf(D, 'requests.view', { decided_limit: 10 });
+    const old = { turn: [], alerts: [], later: [], decided: [], counts: { new: 1 }, ended: [{ task: 7 }], cursor: 1 };
+    const fresh = { ...old, counts: { new: 1 }, ended: [{ task: 8 }], cursor: 5 };
+    qc.setQueryData(key, old);
+    const observer = new QueryObserver(qc, { queryKey: key, queryFn: () => read.promise, staleTime: Infinity });
+    const unsubscribe = observer.subscribe(() => {});
+    act(() => w.get().mutate({}));
+    await until(() => stub.count('requests.seen_all') === 1, 'the call');
+    expect(w.get().isPending).toBe(true);
+    expect(qc.getQueryData(key)).toEqual(old);
+    call.resolve({});
+    await until(() => qc.getQueryState(key)?.fetchStatus === 'fetching', 'the confirming read');
+    expect(w.get().isPending).toBe(true);
+    expect(qc.getQueryData(key)).toEqual(old);
+    const event = {
+      cursor: 6,
+      topic: 'for_you' as const,
+      type: 'for_you.changed',
+      at: 't',
+      actor: null,
+      agent: 'founder',
+      title: null,
+      target: null,
+      data: { requests: { at: 5, view: { order: { turn: [], alerts: [], later: [] }, rows: {}, counts: old.counts, ended: old.ended } } },
+    };
+    applyEvent({ qc, d: D, me: 'me', author: 'me', now: 't' }, event);
+    read.resolve(fresh);
+    await until(() => w.get().isSuccess, 'the confirmed write');
+    expect(qc.getQueryData(key)).toEqual(fresh);
+    applyEvent({ qc, d: D, me: 'me', author: 'me', now: 't' }, event);
+    expect(qc.getQueryData(key)).toEqual(fresh);
+    unsubscribe();
+  });
+
+  it('keeps finished requests on refusal', async () => {
+    const call = deferred();
+    const stub = stubClient(() => call.promise);
+    const w = probe(() => useWrite('requests.seen_all', 'all'));
     const { qc } = await mount(openStore(stub), w.node);
     const key = qk.resource(D, 'requests.view');
-    qc.setQueryData(qk.agents(D), {
-      agents: [
-        { key: 'a', workspace: 'w1' },
-        { key: 'b', workspace: 'w2' },
-      ],
-    });
-    qc.setQueryData(key, {
-      ended: [
-        { task: 7, by: 'a' },
-        { task: 8, by: 'b' },
-        { task: 9, by: 'unknown' },
-      ],
-      counts: { new: 4 },
-    });
-    act(() => w.get().scoped.mutate({ workspace: 'w1' }));
-    await until(() => stub.count('requests.seen_all') === 1, 'the scoped call');
-    expect(qc.getQueryData(key)).toEqual({
-      ended: [
-        { task: 8, by: 'b' },
-        { task: 9, by: 'unknown' },
-      ],
-      counts: { new: 3 },
-    });
-    act(() => w.get().all.mutate({}));
-    await until(() => stub.count('requests.seen_all') === 2, 'the unscoped call');
-    expect(qc.getQueryData(key)).toEqual({ ended: [], counts: { new: 1 } });
+    const before = { ended: [{ task: 7 }], counts: { new: 1 } };
+    qc.setQueryData(key, before);
+    act(() => w.get().mutate({}));
+    await until(() => stub.count('requests.seen_all') === 1, 'the call');
+    expect(w.get().isPending).toBe(true);
+    expect(qc.getQueryData(key)).toEqual(before);
+    call.reject(refuse());
+    await until(() => w.get().isError, 'the refusal');
+    expect(qc.getQueryData(key)).toEqual(before);
   });
 
   it('a look set shows at once on the agent and its seat, with its kind of top and its skin', async () => {

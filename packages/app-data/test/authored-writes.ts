@@ -134,32 +134,6 @@ export const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['chat.seen', { agent: 'a', up_to: 3 }, unreadSeed, true],
   ['chat.seen_all', {}, unreadSeed, true],
   [
-    'requests.seen_all',
-    { workspace: 'w1' },
-    [
-      [
-        qk.agents(D),
-        {
-          agents: [
-            { key: 'a', workspace: 'w1' },
-            { key: 'b', workspace: 'w2' },
-          ],
-        },
-      ],
-      [
-        qk.resource(D, 'requests.view'),
-        {
-          ended: [
-            { task: 7, by: 'a' },
-            { task: 8, by: 'b' },
-          ],
-          counts: { new: 2 },
-        },
-      ],
-    ],
-    true,
-  ],
-  [
     'task.seen',
     { task: 7 },
     [[[...qk.resource(D, 'requests.view'), { decided_limit: 10 }], { ended: [{ task: 7 }, { task: 8 }], counts: { new: 2 } }]],
