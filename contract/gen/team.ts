@@ -255,7 +255,7 @@ export type Person = {
   join_state?: "failed" | "invited" | "expired" | "accepted" | "joined";
   /** The invite's original expiry while the person is invited, expired or accepted, and the time they were added, already past, while no link could be made (failed). The link is spent once accepted. null once joined and for a person added before. */
   invited_until: Timestamp | null;
-  /** When person.invite made their invite. Kept on every row whose invited_until is not null. null otherwise. */
+  /** When the current invite link was made, or when the row was added if no link was made. Kept on every row whose invited_until is not null. null otherwise. */
   invited_at: Timestamp | null;
   /** The invite link person.invite or person.new_link gave last, before acceptance. To an owner only. */
   invite_link?: string;

@@ -93,6 +93,31 @@ test('A new link goes to the same person, only for an invite that ran out or got
   assert.equal((await row(failed))?.role, 'owner');
 });
 
+test('A renewed invite shows when the new link was made, and failures leave its time alone', async (t) => {
+  let now = 1_800_000_000_000;
+  const { daemon, client: owner } = setup({ daemon: { now: () => new Date(now) } });
+  t.after(() => owner.close());
+  await owner.start();
+  daemon.pairing.signin.signedIn = true;
+  await owner.call('person.rename', { name: 'Alex Park', request_id: 'name' });
+  const expired = daemon.people.addInvite('expired', 'member');
+  const failed = daemon.people.addInvite('failed', 'member');
+  const row = async (key: string) => (await owner.call('people.list', {})).people.find((p) => p.key === key);
+  for (const person of [expired, failed]) {
+    const before = (await row(person))?.invited_at;
+    daemon.pairing.signin.signedIn = false;
+    await assert.rejects(owner.call('person.new_link', { person, request_id: `failed-${person}` }), { code: 'refused' });
+    assert.equal((await row(person))?.invited_at, before);
+    daemon.pairing.signin.signedIn = true;
+    now += 10_000;
+    await owner.call('person.new_link', { person, request_id: `new-${person}` });
+    const made = (await row(person))?.invited_at;
+    assert.equal(made, new Date(now).toISOString());
+    await assert.rejects(owner.call('person.new_link', { person, request_id: `early-${person}` }), { code: 'refused' });
+    assert.equal((await row(person))?.invited_at, made);
+  }
+});
+
 function joinConnection(daemon: FakeDaemon, options: AcceptOptions) {
   const [client, server] = memoryPair();
   daemon.accept(server, { role: 'anonymous', network: true, door: 'relay', ...options });

@@ -735,7 +735,7 @@
         "type": "null"
        }
       ],
-      "description": "When person.invite made their invite. Kept on every row whose invited_until is not null. null otherwise."
+      "description": "When the current invite link was made, or when the row was added if no link was made. Kept on every row whose invited_until is not null. null otherwise."
      },
      "invite_link": {
       "type": "string",

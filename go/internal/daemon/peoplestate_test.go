@@ -160,6 +160,43 @@ func TestANewLinkKeepsThePersonAndAFailureChangesNothing(t *testing.T) {
 	}
 }
 
+func TestNewInviteLinkUpdatesItsDisplayedTimeOnlyOnSuccess(t *testing.T) {
+	t.Parallel()
+	d, _, owner := signedInOwner(t)
+	inviteLink(t, d, owner)
+	if _, err := d.db.Exec("UPDATE people SET join_state = ?, created_at = 42 WHERE id = 2", team.StateExpired); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.db.Exec("INSERT INTO people(id, display_name, role, created_at, join_state) VALUES(3, '', 'member', 43, ?)", team.StateLinkFailed); err != nil {
+		t.Fatal(err)
+	}
+	invite := d.people.Invite
+	for _, key := range []string{"p2", "p3"} {
+		before := listedAs(t, owner, key)["invited_at"]
+		d.people.Invite = func(string, string, string, int64) (string, time.Time, error) {
+			return "", time.Time{}, rpc.Refused("the account server made no invite", "signin", "")
+		}
+		failure := rpcAs(owner, "person.new_link", `{"person":"`+key+`","request_id":"fail-`+key+`"}`)
+		if gate(failure) != "signin" || listedAs(t, owner, key)["invited_at"] != before {
+			t.Fatalf("failed link changed the time: %v", failure)
+		}
+		d.people.Invite = invite
+		start := time.Now().Unix()
+		result := rpcAs(owner, "person.new_link", `{"person":"`+key+`","request_id":"new-`+key+`"}`)
+		if result["result"] == nil {
+			t.Fatalf("new link: %v", result)
+		}
+		got := listedAs(t, owner, key)["invited_at"].(string)
+		made, err := time.Parse(time.RFC3339, got)
+		if err != nil || made.Unix() < start || made.Unix() > time.Now().Unix() || got == before {
+			t.Fatalf("new link's time = %v, before = %v, error = %v", got, before, err)
+		}
+		if refused := rpcAs(owner, "person.new_link", `{"person":"`+key+`","request_id":"early-`+key+`"}`); gate(refused) != "invite" || listedAs(t, owner, key)["invited_at"] != got {
+			t.Fatalf("refused link changed the time: %v", refused)
+		}
+	}
+}
+
 // Asking again after no link could be made takes that person over, with the role asked for now: no second row.
 func TestInvitingAgainAfterNoLinkLeavesOneRow(t *testing.T) {
 	t.Parallel()

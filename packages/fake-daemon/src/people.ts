@@ -163,10 +163,12 @@ export class FakePeople {
   }
 
   private issueInvite(person: Person) {
-    const expires_at = new Date(this.now().getTime() + INVITE_DAYS * 86_400_000).toISOString();
+    const now = this.now();
+    const expires_at = new Date(now.getTime() + INVITE_DAYS * 86_400_000).toISOString();
     const ticket = person.key.toUpperCase() + Math.random().toString(36).slice(2, 8).toUpperCase();
     const link = `https://handline.dev/join/${ticket}`;
     this.unmade.delete(person.key);
+    person.invited_at = now.toISOString();
     person.invited_until = expires_at;
     person.invite_link = link;
     return { accepted: true, person: person.key, link, expires_at };

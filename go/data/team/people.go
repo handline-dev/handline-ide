@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/names"
@@ -66,6 +67,10 @@ func LinkMade(db *sql.DB, id, until int64) error {
 		return err
 	}
 	if _, err := StepPerson(tx, id, EventLinkMade, Step{Until: until}); err != nil {
+		return err
+	}
+	// The invitation's time is the current link's issue time; before a link exists it is when the row was added.
+	if _, err := tx.ExecContext(bg, "UPDATE people SET created_at = ? WHERE id = ?", time.Now().Unix(), id); err != nil {
 		return err
 	}
 	return tx.Commit()
