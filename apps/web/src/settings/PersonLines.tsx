@@ -55,8 +55,8 @@ export function PersonLine({ p, open, alone = false }: { p: PersonRow; open?: ()
 export function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: ReturnType<typeof usePeopleWrites> }) {
   const now = useNow();
   const accepted = p.join_state === 'accepted';
-  const { link, left: expiry } = inviteState(p, now);
-  const left = accepted ? 'Accepted the invite · joins when their app opens' : expiry;
+  const { link } = inviteState(p, now);
+  const left = accepted ? 'Accepted the invite · joins when their app opens' : <InviteExpiry key={p.invited_until} p={p} />;
   const { copied, copy } = useCopy();
   const cancel = useAction();
   const renew = useAction();
@@ -98,4 +98,9 @@ export function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: Retu
       </span>
     </li>
   );
+}
+
+function InviteExpiry({ p }: { p: Person }) {
+  const now = useNow();
+  return inviteState(p, now).left;
 }
