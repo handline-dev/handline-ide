@@ -58,14 +58,25 @@ type rig struct {
 }
 
 func newRig(t *testing.T) *rig {
+	const allRunnerLogins = false
+	return newRigWith(t, 0, allRunnerLogins)
+}
+
+func newRigWith(t *testing.T, runners int, noRunnerLogin bool) *rig {
 	t.Helper()
+	if noRunnerLogin && runners < 2 {
+		runners = 2 // the other runner reports the account; the target has no login
+	}
 	root := skewRoot(t)
 	log := filepath.Join(root, "starts")
 	stub := filepath.Join(root, "claude")
 	hl := filepath.Join(Build(t), "hl")
 	put(t, stub, fmt.Sprintf(rigCLI, log, hl, buildRigClaude(t, root)), 0o755)
-	c := Start(t, Opts{Flags: []string{"-claude", stub}, Env: []string{"PATH=" + root + ":" + os.Getenv("PATH")}})
-	for _, n := range c.Nodes() {
+	c := Start(t, Opts{Runners: runners, Flags: []string{"-claude", stub}, Env: []string{"PATH=" + root + ":" + os.Getenv("PATH")}})
+	for i, n := range c.Nodes() {
+		if i == 1 && noRunnerLogin {
+			continue
+		}
 		login(t, n, "main", "claude")
 		put(t, filepath.Join(paths.AccountsDir(n.Home), "main", ".claude", ".credentials.json"), "{}", 0o600) // what the main computer reads as a login
 	}
@@ -122,9 +133,12 @@ type seen struct {
 // rigRow is one way work goes to another device. known, when set, is a text of what the row sees while it fails on main today: a failure
 // that does not show it is red, and so is a pass, so the mark is taken off with the fix.
 type rigRow struct {
-	name  string
-	known string
-	run   func(r *rig) seen
+	name          string
+	known         string
+	run           func(r *rig) seen
+	runners       int
+	noRunnerLogin bool
+	exclusive     bool
 }
 
 // rigWait is how long a row waits for what it expects before it says what it saw.
@@ -414,6 +428,9 @@ func (r *rig) sharedRunnerReady() string {
 }
 
 var rigRows = []rigRow{
+	{name: "17 no workspace copy", run: missingWorkspace},
+	{name: "15 no login", noRunnerLogin: true, run: missingLogin},
+	{name: "16 CPU limit", exclusive: true, run: cpuLimit},
 	{name: "waiting task resumes with its commits", run: func(r *rig) seen { return waitingTaskCommit(r, idleSessionClosed) }},
 	{name: "waiting task returns from an idle session", run: func(r *rig) seen { return waitingTaskCommit(r, idleSessionOpen) }},
 	{name: "waiting runner task returns with its commits", run: waitingRunnerCommit},
@@ -577,9 +594,11 @@ func TestRigRows(t *testing.T) {
 	t.Run("rows", func(t *testing.T) {
 		for i, row := range rigRows {
 			t.Run(strings.Fields(row.name)[0], func(t *testing.T) {
-				t.Parallel()
+				if !row.exclusive {
+					t.Parallel()
+				}
 				results[i] = outcome{row.name, "FAIL", "the row did not finish: see its log"}
-				r := newRig(t)
+				r := newRigWith(t, row.runners, row.noRunnerLogin)
 				got := row.run(r)
 				status := "pass"
 				switch {
