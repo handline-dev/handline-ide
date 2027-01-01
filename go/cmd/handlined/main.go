@@ -77,6 +77,9 @@ func missingTools(claude string) {
 // fromParts gives the daemon what the composed parts serve: why a queued line waits, the sleep lock, the session methods (on ccfg as
 // OnOpen leaves it), the wait before the database closes, and the agents' context figures.
 func fromParts(cfg *daemon.Config, parts *compose.Parts, ccfg *compose.Config) {
+	cfg.BringFinish = func(ctx context.Context, agent, node, repo string, task, claim int64, sha string) (string, error) {
+		return parts.BringFinish(*ccfg, ctx, agent, node, repo, task, claim, sha)
+	}
 	cfg.Delivery = parts.Delivery()
 	cfg.KeepAwake = parts.KeepAwake
 	cfg.SlowTick = parts.SlowTick

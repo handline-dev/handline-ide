@@ -22,6 +22,11 @@ const Prefix = "refs/handline/work/"
 // EditsPrefix is private to a moved task's destination and is not mirrored with claim refs.
 const EditsPrefix = "refs/handline/edits/"
 
+// FinishRef holds an exact named-branch commit while its task is open.
+func FinishRef(task, claim int64) string {
+	return fmt.Sprintf("refs/handline/finish/%d-%d", task, claim)
+}
+
 // EditsRef names the snapshot made for one claim.
 func EditsRef(task, claim int64) string { return fmt.Sprintf("%s%d-%d", EditsPrefix, task, claim) }
 
@@ -167,6 +172,17 @@ func NoteCopied(q db.Q, task, claim int64, sha, folder string, at int64) error {
 	_, err := q.Exec("UPDATE task_refs SET sha = ?, folder = ?, copied_at = ?, removed_at = NULL WHERE task = ? AND claim = ? AND closed_at IS NULL "+
 		"AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND claim = ? AND done_evidence IS NULL AND discarded_by IS NULL)", sha, folder, at, task, claim, task, claim)
 	return err
+}
+
+// NoteFinishFolder records where a finish ref will be written without changing the claim's HEAD copy.
+func NoteFinishFolder(q db.Q, task, claim int64, folder string) (bool, error) {
+	result, err := q.Exec("UPDATE task_refs SET folder = CASE WHEN sha = '' THEN ? ELSE folder END, removed_at = NULL WHERE task = ? AND claim = ? AND closed_at IS NULL "+
+		"AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND claim = ? AND done_evidence IS NULL AND discarded_by IS NULL)", folder, task, claim, task, claim)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count == 1, err
 }
 
 // NoteLocal records a local commit and forgets a report from the previous device.

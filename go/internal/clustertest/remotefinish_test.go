@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/joined"
 )
 
@@ -109,5 +110,48 @@ func TestRemoteFinishFollowsTheStartedTask(t *testing.T) {
 	out = r.sessionSays(fmt.Sprintf("hl task handoff T%d receiver 'finished' --branch remote-finish", first))
 	if !strings.Contains(out, fmt.Sprintf("recorded for T%d", second)) || strings.Contains(out, "rc=0") {
 		t.Fatalf("the first task used the other task's commit: %s", out)
+	}
+}
+
+func TestRemoteFinishNamesAnotherBranch(t *testing.T) {
+	for _, mode := range []string{"detached", "other worktree"} {
+		t.Run(mode, func(t *testing.T) {
+			r, task := remoteFinishRig(t)
+			var script string
+			if mode == "detached" {
+				script = "git checkout -q -b alternate && git commit -q --allow-empty -m named && git rev-parse HEAD && git checkout -q --detach HEAD^ && git rev-parse HEAD"
+			} else {
+				script = "git worktree add -q -b alternate ../alternate-worktree && git -C ../alternate-worktree commit -q --allow-empty -m named && git -C ../alternate-worktree rev-parse HEAD && git rev-parse HEAD"
+			}
+			out := r.sessionSays(rigSessionGit + script)
+			shas := regexp.MustCompile(`(?m)^[0-9a-f]{40}$`).FindAllString(out, -1)
+			if len(shas) != 2 || !strings.Contains(out, "rc=0") {
+				t.Fatalf("prepare branches: %s", out)
+			}
+			if !until(func() bool {
+				var got string
+				return r.q.QueryRow("SELECT COALESCE(sha, '') FROM task_refs WHERE task = ? ORDER BY claim DESC LIMIT 1", task).Scan(&got) == nil && got == shas[1]
+			}) {
+				t.Fatal("the checked-out commit was not copied")
+			}
+			out = r.sessionSays(fmt.Sprintf("hl task handoff T%d receiver 'finished' --branch missing-branch", task))
+			if !strings.Contains(out, "no branch missing-branch on this device") || strings.Contains(out, "rc=0") {
+				t.Fatalf("missing branch: %s", out)
+			}
+			out = r.sessionSays(fmt.Sprintf("hl task handoff T%d receiver 'finished' --branch alternate", task))
+			if !strings.Contains(out, "rc=0") {
+				t.Fatalf("handoff: %s", out)
+			}
+			var tip, branch, held string
+			if err := r.q.QueryRow("SELECT tip, branch FROM task_changes WHERE task_id = ?", task).Scan(&tip, &branch); err != nil || tip != shas[0] || branch != "alternate" {
+				t.Fatalf("recorded tip=%q branch=%q: %v", tip, branch, err)
+			}
+			if err := r.q.QueryRow("SELECT COALESCE(sha, '') FROM task_refs WHERE task = ? ORDER BY claim DESC LIMIT 1", task).Scan(&held); err != nil || held != shas[1] {
+				t.Fatalf("claim HEAD=%q: %v", held, err)
+			}
+			if got := gitrun.Run(r.folder, "rev-parse", "refs/heads/alternate").Stdout; strings.TrimSpace(got) != shas[0] {
+				t.Fatalf("published branch=%q, want %q", got, shas[0])
+			}
+		})
 	}
 }

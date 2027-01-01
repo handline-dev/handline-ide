@@ -25,6 +25,7 @@ type finishCopy struct {
 	noWorkPass             *finishPass
 	unlock                 func()
 	skip                   bool
+	brought                bool
 }
 
 type branchLock struct {
@@ -102,12 +103,15 @@ func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string, takeBra
 		}
 		return &finishCopy{skip: true}, nil
 	}
-	if named != "" && named != work.Branch {
+	if legacyWrongBranch(named, work) {
 		return nil, refusal(fmt.Sprintf("branch %s is not checked out on this device: check it out, then finish again", named))
 	}
 	_, err = startCurrentForFinish(c.Server().DB, c.Caller.Actor(), tid, work.Node)
 	if err != nil {
 		return nil, err
+	}
+	if namedCopy(named, work) {
+		return bringNamedFinish(c, tid, named, takeBranch, work, c.Server().BringFinish)
 	}
 	node, heldWork, err := waitFinishCopy(c.CallContext(), c.Server().DB, c.Caller.Actor(), tid, work.Node, work.SHA)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -149,6 +153,49 @@ func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string, takeBra
 		return nil, err
 	}
 	copy.claim = row.Claim
+	if branch != "" {
+		copy.unlock = lockFinishBranch(repo, branch)
+	}
+	return copy, nil
+}
+
+func namedCopy(named string, work rpc.ForwardWork) bool { return named != "" && work.Repo != "" }
+
+func legacyWrongBranch(named string, work rpc.ForwardWork) bool {
+	return named != "" && work.Repo == "" && named != work.Branch
+}
+
+func bringNamedFinish(c *rpc.Conn, tid int64, named string, takeBranch bool, work rpc.ForwardWork, bring BringFinish) (*finishCopy, error) {
+	needsStart, err := workrefs.NeedsStart(c.Server().DB, tid)
+	if err != nil {
+		return nil, err
+	}
+	node, _, err := workrefs.ForFinish(c.Server().DB, tid)
+	if err != nil {
+		return nil, err
+	}
+	if needsStart || node != work.Node {
+		return nil, elsewhereRefusal(c.Server().DB, tid, node, work.Node)
+	}
+	if work.SHA == "" {
+		return nil, refusal(fmt.Sprintf("no branch %s on this device", named))
+	}
+	claim, _, _, _, err := workrefs.Current(c.Server().DB, tid)
+	if err != nil {
+		return nil, err
+	}
+	if bring == nil {
+		return nil, refusal("the branch cannot be copied on this device")
+	}
+	repo, err := bring(c.CallContext(), c.Caller.Actor(), work.Node, work.Repo, tid, claim, work.SHA)
+	if err != nil {
+		return nil, refusal(err.Error())
+	}
+	branch := ""
+	if takeBranch {
+		branch = named
+	}
+	copy := &finishCopy{repo: repo, branch: branch, sha: work.SHA, node: node, claim: claim, brought: true}
 	if branch != "" {
 		copy.unlock = lockFinishBranch(repo, branch)
 	}
@@ -201,7 +248,7 @@ func (copy *finishCopy) checkCurrent(q db.Q, agent string, tid int64) error {
 	if err != nil {
 		return err
 	}
-	if row.Claim != copy.claim || node != copy.node || work.Ref != copy.ref || work.SHA != copy.sha || work.Folder != copy.repo {
+	if row.Claim != copy.claim || node != copy.node || (!copy.brought && (work.Ref != copy.ref || work.SHA != copy.sha || work.Folder != copy.repo)) {
 		return refusal("the task's copied work changed while finishing: try again")
 	}
 	return nil

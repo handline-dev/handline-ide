@@ -713,6 +713,8 @@ func TestAClosedTasksRefIsRemoved(t *testing.T) {
 	}
 	editsRef := workrefs.EditsRef(r.task, 0)
 	git(t, r.main, "update-ref", editsRef, "HEAD")
+	finishRef := workrefs.FinishRef(r.task, 0)
+	git(t, r.main, "update-ref", finishRef, "HEAD")
 	if err := RemoveClosed(r.db, t.TempDir(), time.Unix(3100, 0), nil); err != nil || gitrun.Run(r.main, "rev-parse", "--verify", "--quiet", r.ref).RC != 0 {
 		t.Fatal("an open task's ref was removed", err)
 	}
@@ -720,7 +722,7 @@ func TestAClosedTasksRefIsRemoved(t *testing.T) {
 	if err := RemoveClosed(r.db, t.TempDir(), time.Unix(3100, 0), nil); err != nil {
 		t.Fatal(err)
 	}
-	if gitrun.Run(r.main, "rev-parse", "--verify", "--quiet", r.ref).RC == 0 || gitrun.Run(r.main, "show-ref", "--verify", "--quiet", editsRef).RC == 0 || r.heldSHA(t) != "" {
+	if gitrun.Run(r.main, "rev-parse", "--verify", "--quiet", r.ref).RC == 0 || gitrun.Run(r.main, "show-ref", "--verify", "--quiet", editsRef).RC == 0 || gitrun.Run(r.main, "show-ref", "--verify", "--quiet", finishRef).RC == 0 || r.heldSHA(t) != "" {
 		t.Fatalf("the closed task kept its ref: record %q", r.heldSHA(t))
 	}
 }

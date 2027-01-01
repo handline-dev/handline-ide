@@ -39,8 +39,9 @@ type Puller struct {
 	// reported work, though the claim may have moved or closed. Nil for none.
 	Rescues func() []Rescue
 
-	mu    sync.Mutex
-	tries map[claim]*try
+	mu       sync.Mutex
+	tries    map[claim]*try
+	finishes map[finishKey]*finishRun
 }
 
 type claim struct{ task, claim int64 }

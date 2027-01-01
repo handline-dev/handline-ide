@@ -85,6 +85,7 @@ func finishWorkContext(ctx context.Context, node string, params map[string]any) 
 	if fields, ok := params["work"].(map[string]any); ok {
 		work.Branch, _ = fields["branch"].(string)
 		work.SHA, _ = fields["sha"].(string)
+		work.Repo, _ = fields["repo"].(string)
 	}
 	return rpc.WithForwardWork(ctx, work)
 }

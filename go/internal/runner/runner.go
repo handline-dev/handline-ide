@@ -464,10 +464,9 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 		r.mu.Unlock()
 		if session.Folder != "" {
 			r.noteCommit(c.Caller.Key, session)
-			sha, err := r.gitOut("-C", session.Folder, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-			if err == nil && sha != "" {
-				branch, _ := r.gitOut("-C", session.Folder, "symbolic-ref", "--short", "-q", "HEAD")
-				params["work"] = map[string]any{"branch": branch, "sha": sha}
+			branch, _ := params["branch"].(string)
+			if work := finishWork(session.Folder, branch, r.gitOut); work != nil {
+				params["work"] = work
 			}
 		}
 	}

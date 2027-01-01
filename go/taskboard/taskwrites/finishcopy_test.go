@@ -22,6 +22,57 @@ type blockingTeller struct {
 	entered, resume chan struct{}
 }
 
+func TestBroughtFinishFencesClaimAndDeviceButNotHead(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	execArgs(t, e.d, "INSERT INTO nodes(id, joined_at) VALUES('runner', 1)")
+	execArgs(t, e.d, "UPDATE tasks SET device = 'runner' WHERE id = 1")
+	execArgs(t, e.d, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'RUNNING', 1, 1) ON CONFLICT(agent) DO UPDATE SET current_task = 1", e.worker)
+	claim, _, _, _, err := workrefs.Current(e.d, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy := &finishCopy{claim: claim, node: "runner", sha: "named", repo: e.repo, brought: true}
+	if err := workrefs.NoteCopied(e.d, 1, claim, "another-head", "another-folder", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := copy.checkCurrent(e.d, e.worker, 1); err != nil {
+		t.Fatalf("HEAD changed: %v", err)
+	}
+	execArgs(t, e.d, "UPDATE tasks SET claim = claim + 1 WHERE id = 1")
+	if err := copy.checkCurrent(e.d, e.worker, 1); err == nil {
+		t.Fatal("changed claim accepted")
+	}
+}
+
+func TestBroughtFinishRejectsClaimChangedDuringCopy(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.edit("go/a.go", 0, 1, "runner work")
+	e.commit(1)
+	sha := e.git("rev-parse", "HEAD")
+	e.git("checkout", "-q", "main")
+	e.git("branch", "-D", "t1")
+	execArgs(t, e.d, "INSERT INTO nodes(id, joined_at) VALUES('runner', 1)")
+	execArgs(t, e.d, "UPDATE tasks SET device = 'runner' WHERE id = 1")
+	execArgs(t, e.d, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'RUNNING', 1, 1) ON CONFLICT(agent) DO UPDATE SET current_task = 1", e.worker)
+	execArgs(t, e.d, "INSERT INTO events(ts, agent, kind, payload) VALUES(1, ?, 'task_start', '{\"task_id\":1}')", e.worker)
+	server := rpc.NewServer(auth{e.worker}, "x", 1, "local", func(string, ...any) {})
+	server.DB = e.d
+	Register(server, e.home, e.tell, nil, nil, func(_ context.Context, _, _, _ string, _, _ int64, _ string) (string, error) {
+		execArgs(t, e.d, "UPDATE tasks SET claim = claim + 1 WHERE id = 1")
+		return e.repo, nil
+	})
+	ctx := rpc.WithForwardWork(context.Background(), rpc.ForwardWork{Node: "runner", Branch: "alternate", SHA: sha, Repo: "/runner/repo"})
+	_, err := server.DispatchContext(ctx, server.AgentCaller(e.worker), "hl", "", "task.handoff", map[string]any{"task": json.Number("1"), "to": e.lander, "note": "built", "branch": "alternate", "request_id": "claim-changed"})
+	if err == nil {
+		t.Fatal("handoff accepted the old claim")
+	}
+	if got := e.git("branch", "--list", "alternate"); got != "" {
+		t.Fatalf("branch left after refusal: %s", got)
+	}
+}
+
 func (teller *blockingTeller) TaskAsk(_ *sql.Tx, _ AskReq) (*Asked, error) {
 	close(teller.entered)
 	<-teller.resume

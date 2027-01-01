@@ -3,6 +3,7 @@
 package taskwrites
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -98,13 +99,20 @@ const (
 )
 
 // Register adds the task writes to the server's table. One that tells an agent may wake its session first, so it Waits.
-func Register(s *rpc.Server, home string, tell Teller, decide CardDecider, pages Pages) {
+type BringFinish func(context.Context, string, string, string, int64, int64, string) (string, error)
+
+func Register(s *rpc.Server, home string, tell Teller, decide CardDecider, pages Pages, brings ...BringFinish) {
+	var bring BringFinish
+	if len(brings) > 0 {
+		bring = brings[0]
+	}
 	s.Register("task.discard", rpc.Method{Waits: true, Handler: discardMethod(home, tell)})
 	s.Register("task.queue", rpc.Method{Waits: true, Handler: queueMethod(home, tell, toQueued)})
 	s.Register("task.draft", rpc.Method{Waits: true, Handler: queueMethod(home, tell, toDraft)})
 	s.Register("task.progress", rpc.Method{Handler: progress})
 	s.Register("progress.get", rpc.Method{Handler: progressGet})
 	s.Register("task.begin", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) { return begin(c, p) }})
+	s.BringFinish = bring
 	s.Register("task.handoff", rpc.Method{Waits: true, Handler: handoffMethod(home, tell)})
 	s.Register("land.handoff", rpc.Method{Read: true, Handler: landHandoffMethod})
 	s.Register("task.turn.pop", rpc.Method{Waits: true, Handler: turnPopMethod(home, tell)})

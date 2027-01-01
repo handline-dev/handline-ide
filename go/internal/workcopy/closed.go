@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/nodesessions"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/workbundle"
@@ -28,25 +29,40 @@ func RemoveClosed(db *sql.DB, home string, now time.Time, log func(format string
 		return err
 	}
 	for _, w := range closed {
+		unlock := LockTask(w.Task)
+		task, err := dbpkg.GetTask(db, w.Task)
+		if err != nil {
+			unlock()
+			return err
+		}
+		if task == nil || !task.Ended() {
+			unlock()
+			continue
+		}
 		failed := false
 		for _, folder := range []string{w.Folder, workbundle.MirrorRepo(home)} {
 			if folder == "" {
 				continue
 			}
-			out := gitrun.RunTimeout(folder, workbundle.Limit, "update-ref", "-d", w.Ref)
-			if out.RC != 0 && gitrun.RunTimeout(folder, workbundle.Limit, "rev-parse", "--git-dir").RC == 0 {
-				if log != nil {
-					log("workcopy: the ref of task %d claim %d was not removed: %s", w.Task, w.Claim, strings.TrimSpace(out.Stderr))
+			for _, ref := range []string{w.Ref, workrefs.FinishRef(w.Task, w.Claim)} {
+				out := gitrun.RunTimeout(folder, workbundle.Limit, "update-ref", "-d", ref)
+				if out.RC != 0 && gitrun.RunTimeout(folder, workbundle.Limit, "rev-parse", "--git-dir").RC == 0 {
+					if log != nil {
+						log("workcopy: the ref of task %d claim %d was not removed: %s", w.Task, w.Claim, strings.TrimSpace(out.Stderr))
+					}
+					failed = true
 				}
-				failed = true
 			}
 		}
 		if failed {
+			unlock()
 			continue
 		}
 		if err := workrefs.MarkRemoved(db, w.Task, w.Claim, now.Unix()); err != nil {
+			unlock()
 			return err
 		}
+		unlock()
 	}
 	return nil
 }

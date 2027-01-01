@@ -91,9 +91,10 @@ import (
 const daemonLock = "daemon"
 
 type Config struct {
-	Home       string
-	DBFile     string
-	SocketFile string
+	BringFinish taskwrites.BringFinish
+	Home        string
+	DBFile      string
+	SocketFile  string
 	// Claude is the claude binary agents are run with, for daemon.status missing_tools; empty: the daemon runs no agent side.
 	Claude string
 	// Listen is the address the network listener binds; empty leaves it off. With CertFile and KeyFile it is a TLS
@@ -668,7 +669,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 			}
 		},
 		func(s *rpc.Server) {
-			taskwrites.Register(s, d.cfg.Home, d.teller(), chatwrites.DecideCard(d.env(), d.teller()), pages(func(agent string) bool { return d.screens.PageOpen(agent) }))
+			taskwrites.Register(s, d.cfg.Home, d.teller(), chatwrites.DecideCard(d.env(), d.teller()), pages(func(agent string) bool { return d.screens.PageOpen(agent) }), d.cfg.BringFinish)
 			taskwrites.RegisterLessons(s)
 			taskwrites.RegisterAgentContext(s, d.cfg.Home)
 			deskrpc.Register(s)

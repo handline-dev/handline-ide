@@ -106,14 +106,15 @@ func AskedAgent(params map[string]any) string {
 
 // Server holds what every connection shares.
 type Server struct {
-	Auth      authority.Authority
-	Sha       string // the build's git sha, reported in hello
-	Exe       string // the executable this process runs, reported in hello and daemon.status
-	Schema    int
-	Transport string // "local" or "network"
-	Log       func(format string, args ...any)
-	DB        *sql.DB // the database the write methods keep their replies in
-	Net       NetGate // the paired devices of a network server; nil on the local one
+	BringFinish func(context.Context, string, string, string, int64, int64, string) (string, error)
+	Auth        authority.Authority
+	Sha         string // the build's git sha, reported in hello
+	Exe         string // the executable this process runs, reported in hello and daemon.status
+	Schema      int
+	Transport   string // "local" or "network"
+	Log         func(format string, args ...any)
+	DB          *sql.DB // the database the write methods keep their replies in
+	Net         NetGate // the paired devices of a network server; nil on the local one
 	// Founder is the person the founder key acts as, kept where no agent writes; nil is the first person.
 	Founder func() string
 	// Event, when set, keeps an event (its payload JSON) where the data layer keeps them: a write's generic one and each use of the

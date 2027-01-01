@@ -37,6 +37,7 @@ func TestRunnerFinishUsesCopiedClaimWithoutPush(t *testing.T) {
 	git("-C", theirs, "config", "user.name", "test")
 	git("-C", theirs, "config", "user.email", "test@example.com")
 	git("-C", theirs, "worktree", "add", "-q", "-b", "runner-work", worktree)
+	theirs = filepath.Dir(git("-C", worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"))
 	git("-C", worktree, "commit", "-q", "--allow-empty", "-m", "work")
 	sha := git("-C", worktree, "rev-parse", "HEAD")
 	git("-C", theirs, "remote", "set-url", "--push", "origin", filepath.Join(root, "no-push"))
@@ -81,6 +82,9 @@ func TestRunnerFinishUsesCopiedClaimWithoutPush(t *testing.T) {
 		text := strings.Join(rows, "\n")
 		if err == nil && strings.Contains(text, "finish-status-0") {
 			break
+		}
+		if err == nil && strings.Contains(text, "finish-status-1") {
+			t.Fatalf("finish failed: %q", rows)
 		}
 		if time.Now().After(end) {
 			t.Fatalf("finish did not succeed: %q %v", rows, err)

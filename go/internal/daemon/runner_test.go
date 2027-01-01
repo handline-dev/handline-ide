@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
@@ -33,6 +34,7 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/internal/workcopy"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
@@ -445,10 +447,18 @@ func masterWithRunnerAs(t *testing.T, tracker *turns.Tracker, edit func(*runner.
 	t.Cleanup(func() { os.RemoveAll(mhome) })
 	cfg := tlsConfig(t, mhome)
 	cfg.Auth, cfg.Turns = fakeAuth{key: "k", agent: "a"}, tracker
+	var puller *workcopy.Puller
+	pullerReady := make(chan struct{})
+	cfg.BringFinish = func(ctx context.Context, agent, node, repo string, task, claim int64, sha string) (string, error) {
+		<-pullerReady
+		return puller.BringFinish(ctx, agent, node, repo, task, claim, sha)
+	}
 	master, err = Start(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+	puller = &workcopy.Puller{DB: master.db, Self: master.nodes.Self, Home: mhome, Dir: filepath.Join(mhome, "work-copy"), Call: master.nodes.Call, Reach: master.nodes.PullReach}
+	close(pullerReady)
 	t.Cleanup(master.Close)
 	teamtest.Seed(t, master.cfg.Home, "bob")
 

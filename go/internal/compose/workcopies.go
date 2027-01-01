@@ -1,12 +1,22 @@
 package compose
 
 import (
+	"context"
+	"fmt"
 	"path/filepath"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/workcopy"
 )
+
+func (p *Parts) BringFinish(cfg Config, ctx context.Context, agent, node, repo string, task, claim int64, sha string) (string, error) {
+	puller := p.workPull(cfg)
+	if puller == nil {
+		return "", fmt.Errorf("the runner cannot be reached")
+	}
+	return puller.BringFinish(ctx, agent, node, repo, task, claim, sha)
+}
 
 // workCopies is the sweep of the copy of tasks' commits on this machine: it pulls the commits of claims running on other machines
 // (workcopy.Puller, nothing without runners) and removes the refs of closed tasks.
