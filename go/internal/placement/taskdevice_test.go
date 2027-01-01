@@ -399,6 +399,53 @@ func TestAnIdleSessionRelocatesOnlyWhereItsTaskMayStartElsewhere(t *testing.T) {
 	}
 }
 
+func TestACommittedTaskReturnsToItsKeptDevice(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
+	storetest.Exec(t, p.DB, "UPDATE agent_state SET terminal = 'pane1', node = 'r1'")
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'm0' WHERE id = 1")
+	storetest.Exec(t, p.DB, "INSERT INTO task_refs(task, claim, ref, sha) VALUES(1, 0, 'ref', 'commit')")
+	if !p.Relocates("bob") {
+		t.Fatal("the task's commit is on the other device")
+	}
+	storetest.Exec(t, p.DB, "UPDATE agent_state SET node = 'm0'")
+	if p.Relocates("bob") {
+		t.Fatal("the session is already on the task's device")
+	}
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = NULL WHERE id = 1")
+	if p.Relocates("bob") {
+		t.Fatal("a commit without a kept device does not identify its location")
+	}
+	storetest.Exec(t, p.DB, "UPDATE task_refs SET sha = '', reported_sha = 'commit' WHERE task = 1")
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'r1' WHERE id = 1")
+	if !p.Relocates("bob") {
+		t.Fatal("reported work on another device requires relocation")
+	}
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'm0' WHERE id = 1")
+	if p.Relocates("bob") {
+		t.Fatal("reported work on the session device stays")
+	}
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = NULL WHERE id = 1")
+	if p.Relocates("bob") {
+		t.Fatal("reported work without a kept device stays")
+	}
+}
+
+func TestAnUncommittedResumedTaskStaysWithItsSession(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
+	storetest.Exec(t, p.DB, "UPDATE agent_state SET terminal = 'pane1'")
+	shares := map[string]nodes.Share{"m0": {Mode: config.ShareOff, Person: "p1"}, "r1": {Mode: config.ShareTeam, Person: "p1"}}
+	p.Reg.ShareOf = func(node string) (nodes.Share, error) { return shares[node], nil }
+	p.Copies = fakeCopies{holds: map[string]bool{"m0": true, "r1": true}, copyable: true}
+	storetest.Exec(t, p.DB, "INSERT INTO events(agent, kind, ts, payload) VALUES('a1', 'task_begin', 1, '{\"task_id\":1}')")
+	if p.Relocates("bob") {
+		t.Fatal("a resumed task without a recorded commit stays in the session")
+	}
+}
+
 // The move closes the session before it commits: a pick kept in between would make it refuse the task as moved already.
 func TestATaskBeingMovedKeepsNoPickedMachine(t *testing.T) {
 	p, hear := sharing(t)

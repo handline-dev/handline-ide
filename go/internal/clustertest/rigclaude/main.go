@@ -94,6 +94,13 @@ func (s *session) took(origin, content string) {
 	s.status("busy")
 	s.record(origin, content)
 	s.hook("UserPromptSubmit", content)
+	const handoffAsk = "Write your handoff to "
+	if start := strings.Index(content, handoffAsk); start >= 0 {
+		if path, _, found := strings.Cut(content[start+len(handoffAsk):], " now, while your prompt cache is warm"); found {
+			_ = os.MkdirAll(filepath.Dir(path), 0o700)
+			_ = os.WriteFile(path, []byte("nothing\n"), 0o600)
+		}
+	}
 	s.endTurn()
 }
 
@@ -162,6 +169,7 @@ func main() {
 	if agent == "" || logDir == "" {
 		os.Exit(1)
 	}
+	terminalLines()
 	holdTurn = has("hold-turn")
 	_ = os.MkdirAll(logDir, 0o755)
 	appendLine("pids", fmt.Sprint(os.Getpid())) // what the rig counts the live CLIs by: a killed one writes nothing on its way out
@@ -218,10 +226,11 @@ func main() {
 		out, _ := exec.CommandContext(context.Background(), hl, strings.Fields(m[1])[1:]...).CombinedOutput()
 		appendLine("said", m[1]+": "+string(out))
 	}
-	if n := taskRE.FindString(strings.Join(args, " ")); n != "" && !holdTurn { // the open task the prompt names, taken as an agent does
+	if n := taskRE.FindString(strings.Join(args, " ")); n != "" && !holdTurn && !has("no-auto-start") { // the open task the prompt names, taken as an agent does
 		out, _ := exec.CommandContext(context.Background(), hl, "task", "start", n).CombinedOutput()
 		appendLine("said", string(out))
 	}
+	appendLine("ready", id)
 	go func() { // what a row asks this session to run
 		run := filepath.Join(logDir, agent+".run")
 		for range time.Tick(time.Second) {

@@ -165,10 +165,14 @@ type Runner struct {
 	takeoverSaid string    // why this machine last said it does not take over; only keepLinked's goroutine reads it
 
 	mu          sync.Mutex
-	openLocks   sync.Map      // one terminal open at a time per agent
-	commitRead  uint64        // orders commit reads before they leave the session lock
-	removal     *doorRemoval  // the master refused this pairing with removal facts
-	rescued     []rescuedWork // rescues not yet copied to the main computer (rescued.go); read from the file on first use
+	openLocks   sync.Map        // one terminal open at a time per agent
+	commitRead  uint64          // orders commit reads before they leave the session lock
+	commitBeat  uint64          // advances when a commit is saved under mu
+	beatKept    uint64          // latest commitBeat included in an answered heartbeat
+	beatKeptCh  chan struct{}   // closed when beatKept advances, under mu
+	workAgain   map[string]bool // agents whose work the last answered beat should retry
+	removal     *doorRemoval    // the master refused this pairing with removal facts
+	rescued     []rescuedWork   // rescues not yet copied to the main computer (rescued.go); read from the file on first use
 	rescuedRead sync.Once
 	link        *rpc.Link                             // nil while the master is not reached
 	relayed     bool                                  // link is over the relay

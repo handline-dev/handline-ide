@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,6 +94,54 @@ func TestALocalCommitHookCannotCopyAnUnstartedMovedClaim(t *testing.T) {
 	}
 	if row.SHA != "" {
 		t.Fatalf("copied an unstarted claim: %+v", row)
+	}
+}
+
+func TestLocalCommitKeepsTheTaskOnItsDevice(t *testing.T) {
+	for _, chosen := range []bool{false, true} {
+		t.Run(fmt.Sprintf("chosen=%v", chosen), func(t *testing.T) {
+			r := newRig(t)
+			if chosen {
+				storetest.Exec(t, r.db, "UPDATE tasks SET device = 'r1', device_by = 'p1' WHERE id = ?", r.task)
+				storetest.Exec(t, r.db, "UPDATE agent_state SET terminal = 'pane', node = 'm0' WHERE agent = 'a1'")
+			} else {
+				storetest.Exec(t, r.db, "UPDATE tasks SET device = NULL WHERE id = ?", r.task)
+			}
+			sha := commit(t, r.main, "local")
+			if err := KeepLocal(r.db, "a1", "m0", r.main, r.main, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			if got := r.heldSHA(t); got != sha {
+				t.Fatalf("copy = %q, want %q", got, sha)
+			}
+			var device string
+			if err := r.db.QueryRow("SELECT device FROM tasks WHERE id = ?", r.task).Scan(&device); err != nil {
+				t.Fatal(err)
+			}
+			want := "m0"
+			if chosen {
+				want = "r1"
+			}
+			if device != want {
+				t.Fatalf("device = %q, want %q", device, want)
+			}
+		})
+	}
+}
+
+func TestMoveCopyDoesNotPlaceTheTask(t *testing.T) {
+	r := newRig(t)
+	storetest.Exec(t, r.db, "UPDATE tasks SET device = NULL WHERE id = ?", r.task)
+	commit(t, r.main, "local")
+	if err := KeepLocalLocked(r.db, "a1", r.task, r.claim, "m0", r.main, r.main, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var device sql.NullString
+	if err := r.db.QueryRow("SELECT device FROM tasks WHERE id = ?", r.task).Scan(&device); err != nil {
+		t.Fatal(err)
+	}
+	if device.Valid {
+		t.Fatalf("the move copy placed the task on %q", device.String)
 	}
 }
 

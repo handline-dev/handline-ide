@@ -729,13 +729,14 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 			stop = append(stop, s.Agent)
 		}
 	}
-	r.noteWorks(c, node, b.Sessions)
+	again := r.noteWorks(c, node, b.Sessions)
 	if r.CopiesChanged != nil && r.PullReach(node) != "" && !slices.Equal(commitsOf(before.beat), commitsOf(b)) {
 		r.CopiesChanged() // after noteWorks: a re-read must find the work
 	}
 	meter := r.meterFolders(node, b, accounts)
 	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire, "rescue_held": r.noteRescues(c, node, b.Rescued),
 		"cellular_limit": r.cellularLimit(node)}
+	addWorkAgain(reply, again)
 	r.sayReach(reply)
 	if key, known := r.LoginOwnerOf(node); known {
 		reply["login_owner"] = key

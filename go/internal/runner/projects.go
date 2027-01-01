@@ -38,48 +38,102 @@ func (r *Runner) committed(c *rpc.Conn, p map[string]any) (any, error) {
 	if !ok || s.Folder == "" || !sameFolder(folder, s.Folder) {
 		return nil, rpc.Refused(folder+" is not the folder of "+c.Caller.Key+"'s session here", "folder", "")
 	}
-	r.noteCommit(c.Caller.Key, s)
+	commit := r.noteCommit(c.Caller.Key, s)
+	r.waitCommitBeat(c.Caller.Key, commit, 3*time.Second)
 	return map[string]any{"accepted": true}, nil
 }
 
 // noteCommit keeps the commit agent's worktree is at and the repository folder it belongs to on its session, and has the heartbeat tell the
 // main computer now: it copies the commits (workcopy). A worktree with no commit tells nothing.
-func (r *Runner) noteCommit(agent string, expected session) {
-	r.noteCommitWith(agent, expected, r.gitOut)
+func (r *Runner) noteCommit(agent string, expected session) uint64 {
+	return r.noteCommitWith(agent, expected, r.gitOut)
 }
 
-func (r *Runner) noteCommitWith(agent string, expected session, git func(...string) (string, error)) {
+func (r *Runner) noteCommitWith(agent string, expected session, git func(...string) (string, error)) uint64 {
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
 	if !ok || !s.same(expected) {
 		r.mu.Unlock()
-		return
+		return 0
 	}
 	r.commitRead++
 	read := r.commitRead
 	r.mu.Unlock()
 	sha, err := git("-C", expected.Folder, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
 	if err != nil || sha == "" {
-		return
+		return 0
 	}
 	common, err := git("-C", expected.Folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil || common == "" {
-		return
+		return 0
 	}
 	r.mu.Lock()
-	written := false
+	var written uint64
 	if s, ok := r.sessions[agent]; ok && s.same(expected) && read > s.commitRead {
 		s.Committed, s.Repo = sha, filepath.Dir(common)
 		s.commitRead = read
 		r.sessions[agent] = s
-		written = true
+		r.commitBeat++
+		written = r.commitBeat
 		if err := r.save(); err != nil {
 			r.cfg.Log("runner: the commit of %s could not be kept: %v", agent, err)
 		}
 	}
 	r.mu.Unlock()
-	if written {
+	if written != 0 {
 		r.beatSoon()
+	}
+	return written
+}
+
+// waitCommitBeat waits only for an answered heartbeat that began after this commit was kept.
+func (r *Runner) waitCommitBeat(agent string, commit uint64, wait time.Duration) {
+	if commit == 0 {
+		return
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	for {
+		r.mu.Lock()
+		if r.link == nil {
+			r.mu.Unlock()
+			return
+		}
+		if r.beatKept >= commit {
+			again := r.workAgain[agent]
+			r.mu.Unlock()
+			if !again {
+				return
+			}
+			delay := time.NewTimer(200 * time.Millisecond)
+			select {
+			case <-delay.C:
+			case <-r.stop:
+				delay.Stop()
+				return
+			case <-timer.C:
+				delay.Stop()
+				return
+			}
+			r.mu.Lock()
+			r.commitBeat++
+			commit = r.commitBeat
+			r.mu.Unlock()
+			r.beatSoon()
+			continue
+		}
+		if r.beatKeptCh == nil {
+			r.beatKeptCh = make(chan struct{})
+		}
+		next := r.beatKeptCh
+		r.mu.Unlock()
+		select {
+		case <-next:
+		case <-r.stop:
+			return
+		case <-timer.C:
+			return
+		}
 	}
 }
 

@@ -466,6 +466,56 @@ func TestWorkReportChecksCurrentPlacementInsideItsTransaction(t *testing.T) {
 	}
 }
 
+func TestWorkReportRetriesWhenTerminalIsBusy(t *testing.T) {
+	r := registry(t)
+	c := workReportConn(r)
+	storetest.Exec(t, r.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(7, 'work', 'a1', 'p1', 1)")
+	storetest.Exec(t, r.DB, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES('a1', 'IDLE', 1, 7)")
+	storetest.Exec(t, r.DB, "INSERT INTO node_sessions(agent, node, handle, opened_at, session) VALUES('a1', 'n1', 'h', 1, 'one')")
+	sha := strings.Repeat("a", 40)
+	report := runner.BeatSession{Agent: "a1", Handle: "h", Session: "one", Work: &runner.BeatWork{Repo: "/repo", SHA: sha}}
+	if again := r.noteWorks(c, "n1", []runner.BeatSession{report}); len(again) != 0 {
+		t.Fatalf("unstarted task retries: %v", again)
+	}
+	if _, err := db.AddEventAt(r.DB, 1, "a1", "task_begin", db.KV{K: "task_id", V: 7}); err != nil {
+		t.Fatal(err)
+	}
+	wrongHandle := report
+	wrongHandle.Handle = "other"
+	if again := r.noteWorks(c, "n1", []runner.BeatSession{wrongHandle}); len(again) != 0 {
+		t.Fatalf("another session retries: %v", again)
+	}
+	storetest.Exec(t, r.DB, "UPDATE agent_state SET current_task = NULL WHERE agent = 'a1'")
+	if again := r.noteWorks(c, "n1", []runner.BeatSession{report}); len(again) != 0 {
+		t.Fatalf("no task retries: %v", again)
+	}
+	storetest.Exec(t, r.DB, "UPDATE agent_state SET current_task = 7 WHERE agent = 'a1'")
+	terminal := lock.TakeTerminal(r.Home, "a1")
+	if terminal == nil {
+		t.Fatal("terminal lock")
+	}
+	beat := func() map[string]any {
+		t.Helper()
+		reply, err := r.heartbeat(c, map[string]any{"sessions": []runner.BeatSession{report}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reply.(map[string]any)
+	}
+	again, _ := beat()["work_again"].([]string)
+	terminal.Release()
+	if len(again) != 1 || again[0] != "a1" {
+		t.Fatalf("busy report retries: %v", again)
+	}
+	if again := beat()["work_again"]; again != nil {
+		t.Fatalf("kept report retries: %v", again)
+	}
+	row, err := workrefs.CurrentRow(r.DB, 7)
+	if err != nil || row.ReportedSHA != sha {
+		t.Fatalf("kept report: %+v %v", row, err)
+	}
+}
+
 func TestHeartbeatStopsAReusedHandleWithADifferentSession(t *testing.T) {
 	r := registry(t)
 	c := workReportConn(r)

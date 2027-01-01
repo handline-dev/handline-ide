@@ -419,7 +419,10 @@ func (r *rig) sharedRunnerReady() string {
 }
 
 var rigRows = []rigRow{
-	{name: "waiting task resumes with its commits", known: "the next session lacks the waiting task commit", run: waitingTaskCommit},
+	{name: "waiting task resumes with its commits", run: func(r *rig) seen { return waitingTaskCommit(r, idleSessionClosed) }},
+	{name: "waiting task returns from an idle session", run: func(r *rig) seen { return waitingTaskCommit(r, idleSessionOpen) }},
+	{name: "waiting runner task returns with its commits", run: waitingRunnerCommit},
+	{name: "runner new task stays after its commit", run: runnerNewTaskCommit},
 	{name: "11 move during a turn", run: moveDuringTurn},
 	{name: "11b move with background work", run: moveWithBackgroundWork},
 	{name: "13 commits and uncommitted edits", run: editsAndCommits},
@@ -492,11 +495,7 @@ var rigRows = []rigRow{
 		t := r.t
 		master, runnerNode := joined.NodeIDOf(r.c.Master.Home), joined.NodeIDOf(r.c.Runners[0].Home)
 		id := r.newTask(t, master)
-		var closeErr error
-		if !until(func() bool {
-			_, closeErr = r.c.Master.Call("session.stop", map[string]any{"agent": "typist", "mode": "exit", "request_id": fmt.Sprint("rig-close-", time.Now().UnixNano())})
-			return closeErr == nil
-		}) {
+		if closeErr := r.stopSession("rig-close"); closeErr != nil {
 			return seen{"close refused for a minute: " + closeErr.Error(), false}
 		}
 		if !until(func() bool { return r.live() == 0 }) {

@@ -65,6 +65,7 @@ func (r *Runner) SendBeat() error {
 	}
 	r.endGone()
 	r.beatMu.Lock()
+	commit := r.commitBeatVersion()
 	beat, sessions := r.beat()
 	got, err := l.Call("node.heartbeat", beat, r.cfg.Waits.Beat)
 	if err == nil {
@@ -79,6 +80,15 @@ func (r *Runner) SendBeat() error {
 		}
 		return err
 	}
+	again := make(map[string]bool)
+	if agents, ok := got["work_again"].([]any); ok {
+		for _, value := range agents {
+			if agent, ok := value.(string); ok {
+				again[agent] = true
+			}
+		}
+	}
+	r.commitBeatAnswered(l, commit, again)
 	r.sawMaster()
 	if failed, ok := beat["take_over_failed"].(map[string]any); ok { // it has it now
 		at, _ := rpc.AsInt(failed["at"])
@@ -129,6 +139,26 @@ func (r *Runner) SendBeat() error {
 		}
 	}
 	return nil
+}
+
+func (r *Runner) commitBeatVersion() uint64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.commitBeat
+}
+
+func (r *Runner) commitBeatAnswered(link *rpc.Link, commit uint64, again map[string]bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.link != link || commit <= r.beatKept {
+		return
+	}
+	r.beatKept = commit
+	r.workAgain = again
+	if r.beatKeptCh != nil {
+		close(r.beatKeptCh)
+		r.beatKeptCh = nil
+	}
 }
 
 // keepCluster keeps the cluster's name a heartbeat's answer said with the master, for the removed mark; an answer naming none changes

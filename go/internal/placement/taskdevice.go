@@ -1,10 +1,13 @@
 package placement
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/hold"
 )
@@ -170,12 +173,11 @@ func (p *Placer) taskPerson(agent, runAs string) (string, error) {
 	return addr.OwnerOf(p.DB, agent)
 }
 
-// Relocates is whether agent's open session, running here or on another machine, is where its task may not start: the task has no
-// machine kept yet and is placed (choose) on a shared device, or one its person puts first, other than the one its session runs on. A
-// task that names its machine (This device) or has one kept never moves its session.
+// Relocates reports whether an open session must move before its next task. A task with recorded work returns to its kept device;
+// one without a commit moves only for its initial placement, before it is in hand.
 func (p *Placer) Relocates(agent string) bool {
 	n, err := p.needWith(agent, withoutTerminal)
-	if err != nil || n.task == 0 || !n.moves || !team.HasTerminal(p.DB, n.agent) {
+	if err != nil || n.task == 0 || !team.HasTerminal(p.DB, n.agent) {
 		return false
 	}
 	at, err := team.SessionNodeOf(p.DB, n.agent)
@@ -184,6 +186,18 @@ func (p *Placer) Relocates(agent string) bool {
 	}
 	if at == "" {
 		at = p.Reg.Self
+	}
+	copy, err := workrefs.CurrentRow(p.DB, n.task)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false
+	}
+	if copy.SHA != "" || copy.ReportedSHA != "" {
+		task, err := db.GetTask(p.DB, n.task)
+		return err == nil && task != nil && task.Device.String != "" && task.Device.String != at
+	}
+	inHand, err := db.InHand(p.DB, n.agent, n.task)
+	if err != nil || inHand || !n.moves {
+		return false
 	}
 	return n.machine != at
 }

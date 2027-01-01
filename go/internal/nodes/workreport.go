@@ -2,6 +2,8 @@ package nodes
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/nodesessions"
 	"github.com/handline/handline/go/data/workrefs"
@@ -13,54 +15,71 @@ import (
 
 type placedSession struct{ handle, session string }
 
+func addWorkAgain(reply map[string]any, agents []string) {
+	if len(agents) > 0 {
+		reply["work_again"] = agents
+	}
+}
+
 func (p placedSession) matches(s runner.BeatSession) bool {
 	return p.handle == s.Handle && (s.Session == "" || p.session == s.Session)
 }
 
 // noteWorks keeps the work each session placed on node reports.
-func (r *Registry) noteWorks(c *rpc.Conn, node string, sessions []runner.BeatSession) {
+func (r *Registry) noteWorks(c *rpc.Conn, node string, sessions []runner.BeatSession) []string {
+	var again []string
 	for _, s := range sessions {
-		r.noteWork(c, node, s)
+		if r.noteWork(c, node, s) {
+			again = append(again, s.Agent)
+		}
 	}
+	return again
 }
 
 // noteWork keeps what a session placed on node says it has committed as the work its claim's copy is pulled to (workcopy.Puller): the task
 // the agent holds now, at its claim.
-func (r *Registry) noteWork(c *rpc.Conn, node string, s runner.BeatSession) {
+func (r *Registry) noteWork(c *rpc.Conn, node string, s runner.BeatSession) bool {
 	if s.Work == nil || s.Work.Repo == "" || !workbundle.ObjectName(s.Work.SHA) {
-		return
+		return false
 	}
 	tx, err := r.DB.BeginTx(context.Background(), nil)
 	if err != nil {
 		r.log("nodes: the work %s reported could not be checked: %v", s.Agent, err)
-		return
+		return true
 	}
 	defer func() { _ = tx.Rollback() }()
 	r.mu.Lock()
 	current := r.links[node] == c.Root()
 	r.mu.Unlock()
 	if !current {
-		return
+		return false
 	}
 	placedNode, handle, session, err := nodesessions.Placed(tx, s.Agent)
-	if err != nil || placedNode != node || !(placedSession{handle, session}).matches(s) {
-		return
+	if err != nil {
+		return !errors.Is(err, sql.ErrNoRows)
+	}
+	if placedNode != node || !(placedSession{handle, session}).matches(s) {
+		return false
 	}
 	task, held, err := db.CurrentTask(tx, s.Agent)
-	if err != nil || !held || task == 0 {
-		return
+	if err != nil {
+		return true
+	}
+	if !held || task == 0 {
+		return false
 	}
 	begun, err := workrefs.Begun(tx, s.Agent, task)
 	if err != nil {
 		r.log("nodes: the work %s reported could not be checked: %v", s.Agent, err)
-		return
+		return true
 	}
 	if !begun {
-		return
+		return false
 	}
 	terminal := lock.TakeTerminal(r.Home, s.Agent)
 	if terminal == nil {
-		return
+		r.log("nodes: %s's work report was not kept because its terminal is busy", s.Agent)
+		return true
 	}
 	terminal.Release()
 	claim, _, _, _, err := workrefs.Current(tx, task)
@@ -79,6 +98,7 @@ func (r *Registry) noteWork(c *rpc.Conn, node string, s runner.BeatSession) {
 	if err != nil {
 		r.log("nodes: the work %s reported was not kept: %v", s.Agent, err)
 	}
+	return err != nil
 }
 
 // keepTaskHere keeps a task this session was given on its node, where the finish reads it.

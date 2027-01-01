@@ -766,12 +766,16 @@ func TestAnIdleSessionThatMustMoveToTheMachineOfItsNextTaskEndsWithAHandoff(t *t
 		name               string
 		relocates, working bool
 		want               bool
-	}{{"moves", true, false, true}, {"stays", false, false, false}, {"mid-task", true, true, false}} {
+	}{{"moves", true, false, true}, {"stays", false, false, false}, {"other task while working", true, true, false}} {
 		tk, w := freshWorld(t)
 		w.relocates = scenario.relocates
 		w.status = Status{}
 		if scenario.working {
 			current(t, tk, "a", taskOf(t, tk, "a", 0, 0), toldIt)
+			if _, err := tk.Q.Exec("UPDATE board_requests SET state = 'withdrawn' WHERE target = 'a'"); err != nil {
+				t.Fatal(err)
+			}
+			queued(t, tk, "a", taskOf(t, tk, "a", 0, 0))
 		} else {
 			queued(t, tk, "a", taskOf(t, tk, "a", 0, 0))
 		}
@@ -782,5 +786,66 @@ func TestAnIdleSessionThatMustMoveToTheMachineOfItsNextTaskEndsWithAHandoff(t *t
 		if supervise(tk, "a"); w.did("handoff a task_done") != scenario.want {
 			t.Errorf("%s: calls %v", scenario.name, w.calls)
 		}
+	}
+}
+
+func TestPlaceDueFollowsRelocationForTheCurrentHead(t *testing.T) {
+	for _, relocates := range []bool{false, true} {
+		tk, _ := freshWorld(t)
+		current(t, tk, "a", taskOf(t, tk, "a", 0, 0), toldIt)
+		row, err := db.GetAgentState(tk.Q, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := PlaceDue(tk.Q, "a", row, func(string) bool { return relocates }); got != relocates {
+			t.Fatalf("relocates %v: due %v", relocates, got)
+		}
+	}
+}
+
+func TestStartingSessionHoldsItsTaskForPlacement(t *testing.T) {
+	for _, scenario := range []struct {
+		name, terminal, state string
+		want                  bool
+	}{{"starting", "pane", "IDLE", true}, {"no pane", "", "IDLE", false}, {"stalled", "pane", "STALLED", false}} {
+		t.Run(scenario.name, func(t *testing.T) {
+			tk, _ := freshWorld(t)
+			queued(t, tk, "a", taskOf(t, tk, "a", 0, 0))
+			if _, err := tk.Q.Exec("UPDATE agent_state SET terminal = ?, closed_at = 1, state = ? WHERE agent = 'a'", scenario.terminal, scenario.state); err != nil {
+				t.Fatal(err)
+			}
+			held, err := PlaceHeld(tk.Q, "a", func(*db.AgentState) bool { return false }, func(string) bool { return true })
+			if err != nil || held != scenario.want {
+				t.Fatalf("held %v, error %v", held, err)
+			}
+			row, err := db.GetAgentState(tk.Q, "a")
+			if err != nil || PlaceDue(tk.Q, "a", row, func(string) bool { return true }) {
+				t.Fatalf("closed session is due: %v", err)
+			}
+		})
+	}
+}
+
+func TestWaitingTaskOnAnotherDeviceIsHeldBeforeDelivery(t *testing.T) {
+	tk, _ := freshWorld(t)
+	task := taskOf(t, tk, "a", 0, 0)
+	current(t, tk, "a", task, toldIt)
+	const clearCurrent = false
+	if err := db.SetCurrentTask(tk.Q, "a", 0, clearCurrent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tk.Q.Exec("UPDATE board_requests SET state = 'withdrawn' WHERE target = 'a'"); err != nil {
+		t.Fatal(err)
+	}
+	queued(t, tk, "a", task)
+	if err := db.HoldHead(tk.Q, "a"); err != nil {
+		t.Fatal(err)
+	}
+	row, err := db.GetAgentState(tk.Q, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !PlaceDue(tk.Q, "a", row, func(string) bool { return true }) {
+		t.Fatal("the waiting task must be held for its device before delivery")
 	}
 }

@@ -29,20 +29,45 @@ func FreshDue(q db.Q, agent string, row *db.AgentState, largeContext func() bool
 }
 
 // PlaceDue is whether this agent's idle session ends before its next task, which starts on another machine than the one the session
-// runs on (relocates): its session is open, it has a task waiting and none in progress. A session mid-task is never moved. A level read,
-// held for like FreshDue.
+// runs on (relocates): its session is open and the head is its current task or it has none in progress. Relocates keeps work in progress
+// on its session's device. A level read, held for like FreshDue.
 func PlaceDue(q db.Q, agent string, row *db.AgentState, relocates func(agent string) bool) bool {
-	return row != nil && !row.Closed() && !inProgress(q, agent) && must(db.EffectiveTaskHead(q, agent)) != nil && relocates(agent)
+	if row == nil || row.Closed() {
+		return false
+	}
+	return placeOwed(q, agent, relocates)
+}
+
+func placeOwed(q db.Q, agent string, relocates func(agent string) bool) bool {
+	head := must(db.EffectiveTaskHead(q, agent))
+	if head == nil {
+		return false
+	}
+	if inProgress(q, agent) {
+		current, held := must2(db.CurrentTask(q, agent))
+		matches := false
+		for _, task := range must(db.TasksForRequest(q, head.ID)) {
+			matches = matches || held && task.ID == current
+		}
+		if !matches {
+			return false
+		}
+	}
+	return relocates(agent)
 }
 
 // PlaceHeld is whether the delivery holds a task told to agent for the new session PlaceDue says it is owed; the same bounds as FreshHeld.
 func PlaceHeld(q db.Q, agent string, applies func(*db.AgentState) bool, relocates func(agent string) bool) (held bool, err error) {
 	err = guard(func() {
 		row := must(db.GetAgentState(q, agent))
-		if row == nil || !applies(row) || row.State == states.Stalled || must(db.CompactDueSince(q, agent)) != 0 {
+		if row == nil || row.State == states.Stalled || must(db.CompactDueSince(q, agent)) != 0 {
 			return
 		}
-		held = PlaceDue(q, agent, row, relocates)
+		pane, open := row.Session()
+		if open && !applies(row) || !open && pane == "" {
+			return
+		}
+		held = placeOwed(q, agent, relocates)
 	})
 	return held, err
 }

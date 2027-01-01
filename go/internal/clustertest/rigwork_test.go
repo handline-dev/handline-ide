@@ -3,6 +3,7 @@ package clustertest
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -118,8 +119,86 @@ func editsAndCommits(r *rig) seen {
 	return r.movedTo(r.c.Runners[0], r.c.Master, "commit and edit arrived", id)
 }
 
-// waitingTaskCommit resumes a blocked task on another device after a commit that was not pushed.
-func waitingTaskCommit(r *rig) seen {
+const idleSessionOpen, idleSessionClosed = true, false
+
+func (r *rig) readyStarts() int {
+	data, _ := os.ReadFile(filepath.Join(r.root, "starts", "typist.ready"))
+	return len(strings.Fields(string(data)))
+}
+
+func (r *rig) waitForPick(node, request string) string {
+	var pick, state, stage, said string
+	var queryErr error
+	ready := until(func() bool {
+		queryErr = r.q.QueryRow("SELECT COALESCE(device_pick, '') FROM agents WHERE id = 91").Scan(&pick)
+		if queryErr == nil && pick == node {
+			return true
+		}
+		queryErr = r.q.QueryRow("SELECT state, COALESCE(stage, ''), COALESCE(said, '') FROM actions WHERE request_id = ?", request).Scan(&state, &stage, &said)
+		return queryErr == nil && (state == "failed" || state == "cancelled")
+	})
+	if pick == node {
+		return ""
+	}
+	var agentState, detail string
+	_ = r.q.QueryRow("SELECT state, COALESCE(detail, '') FROM agent_state WHERE agent = 'a91'").Scan(&agentState, &detail)
+	return fmt.Sprintf("move %s did not pick %q: pick %q, state %q, stage %q, said %q, agent state %q, detail %q, stopped %t, query error %v", request, node, pick, state, stage, said, agentState, detail, ready, queryErr)
+}
+
+func (r *rig) stopSession(request string) error {
+	var stopErr error
+	until(func() bool {
+		_, stopErr = r.c.Master.Call("session.stop", map[string]any{"agent": "typist", "mode": "exit", "request_id": fmt.Sprintf("%s-%d", request, time.Now().UnixNano())})
+		return stopErr == nil
+	})
+	return stopErr
+}
+
+func (r *rig) moveAgentWithRetries(from, to, request string) string {
+	var moveErr error
+	var moveRequest string
+	if !until(func() bool {
+		moveRequest = fmt.Sprintf("%s-%d", request, time.Now().UnixNano())
+		_, moveErr = r.c.Master.Call("agent.device.move", map[string]any{"agent": "typist", "from": from, "to": to, "request_id": moveRequest})
+		return moveErr == nil
+	}) {
+		return "move refused: " + moveErr.Error()
+	}
+	return r.waitForPick(to, moveRequest)
+}
+
+func (r *rig) closeWaitingSession(keepOpen bool) string {
+	if keepOpen {
+		return ""
+	}
+	if err := r.stopSession("rig-wait-stop"); err != nil {
+		return fmt.Sprintf("stop refused: %v", err)
+	}
+	if !until(func() bool { return r.live() == 0 }) {
+		return "the session did not close before the task resumed"
+	}
+	return ""
+}
+
+func (r *rig) checkTerminalMessages() string {
+	longMessage := strings.Repeat("x", 2000)
+	if _, err := r.c.Master.Call("chat.send", map[string]any{"agent": "typist", "body": longMessage, "request_id": "rig-long-terminal-message"}); err != nil {
+		return "long message refused: " + err.Error()
+	}
+	if !until(func() bool { return r.takenIn(longMessage) == 1 }) {
+		return "runner did not receive the long message"
+	}
+	if _, err := r.c.Master.Call("chat.send", map[string]any{"agent": "typist", "body": "after long message", "request_id": "rig-short-terminal-message"}); err != nil {
+		return "short message refused: " + err.Error()
+	}
+	if !until(func() bool { return r.takenIn("after long message") == 1 }) {
+		return "runner did not receive the short message after the long one"
+	}
+	return ""
+}
+
+// waitingTaskCommit resumes a blocked task after a commit that was not pushed.
+func waitingTaskCommit(r *rig, keepOpen bool) seen {
 	master := joined.NodeIDOf(r.c.Master.Home)
 	runner := joined.NodeIDOf(r.c.Runners[0].Home)
 	if _, err := r.c.Master.Call("setting.set", map[string]any{"key": "own_tasks", "device": runner, "value": "picked", "request_id": "rig-wait-own-tasks"}); err != nil {
@@ -134,6 +213,11 @@ func waitingTaskCommit(r *rig) seen {
 	if !strings.HasSuffix(strings.TrimSpace(out), "rc=0") {
 		return seen{"could not commit the work: " + out, false}
 	}
+	if !until(func() bool {
+		return r.q.QueryRow("SELECT COALESCE(device, '') FROM tasks WHERE id = ?", id).Scan(&device) == nil && device == master
+	}) {
+		return seen{fmt.Sprintf("the commit was not kept on the master: device %q", device), false}
+	}
 	blocker, err := r.c.Master.Call("task.new", map[string]any{"owner": "typist", "title": "other work", "draft": true, "request_id": "rig-blocker"})
 	if err != nil {
 		return seen{"blocker refused: " + err.Error(), false}
@@ -147,51 +231,189 @@ func waitingTaskCommit(r *rig) seen {
 	}) {
 		return seen{"the task did not wait", false}
 	}
+	ready := r.readyStarts()
+	r.flag("no-auto-start")
 	if _, err = r.c.Master.Call("agent.device.move", map[string]any{"agent": "typist", "from": master, "to": runner, "request_id": "rig-wait-move"}); err != nil {
 		return seen{"move refused: " + err.Error(), false}
 	}
-	if !until(func() bool {
-		var pick string
-		return r.q.QueryRow("SELECT COALESCE(device_pick, '') FROM agents WHERE id = 91").Scan(&pick) == nil && pick == runner
-	}) {
-		return seen{"the runner was not picked for the next session", false}
+	if why := r.waitForPick(runner, "rig-wait-move"); why != "" {
+		return seen{why, false}
 	}
 	if _, err = r.c.Master.Call("chat.send", map[string]any{"agent": "typist", "body": "prepare for the waiting task", "request_id": "rig-wait-wake"}); err != nil {
 		return seen{"wake refused: " + err.Error(), false}
 	}
-	if !until(r.readyOnRunner) {
+	if !until(func() bool {
+		return r.nodeOf() == runner && r.startedUnder(r.c.Runners[0]) > 0 && r.live() == 1 && r.readyStarts() > ready
+	}) {
 		return seen{fmt.Sprintf("agent did not move before unblocking: node %q, state %s", r.nodeOf(), r.state()), false}
 	}
-	starts := r.startedUnder(r.c.Runners[0])
-	if !until(func() bool {
-		if r.state() != "IDLE" {
-			return false
-		}
-		_, err = r.c.Master.Call("session.stop", map[string]any{"agent": "typist", "mode": "exit", "request_id": fmt.Sprintf("rig-wait-stop-%d", time.Now().UnixNano())})
-		return err == nil
-	}) {
-		return seen{fmt.Sprintf("stop refused: %v", err), false}
+	starts := r.startedUnder(r.c.Master)
+	if !until(func() bool { return r.state() == "IDLE" }) {
+		return seen{"the runner session did not become idle", false}
 	}
-	if !until(func() bool { return r.live() == 0 }) {
-		return seen{"the session did not close before the task resumed", false}
+	var unexpectedStarts int
+	if err := r.q.QueryRow("SELECT count(*) FROM events e JOIN node_sessions s ON s.agent = e.agent WHERE e.agent = 'a91' AND e.kind = 'task_start' AND e.ts >= s.opened_at AND json_extract(e.payload, '$.task_id') = ?", id).Scan(&unexpectedStarts); err != nil || unexpectedStarts != 0 {
+		return seen{fmt.Sprintf("the idle session started the waiting task: count %d, error %v", unexpectedStarts, err), false}
+	}
+	if why := r.closeWaitingSession(keepOpen); why != "" {
+		return seen{why, false}
 	}
 	if _, err = r.c.Master.Call("task.edit", map[string]any{"task": id, "unblock": blocker["task"], "request_id": "rig-unblock"}); err != nil {
 		return seen{"unblock refused: " + err.Error(), false}
 	}
-	if !until(func() bool {
+	if !untilTaskReturn(func() bool {
 		var current int64
 		return r.q.QueryRow("SELECT current_task FROM agent_state WHERE agent = 'a91'").Scan(&current) == nil && current == id &&
-			r.nodeOf() == runner && r.startedUnder(r.c.Runners[0]) > starts && r.live() == 1
+			r.nodeOf() == master && r.startedUnder(r.c.Master) > starts && r.live() == 1
 	}) {
 		var detail string
 		_ = r.q.QueryRow("SELECT COALESCE(detail, '') FROM agent_state WHERE agent = 'a91'").Scan(&detail)
-		what := fmt.Sprintf("the next session did not start on the runner: node %q, state %s, detail %q", r.nodeOf(), r.state(), detail)
-		lower := strings.ToLower(detail)
-		return seen{what, r.live() == 0 && strings.Contains(lower, "waiting") && strings.Contains(lower, "commit")}
+		what := fmt.Sprintf("the next session did not start on the master: node %q, state %s, detail %q, handoff asks received %d", r.nodeOf(), r.state(), detail, r.takenIn("Write your handoff"))
+		return seen{what, false}
 	}
 	out = r.sessionSays("git show HEAD:waiting-work")
 	if !strings.Contains(out, "waiting work\n") || !strings.HasSuffix(strings.TrimSpace(out), "rc=0") {
 		return seen{"the next session lacks the waiting task commit: " + out, false}
 	}
-	return r.movedTo(r.c.Runners[0], r.c.Master, "waiting task resumed with its commit", id)
+	return r.movedTo(r.c.Master, r.c.Runners[0], "waiting task resumed with its commit", id)
+}
+
+// A task returning from another device can wait for the handoff interval first.
+func untilTaskReturn(ready func() bool) bool {
+	for end := time.Now().Add(3 * time.Minute); time.Now().Before(end); time.Sleep(time.Second) {
+		if ready() {
+			return true
+		}
+	}
+	return ready()
+}
+
+func waitingRunnerCommit(r *rig) seen {
+	master := joined.NodeIDOf(r.c.Master.Home)
+	runner := joined.NodeIDOf(r.c.Runners[0].Home)
+	if why := r.moveAgentWithRetries(master, runner, "rig-reverse-pick"); why != "" {
+		return seen{why, false}
+	}
+	if _, err := r.c.Master.Call("chat.send", map[string]any{"agent": "typist", "body": "prepare on the runner", "request_id": "rig-reverse-prepare"}); err != nil {
+		return seen{"runner wake refused: " + err.Error(), false}
+	}
+	if !until(func() bool { return r.nodeOf() == runner && r.live() == 1 && r.state() == "IDLE" }) {
+		return seen{"the session did not start on the runner", false}
+	}
+	if why := r.checkTerminalMessages(); why != "" {
+		return seen{why, false}
+	}
+	id := r.newTask(r.t, runner)
+	blocker, err := r.c.Master.Call("task.new", map[string]any{"owner": "typist", "title": "other work", "draft": true, "request_id": "rig-reverse-blocker"})
+	if err != nil {
+		return seen{"blocker refused: " + err.Error(), false}
+	}
+	out := r.sessionSays(rigSessionGit + fmt.Sprintf("git switch -q -c waiting-runner-work && printf 'runner work\\n' > runner-work && git add runner-work && git commit -q -m runner-work && hl task edit T%d --blocked-by T%v", id, blocker["task"]))
+	if !strings.HasSuffix(strings.TrimSpace(out), "rc=0") {
+		return seen{"commit and immediate block refused: " + out, false}
+	}
+	if !until(func() bool {
+		var count int
+		return r.q.QueryRow("SELECT count(*) FROM task_blocks WHERE task_id = ? AND blocks_on = ? AND NOT EXISTS (SELECT 1 FROM agent_state WHERE agent = 'a91' AND current_task = ?)", id, blocker["task"], id).Scan(&count) == nil && count == 1
+	}) {
+		return seen{"the task did not wait", false}
+	}
+	r.flag("no-auto-start")
+	var lastEvent int64
+	if err := r.q.QueryRow("SELECT COALESCE(MAX(id), 0) FROM events").Scan(&lastEvent); err != nil {
+		return seen{"could not read events before the move: " + err.Error(), false}
+	}
+	if _, err = r.c.Master.Call("agent.device.move", map[string]any{"agent": "typist", "from": runner, "to": master, "request_id": "rig-reverse-agent"}); err != nil {
+		return seen{"move to master refused: " + err.Error(), false}
+	}
+	if why := r.waitForPick(master, "rig-reverse-agent"); why != "" {
+		return seen{why, false}
+	}
+	if _, err = r.c.Master.Call("chat.send", map[string]any{"agent": "typist", "body": "prepare for the waiting runner task", "request_id": "rig-reverse-wake"}); err != nil {
+		return seen{"wake refused: " + err.Error(), false}
+	}
+	if !until(func() bool { return r.nodeOf() == master && r.live() == 1 && r.state() == "IDLE" }) {
+		return seen{"the agent did not start on the master", false}
+	}
+	var unexpectedStarts int
+	if err := r.q.QueryRow("SELECT count(*) FROM events WHERE agent = 'a91' AND kind = 'task_start' AND id > ? AND json_extract(payload, '$.task_id') = ?", lastEvent, id).Scan(&unexpectedStarts); err != nil || unexpectedStarts != 0 {
+		return seen{fmt.Sprintf("the master session started the waiting task: count %d, error %v", unexpectedStarts, err), false}
+	}
+	starts := r.startedUnder(r.c.Runners[0])
+	if _, err = r.c.Master.Call("task.edit", map[string]any{"task": id, "unblock": blocker["task"], "request_id": "rig-reverse-unblock"}); err != nil {
+		return seen{"unblock refused: " + err.Error(), false}
+	}
+	if !untilTaskReturn(func() bool { return r.nodeOf() == runner && r.startedUnder(r.c.Runners[0]) > starts && r.live() == 1 }) {
+		return seen{fmt.Sprintf("the task did not return to the runner: node %q, state %s", r.nodeOf(), r.state()), false}
+	}
+	out = r.sessionSays("git show HEAD:runner-work")
+	if !strings.Contains(out, "runner work\n") || !strings.HasSuffix(strings.TrimSpace(out), "rc=0") {
+		return seen{"the runner session lacks its commit: " + out, false}
+	}
+	out = r.sessionSays("git rev-parse HEAD")
+	lines := strings.Split(out, "\n")
+	if len(lines) < 2 || len(strings.TrimSpace(lines[1])) != 40 {
+		return seen{"could not read runner commit: " + out, false}
+	}
+	commit := strings.TrimSpace(lines[1])
+	if !until(func() bool {
+		var sha string
+		return r.q.QueryRow("SELECT sha FROM task_refs WHERE task = ? ORDER BY claim DESC LIMIT 1", id).Scan(&sha) == nil && sha == commit
+	}) {
+		return seen{"the runner commit was not copied after the session returned", false}
+	}
+	return r.movedTo(r.c.Runners[0], r.c.Master, "waiting task returned to its runner commit", id)
+}
+
+func runnerNewTaskCommit(r *rig) seen {
+	master := joined.NodeIDOf(r.c.Master.Home)
+	runner := joined.NodeIDOf(r.c.Runners[0].Home)
+	if why := r.moveAgentWithRetries(master, runner, "rig-runner-pick"); why != "" {
+		return seen{why, false}
+	}
+	if _, err := r.c.Master.Call("chat.send", map[string]any{"agent": "typist", "body": "prepare for a new task", "request_id": "rig-runner-chat"}); err != nil {
+		return seen{"wake refused: " + err.Error(), false}
+	}
+	if !until(func() bool { return r.nodeOf() == runner && r.live() == 1 && r.state() == "IDLE" }) {
+		return seen{"the session did not start on the runner", false}
+	}
+	answer, err := r.c.Master.Call("task.new", map[string]any{"owner": "typist", "title": "new runner work", "body": "do the new runner work", "time_box": "30m", "request_id": "rig-runner-new-task"})
+	if err != nil {
+		return seen{"new task refused: " + err.Error(), false}
+	}
+	if !until(func() bool {
+		var current int
+		return r.q.QueryRow("SELECT count(*) FROM agent_state WHERE agent = 'a91' AND current_task = ?", answer["task"]).Scan(&current) == nil && current == 1 && r.nodeOf() == runner && r.state() == "IDLE"
+	}) {
+		return seen{"the new task was not given on the runner", false}
+	}
+	starts := r.startedUnder(r.c.Runners[0])
+	out := r.sessionSays(rigSessionGit + "printf 'new task work\\n' > new-task-work && git add new-task-work && /usr/bin/time -p git commit -q -m runner-new-task")
+	if !strings.HasSuffix(strings.TrimSpace(out), "rc=0") {
+		return seen{"the new task could not commit: " + out, false}
+	}
+	if !until(func() bool {
+		var device, reported, copied, folder string
+		if err := r.q.QueryRow("SELECT COALESCE(t.device, ''), COALESCE(r.reported_sha, ''), COALESCE(r.sha, ''), COALESCE(r.folder, '') FROM tasks t LEFT JOIN task_refs r ON r.task = t.id AND r.claim = t.claim WHERE t.id = ?", answer["task"]).Scan(&device, &reported, &copied, &folder); err != nil || device != runner || reported == "" || reported != copied || folder == "" {
+			return false
+		}
+		out, err := exec.Command("git", "-C", folder, "show", copied+":new-task-work").Output()
+		return err == nil && strings.TrimSpace(string(out)) == "new task work"
+	}) {
+		return seen{"the runner did not report its new task's commit", false}
+	}
+	if _, err := r.c.Master.Call("task.comment.add", map[string]any{"task": answer["task"], "text": "runner commit observed", "request_id": "rig-runner-check"}); err != nil {
+		return seen{"check comment refused: " + err.Error(), false}
+	}
+	if !until(func() bool { return r.takenIn("runner commit observed") > 0 }) {
+		return seen{"the runner session did not receive the check comment", false}
+	}
+	stayed := r.nodeOf() == runner && r.live() == 1 && r.startedUnder(r.c.Runners[0]) == starts
+	var timing string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "real ") {
+			timing = line
+		}
+	}
+	return seen{fmt.Sprintf("new task stayed on its runner after the commit: %v; commit %s", stayed, timing), stayed}
 }
