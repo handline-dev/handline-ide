@@ -18,6 +18,8 @@ unset HANDLINE_LIVE
 # run at the same commit is reused. A test binary with no home set gets its stand-in user home beside itself (go/kit/paths), and so do
 # the processes it starts, never the live home.
 unset HANDLINE_HOME HANDLINE_TEST_ROOT HANDLINE_AGENT HANDLINE_TEST_BIN
+# Nor the folders the running agent's own logins are in: a CLI stand-in a test runs would write there (go/kit/paths drops the same).
+unset CODEX_HOME CLAUDE_CONFIG_DIR GH_CONFIG_DIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME OPENCODE_CONFIG OPENCODE_CONFIG_DIR
 real_protected="$HOME/.config/handline/protected"
 protected_before="$(ls -A "$real_protected" 2>/dev/null)"
 protected_unchanged() {

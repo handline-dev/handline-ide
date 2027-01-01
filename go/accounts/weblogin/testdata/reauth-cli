@@ -12,6 +12,17 @@ case "${0##*/}" in
     exit 2
     ;;
 esac
+# This stand-in deletes and writes logins, so it acts only in the scratch HOME a test made for it (reauth-stand-in marks it): an
+# inherited CODEX_HOME or CLAUDE_CONFIG_DIR is somebody's live login. A version probe names no folder and changes nothing.
+[ "$*" = --version ] && exit 1
+scratch=
+case "$config" in
+  "$HOME"/*) [ -f "$HOME/reauth-stand-in" ] && scratch=1 ;;
+esac
+if [ -z "$scratch" ]; then
+  echo "reauth-cli: refused $config: not under a test's scratch HOME" >&2
+  exit 2
+fi
 case "$*" in
   *logout)
     rm -f "$config/$credential" "$config/login-marker"
@@ -28,6 +39,11 @@ case "$*" in
     if [ -f "$config/$credential" ]; then exit 0; fi
     echo "Not logged in"
     exit 1
+    ;;
+  "auth login"* | "login --device-auth") ;;
+  *)
+    echo "reauth-cli: refused unknown command: $*" >&2
+    exit 2
     ;;
 esac
 rm -f "$config/$credential"

@@ -28,7 +28,9 @@ func testRunnerReauthentication(t *testing.T, vendor, outcome string) {
 	t.Helper()
 	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	t.Setenv("HANDLINE_AGENT", "")
-	control, home, bin := t.TempDir(), t.TempDir(), t.TempDir()
+	control, bin := t.TempDir(), t.TempDir()
+	home := filepath.Join(control, "home") // under the stand-in CLI's HOME, the one place it acts
+	writeRunnerLoginFile(t, filepath.Join(control, "reauth-stand-in"), "")
 	t.Setenv("HOME", control)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	source, err := filepath.Abs("../../accounts/weblogin/testdata/reauth-cli")

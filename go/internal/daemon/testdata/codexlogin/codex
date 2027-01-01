@@ -1,5 +1,8 @@
 #!/bin/sh
 # codex as a login uses it: the device login holds until $CODEX_HOME/release is there, then writes auth.json; login status reads it.
+case "$CODEX_HOME" in
+""|"$HOME/.codex"|*/.handline/*) echo "codex stand-in: refused '$CODEX_HOME': a live login's folder, not a test's" >&2; exit 2 ;;
+esac
 case "$*" in
 "login --device-auth")
   echo "https://auth.example/codex/device"

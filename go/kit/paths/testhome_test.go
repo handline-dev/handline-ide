@@ -35,6 +35,26 @@ func TestATestBinaryDropsAnInheritedLiveHome(t *testing.T) {
 	}
 }
 
+// A test binary started from an agent's shell never sees the folders of that agent's logins.
+func TestATestBinaryDropsInheritedToolFolders(t *testing.T) {
+	if os.Getenv("HL_PATHS_CHILD") == "folders" {
+		for _, name := range toolFolderVars {
+			if v, ok := os.LookupEnv(name); ok {
+				t.Errorf("%s = %q was kept", name, v)
+			}
+		}
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestATestBinaryDropsInheritedToolFolders$")
+	cmd.Env = append(os.Environ(), "HL_PATHS_CHILD=folders")
+	for _, name := range toolFolderVars {
+		cmd.Env = append(cmd.Env, name+"="+t.TempDir())
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}
+
 func between(s, from, to string) string {
 	_, rest, _ := strings.Cut(s, from)
 	v, _, _ := strings.Cut(rest, to)

@@ -6,6 +6,9 @@ case "$1 $2" in
 	echo "Not logged in" >&2
 	exit 1 ;;
 "debug models")
+	case "$CODEX_HOME" in
+	""|"$HOME/.codex"|*/.handline/*) echo "codex stand-in: refused '$CODEX_HOME': a live login's folder, not a test's" >&2; exit 2 ;;
+	esac
 	printf '%s' '{"fetched_at":"2026-12-20T00:00:00Z","models":[{"slug":"gpt-6-luna","visibility":"list","priority":1}]}' > "$CODEX_HOME/models_cache.json"
 	echo "gpt-6-luna" ;;
 *) exit 9 ;;
