@@ -18,7 +18,8 @@ func (Account) WebLoginArgv() ([]string, bool) {
 func (Account) DeviceCodeLogin() bool { return true }
 
 // CredentialPresent is a run of `codex login status` under the account's CODEX_HOME once its auth.json is there: exit 0 is logged in,
-// "Not logged in" is not, anything else (no codex, a run that fails) cannot tell.
+// "Not logged in" is not, nor is an auth.json codex cannot read (empty or broken), so a login is asked for; anything else (no codex, a run
+// that fails) cannot tell.
 func (a Account) CredentialPresent(configDir string) (present, known bool) {
 	if _, err := os.Stat(authFile(configDir)); err != nil {
 		return false, true
@@ -31,7 +32,7 @@ func (a Account) CredentialPresent(configDir string) (present, known bool) {
 	switch {
 	case code == 0:
 		return true, true
-	case strings.Contains(out, "Not logged in"):
+	case strings.Contains(out, "Not logged in"), strings.Contains(out, "failed to deserialize CLI auth"):
 		return false, true
 	}
 	return false, false

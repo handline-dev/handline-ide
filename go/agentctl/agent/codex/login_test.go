@@ -8,7 +8,7 @@ import (
 	"github.com/handline/handline/go/agentctl/agent"
 )
 
-// fakeCodex puts a codex on PATH whose `login status` answers from $CODEX_HOME/says ("in", "out", anything else a failure), on stderr
+// fakeCodex puts a codex on PATH whose `login status` answers from $CODEX_HOME/says ("in", "out", "unreadable", anything else a failure), on stderr
 // as codex does.
 func fakeCodex(t *testing.T) {
 	t.Helper()
@@ -18,6 +18,7 @@ func fakeCodex(t *testing.T) {
 case "$(cat "$CODEX_HOME/says")" in
 in) echo "Logged in using ChatGPT" >&2 ;;
 out) echo "Not logged in" >&2; exit 1 ;;
+unreadable) echo "Error checking login status: failed to deserialize CLI auth from file: EOF while parsing a value at line 1 column 0" >&2; exit 1 ;;
 *) echo "error: config.toml is broken" >&2; exit 1 ;;
 esac
 `
@@ -44,6 +45,7 @@ func TestCredentialPresentAsksCodexLoginStatusUnderTheAccountsHome(t *testing.T)
 		{"no auth.json, codex not asked", "in", false, false, true},
 		{"logged in", "in", true, true, true},
 		{"logged out", "out", true, false, true},
+		{"an auth.json codex cannot read is no login", "unreadable", true, false, true},
 		{"a status that fails cannot tell", "broken", true, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
