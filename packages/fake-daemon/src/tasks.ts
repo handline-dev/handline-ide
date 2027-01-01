@@ -19,6 +19,19 @@ const FOUNDER_HEADING =
 const isPerson = (key: string) => /^p\d+$/.test(key);
 
 export class FakeTasks extends TaskReviews {
+  readonly briefWriters = new Map<number, { identity: string; name: string }>();
+  readonly commentWriters = new Map<string, { identity: string; name: string }>();
+
+  seedWriter(name: string | undefined): { identity: string; name: string } | undefined {
+    if (name === 'human') return { identity: OWNER, name };
+    if (name && /^p\d+$/.test(name)) return { identity: name, name };
+    return undefined;
+  }
+
+  checkWords(writer: { identity: string; name: string } | undefined, identity: string): void {
+    if (writer && writer.identity !== identity)
+      throw new TaskFailure('refused', `this is ${writer.name}'s own message and stays as they wrote it: add a comment instead`);
+  }
   /** Rule scopes by lesson id and the last scoped roster by owner. */
   readonly ruleScopes = new Map<number, readonly string[]>();
   readonly ruleRosters = new Map<string, ReadonlySet<string>>();
@@ -92,7 +105,8 @@ export class FakeTasks extends TaskReviews {
     return false;
   }
 
-  create(p: Record<string, unknown>, person: string, agent = false): number {
+  create(p: Record<string, unknown>, person: string, caller: boolean | { agent: boolean; identity: string } = false): number {
+    const agent = typeof caller === 'boolean' ? caller : caller.agent;
     const owner = String(p.owner ?? '');
     if (owner !== 'human' && !this.isAgent(owner)) throw new TaskFailure('bad_request', `no agent ${owner}`);
     if (typeof p.title !== 'string' || !p.title.trim()) throw new TaskFailure('bad_request', 'a task needs a title');
@@ -116,7 +130,7 @@ export class FakeTasks extends TaskReviews {
       my_request: !!place.story,
       ...(request !== null && { request }),
       ...(place.story && { ownPart: 'open' as const }),
-      requested_by: agent ? null : OWNER,
+      requested_by: agent ? null : typeof caller === 'boolean' ? OWNER : caller.identity,
       title: p.title,
       ...(tags.length ? { tags } : {}),
       body: String(p.body ?? ''),

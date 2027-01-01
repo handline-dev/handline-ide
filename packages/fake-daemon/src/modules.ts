@@ -407,6 +407,7 @@ function taskOf({ d, c, method, p }: { d: ModuleHost; c: Conn; method: string; p
     method,
     p,
     person: c.caller.name,
+    identity: c.caller.key,
     agent: c.role === ('agent' satisfies Role),
     script: d.script,
     callerNode,

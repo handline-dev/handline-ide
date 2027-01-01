@@ -8,17 +8,42 @@ import { prOf } from '#src/taskpr.ts';
 import { turnFrom } from '#src/turnfrom.ts';
 import { TaskFailure, type FakeTasks } from '#src/tasks.ts';
 
-type Call = { tasks: FakeTasks; p: Record<string, unknown>; person: string; agent: boolean };
+type Call = { tasks: FakeTasks; p: Record<string, unknown>; person: string; identity: string; agent: boolean };
+function approved({ tasks, p, identity, person }: Call): string {
+  const said = tasks.ok(p, FOUNDER);
+  const row = tasks.find(p.task);
+  const comment = row.comments?.at(-1);
+  if (typeof p.note === 'string' && p.note.trim() && comment)
+    tasks.commentWriters.set(`${row.id}:${comment.id}`, { identity, name: person });
+  return said;
+}
 /** Methods that change the store and answer with a fixed line. */
 const PLAIN: Record<string, [said: string, run: (c: Call) => void]> = {
   'task.seen': ['Marked seen.', ({ tasks, p }) => tasks.seen(p)],
-  'task.edit': ['Task changed.', ({ tasks, p, agent }) => tasks.edit(p, agent)],
+  'task.edit': [
+    'Task changed.',
+    ({ tasks, p, agent, identity }) => {
+      const row = tasks.find(p.task);
+      const writer = tasks.briefWriters.get(row.id) ?? tasks.seedWriter(row.from);
+      if (p.body !== undefined) tasks.checkWords(writer, identity);
+      tasks.edit(p, agent);
+    },
+  ],
   'task.reopen': ['Task reopened.', ({ tasks, p }) => tasks.reopen(p)],
   'task.queue': ['Queued.', ({ tasks, p }) => tasks.move(p, ['draft'], 'queued')],
   'task.draft': ['Back to draft.', ({ tasks, p }) => tasks.move(p, ['queued', 'doing'], 'draft')],
   'task.release': ['Task released.', ({ tasks, p }) => tasks.release(p)],
   'task.merge': ['Tasks folded.', ({ tasks, p }) => tasks.merge(p)],
-  'task.comment.edit': ['Comment changed.', ({ tasks, p, person, agent }) => tasks.comment({ p, op: 'edit', person, agent })],
+  'task.comment.edit': [
+    'Comment changed.',
+    ({ tasks, p, person, identity, agent }) => {
+      const row = tasks.find(p.task);
+      const author = row.comments?.find((comment) => comment.id === p.comment)?.author;
+      const writer = tasks.commentWriters.get(`${row.id}:${String(p.comment)}`) ?? tasks.seedWriter(author);
+      tasks.checkWords(writer, identity);
+      tasks.comment({ p, op: 'edit', person, agent });
+    },
+  ],
   'task.comment.delete': ['Comment deleted.', ({ tasks, p, person }) => tasks.comment({ p, op: 'delete', person })],
   'task.turn.pop': [
     'Turn given back.',
@@ -31,6 +56,7 @@ type TaskCall = {
   method: string;
   p: Record<string, unknown>;
   person: string;
+  identity: string;
   agent: boolean;
   script: { accepted(said: string, extra?: Record<string, unknown>): unknown };
   /** The node id of the machine the caller gives work from; refuses a caller whose machine runs no work. */
@@ -43,13 +69,13 @@ type TaskCall = {
 };
 
 /** Answers one task method, turning the store's refusals into the daemon's errors. */
-export function taskCall({ tasks, method, p, person, agent, script, callerNode, move, places, control }: TaskCall): unknown {
+export function taskCall({ tasks, method, p, person, identity, agent, script, callerNode, move, places, control }: TaskCall): unknown {
   const ok = (said: string, extra?: Record<string, unknown>) => script.accepted(said, extra);
   tasks.by = person;
   const plain = Object.hasOwn(PLAIN, method) ? PLAIN[method] : undefined;
   try {
     if (plain) {
-      plain[1]({ tasks, p, person, agent });
+      plain[1]({ tasks, p, person, identity, agent });
       return ok(plain[0]);
     }
     switch (method) {
@@ -109,7 +135,10 @@ export function taskCall({ tasks, method, p, person, agent, script, callerNode, 
         if (p.this_device !== undefined && typeof p.this_device !== 'boolean')
           throw invalidParams('this_device is true or false', 'this_device');
         const node = p.this_device === true && callerNode ? callerNode() : null;
-        const task = tasks.create(p, person, agent);
+        const task = tasks.create(p, person, { agent, identity });
+        if (!agent) {
+          tasks.briefWriters.set(task, { identity, name: person });
+        }
         if (node !== null) tasks.place(task, node);
         return ok('Task asked.', { task });
       }
@@ -117,9 +146,10 @@ export function taskCall({ tasks, method, p, person, agent, script, callerNode, 
         // An agent records the founder's OK only from their comment, which the fake does not serve.
         if (agent)
           throw new TaskFailure('refused', "Approve is the founder's: an agent records it only from their comment (--comment <id>)");
-        return ok(tasks.ok(p, FOUNDER));
+        return ok(approved({ tasks, p, identity, person, agent }));
       case 'task.redo': {
         const { said, comment } = tasks.redo(p, person);
+        if (!agent) tasks.commentWriters.set(`${String(p.task)}:${comment}`, { identity, name: person });
         return ok(said, { comment });
       }
       case 'task.done':
@@ -138,11 +168,13 @@ export function taskCall({ tasks, method, p, person, agent, script, callerNode, 
           const t = tasks.find(p.task);
           if (!agent && t.review?.ready && t.turns?.at(-1)?.agent === FOUNDER) {
             const { said, comment } = tasks.redo({ task: p.task, note: p.text, to: p.owner }, person); // giving it on sends it back
+            tasks.commentWriters.set(`${String(p.task)}:${comment}`, { identity, name: person });
             return ok(said, { comment });
           }
           tasks.edit({ task: p.task, owner: p.owner }, agent);
         }
         const comment = tasks.comment({ p, op: 'add', person, agent, from });
+        if (!agent) tasks.commentWriters.set(`${String(p.task)}:${comment}`, { identity, name: person });
         return ok('Comment added.', { comment });
       }
       default:
