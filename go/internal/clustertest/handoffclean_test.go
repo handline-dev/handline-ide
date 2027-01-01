@@ -26,9 +26,7 @@ func TestClosedHandoffRefsAreCleanedWhenEachRunnerConnects(t *testing.T) {
 		t.Fatal(err)
 	}
 	gitIn(t, original, "init", "-q", "-b", "main")
-	if out := gitrun.Run(original, "commit", "-q", "--allow-empty", "-m", "base"); out.RC != 0 {
-		t.Fatal(out.Stderr)
-	}
+	gitIn(t, original, "commit", "-q", "--allow-empty", "-m", "base")
 	sha := strings.TrimSpace(gitrun.Run(original, "rev-parse", "HEAD").Stdout)
 	if _, err := q.Exec("INSERT INTO workspaces(id,name,folder,created_at,machine) VALUES(90,'work',?,1,?)", original, joined.NodeIDOf(c.Master.Home)); err != nil {
 		t.Fatal(err)

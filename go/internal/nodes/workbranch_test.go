@@ -74,7 +74,7 @@ func TestHandoffExportRefGoesAfterEveryPieceEvenWhenTransferStops(t *testing.T) 
 	if out := gitrun.Run(repo, "add", "large"); out.RC != 0 {
 		t.Fatal(out.Stderr)
 	}
-	if out := gitrun.Run(repo, "commit", "-q", "-m", "large"); out.RC != 0 {
+	if out := gitrun.Run(repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "large"); out.RC != 0 {
 		t.Fatal(out.Stderr)
 	}
 	tip := strings.TrimSpace(gitrun.Run(repo, "rev-parse", "HEAD").Stdout)
