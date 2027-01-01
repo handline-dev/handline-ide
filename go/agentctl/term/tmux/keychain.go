@@ -23,7 +23,7 @@ const keychainMark = "hl-keychain="
 var (
 	goos        = runtime.GOOS
 	ownKeychain = func() bool {
-		code, _, _ := run(keychainTimeout, "", "security", "show-keychain-info")
+		code, _, _ := run(nil, keychainTimeout, "", "security", "show-keychain-info")
 		return code == 0
 	}
 )

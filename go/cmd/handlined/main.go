@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
+	"github.com/handline/handline/go/agentctl/term/tmux"
 	"github.com/handline/handline/go/data/homeinit"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/compose"
@@ -301,6 +302,7 @@ func main() {
 	case <-devRestart:
 	case <-d.StartAgain():
 	}
+	tmux.StopListing() // neither the tick in hand nor Close waits for a stuck pane listing
 	stopTick()
 	<-tickEnded // the tick in hand finishes before the database closes: a wake or a close is not cut off in the middle
 	handOverAwake()

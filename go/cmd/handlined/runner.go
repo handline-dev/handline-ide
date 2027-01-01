@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usagepoll"
+	"github.com/handline/handline/go/agentctl/term/tmux"
 	"github.com/handline/handline/go/data/agenthost"
 	"github.com/handline/handline/go/internal/daemon"
 	"github.com/handline/handline/go/internal/runner"
@@ -137,6 +138,7 @@ func runRunner(home, accounts, dbFile, sock, claude, listen string, m joined.Mas
 	case <-r.Left():
 		left = true
 	}
+	tmux.StopListing() // Close does not wait for a stuck pane listing
 	r.Close()
 	if left {
 		exe, _ = paths.Getenv(installedExe) // off the master's build it took, back to the one installed

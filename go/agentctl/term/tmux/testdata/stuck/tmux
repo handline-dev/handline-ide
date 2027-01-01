@@ -1,0 +1,5 @@
+#!/bin/sh
+# A stand-in tmux that does not answer and does not end on SIGTERM.
+trap '' TERM
+: >"$STUCK_STARTED"
+exec sleep 30

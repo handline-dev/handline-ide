@@ -27,7 +27,9 @@ const (
 )
 
 // run is one command as (exit code, stdout, stderr); a program that cannot run is (127, "", why). Stderr is clean at the source.
-func run(timeout time.Duration, stdin string, name string, args ...string) (int, string, string) {
+// Once stop closes (nil never does) the program has stopGrace left to answer. Past that, or past the time limit, run returns even
+// if the program does not end: a process stuck in the kernel outlives its kill.
+func run(stop <-chan struct{}, timeout time.Duration, stdin string, name string, args ...string) (int, string, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
@@ -40,7 +42,28 @@ func run(timeout time.Duration, stdin string, name string, args ...string) (int,
 	}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Start(); err != nil {
+		return 127, "", oneline.Oneline(err.Error())
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	// The kill at the limit and the one WaitDelay after it have both had their turn by then.
+	giveUp := time.NewTimer(timeout + 2*cmd.WaitDelay)
+	defer giveUp.Stop()
+	var err error
+	select {
+	case err = <-done:
+	case <-stop:
+		select {
+		case err = <-done:
+		case <-time.After(stopGrace): // out and errb are still the abandoned command's: not read
+			_ = cmd.Process.Kill()
+			return 127, "", name + " did not answer a stopping program"
+		}
+	case <-giveUp.C:
+		return 127, "", name + " did not end after its time limit"
+	}
+	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
 			return ee.ExitCode(), out.String(), oneline.Oneline(strings.TrimSpace(errb.String()))
 		}
@@ -76,7 +99,11 @@ func (t Tmux) tmux(timeout time.Duration, stdin string, args ...string) (int, st
 	if len(args) > 0 && args[0] == "new-session" { // it starts the server every agent's program runs under
 		argv = agentstart.Wrap(argv)
 	}
-	return run(timeout, stdin, argv[0], argv[1:]...)
+	var stop <-chan struct{}
+	if len(args) > 0 && args[0] == "list-panes" {
+		stop = listingStop
+	}
+	return run(stop, timeout, stdin, argv[0], argv[1:]...)
 }
 
 func (Tmux) Available() bool { _, err := exec.LookPath("tmux"); return err == nil }
