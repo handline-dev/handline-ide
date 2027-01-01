@@ -1,7 +1,7 @@
 // The work an agent runs beside its own right now, held at the top of its chat box while it runs: one row per task, which opens the
 // task's page. It leaves when the work ends; the chat keeps the task's card as the record.
-import { agoOrDate } from '@handline/app-core/shared';
-import { ChevronRight } from 'lucide-react';
+import { activityOf, agoOrDate } from '@handline/app-core/shared';
+import { AlertCircle, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useRead, useTask, type NoRoom } from '@handline/app-data';
 import { Spinner } from '#src/ui/Loading.tsx';
@@ -30,11 +30,22 @@ function stepText(todo: Todo): string | null {
   return `${todo.done}/${todo.total}`;
 }
 
-function Row({ task, at, who, doing, now, onWorking }: Running & { now: number; onWorking?: (task: number, on: boolean) => void }) {
+function Row({
+  task,
+  at,
+  who,
+  doing,
+  stopped,
+  saysStopped,
+  now,
+  onWorking,
+}: Running & { now: number; onWorking?: (task: number, on: boolean) => void }) {
   const t = useTask(task).data;
   const title = t?.title;
   const open = useOpenable(taskOf(task));
-  const { working, s } = alongsideMark(t);
+  const { working: taskWorking, s } = alongsideMark(t);
+  // The task stays doing while the agent holding it has stopped answering.
+  const working = taskWorking && !stopped;
   // Where the agent's plan stands (2/3 and the step in hand), else the count of its progress notes; none before either.
   const todo = t?.todo;
   const stepNow = stepText(todo);
@@ -48,16 +59,23 @@ function Row({ task, at, who, doing, now, onWorking }: Running & { now: number; 
     <button
       type="button"
       {...open}
-      title={`${s.word}: T${task}`}
+      title={`${stopped ? 'Stopped' : s.word}: T${task}`}
       className="flex w-full min-w-0 flex-col rounded-md px-1 py-1 text-left text-sm hover:bg-hover"
     >
       <span className="flex h-5 w-full min-w-0 items-center gap-2">
         <span className="grid size-4 shrink-0 place-items-center">
-          {working ? <ActivityIcon act="working" /> : <s.icon size={14} className="text-muted" aria-label={s.word} />}
+          {stopped ? (
+            <AlertCircle size={14} className="text-danger" aria-label="Stopped" />
+          ) : working ? (
+            <ActivityIcon act="working" />
+          ) : (
+            <s.icon size={14} className="text-muted" aria-label={s.word} />
+          )}
         </span>
         {who === 'sub' && <HelperTag />}
         <span className="shrink-0 font-mono text-xs text-muted">T{task}</span>
         <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
+        {saysStopped && <span className="shrink-0 text-xs text-danger">Stopped answering</span>}
         {working && right}
         <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden />
       </span>
@@ -72,21 +90,31 @@ function Row({ task, at, who, doing, now, onWorking }: Running & { now: number; 
 
 /** The task an agent or a helper holds now, as a row: the chat box's strip and the sidebar hover card both draw it first. */
 export const ownRunning = (a: AgentView | undefined): Running[] =>
-  a?.task ? [{ task: a.task.id, at: a.state_since, ...(a.hired_from ? { who: 'sub' } : {}) }] : [];
+  a?.task
+    ? [
+        {
+          task: a.task.id,
+          at: a.state_since,
+          ...(a.hired_from ? { who: 'sub' } : {}),
+          ...(activityOf(a) === 'error' ? { stopped: true, saysStopped: !!a.hired_from } : {}),
+        },
+      ]
+    : [];
 
 /** The task the agent holds, then the ones its seats hold, as the sidebar's hover card lists them. */
 export function useAlongside(agent: string): Running[] {
   // Helpers too: a helper's own chat shows the task it holds.
   const agents = useRead('agents.list', {}).data?.agents ?? [];
-  const own = ownRunning(agents.find((a) => a.key === agent));
+  // A helper's own chat has the words in its stop bar.
+  const own = ownRunning(agents.find((a) => a.key === agent)).map(({ saysStopped: _said, ...row }) => row);
   const beside = agents
     .filter((a) => a.hired_from === agent)
-    .flatMap((a) => (a.task && a.task.id !== own[0]?.task ? [{ task: a.task.id, at: a.state_since }] : []));
+    .flatMap((a) => (a.task && a.task.id !== own[0]?.task ? ownRunning(a).map(({ who: _who, ...row }) => row) : []));
   return [...own, ...beside];
 }
 
 /** `who` marks a helper's row; `doing`, its step now, shows under the title. */
-export type Running = { task: number; at: string; who?: 'sub'; doing?: string };
+export type Running = { task: number; at: string; who?: 'sub'; doing?: string; stopped?: boolean; saysStopped?: boolean };
 
 /** A task of the agent's that no helper has room for yet, with the way to start it elsewhere. Never folded away. */
 function NoRoomRow({ task, send }: NoRoom) {
@@ -119,8 +147,8 @@ function NoRoomRow({ task, send }: NoRoom) {
   );
 }
 
-/** `ruled`: a line under the list, where the chat box's own rows follow it; there the list shows one row, the task being worked (else
- *  the first), and the rest behind "N more". */
+/** `ruled`: a line under the list, where the chat box's own rows follow it; there the list shows one row, a stopped one, else the task
+ *  being worked, else the first, and the rest behind "N more". */
 export function AlongsideStrip({ running, ruled = true, waiting }: { running: Running[]; ruled?: boolean; waiting?: NoRoom }) {
   const now = useNow();
   const [all, setAll] = useState(false);
@@ -130,7 +158,7 @@ export function AlongsideStrip({ running, ruled = true, waiting }: { running: Ru
       setWorking((w) => (w.has(task) === on ? w : new Set(on ? [...w, task] : [...w].filter((x) => x !== task)))),
     [],
   );
-  const lead = running.find((r) => working.has(r.task)) ?? running[0];
+  const lead = running.find((r) => r.stopped) ?? running.find((r) => working.has(r.task)) ?? running[0];
   const folded = ruled && !all;
   const more = folded ? running.length - 1 : 0;
   return (

@@ -246,3 +246,9 @@ test('a helper that waits says the cause and what gets past it, else the words o
   assert.deepEqual(said('limit'), ['limit', 'mini is so', null, ['start_on']]);
   assert.deepEqual(said(), ['start_wait', 'Waiting to start', 'accounts over pace', ['start_on']]);
 });
+
+test("a stopped helper gets the seat's stop bar, a helper with no need gets none", () => {
+  const helper = { hired_from: 'a0' } as Partial<AgentView>;
+  assert.deepEqual(agentBarOf(view({ ...helper, state: 'stalled', needs_you: need('stuck') }), ctx)?.actions, ['retry']);
+  assert.equal(kind(view(helper)), null);
+});

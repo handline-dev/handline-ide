@@ -72,7 +72,7 @@ export const useDismissedTaskMove = (agent: string) => usePersisted(`bar/dismiss
 
 /** The bar to show for `agent`, with the account a switch would take; null when nothing stops or holds it. */
 export function useAgentBar(agent: string) {
-  // useAgents leaves helpers out; the one bar a helper's chat has is its own start.
+  // useAgents leaves helpers out; a helper's chat has its own start bar, and the stop bar when the daemon raised one.
   const helper = useRead('agents.list', {}).data?.agents.find((x) => x.key === agent && x.hired_from);
   const starting = useHelperStart(helper);
   const listed = useAgents().data?.agents.find((x) => x.key === agent);
@@ -120,7 +120,7 @@ export function useAgentBar(agent: string) {
   const failed = move?.kind === 'failed' ? move.action : null;
   return {
     a,
-    bar: a === helper && !starting.start ? null : agentBarOf(a, { ...context, pausedTitle }),
+    bar: a === helper && !starting.start && a.needs_you?.source !== 'daemon' ? null : agentBarOf(a, { ...context, pausedTitle }),
     at,
     retryMove: pick && { run: pick.retry, busy: pick.retrying },
     startTask: starting.task ?? own,

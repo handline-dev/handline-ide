@@ -80,10 +80,12 @@ export function useAgentLook(): (key: string) => AgentLook | undefined {
 }
 
 /** An agent's Town face in a circle, the initial for a person or an unknown agent, and an agent's state dot. `size` 16 for a tight row. */
-export function Mark({ who: key, mine = false, size = 24 }: { who: string; mine?: boolean; size?: 16 | 24 }) {
+export function Mark({ who: key, mine = false, size = 24, state }: { who: string; mine?: boolean; size?: 16 | 24; state?: Activity }) {
   const who = useOwnerOf()(key); // a seat draws as its agent
   const name = useNameOf()(who);
-  const act = useActivity(who);
+  const drawn = useActivity(who);
+  // `state`: a helper's own, where the face stands for the helper and not for its agent.
+  const act = state ?? drawn;
   const look = useFace(who)?.look;
   const box = size === 16 ? 'size-4' : 'size-6';
   return (
