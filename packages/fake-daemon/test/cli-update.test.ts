@@ -38,6 +38,16 @@ test('a CLI install takes a node id, uses the same action, and exposes capabilit
     client.call('device.install_cli', { device: 'n-d-older', vendor: 'codex', request_id: 'older' }),
     (e: RpcError) => e.data?.gate === 'state',
   );
+  daemon.admin.lend({ id: 'd-absent', name: 'Absent', kind: 'mac' });
+  const absent = daemon.admin.lent.get('d-absent')!.row;
+  Reflect.deleteProperty(absent, 'cli_installs');
+  assert.equal('cli_installs' in absent, false);
+  const absentNode = (await client.call('node.status', {})).nodes.find((item) => item.id === 'n-d-absent')!;
+  assert.equal(absentNode.cli_installs, undefined);
+  await assert.rejects(
+    client.call('device.install_cli', { device: 'n-d-absent', vendor: 'codex', request_id: 'absent' }),
+    (e: RpcError) => e.data?.gate === 'state',
+  );
   client.close();
 });
 

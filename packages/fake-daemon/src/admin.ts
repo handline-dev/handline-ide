@@ -189,7 +189,6 @@ export class FakeAdmin {
           cpu_hour_pct: ({ Studio: 91 } as Record<string, number>)[d.name] ?? 12,
           battery: null,
           app: null,
-          cli_installs: { claude: true, codex: true },
           ...loadOf(i + 1, { online }),
           ...n.row,
           online,
@@ -223,7 +222,7 @@ export class FakeAdmin {
       kind: d.kind,
       person: d.person ?? OWNER,
     });
-    this.lent.set(d.id, { node: `n-${d.id}`, row: d.lent ?? {} });
+    this.lent.set(d.id, { node: `n-${d.id}`, row: { cli_installs: { claude: true, codex: true }, ...d.lent } });
   }
   /** A joined machine's name, its device's; the node id for any other. */
   nodeName = (node: string): string => this.devices.find((d) => this.lent.get(d.id)?.node === node)?.name ?? node;

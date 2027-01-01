@@ -52,7 +52,7 @@ export class FakeCliUpdate {
     const offline = dev.id !== 'd-master' && (of.lent.get(dev.id)?.row.online === false || !dev.connected) ? dev.name : null;
     const install = method === 'device.install_cli';
     const row = of.lent.get(dev.id)?.row;
-    const hasCapability = !row || !('cli_installs' in row) || row.cli_installs?.[vendor] === true;
+    const hasCapability = dev.id === 'd-master' || row?.cli_installs?.[vendor] === true;
     if (install && (offline || !hasCapability))
       throw refused({ gate: 'state', reason: offline ? 'the device is offline' : 'this device cannot install that tool' });
     const action = this.start({ node, vendor, busy: () => of.busy(node, vendor), offline, install });
