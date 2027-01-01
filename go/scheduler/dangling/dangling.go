@@ -1,15 +1,5 @@
-// Package dangling closes terminals the daemon opened for an agent that are no longer the agent's current one. A second session left
-// running in such a pane is outside the daemon's sight, and one of them once acted as the founder.
-//
-// A recorded terminal (agent_terminals, with an agent, not closed) is dangling while its pane stands and the agent's row names another
-// terminal or none. A dangling pane with no session in it is closed at once. A pane with a session is first asked for that session's
-// handoff, to a file of its own, and closed once the file is written or AskWaitS has passed. A session that outlives its pane is ended by
-// its pid, and only while the pid's start time is the one read at the ask: a reused number is never hit. Each close is logged, kept as an
-// event and told to the agent's manager.
-//
-// A terminal opened with no agent, or never recorded (the founder's own tmux), is never touched; nor is a pane whose process started after
-// its row was written, which is another pane under a reused handle. Only a pane the daemon stamped (@hl_agent) for the agent is ever
-// closed: an unstamped pane, or one stamped for another agent, loses its record and is left alone.
+// Package dangling closes an agent's recorded old terminals. A session is asked for a handoff first; if the ask cannot be delivered,
+// the pane stays open. Only stamped panes whose process matches the record are touched, and a reused pid is never ended.
 package dangling
 
 import (
@@ -139,6 +129,13 @@ func (s *Sweep) one(r db.OpenTerminal, standing bool, now int64) error {
 		if asked == 0 || int(pid) != spid {
 			return s.ask(r, spid, note, now)
 		}
+		reached, err := db.Cursor(s.Q, reachedKey(r.Handle))
+		if err != nil {
+			return err
+		}
+		if reached == 0 {
+			return s.ask(r, spid, note, now)
+		}
 		if _, err := os.Stat(note); err != nil && now-asked < AskWaitS {
 			return nil
 		}
@@ -175,6 +172,7 @@ func (s *Sweep) ask(r db.OpenTerminal, pid int, note string, now int64) error {
 	var reached int64
 	if err := s.Ports.Ask(pid, fmt.Sprintf(askText, r.Agent, r.Handle, AskWaitS/60, note)); err != nil {
 		s.log("  %s: could not ask the session (pid %d) in its dangling terminal %s for its handoff: %v", r.Agent, pid, r.Handle, err)
+		return nil
 	} else {
 		reached = 1
 		s.log("  %s: asked the session (pid %d) in its dangling terminal %s for its handoff", r.Agent, pid, r.Handle)

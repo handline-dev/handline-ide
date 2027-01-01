@@ -265,12 +265,18 @@ func TestAPaneStillStandingAfterItsCloseIsClosedAgainWithoutASecondNotice(t *tes
 	}
 }
 
-func TestTheNoticeSaysWhenTheSessionCouldNotBeAsked(t *testing.T) {
+func TestASessionThatCouldNotBeAskedIsLeftOpen(t *testing.T) {
 	r := newRig(t)
 	r.h.session["%1"], r.h.running[37735], r.h.askErr = 37735, 500, errors.New("no socket")
 	r.run(t, 3000)
+	if err := db.SetCursor(r.q, askKey("%1"), 3000); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetCursor(r.q, pidKey("%1"), 37735); err != nil {
+		t.Fatal(err)
+	}
 	r.run(t, 3000+AskWaitS)
-	if len(r.h.told) != 1 || !strings.Contains(r.h.told[0], "could not be asked for a handoff") {
-		t.Fatalf("the notice does not claim an ask: %v", r.h.told)
+	if len(r.h.closed) != 0 {
+		t.Fatalf("closed a session without delivering its handoff request: %v", r.h.closed)
 	}
 }

@@ -43,12 +43,18 @@ func (d danglingPorts) PaneSession(handle string) (int, bool) {
 	if mine == nil {
 		return 0, false
 	}
-	for _, dir := range d.configDirs() {
-		files, _ := filepath.Glob(filepath.Join(dir, "sessions", "*.json"))
-		for _, f := range files {
-			pid, err := strconv.Atoi(strings.TrimSuffix(filepath.Base(f), ".json"))
-			if err == nil && pid > 0 && lock.Alive(pid) && mine(pid) {
-				return pid, true
+	for _, acct := range paths.ListAccounts(d.p.home) {
+		dirs, err := recordDirs(d.p.home, acct)
+		if err != nil {
+			return 0, false
+		}
+		for _, dir := range dirs {
+			files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+			for _, f := range files {
+				pid, err := strconv.Atoi(strings.TrimSuffix(filepath.Base(f), ".json"))
+				if err == nil && pid > 0 && lock.Alive(pid) && mine(pid) {
+					return pid, true
+				}
 			}
 		}
 	}
@@ -58,8 +64,8 @@ func (d danglingPorts) PaneSession(handle string) (int, bool) {
 func (d danglingPorts) configDirs() []string {
 	var out []string
 	for _, acct := range paths.ListAccounts(d.p.home) {
-		if dir, err := team.AccountConfigDir(d.p.home, acct); err == nil {
-			out = append(out, dir)
+		if dirs, err := team.SessionConfigDirs(d.p.home, acct); err == nil {
+			out = append(out, dirs...)
 		}
 	}
 	return out

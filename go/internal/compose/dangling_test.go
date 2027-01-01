@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/agentctl/peerinbox"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/paths"
 )
 
 // danglingRig: a session file for this test's own process under account a1, as a session running in a pane would leave.
@@ -29,6 +30,46 @@ func danglingRig(t *testing.T) (danglingPorts, *fakeTerminals) {
 	os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.json", pid)), []byte(rec), 0o644)
 	os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.k.key", pid)), []byte("secret\n"), 0o600)
 	return danglingPorts{p: p}, ft
+}
+
+func TestPaneSessionFindsSessionsOnReplacedLogins(t *testing.T) {
+	for _, vendor := range []string{"claude", "codex"} {
+		t.Run(vendor, func(t *testing.T) {
+			ft := newFakeTerminals()
+			p, _, _, _ := wiredWith(t, ft)
+			acct := teamtest.Account(t, p.home, "a1")
+			if vendor == "codex" {
+				if err := os.WriteFile(filepath.Join(paths.AccountDir(p.home, acct), "vendor"), []byte("codex\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			old, err := team.AccountConfigDir(p.home, acct)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(old, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			login, err := team.NewLoginCandidate(p.home, acct, vendor, old)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := login.Promote(); err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.Join(old, team.SessionRecordsDir(vendor))
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.json", os.Getpid())), []byte("{}"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			ft.panePid = map[string]int{"%1": os.Getppid()}
+			if pid, known := (danglingPorts{p: p}).PaneSession("%1"); !known || pid != os.Getpid() {
+				t.Fatalf("session: %d %v", pid, known)
+			}
+		})
+	}
 }
 
 func TestThePaneSessionIsTheLiveSessionFileWhoseProcessRunsUnderThePane(t *testing.T) {
