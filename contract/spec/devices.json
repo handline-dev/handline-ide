@@ -3501,6 +3501,15 @@
    "paramStructure": "by-name",
    "params": [
     {
+     "name": "handoff_tasks",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": { "type": "integer" },
+      "description": "Task ids whose local handoff refs may be removed; the answer names closed tasks and this machine's workspace folders. No commits are sent."
+     }
+    },
+    {
      "name": "ref",
      "required": false,
      "schema": {
@@ -3533,6 +3542,16 @@
     "schema": {
      "type": "object",
      "properties": {
+      "closed": {
+       "type": "array",
+       "items": { "type": "integer" },
+       "description": "With handoff_tasks: the ids that are closed or no longer exist."
+      },
+      "folders": {
+       "type": "array",
+       "items": { "type": "string" },
+       "description": "With handoff_tasks: this machine's workspace and copy folders."
+      },
       "refs": {
        "type": "object",
        "description": "Without a ref: each claim ref and the commit the main computer holds under it."
@@ -3567,7 +3586,7 @@
     "relay",
     "cellular"
    ],
-   "description": "Only on a runner's link (gate `node`), by a machine that keeps a copy of the board (gates `owner` and `off`, as node.copy.pull). The main computer keeps the commits of each open task's claim under a local ref of its repository and never pushes them; a shared machine mirrors them, so one that becomes the main computer still holds them. The bundles are not sent over the relay (gate `relay`), nor on cellular data or in Low Data Mode unless the machine's cellular_limit is off (gate `cellular`): they wait.",
+   "description": "Only on a runner's link (gate `node`). A handoff_tasks query is answered on any link without sending commits. For commits, a shared machine mirrors the open claim refs (gates `owner` and `off`); bundles are not sent over the relay or on held cellular data (gates `relay`, `cellular`).",
    "x-app-cache": false
   },
   {

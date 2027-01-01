@@ -39,9 +39,12 @@ func (r *Registry) workBranch(node string, p map[string]any) (any, error) {
 		return nil, rpc.Refused("the main computer does not hold the tip", "ref", "")
 	}
 	ref := workbundle.HandoffRef(task)
+	r.handoffExport.Lock()
+	defer r.handoffExport.Unlock()
 	if out := gitrun.Run(b.Repo, "update-ref", ref, tip); out.RC != 0 {
 		return nil, rpc.Refused("the tip could not be exported", "ref", "")
 	}
+	defer gitrun.Run(b.Repo, "update-ref", "-d", ref, tip)
 	var have []string
 	if list, ok := p["have"].([]any); ok {
 		for _, v := range list {

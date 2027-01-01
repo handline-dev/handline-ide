@@ -24,6 +24,7 @@ func (r *Runner) workFetchBranch(p map[string]any, repo string) (any, error) {
 	}
 	r.workFetching.Lock()
 	defer r.workFetching.Unlock()
+	defer func() { r.workFetchVersion++ }()
 	ours := handoffHold(task)
 	before := revision(repo, ours) // where an earlier bring of this task left the branch
 	if !holds(repo, tip) {

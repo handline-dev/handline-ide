@@ -20,10 +20,13 @@ type fakeDelivery struct {
 	background map[string]bool
 	midTurn    bool
 	// fresh is the requests held for a fresh session.
-	fresh map[int64]bool
+	fresh  map[int64]bool
+	branch map[int64]string
 }
 
 func (f fakeDelivery) FreshHeld(_ db.Q, _ string, rid int64) (bool, error) { return f.fresh[rid], nil }
+
+func (f fakeDelivery) BranchHeld(_ db.Q, _ string, rid int64) string { return f.branch[rid] }
 
 func (f fakeDelivery) MidTurn(string) bool { return f.midTurn }
 
@@ -134,6 +137,21 @@ func TestQueueReasonNamesTheLineAheadAndASay(t *testing.T) {
 	e.Delivery = nil
 	if got, _ := e.queueReason(bobKey(t, e), 3); got != "sending now" {
 		t.Errorf("a say with nothing in the way: %q", got)
+	}
+}
+
+func TestQueueReasonNamesTheBranchWaitForOnlyItsTask(t *testing.T) {
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	state(t, e, "IDLE", nil)
+	queue(t, e, 1, "task")
+	queue(t, e, 2, "say")
+	e.Delivery = fakeDelivery{branch: map[int64]string{1: "branch is being brought to the device", 2: "wrong"}}
+	if got, err := e.queueReason(bobKey(t, e), 1); err != nil || got != "branch is being brought to the device" {
+		t.Fatalf("task reason %q: %v", got, err)
+	}
+	if got, err := e.queueReason(bobKey(t, e), 2); err != nil || got != "sending now" {
+		t.Fatalf("say reason %q: %v", got, err)
 	}
 }
 

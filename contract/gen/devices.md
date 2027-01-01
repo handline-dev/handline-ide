@@ -41,7 +41,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.tokens` | member |  | `account`, `calls` | `object` | `refused`, `bad_request` | node | not cached |
 | `node.copy.pull` | member |  | `store?`, `snapshot?`, `upto?`, `parts?` | `{send, more}` | `refused` | node, owner, copy | not cached |
 | `node.copy.stores` | member |  | none | `{stores}` |  | node | not cached |
-| `node.work.mirror` | member |  | `ref?`, `have?`, `offset?` | `{refs, sha, size, data}` | `refused` | node, owner, off, relay, cellular | not cached |
+| `node.work.mirror` | member |  | `handoff_tasks?`, `ref?`, `have?`, `offset?` | `{closed, folders, refs, sha, size, data}` | `refused` | node, owner, off, relay, cellular | not cached |
 | `node.build.read` | member |  | `name`, `offset` | `{data}` | `refused`, `bad_request` | node, build | not cached |
 | `node.promote` | owner |  | none | `{number, handed_over}` | `refused` | board, door, copy | not cached |
 | `node.handover` | member |  | `confirms?` | `{number, share_approvals}` | `refused` | node, copy, door, device | not cached |
@@ -199,7 +199,7 @@ A runner asks whose store it may keep a copy of. Only on a runner's link (gate `
 
 ### `node.work.mirror`
 
-A shared machine reads the commits of open tasks the main computer keeps, to mirror them. Only on a runner's link (gate `node`), by a machine that keeps a copy of the board (gates `owner` and `off`, as node.copy.pull). The main computer keeps the commits of each open task's claim under a local ref of its repository and never pushes them; a shared machine mirrors them, so one that becomes the main computer still holds them. The bundles are not sent over the relay (gate `relay`), nor on cellular data or in Low Data Mode unless the machine's cellular_limit is off (gate `cellular`): they wait.
+A shared machine reads the commits of open tasks the main computer keeps, to mirror them. Only on a runner's link (gate `node`). A handoff_tasks query is answered on any link without sending commits. For commits, a shared machine mirrors the open claim refs (gates `owner` and `off`); bundles are not sent over the relay or on held cellular data (gates `relay`, `cellular`).
 
 ### `node.build.read`
 

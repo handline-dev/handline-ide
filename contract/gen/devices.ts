@@ -649,6 +649,8 @@ export interface DevicesMethods {
     stores: string[];
   } };
   "node.work.mirror": { params: {
+  /** Task ids whose local handoff refs may be removed; the answer names closed tasks and this machine's workspace folders. No commits are sent. */
+  handoff_tasks?: number[];
   /** The claim ref to read a piece of; without it the answer lists every claim ref the main computer keeps. A machine that mirrors no commits (gates `owner`, `off`) may read only the ref of a task whose claim is placed on it, to start at the commit that task moved with. */
   ref?: string;
   /** Commits the machine holds, which the bundle leaves out. */
@@ -656,6 +658,10 @@ export interface DevicesMethods {
   /** Where in the bundle the piece starts. */
   offset?: number;
 }; result: {
+    /** With handoff_tasks: the ids that are closed or no longer exist. */
+    closed?: number[];
+    /** With handoff_tasks: this machine's workspace and copy folders. */
+    folders?: string[];
     /** Without a ref: each claim ref and the commit the main computer holds under it. */
     refs?: { [key: string]: unknown };
     /** With a ref: the commit the bundle was made of. */

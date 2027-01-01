@@ -201,22 +201,24 @@ type Runner struct {
 	chat    chats               // the master's reads of the Chat holders here, ended with the link they go up
 	screens *screenpipe.Streams // the master's watches of its agents' screens, ended the same way
 	// rescuing is the agents whose session's rescue runs now; rescueFails how many times each one's push failed.
-	rescuing     map[string]bool
-	rescueFails  map[string]int
-	stop         chan struct{}
-	once         sync.Once
-	pulling      sync.Mutex                   // held by Pull
-	workPulling  sync.Mutex                   // held by PullWork
-	workFetching sync.Mutex                   // held by workFetch
-	storeCopies  map[string]*boardcopy.Mirror // this machine's copy of each person's store, by person (under pulling)
-	copy         boardcopy.Mirror             // this machine's copy of the board as Pull keeps it (under pulling)
-	unshared     atomic.Bool                  // the last heartbeat answer says this machine keeps none of the team's data
-	leading      bool                         // node.promote makes this machine the master: no pull writes into the copy (under pulling)
-	promoting    atomic.Bool
-	metered      atomic.Bool // the network was marked (Beat.Metered) at the last heartbeat: held
-	unlimited    atomic.Bool // the main computer last answered that the limit on cellular data is off here
-	promoted     chan struct{}
-	promoteOnce  sync.Once
+	rescuing         map[string]bool
+	rescueFails      map[string]int
+	stop             chan struct{}
+	once             sync.Once
+	pulling          sync.Mutex                   // held by Pull
+	workPulling      sync.Mutex                   // held by PullWork
+	workFetching     sync.Mutex                   // held by workFetch
+	workFetchVersion uint64                       // completed handoff brings, under workFetching
+	handoffWake      chan struct{}                // a new link asks for closed handoff refs
+	storeCopies      map[string]*boardcopy.Mirror // this machine's copy of each person's store, by person (under pulling)
+	copy             boardcopy.Mirror             // this machine's copy of the board as Pull keeps it (under pulling)
+	unshared         atomic.Bool                  // the last heartbeat answer says this machine keeps none of the team's data
+	leading          bool                         // node.promote makes this machine the master: no pull writes into the copy (under pulling)
+	promoting        atomic.Bool
+	metered          atomic.Bool // the network was marked (Beat.Metered) at the last heartbeat: held
+	unlimited        atomic.Bool // the main computer last answered that the limit on cellular data is off here
+	promoted         chan struct{}
+	promoteOnce      sync.Once
 	// fetching is set while the master's build is fetched (takeBuild); refusedBuild is why each version's build was refused (under
 	// mu); again is closed once one was taken, againExe its handlined (under mu).
 	fetching     atomic.Bool
@@ -309,7 +311,7 @@ func Start(cfg Config) (*Runner, error) {
 	}
 	r := &Runner{cfg: cfg, author: accountsrv.AuthorWatch{Home: cfg.Home}, sessions: map[string]session{}, ended: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{},
 		sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
-		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}), seenAt: time.Now(),
+		beatNow: make(chan struct{}, 1), handoffWake: make(chan struct{}, 1), promoted: make(chan struct{}), seenAt: time.Now(),
 		refusedBuild: map[string]string{}, again: make(chan struct{}), left: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
 	r.configureProbes(defaultBattery, defaultMetered)
 	r.metered.Store(r.cfg.Metered() != "") // before the first pull, which may run ahead of the first heartbeat
@@ -363,7 +365,7 @@ func Start(cfg Config) (*Runner, error) {
 			go func() { defer r.wg.Done(); r.noteCommit(agent, session) }()
 		}
 	}
-	r.wg.Add(11)
+	r.wg.Add(12)
 	go func() { defer r.wg.Done(); r.procs.Run(r.stop) }()
 	go r.devicesLoop()
 	go r.heartbeats()
@@ -377,6 +379,7 @@ func Start(cfg Config) (*Runner, error) {
 	go r.meter()
 	go r.keepLinked()
 	go r.mirror()
+	go r.sweepHandoffs()
 	go r.sendUp()
 	go r.drainSpool()
 	go r.sendTokens()
@@ -862,6 +865,7 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 		return true, errors.New("the runner is stopping")
 	}
 	r.link, r.relayed, r.lastRelayed, r.onPath = l, relayed, relayed, onPath
+	r.wakeHandoffCleanup()
 	r.linkedTo = m
 	r.seenAt = time.Now() // it answered the hello
 	r.forwardCancel, _ = got[ForwardCancelCapability].(bool)

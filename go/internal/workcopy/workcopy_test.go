@@ -96,6 +96,37 @@ func TestALocalCommitHookCannotCopyAnUnstartedMovedClaim(t *testing.T) {
 	}
 }
 
+func TestFinishedTasksKeepTheirOwnClaimRefsWhenTheAgentChangesBranches(t *testing.T) {
+	r := newRig(t)
+	storetest.Exec(t, r.db, "UPDATE tasks SET device = 'm0' WHERE id = ?", r.task)
+	first := commit(t, r.main, "first task")
+	if err := KeepLocal(r.db, "a1", "m0", r.main, r.main, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.db, "UPDATE tasks SET done_evidence = 'done', done_at = 2 WHERE id = ?", r.task)
+	storetest.Exec(t, r.db, "INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(2, 'second', 'a1', 'p1', 3, 'm0')")
+	storetest.Exec(t, r.db, "UPDATE agent_state SET current_task = 2 WHERE agent = 'a1'")
+	if _, err := db.AddEventAt(r.db, 3, "a1", "task_begin", db.KV{K: "task_id", V: 2}); err != nil {
+		t.Fatal(err)
+	}
+	git(t, r.main, "switch", "-q", "-c", "second")
+	second := commit(t, r.main, "second task")
+	if err := KeepLocal(r.db, "a1", "m0", r.main, r.main, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	_, secondRef, _, _, err := workrefs.Current(r.db, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.db, "UPDATE tasks SET done_evidence = 'done', done_at = 4 WHERE id = 2")
+	if got := git(t, r.main, "rev-parse", r.ref); got != first {
+		t.Fatalf("first task claim = %s, want %s", got, first)
+	}
+	if got := git(t, r.main, "rev-parse", secondRef); got != second {
+		t.Fatalf("second task claim = %s, want %s", got, second)
+	}
+}
+
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	out := gitrun.Run(dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)

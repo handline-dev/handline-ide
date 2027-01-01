@@ -1,7 +1,9 @@
 package nodes
 
 import (
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -159,6 +161,24 @@ func TestWorkMirrorIsRefusedOverTheRelayAndCellularDataAndListsOverADirectLink(t
 	}
 	if _, err := r.workMirror(link, map[string]any{"ref": "refs/handline/work/9-0"}); !errors.As(err, &refused) || refused.Data["gate"] != "ref" {
 		t.Fatalf("a ref the main computer does not keep: %v", err)
+	}
+}
+
+func TestClosedHandoffQuestionWorksForAnUnsharedRunnerOverRelay(t *testing.T) {
+	r := registry(t)
+	link := &rpc.Conn{Door: rpc.RelayDoor}
+	r.links["n1"] = link
+	storetest.Exec(t, r.DB, "INSERT INTO tasks(id,title,owner,opened_by,created_at) VALUES(7,'open','a1','p1',1),(8,'closed','a1','p1',1)")
+	storetest.Exec(t, r.DB, "UPDATE tasks SET done_evidence='done', done_at=2 WHERE id=8")
+	var forgotten []int64
+	r.HandoffClosed = func(task int64) { forgotten = append(forgotten, task) }
+	answer, err := r.workMirror(link, map[string]any{"handoff_tasks": []any{json.Number("7"), json.Number("8"), json.Number("9")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed, ok := answer.(map[string]any)["closed"].([]int64)
+	if !ok || !slices.Equal(closed, []int64{8, 9}) || !slices.Equal(forgotten, closed) {
+		t.Fatalf("closed=%v forgotten=%v", closed, forgotten)
 	}
 }
 

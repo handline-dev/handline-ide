@@ -88,6 +88,9 @@ type Registry struct {
 	GitHubChanged func()
 	// CopiesChanged, when set, is told a runner that cannot be pulled from (PullReach) reported other commits than in its last heartbeat.
 	CopiesChanged func()
+	// HandoffClosed forgets cached branch brings for a task a runner was told is closed.
+	HandoffClosed func(task int64)
+	handoffExport sync.Mutex // one handoff bundle piece at a time while its temporary ref exists
 	// PressAsked hears that node was asked to update for a press on another of its person's machines (CarryPress); nil for none.
 	PressAsked func(node string)
 	// TakeOverFailed hears that node did not take over as the main computer, at at and why, as its heartbeat says; nil for none.

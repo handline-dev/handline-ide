@@ -5,10 +5,45 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"sort"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 )
+
+// CopyPathsOn lists the local repository folders in workspace copies on node.
+func CopyPathsOn(q db.Q, node string) ([]string, error) {
+	rows, err := q.Query("SELECT folders FROM workspace_copies WHERE node = ?", node)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		var folders map[string]string
+		if err := json.Unmarshal([]byte(raw), &folders); err != nil {
+			return nil, err
+		}
+		for _, path := range folders {
+			if filepath.IsAbs(path) {
+				seen[filepath.Clean(path)] = true
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	paths := make([]string, 0, len(seen))
+	for path := range seen {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	return paths, nil
+}
 
 // CopyFolders is where a workspace's copy on a machine keeps each of its folders, by the folder as the workspace's own machine names it.
 // ok is false for a machine with no copy.

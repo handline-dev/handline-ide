@@ -23,6 +23,8 @@ type Delivery interface {
 	WakeWaitReason(q db.Q, agent string, row *db.AgentState) (string, error)
 	// FreshHeld is whether request rid, a task for agent, waits for the new session agent starts before it.
 	FreshHeld(q db.Q, agent string, rid int64) (bool, error)
+	// BranchHeld is why a task waits for its handed-off branch on this device.
+	BranchHeld(q db.Q, agent string, rid int64) string
 	// MidTurn is whether the agent's session is in a turn now.
 	MidTurn(agent string) bool
 	// HasBackgroundWork is whether the agent's session, its turn over, still runs background work.
@@ -93,20 +95,26 @@ type agentHolds struct {
 }
 
 func (h *agentHolds) reason(w queuedFor, req *db.Request, blocked bool) (string, error) {
-	if req != nil && req.TellsNow() {
-		return h.state(w.agent, "sending now")
-	}
 	if blocked {
 		return "its own task waits on another", nil
 	}
-	head, err := h.headOf(w.agent)
-	if err != nil {
-		return "", err
+	none := "sending now"
+	if req == nil || !req.TellsNow() {
+		none = "waiting for the agent"
+		head, err := h.headOf(w.agent)
+		if err != nil {
+			return "", err
+		}
+		if head != nil && head.ID != w.rid {
+			return "behind an earlier message", nil
+		}
 	}
-	if head != nil && head.ID != w.rid {
-		return "behind an earlier message", nil
+	if req != nil && req.Kind.String == "task" && h.e.Delivery != nil {
+		if why := h.e.Delivery.BranchHeld(h.e.DB, w.agent, w.rid); why != "" {
+			return why, nil
+		}
 	}
-	return h.state(w.agent, "waiting for the agent")
+	return h.state(w.agent, none)
 }
 
 func (h *agentHolds) headOf(agent string) (*db.Request, error) {

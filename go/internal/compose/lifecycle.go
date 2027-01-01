@@ -302,6 +302,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	}
 	p.LC.Mover = p.newMover(m, uenv, lc.Env)
 	if cfg.Nodes != nil { // an agent on a runner is launched from here, on an account logged in there, and its note brought here before it is read
+		cfg.Nodes.HandoffClosed = p.forgetBranchBrings
 		cfg.Nodes.HoldMemory = p.holdMemory
 		cfg.Nodes.Launch = func(node, agent string, params map[string]any) (*nodes.Launched, error) {
 			return p.LC.runnerLaunch(node, cfg.Nodes.NodeName(node), agent, params)

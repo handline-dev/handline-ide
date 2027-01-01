@@ -1,7 +1,9 @@
 package nodes
 
 import (
+	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,6 +45,9 @@ func TestTheHandedOffBranchGoesOnlyToTheMachineOfItsAgent(t *testing.T) {
 	if got, ok := answer.(workbundle.Answer); err != nil || !ok || got.SHA != tip {
 		t.Fatalf("the agent's machine: %+v %v", answer, err)
 	}
+	if gitrun.Run(repo, "show-ref", "--verify", "--quiet", workbundle.HandoffRef(1)).RC == 0 {
+		t.Fatal("temporary export ref stayed after serving")
+	}
 	if _, err := r.workBranch("n2", ask); err == nil {
 		t.Fatal("a machine that does not hold the agent was sent the branch")
 	}
@@ -53,5 +58,40 @@ func TestTheHandedOffBranchGoesOnlyToTheMachineOfItsAgent(t *testing.T) {
 	storetest.Exec(t, r.DB, "UPDATE tasks SET done_evidence = 'done', done_at = 2 WHERE id = 1")
 	if _, err := r.workBranch("n1", ask); err == nil {
 		t.Fatal("a closed task's branch was sent")
+	}
+}
+
+func TestHandoffExportRefGoesAfterEveryPieceEvenWhenTransferStops(t *testing.T) {
+	r := registry(t)
+	repo, _ := handoffRepo(t)
+	data := make([]byte, 2*workbundle.Chunk)
+	if _, err := rand.Read(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "large"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := gitrun.Run(repo, "add", "large"); out.RC != 0 {
+		t.Fatal(out.Stderr)
+	}
+	if out := gitrun.Run(repo, "commit", "-q", "-m", "large"); out.RC != 0 {
+		t.Fatal(out.Stderr)
+	}
+	tip := strings.TrimSpace(gitrun.Run(repo, "rev-parse", "HEAD").Stdout)
+	storetest.Exec(t, r.DB, "INSERT INTO task_branches(task_id,repo,branch,tip,at) VALUES(1,?,'work',?,1)", repo, tip)
+	ask := map[string]any{"handoff_task": json.Number("1"), "tip": tip}
+	answer, err := r.workBranch("n1", ask)
+	if err != nil || answer.(workbundle.Answer).Size <= workbundle.Chunk {
+		t.Fatalf("first piece: %+v %v", answer, err)
+	}
+	if gitrun.Run(repo, "show-ref", "--verify", "--quiet", workbundle.HandoffRef(1)).RC == 0 {
+		t.Fatal("export ref remained after an interrupted transfer")
+	}
+	ask["offset"] = json.Number(fmt.Sprint(workbundle.Chunk))
+	if _, err := r.workBranch("n1", ask); err != nil {
+		t.Fatal(err)
+	}
+	if gitrun.Run(repo, "show-ref", "--verify", "--quiet", workbundle.HandoffRef(1)).RC == 0 {
+		t.Fatal("export ref remained after a later piece")
 	}
 }

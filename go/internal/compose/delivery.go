@@ -124,6 +124,14 @@ func (d queueReasons) FreshHeld(q db.Q, agent string, rid int64) (bool, error) {
 	return d.p.LC.Env.FreshHeld(q, agent, rid)
 }
 
+func (d queueReasons) BranchHeld(q db.Q, agent string, rid int64) string {
+	if d.p.nodes == nil {
+		return ""
+	}
+	const start = false
+	return d.p.branchHold(Config{Nodes: d.p.nodes, Log: d.p.log}, start)(q, agent, rid)
+}
+
 // WakeWaitReason is the wording ps prints for a wake that is due and walled.
 func (d queueReasons) WakeWaitReason(q db.Q, agent string, row *db.AgentState) (string, error) {
 	if d.p.LC == nil {

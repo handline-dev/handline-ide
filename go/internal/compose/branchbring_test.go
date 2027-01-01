@@ -19,15 +19,25 @@ func TestAHandedOffBranchIsBroughtOncePerTipAndLink(t *testing.T) {
 		return <-result, false
 	}}
 	b := db.TaskBranch{Task: 7, Repo: "/repo", Branch: "work", Tip: "aaaa"}
+	key := bringKey{task: b.Task, tip: b.Tip, node: "n1"}
+	if why := p.branchBringStatus(key, "Air"); why != "" || fetches.Load() != 0 {
+		t.Fatalf("reading an unstarted bring: %q, %d fetches", why, fetches.Load())
+	}
 	if why := p.bringBranch(to, "a1", "n1", "/copy", b); why == "" {
 		t.Fatal("the delivery was not held while the branch is brought")
 	}
 	waitFor(t, func() bool { return fetches.Load() == 1 })
+	if why := p.branchBringStatus(key, "Air"); why == "" || fetches.Load() != 1 {
+		t.Fatalf("reading a running bring: %q, %d fetches", why, fetches.Load())
+	}
 	if why := p.bringBranch(to, "a1", "n1", "/copy", b); why == "" || fetches.Load() != 1 {
 		t.Fatalf("a second check started another bring or let the task go: %q, %d fetches", why, fetches.Load())
 	}
 	result <- "waiting for a direct link"
 	waitFor(t, func() bool { return p.bringBranch(to, "a1", "n1", "/copy", b) == "waiting for a direct link" })
+	if why := p.branchBringStatus(key, "Air"); why != "waiting for a direct link" {
+		t.Fatalf("reading a failed bring: %q", why)
+	}
 	if fetches.Load() != 1 {
 		t.Fatalf("a failed bring was tried again on the same link: %d", fetches.Load())
 	}
@@ -43,6 +53,28 @@ func TestAHandedOffBranchIsBroughtOncePerTipAndLink(t *testing.T) {
 		t.Fatal("an amended branch handed on again was not brought again")
 	}
 	result <- ""
+}
+
+func TestClosedThenReopenedTaskBringsItsBranchAgain(t *testing.T) {
+	p, _, _, _ := wired(t)
+	if p.reopenGeneration(7, 4) != 4 || p.reopenGeneration(7, 0) != 4 {
+		t.Fatal("pruning a reopen event restored an older cache generation")
+	}
+	var fetches atomic.Int64
+	to := bringTo{name: "Air", link: "link", fetch: func(string, string, int64, string, string) (string, bool) {
+		fetches.Add(1)
+		return "", false
+	}}
+	branch := db.TaskBranch{Task: 7, Branch: "work", Tip: "aaaa"}
+	p.bringBranch(to, "a1", "n1", "/copy", branch)
+	waitFor(t, func() bool { return p.bringBranch(to, "a1", "n1", "/copy", branch) == "" })
+	to.reopened = 1 // the reopen reached delivery before the closed answer cleared its old cache
+	p.bringBranch(to, "a1", "n1", "/copy", branch)
+	waitFor(t, func() bool { return fetches.Load() == 2 })
+	waitFor(t, func() bool { return p.bringBranch(to, "a1", "n1", "/copy", branch) == "" })
+	p.forgetBranchBrings(7)
+	p.bringBranch(to, "a1", "n1", "/copy", branch)
+	waitFor(t, func() bool { return fetches.Load() == 3 })
 }
 
 func waitFor(t *testing.T, ok func() bool) {

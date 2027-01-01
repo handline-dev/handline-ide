@@ -163,3 +163,10 @@ func LiveTaskBranch(q Q, task int64) (TaskBranch, bool, error) {
 	}
 	return b, err == nil, err
 }
+
+// TaskReopenMark distinguishes a reopened task from its previous open lifetime.
+func TaskReopenMark(q Q, task int64) (int64, error) {
+	var mark int64
+	err := q.QueryRow("SELECT COALESCE(MAX(id), 0) FROM events WHERE kind = 'reopen_task' AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END = ?", task).Scan(&mark)
+	return mark, err
+}

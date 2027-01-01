@@ -19,6 +19,9 @@ func (r *Registry) workMirror(c *rpc.Conn, p map[string]any) (any, error) {
 	if node == "" {
 		return nil, rpc.Refused("node.work.mirror is a runner's own call, on its link", "node", "")
 	}
+	if tasks, ok := p["handoff_tasks"]; ok {
+		return r.handoffClosed(node, tasks)
+	}
 	ref, _ := p["ref"].(string)
 	if _, handoff := p["handoff_task"]; handoff {
 		if c.Door == rpc.RelayDoor {
