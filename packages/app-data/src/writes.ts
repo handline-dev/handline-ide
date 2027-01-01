@@ -373,7 +373,6 @@ export const patches: Record<string, Patch> = {
     },
   },
   'office.undo': { asks: () => true },
-  'task.seen': { quiet: true },
   // A worktree that holds work is refused until the person answers; the screen asks, so no error line is raised.
   'agent.retire': { asks: askedDirty },
   'workspace.delete': { asks: askedDirty },

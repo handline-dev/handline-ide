@@ -1,5 +1,5 @@
 // Writes whose result is known at the press and shows on rows the app has read: each edits those rows at once.
-import type { AgentView, DaemonStatus, Device, Lesson, Methods, Node, Workspace } from '@handline/client';
+import type { AgentView, DaemonStatus, Device, Lesson, Methods, Node, RequestsView, Workspace } from '@handline/client';
 import { edit, type Ctx } from '#src/cache.ts';
 import { qk, type Key } from '#src/reads.ts';
 import type { Patch } from '#src/write-spec.ts';
@@ -45,6 +45,22 @@ export const rowWrites: Record<string, Patch> = {
     touches: (d) => [qk.status(d)],
     patch: (c) => editStatus(c, { starts_held: null, paused: null }),
     confirm: (d) => [qk.agents(d)],
+  },
+  // A finished request that is opened leaves Requests' Done with the press: the daemon's own change comes seconds later.
+  'task.seen': {
+    quiet: true,
+    touches: (d) => [qk.resource(d, 'requests.view')],
+    patch: (c, p) =>
+      edit<RequestsView>({
+        qc: c.qc,
+        key: qk.resource(c.d, 'requests.view'),
+        fn: (v) => {
+          if (!v.ended) return v; // an older daemon lists none
+          const ended = v.ended.filter((r) => r.task !== as<{ task: number }>(p).task);
+          const left = v.ended.length - ended.length;
+          return left ? { ...v, ended, counts: { ...v.counts, new: v.counts.new - left } } : v;
+        },
+      }),
   },
   'task.send_now': { confirm: (d) => [qk.agents(d)] },
   'device.rename': {

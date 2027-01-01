@@ -1643,7 +1643,7 @@ export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.
   "task.progress": false,
   "task.begin": false,
   "task.start": false,
-  "task.seen": {"kind": "decided", "label": "mark seen"},
+  "task.seen": {"kind": "authored", "label": "mark seen"},
   "task.comment.add": {"kind": "authored", "label": "add comment"},
   "task.comment.edit": {"kind": "authored", "label": "edit comment"},
   "task.comment.delete": {"kind": "authored", "label": "delete comment"},
