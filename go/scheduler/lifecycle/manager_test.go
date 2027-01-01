@@ -74,11 +74,17 @@ type fakeHandoff struct {
 	full bool
 }
 
-func (fakeHandoff) AnsweredTurn(db.Q, string) bool                 { return false }
-func (fakeHandoff) Capture(db.Q, string) (string, []string, error) { return "record", nil, nil }
-func (fakeHandoff) Record(db.Q, string, string) ([]string, error)  { return nil, nil }
-func (fakeHandoff) ClearNote(db.Q, string)                         {}
-func (fakeHandoff) Archive(db.Q, string, string) error             { return nil }
+func (fakeHandoff) AnsweredTurn(db.Q, string) bool { return false }
+func (fakeHandoff) CaptureForEnd(db.Q, string, string) (string, []string, int64, error) {
+	return "record", nil, 0, nil
+}
+func (fakeHandoff) Keep(q db.Q, agent, text string, _ int64) error {
+	return db.SetHandoff(q, agent, text)
+}
+func (fakeHandoff) Flush(string) error                            { return nil }
+func (fakeHandoff) Record(db.Q, string, string) ([]string, error) { return nil, nil }
+func (fakeHandoff) ClearNote(db.Q, string)                        {}
+func (fakeHandoff) Archive(db.Q, string, string) error            { return nil }
 func (fakeHandoff) CacheClock(db.Q, string, string) (int64, int64, bool, bool) {
 	return 0, 0, false, false
 }

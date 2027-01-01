@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 )
 
 const xcodeLine = `W=/x; xcodebuild test -project $W/a.xcodeproj > $L 2>&1`
@@ -18,6 +19,26 @@ func bgWaitRig(t *testing.T) (*termMoveRig, *int64) {
 	g.m.Now = func() int64 { return clock }
 	g.run.status, g.run.bgIdle, g.d.owesNothing, g.bg, g.bgLine = "busy", true, false, "xcodebuild test", xcodeLine
 	return g, &clock
+}
+
+func TestMoveNowDoesNotCloseANewTurnDuringItsProbe(t *testing.T) {
+	g, _ := bgWaitRig(t)
+	if _, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "wall"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	g.v.E.BackgroundWork = func(q db.Q, agent string) Background {
+		if err := sessionstate.TurnStarted(q, agent, 0); err != nil {
+			t.Fatal(err)
+		}
+		return Background{Words: "build", Lines: "build"}
+	}
+	ok, said, err := g.v.MoveNow("a", "", "", "p1", func() error { t.Fatal("stopped a new turn"); return nil })
+	if err != nil || ok || !strings.Contains(said, "session changed") || len(g.pane.handles) != 0 || len(g.sp.startedIn) != 0 {
+		t.Fatalf("ok=%v said=%q closed=%v started=%v err=%v", ok, said, g.pane.handles, g.sp.startedIn, err)
+	}
+	if row := g.row(t); row.State != "RUNNING" {
+		t.Fatalf("row=%+v", row)
+	}
 }
 
 func pastBackgroundEvents(t *testing.T, g *termMoveRig) []string {

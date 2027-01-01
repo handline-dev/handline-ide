@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"fmt"
 	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states/statestest"
@@ -27,10 +28,13 @@ func TestAHandoffFailingWithItsSessionUpStallsAtThree(t *testing.T) {
 	r, _ := newRec(t, alive)
 	ok(t, sessionstate.Terminal(r.Q, "a", "t1", "/wt"))
 	for i := 1; i <= verdict.MaxTries; i++ {
-		if _, err := r.Q.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, deadline, state, updated) VALUES(?,'a','context','requested',4000,'in_flight',1)", i); err != nil {
+		if err := sessiontest.Handoff(r.Q, fmt.Sprint(i), "a", "", "context", 4000); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := r.ExpireHandoffs(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Q.Exec("DELETE FROM session_ends WHERE agent = 'a'"); err != nil {
 			t.Fatal(err)
 		}
 		if i < verdict.MaxTries {
@@ -85,7 +89,7 @@ func TestAGoodWakeBetweenFailedOnesStillStallsAtThree(t *testing.T) {
 func TestAHandoffTimingOutLeavesAStallAlreadyRaised(t *testing.T) {
 	r, _ := newRec(t, nil)
 	ok(t, statestest.Stalled(r.Q, "a", string(verdict.StuckTrust), TrustStall, nil))
-	if _, err := r.Q.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, deadline, state, updated) VALUES('h','a','x','requested',4000,'in_flight',1)"); err != nil {
+	if err := sessiontest.Handoff(r.Q, "h", "a", "", "context", 4000); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.ExpireHandoffs(); err != nil {

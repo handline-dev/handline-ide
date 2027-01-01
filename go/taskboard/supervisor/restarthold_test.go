@@ -5,11 +5,12 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 )
 
 func (r *rig) decideHandoff(agent string) {
 	r.t.Helper()
-	r.must(db.StartHandoff(r.DB, "h-"+agent, agent, "s1", "context", r.now()+90))
+	r.must(sessiontest.Handoff(r.DB, "h-"+agent, agent, "s1", "context", r.now()+90))
 }
 
 // A message sent between the handoff decision and the close is not typed at the old session: it waits, and the new session is told it first,
@@ -26,7 +27,7 @@ func TestAMessageBetweenTheHandoffDecisionAndTheCloseGoesToTheNewSession(t *test
 		t.Fatalf("typed at the old session: %q", last)
 	}
 	// The handoff is released; the same message is now told, and only the held one has the line.
-	r.must(db.AdvanceHandoff(r.DB, "h-"+r.k("bob"), "released", "done", ""))
+	r.must(sessiontest.FinishHandoff(r.DB, "h-"+r.k("bob"), "done"))
 	if got, _ := r.TellNow(r.DB, rid); got != "sent" {
 		t.Fatal(got)
 	}
@@ -53,7 +54,7 @@ func TestAHeldBatchIsToldWithTheArrivalLine(t *testing.T) {
 	if sent, _ := r.DeliverQueued(r.DB, r.k(("bob"))); sent {
 		t.Fatal("the queue was told")
 	}
-	r.must(db.AdvanceHandoff(r.DB, "h-"+r.k("bob"), "released", "done", ""))
+	r.must(sessiontest.FinishHandoff(r.DB, "h-"+r.k("bob"), "done"))
 	if sent, _ := r.DeliverQueued(r.DB, r.k(("bob"))); !sent {
 		t.Fatal("the queue was not told once the handoff ended")
 	}
@@ -62,8 +63,8 @@ func TestAHeldBatchIsToldWithTheArrivalLine(t *testing.T) {
 	}
 }
 
-// A handoff row nobody finished holds for NoteWaitStaleS at most.
-func TestAHandoffRowLeftOpenHoldsNoLongerThanTheCeiling(t *testing.T) {
+// An end holds messages until recovery or its timeout finishes it.
+func TestAnEndHoldsUntilItFinishes(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	r.decideHandoff(r.k("bob"))
@@ -72,8 +73,12 @@ func TestAHandoffRowLeftOpenHoldsNoLongerThanTheCeiling(t *testing.T) {
 		t.Fatalf("not held inside the ceiling: %q", got)
 	}
 	r.clock += 2
-	if got, _ := r.TellNow(r.DB, r.ask(r.k("alice"), r.k(("bob")), "past it", "ask")); got != "sent" {
-		t.Fatalf("a stuck row still holds: %q", got)
+	if got, _ := r.TellNow(r.DB, r.ask(r.k("alice"), r.k(("bob")), "past it", "ask")); !strings.Contains(r.named(got), "held while it restarts") {
+		t.Fatalf("an unfinished end did not hold: %q", got)
+	}
+	r.must(sessiontest.FinishHandoff(r.DB, "h-"+r.k("bob"), "degraded"))
+	if held, err := db.RestartHeld(r.DB, r.k("bob"), r.now()); err != nil || held {
+		t.Fatalf("end still holds delivery: %v %v", held, err)
 	}
 }
 
@@ -134,7 +139,7 @@ func TestABatchClearsTheMarksOfEachRequestItTold(t *testing.T) {
 	if sent, _ := r.DeliverQueued(r.DB, r.k(("bob"))); sent {
 		t.Fatal("the queue was told")
 	}
-	r.must(db.AdvanceHandoff(r.DB, "h-"+r.k("bob"), "released", "done", ""))
+	r.must(sessiontest.FinishHandoff(r.DB, "h-"+r.k("bob"), "done"))
 	if sent, _ := r.DeliverQueued(r.DB, r.k(("bob"))); !sent {
 		t.Fatal("the queue was not told")
 	}

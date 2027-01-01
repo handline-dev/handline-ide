@@ -15,7 +15,7 @@ import (
 // The agent's own part of its handoff: a note file it is asked to write while its prompt cache is warm, carried into a fresh session.
 // It is asked once per stretch, just before a close or a move, or at 90% of an idle session's cache life (none for a five-minute
 // cache). The ask is never waited on past AskWaitS. One cursor remembers the ask (the newest event id and the time); the next UserPromptSubmit answers it, and a second
-// one, a SessionStart or a record carrying the note ends the stretch. The file is removed before every ask, so one that exists is new.
+// one, a SessionStart or a record carrying the note ends the stretch. Each ask has its own file.
 const (
 	// AskAt is the share of its cache's life an open idle session is asked at, and AskMarginS how close to the end the ask is still
 	// worth making (the turn has to reach its first request before the cache is gone).
@@ -87,7 +87,10 @@ func (e *Env) log(format string, a ...any) {
 }
 
 // NotePath is the one file an agent writes for its handoff note.
-func (e *Env) NotePath(agent string) string { return paths.HandoffNoteFile(e.Home, agent) }
+func (e *Env) NotePath(agent string) string {
+	ask, _ := db.Cursor(e.DB, noteKey(agent))
+	return paths.HandoffNoteFile(e.Home, agent, ask)
+}
 
 func noteKey(agent string) string     { return "handoff_ask:" + agent }
 func noteKindKey(agent string) string { return "handoff_ask_kind:" + agent }
@@ -100,27 +103,28 @@ func (e *Env) promptsSince(agent string, eventID int64) (n int, err error) {
 // Asked is (when, prompts typed since) for this stretch's ask; ok is false when there is none: never asked, someone else typed
 // after the ask's own turn, or a new session began.
 func (e *Env) Asked(agent string) (when int64, prompts int, ok bool, err error) {
-	eventID, err := db.Cursor(e.DB, noteKey(agent))
-	if err != nil {
-		return 0, 0, false, err
-	}
-	when, has, err := db.CursorUpdated(e.DB, noteKey(agent))
-	if err != nil || eventID == 0 || !has {
-		return 0, 0, false, err
+	_, when, prompts, ok, err = e.asked(agent)
+	return
+}
+
+func (e *Env) asked(agent string) (eventID, when int64, prompts int, ok bool, err error) {
+	eventID, when, err = db.CursorWithTime(e.DB, noteKey(agent))
+	if err != nil || eventID == 0 {
+		return eventID, 0, 0, false, err
 	}
 	var one int
 	switch err := e.DB.QueryRow("SELECT 1 FROM events WHERE agent = ? AND kind = 'SessionStart' AND id > ? "+
 		"AND COALESCE(json_extract(payload, '$.source'), '') != 'compact' LIMIT 1", agent, eventID).Scan(&one); {
 	case err == nil:
-		return 0, 0, false, nil
+		return eventID, 0, 0, false, nil
 	case !isNoRows(err):
-		return 0, 0, false, err
+		return eventID, 0, 0, false, err
 	}
 	n, err := e.promptsSince(agent, eventID)
 	if err != nil || n > 1 {
-		return 0, 0, false, err
+		return eventID, 0, 0, false, err
 	}
-	return when, n, true, nil
+	return eventID, when, n, true, nil
 }
 
 // AnsweredTurn is whether the turn answering a close-time ask has come and gone. Idle is the caller's to know. An ask made because
@@ -136,16 +140,45 @@ func (e *Env) AnsweredTurn(agent string) (bool, error) {
 
 // NoteText is what the agent wrote for this stretch, cleaned and cut to NoteMax, "" for none.
 func (e *Env) NoteText(agent string) (string, error) {
-	_, _, ok, err := e.Asked(agent)
-	if err != nil || !ok {
+	ask, _, _, valid, err := e.asked(agent)
+	if err != nil {
 		return "", err
 	}
-	if e.Fetch != nil {
-		if err := e.Fetch(agent); err != nil {
-			e.log("  %s's handoff note not brought from its runner: %v", agent, err)
-		}
+	if !valid {
+		return "", nil
 	}
-	raw, err := os.ReadFile(e.NotePath(agent))
+	return e.noteTextAt(agent, ask)
+}
+
+// noteTextAt reads the note under the ask captured before the file is read, even if a later ask is made concurrently.
+func (e *Env) noteTextAt(agent string, eventID int64) (string, error) {
+	if eventID == 0 {
+		return "", nil
+	}
+	var one int
+	err := e.DB.QueryRow("SELECT 1 FROM events WHERE agent = ? AND kind = 'SessionStart' AND id > ? AND COALESCE(json_extract(payload, '$.source'), '') != 'compact' LIMIT 1", agent, eventID).Scan(&one)
+	if err == nil {
+		return "", nil
+	}
+	if !isNoRows(err) {
+		return "", err
+	}
+	prompts, err := e.promptsSince(agent, eventID)
+	if err != nil || prompts > 1 {
+		return "", err
+	}
+	return e.readNote(agent, eventID)
+}
+
+func (e *Env) readNote(agent string, ask int64) (string, error) {
+	var raw []byte
+	var err error
+	if e.ReadNote != nil {
+		raw, err = e.ReadNote(agent, ask)
+	}
+	if e.ReadNote == nil || err != nil {
+		raw, err = os.ReadFile(paths.HandoffNoteFile(e.Home, agent, ask))
+	}
 	if err != nil {
 		return "", nil
 	}
@@ -161,7 +194,7 @@ func (e *Env) NoteText(agent string) (string, error) {
 
 // ClearNote: the note is in the record; drop it and the ask.
 func (e *Env) ClearNote(agent string) error {
-	if err := os.Remove(e.NotePath(agent)); err != nil && !os.IsNotExist(err) {
+	if err := paths.RemoveHandoffNotes(e.Home, agent); err != nil {
 		return err
 	}
 	if err := db.ClearCursor(e.DB, noteKey(agent)); err != nil {
@@ -225,24 +258,18 @@ func (e *Env) eligible(agent, kind string, now int64) (bool, error) {
 	return has && now-last < ResumeWarmS, err
 }
 
-// Ask removes the note file, remembers the ask, and types it. False when nothing was typed: no ask was made.
+// Ask records a unique event and types the corresponding note path.
 func (e *Env) Ask(agent, kind string) (bool, error) {
-	path := e.NotePath(agent)
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+	ask, err := e.newAsk(agent, kind)
+	if err != nil {
 		return false, err
 	}
-	var lastEvent int64
-	if err := e.DB.QueryRow("SELECT COALESCE(MAX(id), 0) FROM events").Scan(&lastEvent); err != nil {
-		return false, err
-	}
-	if err := db.SetCursor(e.DB, noteKey(agent), lastEvent); err != nil {
-		return false, err
-	}
-	if err := db.SetMeta(e.DB, noteKindKey(agent), kind); err != nil {
-		return false, err
-	}
+	path := paths.HandoffNoteFile(e.Home, agent, ask)
 	typed, err := e.Note.TypeNotice(e.DB, agent, AskText(path))
 	if err != nil {
+		if clearErr := e.clearFailedAsk(agent, ask); clearErr != nil {
+			return false, clearErr
+		}
 		return false, err
 	}
 	if typed {
@@ -254,10 +281,7 @@ func (e *Env) Ask(agent, kind string) (bool, error) {
 		return true, nil
 	}
 	// nothing was typed: no ask was made
-	if err := db.ClearCursor(e.DB, noteKey(agent)); err != nil {
-		return false, err
-	}
-	return false, db.SetMeta(e.DB, noteKindKey(agent), "")
+	return false, e.clearFailedAsk(agent, ask)
 }
 
 // StartsFresh is whether a cold wake of a session holding used tokens of context starts fresh with the handoff instead of resuming it. An

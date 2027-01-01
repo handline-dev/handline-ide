@@ -368,9 +368,9 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// It starts with its memory and handoff note, the MCP servers and the shared items every account sees: read before the launch is
+	// It starts with its memory, the MCP servers and the shared items every account sees: read before the launch is
 	// built, which uses up its prompt.
-	own, err := homefiles.Collect(r.Home, memory, paths.HandoffNoteFile(r.Home, agent), paths.MCPConfig(r.Home))
+	own, err := homefiles.Collect(r.Home, memory, paths.MCPConfig(r.Home))
 	if err != nil {
 		return nil, err
 	}

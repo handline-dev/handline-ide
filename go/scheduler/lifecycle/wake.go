@@ -675,20 +675,20 @@ func waitedOn(w *WakeWait) map[string]string {
 func (m *Manager) moveElsewhere(agent, session, to, why string) (kept string, moved bool) {
 	m.holdSlot(agent, to)
 	hid := newHandoffID()
-	check(db.StartHandoff(m.Q, hid, agent, session, "pinned", m.now()+states.HandoffDeadlineS))
+	deadline := m.now() + states.HandoffDeadlineS
 	var missing []string
 	if must(db.GetHandoff(m.Q, agent)) == "" {
 		missing = must(m.Handoff.Record(m.Q, agent, ""))
 	}
 	if len(missing) > 0 {
 		gap := "could not read " + strings.Join(missing, ", ")
-		check(db.AdvanceHandoff(m.Q, hid, "released", "degraded", clip300(gap)))
+		check(db.FinishedHandoff(m.Q, hid, agent, session, "pinned", deadline, "degraded", clip300(gap)))
 		m.stop(agent, sessionstate.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: gap})
 		m.Log("  %s: handoff degraded (%s); keeping the resume id", agent, gap)
 		must(db.AddEvent(m.Q, agent, usage.HoldDroppedKind, db.KV{K: "why", V: gap}))
 		return "", false
 	}
-	check(db.AdvanceHandoff(m.Q, hid, "released", "done", ""))
+	check(db.FinishedHandoff(m.Q, hid, agent, session, "pinned", deadline, "done", ""))
 	check(sessionstate.Ended(m.Q, agent, "", "its handoff was released"))
 	m.Log("  %s: %s - starting fresh from its handoff on %s", agent, why, to)
 	return "", true

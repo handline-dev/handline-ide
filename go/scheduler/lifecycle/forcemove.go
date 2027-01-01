@@ -26,6 +26,9 @@ func (v *Mover) ForceMove(agent, dest, model, by string) (ok bool, said string, 
 	m := v.M
 	defer m.lockAgent(agent)()
 	row := must(db.GetAgentState(m.Q, agent))
+	if why := v.endMoveRefusal(agent); why != "" {
+		return false, why, nil
+	}
 	if why := v.livePhase(row); why != "" {
 		return false, why, nil
 	}
@@ -45,6 +48,9 @@ func (v *Mover) MoveRefusal(agent, dest, model string) (why string, err error) {
 	defer catch(&err)
 	m := v.M // no agent lock: it only reads, and ForceMove asks again under the lock when the owner approves
 	row := must(db.GetAgentState(m.Q, agent))
+	if why := v.endMoveRefusal(agent); why != "" {
+		return why, nil
+	}
 	if why := v.livePhase(row); why != "" {
 		return why, nil
 	}
@@ -58,12 +64,16 @@ func (v *Mover) MoveNow(agent, dest, model, by string, stop func() error) (ok bo
 	defer catch(&err)
 	m := v.M
 	defer m.lockAgent(agent)()
+	mark := must(db.EventMark(m.Q))
 	row := must(db.GetAgentState(m.Q, agent))
+	if why := v.endMoveRefusal(agent); why != "" {
+		return false, why, nil
+	}
 	s := must(db.LiveSwitch(m.Q, row, m.now()))
 	if s != nil && s.Phase == db.SwitchSaving && strings.HasPrefix(s.Waits, BackgroundWaits) &&
 		row.State != states.Handoff && row.State != states.Stalled && m.agentState(agent).PastTurn() &&
-		must(db.InFlightFor(m.Q, agent)) == nil {
-		ok, said = v.moveOffBackground(agent, dest, model, by, s, row)
+		!must(db.HasSessionEnd(m.Q, agent)) {
+		ok, said = v.moveOffBackground(agent, dest, model, by, s, row, mark)
 		return ok, said, nil
 	}
 	if dest == "" {
@@ -96,7 +106,7 @@ func (v *Mover) MoveNow(agent, dest, model, by string, stop func() error) (ok bo
 // moveOffBackground is MoveNow on a move that waits on the agent's background work: the move goes at once, to dest or with dest ""
 // where the daemon's own plan takes it, and its close ends the work, as past the background wait setting but with no note asked: a person's order is
 // not held for one. The next session is told what was stopped.
-func (v *Mover) moveOffBackground(agent, dest, model, by string, s *db.AccountSwitch, row *db.AgentState) (bool, string) {
+func (v *Mover) moveOffBackground(agent, dest, model, by string, s *db.AccountSwitch, row *db.AgentState, mark int64) (bool, string) {
 	m := v.M
 	if dest != "" {
 		if why := v.moveRefused(agent, dest, model, row); why != "" {
@@ -115,7 +125,11 @@ func (v *Mover) moveOffBackground(agent, dest, model, by string, s *db.AccountSw
 	bg, now := v.E.BackgroundWork(m.Q, agent), m.now()
 	waited := now - v.backgroundWaitSince(agent, now)
 	v.log("  %s: move now by %s past background work (%s) after %s: %s", agent, by, bg.Words, timefmt.Ago(waited), bg.Lines)
-	v.perform(agent, HandoffTrigger{Kind: s.Cause, Reason: fmt.Sprintf("moved now by %s past background work: %s -> %s", by, m.name(s.From), m.name(there))}, dest)
+	_, stale := v.perform(agent, HandoffTrigger{Kind: s.Cause, By: by, Reason: fmt.Sprintf("moved now by %s past background work: %s -> %s", by, m.name(s.From), m.name(there))}, dest, row, mark)
+	if stale {
+		restore()
+		return false, "the session changed before the move; try again"
+	}
 	if landed := must(db.GetAgentState(m.Q, agent)); landed != nil && landed.Account.Valid && landed.Account.String != s.From {
 		must(db.AddEventAt(m.Q, now, agent, MovedPastBackgroundKind, db.KV{K: "kind", V: s.Cause}, db.KV{K: "jobs", V: bg.Words},
 			db.KV{K: "waited_s", V: waited}, db.KV{K: "by", V: by}))
@@ -155,10 +169,18 @@ func (v *Mover) RunPendingMove(agent string) (acted bool, err error) {
 	}
 	defer m.lockAgent(agent)()
 	row := must(db.GetAgentState(m.Q, agent))
+	if must(db.HasSessionEnd(m.Q, agent)) {
+		return false, nil
+	}
 	now := m.now()
 	s := must(db.LiveSwitch(m.Q, row, now))
 	if !s.Pending() {
 		return false, nil
+	}
+	if m.Agents.CurrentAccount(m.Q, agent) == s.To {
+		check(db.ClearSwitch(m.Q, agent))
+		check(db.SetMeta(m.Q, db.MoveModelMeta(agent), ""))
+		return true, nil
 	}
 	closed := row.Closed()
 	if !closed {
@@ -223,6 +245,9 @@ func (v *Mover) livePhase(row *db.AgentState) string {
 // pin, another tool's account with no model of it named, a model that account cannot run, or no room for the agent on that model.
 func (v *Mover) moveRefused(agent, dest, model string, row *db.AgentState) string {
 	m := v.M
+	if why := v.endMoveRefusal(agent); why != "" {
+		return why
+	}
 	switch {
 	case !slices.Contains(paths.ListAccounts(m.Home), dest):
 		return fmt.Sprintf("account '%s' does not exist", dest)
@@ -238,6 +263,13 @@ func (v *Mover) moveRefused(agent, dest, model string, row *db.AgentState) strin
 	}
 	if room, why := v.forcedPlan(agent, dest, model); room == "" {
 		return fmt.Sprintf("%s - not moving %s there", why, addr.Ref(agent))
+	}
+	return ""
+}
+
+func (v *Mover) endMoveRefusal(agent string) string {
+	if must(db.HasSessionEnd(v.M.Q, agent)) {
+		return fmt.Sprintf("%s is %s", addr.Ref(agent), states.Handoff)
 	}
 	return ""
 }
@@ -261,7 +293,7 @@ func (v *Mover) moveIdle(agent, dest, model, by string, row *db.AgentState) (boo
 		m.refreshView(agent)
 		return true, fmt.Sprintf("%s is closed: its next wake starts it on %s (moved by %s)", addr.Ref(agent), m.name(dest), addr.Ref(by))
 	}
-	if _, err := v.performHandoff(agent, HandoffTrigger{Kind: "forced", Reason: fmt.Sprintf("forced by %s: %s -> %s", by, m.name(here), m.name(dest))}, dest); err != nil {
+	if _, err := v.performHandoff(agent, HandoffTrigger{Kind: "forced", By: by, Reason: fmt.Sprintf("forced by %s: %s -> %s", by, m.name(here), m.name(dest))}, dest); err != nil {
 		restore()
 		return false, err.Error()
 	}

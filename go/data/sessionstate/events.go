@@ -1,7 +1,6 @@
 package sessionstate
 
 import (
-	"fmt"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/rowstate"
@@ -154,52 +153,35 @@ func HandoffTimedOut(q db.Q, agent string, retryAt int64, detail string) error {
 	return change(q, agent, handoffTimedOut, retryAt, "", detail)
 }
 
-// ExpireHandoff closes the observed handoff and applies its failure in one transaction.
-func ExpireHandoff(q db.Q, handoff db.HandoffRow, retryAt int64, what string) (outcome string, tries int64, err error) {
-	err = atomically(q, func(tx db.Q) error {
-		closed, err := db.ExpireHandoff(tx, handoff)
-		if err != nil || !closed {
-			return err
-		}
-		row, err := db.GetAgentState(tx, handoff.Agent)
-		if err != nil {
-			return err
-		}
-		if decide(handoffTimedOut, row).refusal != "" {
-			outcome = "running"
-			return nil
-		}
-		why := fmt.Sprintf("handoff timed out at step '%s'", handoff.Step)
-		stopped, _, err := Failed(tx, handoff.Agent, Cause{Kind: verdict.StuckHandoff, What: what, Why: why})
-		if err != nil {
-			return err
-		}
-		if stopped.StopNeeded() {
-			outcome = rowstate.Stalled
-			tries = stopped.StopTries
-			return nil
-		}
-		if stopped.State == rowstate.Stalled {
-			outcome = "stalled"
-			return nil
-		}
-		if err := HandoffTimedOut(tx, handoff.Agent, retryAt, why); err != nil {
-			return err
-		}
-		outcome = rowstate.Degraded
-		return nil
-	})
-	return outcome, tries, err
-}
-
 // HandedOff is a handoff recorded and its session let go until wakeAt, for reason.
 func HandedOff(q db.Q, agent string, wakeAt int64, reason verdict.ParkReason, detail string) error {
 	return change(q, agent, handoffCompleted, wakeAt, string(reason), detail)
 }
 
-// MoveStarted is a handed off agent about to start on another account.
-func MoveStarted(q db.Q, agent, detail string) error {
-	return change(q, agent, moveBegun, 0, string(verdict.ParkMoving), detail)
+// MoveStartedIf begins a move only for the session and hook cursor the caller observed.
+func MoveStartedIf(q db.Q, observed *db.AgentState, mark int64, detail string) (started bool, err error) {
+	if observed == nil {
+		return false, nil
+	}
+	err = atomically(q, func(tx db.Q) error {
+		row, err := db.GetAgentState(tx, observed.Agent)
+		if err != nil || row == nil || *row != *observed {
+			return err
+		}
+		if changed, err := db.HookAfter(tx, observed.Agent, mark); err != nil || changed {
+			return err
+		}
+		step := decide(moveBegun, row)
+		if step.refusal != "" {
+			return nil
+		}
+		if err := write(tx, observed.Agent, step.state, 0, string(verdict.ParkMoving), detail); err != nil {
+			return err
+		}
+		started = true
+		return nil
+	})
+	return started, err
 }
 
 // Moved is that start tried. An agent whose new session is already in a turn is left as it is; moved is false for it, and for an agent

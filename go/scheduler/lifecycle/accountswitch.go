@@ -105,6 +105,16 @@ func (v *Mover) parkedSwitch(agent, kind, from string, reason verdict.ParkReason
 	}
 }
 
+func (v *Mover) parkedSwitchIn(q db.Q, agent, kind, from string, reason verdict.ParkReason, wake int64) error {
+	switch {
+	case reason == verdict.ParkWall && wake > v.M.now():
+		return db.SetSwitch(q, db.AccountSwitch{Agent: agent, Cause: kind, From: from, Phase: db.SwitchWaiting, Since: v.M.now()})
+	case reason != verdict.ParkMoving:
+		return db.ClearSwitch(q, agent)
+	}
+	return nil
+}
+
 // waitExclude is moveExclude with the account the agent waits on, which this wait found cannot take it.
 func (v *Mover) waitExclude(agent, from string) map[string]string {
 	exclude := v.moveExclude(agent, from)

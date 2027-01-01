@@ -1206,15 +1206,17 @@ func TestTheLoadDoesNotHoldTheWakeThatCompletesAHandoff(t *testing.T) {
 	}
 	m, _ = setup()
 	_, _, _ = m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{})
-	db.StartHandoff(m.Q, "h1", "a", "sess-1", "context", m.now()+60)
-	db.AdvanceHandoff(m.Q, "h1", "released", "done", "")
+	if err := db.FinishedHandoff(m.Q, "h1", "a", "sess-1", "context", m.now()+60, "done", ""); err != nil {
+		t.Fatal(err)
+	}
 	_ = sessiontest.Set(m.Q, "a", states.Parked, m.now(), "handoff")
 	if said := wake(m); strings.Contains(said, held) {
 		t.Fatalf("the park a completed handoff left was held: %q", said)
 	}
 	m, _ = setup()
-	db.StartHandoff(m.Q, "h1", "a", "sess-1", "context", m.now()+60)
-	db.AdvanceHandoff(m.Q, "h1", "released", "done", "")
+	if err := db.FinishedHandoff(m.Q, "h1", "a", "sess-1", "context", m.now()+60, "done", ""); err != nil {
+		t.Fatal(err)
+	}
 	m.Q.Exec("UPDATE handoff SET updated = ? WHERE id = 'h1'", m.now()-3*86400)
 	_, _, _ = m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{})
 	_ = sessiontest.Set(m.Q, "a", states.Parked, m.now(), "idle")

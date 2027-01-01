@@ -80,7 +80,7 @@ func (t *Tick) superviseable(a *agentTurn) bool {
 		return false
 	}
 	// An agent mid-handoff is excluded from trigger evaluation (8.9).
-	if h := must(db.InFlightFor(q, agent)); h != nil {
+	if must(db.HasSessionEnd(q, agent)) {
 		return false
 	}
 	// A clear held off by background work is settled before anything else is done for the agent.

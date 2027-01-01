@@ -2,6 +2,7 @@ package runner
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -9,14 +10,20 @@ import (
 
 func TestAgentFilesWithUnknownAndLegacyMemory(t *testing.T) {
 	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, "agents/a2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "agents/a2/handoff-note-12.md"), []byte("note"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	r := &Runner{cfg: Config{Home: home}}
 	for _, test := range []struct {
 		name, stored string
 		want         []string
 	}{
-		{"unknown", `{"agent":"agents/a2","memory_unknown":true}`, []string{"agents/a2/handoff.md"}},
-		{"legacy", `{"agent":"agents/a2"}`, []string{"agents/a2/memory", "agents/a2/handoff.md"}},
-		{"shared", `{"agent":"agents/a2","memory":"agents/a1/memory"}`, []string{"agents/a1/memory", "agents/a2/handoff.md"}},
+		{"unknown", `{"agent":"agents/a2","memory_unknown":true}`, []string{"agents/a2/handoff-note-12.md"}},
+		{"legacy", `{"agent":"agents/a2"}`, []string{"agents/a2/memory", "agents/a2/handoff-note-12.md"}},
+		{"shared", `{"agent":"agents/a2","memory":"agents/a1/memory"}`, []string{"agents/a1/memory", "agents/a2/handoff-note-12.md"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var saved session
@@ -44,9 +51,9 @@ func TestATempsMemoryIsItsAgentsFolder(t *testing.T) {
 		path, want string
 	}{
 		{agent, "agents/a1/memory/x.md", "memory/x.md"},
-		{agent, "agents/a1/handoff.md", "handoff.md"},
+		{agent, "agents/a1/handoff-note-12.md", "handoff-note-12.md"},
 		{temp, "agents/a1/memory/x.md", "memory/x.md"},
-		{temp, "agents/a2/handoff.md", "handoff.md"},
+		{temp, "agents/a2/handoff-note-12.md", "handoff-note-12.md"},
 	} {
 		if got, err := c.s.upPath(c.path); err != nil || got != c.want {
 			t.Errorf("%+v: %s goes up as %q %v, want %q", c.s, c.path, got, err, c.want)

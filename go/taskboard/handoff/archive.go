@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"bufio"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,31 +26,50 @@ const (
 	SlowedPrefix = "Slowed:"
 )
 
-// archive writes text as a new file of the agent's archive, named by the time now; a second record in the same second gets "-2".
+// archive writes a record once under a name determined by its capture time and contents.
 func (e *Env) archive(agent, text string) error {
 	dir := paths.HandoffArchiveDir(e.Home, agent)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	base := e.now().Format(ArchiveLayout)
-	for n := 1; ; n++ {
-		name := base
-		if n > 1 {
-			name = fmt.Sprintf("%s-%d", base, n)
+	var captured time.Time
+	for _, line := range strings.Split(text, "\n") {
+		if value, ok := strings.CutPrefix(line, capturedPrefix); ok {
+			var err error
+			captured, err = time.ParseInLocation(capturedLayout, value, time.Local)
+			if err != nil {
+				return err
+			}
+			break
 		}
-		f, err := os.OpenFile(filepath.Join(dir, name+".md"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if os.IsExist(err) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		_, err = f.WriteString(text + "\n")
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
+	}
+	if captured.IsZero() {
+		return fmt.Errorf("handoff record has no capture time")
+	}
+	hash := sha256.Sum256([]byte(text))
+	path := filepath.Join(dir, fmt.Sprintf("%s-%x.md", captured.Format(ArchiveLayout), hash[:6]))
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
 		return err
 	}
+	file, err := os.CreateTemp(dir, ".handoff-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(file.Name()) }()
+	if err := file.Chmod(0o644); err != nil {
+		_ = file.Close()
+		return err
+	}
+	_, err = file.WriteString(text + "\n")
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), path)
 }
 
 // archived is every archived record of every agent ("*") or of one, with the time in its name. Every agent's is each folder under

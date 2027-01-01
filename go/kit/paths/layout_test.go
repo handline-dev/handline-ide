@@ -69,7 +69,7 @@ func TestSetenvSetsTheHandlineName(t *testing.T) {
 
 func TestFilesUnderTheHome(t *testing.T) {
 	if StatusFile("/h", "c3") != "/h/accounts/c3/status.json" || AgentStatusFile("/h", "a3") != "/h/agents/a3/status.json" ||
-		HandoffNoteFile("/h", "a3") != "/h/agents/a3/handoff.md" || MCPConfig("/h") != "/h/shared/mcp.json" {
+		HandoffNoteFile("/h", "a3", 12) != "/h/agents/a3/handoff-note-12.md" || MCPConfig("/h") != "/h/shared/mcp.json" {
 		t.Error("layout")
 	}
 }

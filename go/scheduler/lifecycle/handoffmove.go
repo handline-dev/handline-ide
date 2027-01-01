@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"strings"
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/config"
@@ -66,6 +65,7 @@ func parkReason(kind string, shortRetry bool) verdict.ParkReason {
 // HandoffTrigger is why a handoff happens: its kind and the sentence for it. NoteWritten is whether the agent's note was in when it began.
 type HandoffTrigger struct {
 	Kind, Reason string
+	By           string
 	NoteWritten  bool
 }
 
@@ -139,21 +139,6 @@ func (v *Mover) launch() Launch {
 }
 
 func (v *Mover) log(f string, a ...any) { v.M.Log(f, a...) }
-
-// recordHandoff takes the record and commits the step. False when a fact it holds could not be read.
-func (v *Mover) recordHandoff(agent, hid string) bool {
-	m := v.M
-	missing := must(m.Handoff.Record(m.Q, agent, ""))
-	if len(missing) == 0 {
-		check(db.AdvanceHandoff(m.Q, hid, "recorded", "in_flight", ""))
-		return true
-	}
-	why := "could not read " + strings.Join(missing, ", ")
-	check(db.AdvanceHandoff(m.Q, hid, "recorded", "degraded", clip300(why)))
-	m.stop(agent, sessionstate.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: why})
-	v.log("  %s: handoff degraded (%s)", agent, why)
-	return false
-}
 
 // lastLeft is the account the agent's last move took it off, "" when it never moved.
 func lastLeft(q db.Q, agent string) string {
@@ -315,7 +300,7 @@ func (m *Manager) wallCut(agent string, row *db.AgentState) bool {
 // a destination existed, so what stopped the move is about this session now and not about the accounts. An account whose launch was refused
 // is left out and the next tried at once. Any other failed start says nothing against the account, and may yet come up: another launch now
 // could make a second session, so it waits for the retry. A person's chosen dest has no next.
-func (v *Mover) moveToRoom(agent string, t HandoffTrigger, dest string) (moved, retrySoon bool) {
+func (v *Mover) moveToRoom(agent string, t HandoffTrigger, dest string, terminalHeld bool) (moved, retrySoon bool) {
 	m := v.M
 	if !MovableTrigger(t.Kind) {
 		return false, false
@@ -329,11 +314,13 @@ func (v *Mover) moveToRoom(agent string, t HandoffTrigger, dest string) (moved, 
 	if !m.sessionAlive(agent) {
 		return false, true
 	}
-	release, mine := m.Typing.TakeTerminal(agent)
-	if !mine {
-		return false, true
+	if !terminalHeld {
+		release, mine := m.Typing.TakeTerminal(agent)
+		if !mine {
+			return false, true
+		}
+		defer release()
 	}
-	defer release()
 	waited := must(db.GetSwitch(m.Q, agent))
 	m.noteSwitch(agent, t.Kind, here, there, db.SwitchSwitching)
 	running := v.E.BackgroundWork(m.Q, agent).Lines // the close stops it; the next session is told
@@ -371,9 +358,13 @@ func (v *Mover) moveToRoom(agent string, t HandoffTrigger, dest string) (moved, 
 // for none. pastFit is a person's choice past the room test.
 func (v *Mover) land(agent string, t HandoffTrigger, here, there, why, stopped string, pastFit bool) (bool, string) {
 	m := v.M
-	m.noteSwitch(agent, t.Kind, here, there, db.SwitchStarting)
+	mark := must(db.EventMark(m.Q))
+	observed := must(db.GetAgentState(m.Q, agent))
 	// HANDOFF protects the session that just ended; it comes off before the wake so the new session's own first turn can set RUNNING.
-	check(sessionstate.MoveStarted(m.Q, agent, fmt.Sprintf("%s %s -> %s", states.MovingMark, m.name(here), m.name(there))))
+	if !must(sessionstate.MoveStartedIf(m.Q, observed, mark, fmt.Sprintf("%s %s -> %s", states.MovingMark, m.name(here), m.name(there)))) {
+		return false, "the session changed before the move"
+	}
+	m.noteSwitch(agent, t.Kind, here, there, db.SwitchStarting)
 	m.Agents.MeasureBegin(m.Q, agent, there)
 	lastWake, _ := must2(db.LastEventID(m.Q, agent, "wake"))
 	woke, wakeWhy := m.wakeAgent(agent, WakeOpts{MovedTo: there, Person: pastFit, Stopped: stopped})
@@ -409,7 +400,7 @@ func (v *Mover) MoveToRoom(agent string, t HandoffTrigger) (moved bool, err erro
 	if !wallTrigger(t.Kind) || v.M.wallBusy(agent) {
 		return false, nil
 	}
-	moved, _ = v.moveToRoom(agent, t, "")
+	moved, _ = v.moveToRoom(agent, t, "", terminalFree)
 	return moved, nil
 }
 
@@ -465,9 +456,14 @@ func (v *Mover) turnOverAtLimit(agent, kind string, now int64) bool {
 // performHandoff is PerformHandoff for a caller that holds the agent's lock.
 func (v *Mover) performHandoff(agent string, t HandoffTrigger, dest string) (bool, error) {
 	m := v.M
-	if existing := must(db.InFlightFor(m.Q, agent)); existing != nil {
-		check(db.AdvanceHandoff(m.Q, existing.ID, existing.Step, existing.State, strings.Trim(existing.Detail.String+"; also "+t.Kind, "; ")))
-		v.log("  %s: already handing off at step '%s', merged '%s' as an added reason", agent, existing.Step, t.Kind)
+	if existing := must(sessionstate.CurrentEnd(m.Q, agent)); existing != nil {
+		requested := v.handoffRequest(agent, t, "", "")
+		_, outcome, err := sessionstate.AskEnd(m.Q, requested, sessionstate.EndAfterTurn, dest)
+		check(err)
+		if outcome == sessionstate.EndRefused {
+			return false, fmt.Errorf("%s is %s", agent, states.Handoff)
+		}
+		v.log("  %s: already ending at step '%s'", agent, existing.Step)
 		return true, nil
 	}
 	now := m.now()
@@ -485,6 +481,8 @@ func (v *Mover) performHandoff(agent string, t HandoffTrigger, dest string) (boo
 		check(db.ClearDeferred(m.Q, agent))
 		return true, nil
 	}
+	mark := must(db.EventMark(m.Q))
+	observed := must(db.GetAgentState(m.Q, agent))
 	settled := v.turnOverAtLimit(agent, t.Kind, now)
 	busy := m.sessionBusy
 	if wallTrigger(t.Kind) {
@@ -522,7 +520,8 @@ func (v *Mover) performHandoff(agent string, t HandoffTrigger, dest string) (boo
 	// A person's kept move names where any handoff takes the agent; one that cannot go there says so rather than vanish.
 	kept := must(db.GetSwitch(m.Q, agent))
 	if !kept.Pending() {
-		return v.perform(agent, t, dest), nil
+		ok, stale := v.perform(agent, t, dest, observed, mark)
+		return ok || stale, nil
 	}
 	// A kept move to another tool's account goes with its model, written before the close that is asked of it.
 	model, _ := must2(db.Meta(m.Q, db.MoveModelMeta(agent)))
@@ -532,10 +531,16 @@ func (v *Mover) performHandoff(agent string, t HandoffTrigger, dest string) (boo
 		check(db.ClearSwitch(m.Q, agent))
 		check(db.SetMeta(m.Q, db.MoveModelMeta(agent), ""))
 		m.moveFailed(agent, kept.To, why)
-		return v.perform(agent, t, dest), nil
+		ok, stale := v.perform(agent, t, dest, observed, mark)
+		return ok || stale, nil
 	}
 	check(db.SetMeta(m.Q, db.MoveModelMeta(agent), ""))
-	ok := v.perform(agent, t, kept.To)
+	ok, stale := v.perform(agent, t, kept.To, observed, mark)
+	if stale {
+		restore()
+		check(db.SetMeta(m.Q, db.MoveModelMeta(agent), model))
+		return true, nil
+	}
 	if landed := must(db.GetAgentState(m.Q, agent)); landed == nil || landed.Account.String != kept.To { // as moveIdle reads it
 		restore()
 		m.moveFailed(agent, kept.To, fmt.Sprintf("a %s handoff came first and could not take it there", t.Kind))
@@ -554,62 +559,81 @@ func (v *Mover) backgroundWaitSince(agent string, now int64) int64 {
 	return since
 }
 
-func (v *Mover) perform(agent string, t HandoffTrigger, dest string) bool {
+func (v *Mover) perform(agent string, t HandoffTrigger, dest string, observed *db.AgentState, mark int64) (ok, stale bool) {
 	m := v.M
-	hid := newHandoffID()
+	acct := m.Agents.CurrentAccount(m.Q, agent)
+	st := m.Status.ReadForAgent(agent, acct)
+	terminal := ""
+	if observed != nil {
+		terminal = observed.Terminal.String
+	}
+	requested := v.handoffRequest(agent, t, st.SessionID, terminal)
+	end, outcome, err := sessionstate.BeginHandoffEnd(m.Q, observed, mark, requested, t.Reason, dest)
+	check(err)
+	if outcome != sessionstate.EndBegan {
+		return false, true
+	}
 	check(db.ClearNoteWait(m.Q, agent))
 	check(db.ClearDeferred(m.Q, agent))
 	v.saving(agent, t.Kind, "")
-	acct := m.Agents.CurrentAccount(m.Q, agent)
-	st := m.Status.ReadForAgent(agent, acct)
-	check(db.StartHandoff(m.Q, hid, agent, st.SessionID, t.Kind, m.now()+states.HandoffDeadlineS))
-	check(sessionstate.HandoffStarted(m.Q, agent, t.Reason))
 	v.log("  %s: HANDOFF (%s) - %s", agent, t.Kind, t.Reason)
 
 	prior := must(db.GetHandoff(m.Q, agent))
 	t.NoteWritten = v.E.NoteWritten != nil && v.E.NoteWritten(agent)
-	ok := v.recordHandoff(agent, hid)
-	check(db.AdvanceHandoff(m.Q, hid, "extracted", "in_flight", ""))
-	released := func(detail string) {
-		check(db.AdvanceHandoff(m.Q, hid, "released", ifTrue(ok, "done")+ifTrue(!ok, "degraded"), detail))
+	end, ok = v.captureEnd(*end)
+	if end == nil {
+		return false, true
 	}
+	release, mine := m.Typing.TakeTerminal(agent)
+	if !mine {
+		return false, true
+	}
+	defer release()
+	if !v.endStillCurrent(*end) {
+		return false, true
+	}
+	v.archiveEnd(agent)
 
-	moved, retrySoon := v.moveToRoom(agent, t, dest)
+	moved, retrySoon := v.moveToRoom(agent, t, dest, terminalHeld)
 	if moved {
-		released("")
-		return ok
+		v.finishWithoutPark(*end, "", retainOutcome, nil)
+		return ok, false
 	}
 	if landed := must(db.GetAgentState(m.Q, agent)); landed != nil && landed.State == states.Stalled {
-		released("stalled on the move") // a park would overwrite what the founder has to see
-		return false
+		v.finishWithoutPark(*end, "stalled on the move", retainOutcome, nil)
+		return false, false
 	}
 	if landed := must(db.GetAgentState(m.Q, agent)); t.Kind == "forced" && landed != nil && !landed.Closed() {
-		// Nothing was ended, so there is nothing to park. The record this attempt took would be injected at the next start as
-		// "you were interrupted"; the row goes back as it was.
-		if prior == "" {
-			check(db.ClearHandoff(m.Q, agent))
-		} else {
-			check(db.SetHandoff(m.Q, agent, prior))
-		}
-		check(db.AdvanceHandoff(m.Q, hid, "released", "degraded", "forced move did not happen"))
-		check(db.ClearSwitch(m.Q, agent))
-		check(sessionstate.HandoffEnded(m.Q, agent, "forced move did not happen"))
-		return false
+		v.finishWithoutPark(*end, "forced move did not happen", forceDegraded, func(q db.Q) error {
+			if prior == "" {
+				if err := db.ClearHandoff(q, agent); err != nil {
+					return err
+				}
+			} else if err := db.SetHandoff(q, agent, prior); err != nil {
+				return err
+			}
+			if err := db.ClearSwitch(q, agent); err != nil {
+				return err
+			}
+			return sessionstate.HandoffEnded(q, agent, "forced move did not happen")
+		})
+		return false, false
+	}
+	if !v.endStillCurrent(*end) {
+		return false, true
 	}
 	cleared, why := v.reclaim(agent, t.Kind)
 	if !cleared && v.clearOwed(agent) != 0 {
-		// Background work holds the close off and the agent was told: a wait, not a failure.
-		released(why)
-		ended, err := sessionstate.EndHandoffIf(m.Q, agent, "clear owed: "+why)
-		check(err)
-		if ended {
+		if v.finishWithoutPark(*end, why, retainOutcome, func(q db.Q) error {
+			_, err := sessionstate.EndHandoffIf(q, agent, "clear owed: "+why)
+			return err
+		}) {
 			v.log("  %s: handoff recorded; %s", agent, why)
 		}
-		return ok
+		return ok, false
 	}
-	check(db.AdvanceHandoff(m.Q, hid, "extracted", "in_flight", why))
-	v.park(agent, t, hid, ok, cleared, retrySoon)
-	return ok
+	v.park(agent, t, end, cleared, retrySoon, fromLiveHandoff)
+	return ok, false
 }
 
 func (v *Mover) clearOwed(agent string) int64 { return must(db.Cursor(v.M.Q, "clear_owed:"+agent)) }
@@ -736,20 +760,18 @@ func (v *Mover) SettleOwedClear(agent string) (owed bool, err error) {
 // parkOwed parks an agent whose owed clear has closed its session.
 func (v *Mover) parkOwed(agent string) {
 	m := v.M
-	kind, ok := "context", false
+	kind := "context"
 	if h := must(db.LastHandoffTrigger(m.Q, agent)); h != "" {
 		kind = h
 	}
-	var state string
-	if err := m.Q.QueryRow("SELECT state FROM handoff WHERE agent = ? ORDER BY updated DESC LIMIT 1", agent).Scan(&state); err == nil {
-		ok = state == "done"
-	}
-	v.park(agent, HandoffTrigger{Kind: kind, Reason: "clear owed"}, "", ok, true, false)
+	v.park(agent, HandoffTrigger{Kind: kind, Reason: "clear owed"}, nil, handoffCleared, noRetry, fromLiveHandoff)
 }
 
 // park is where a handoff that reached its close ends: parked until it may be woken. hid is "" for a close that was owed and came later.
-func (v *Mover) park(agent string, t HandoffTrigger, hid string, ok, cleared, retrySoon bool) {
+func (v *Mover) park(agent string, t HandoffTrigger, end *sessionstate.End, cleared, retrySoon, recovery bool) {
 	m := v.M
+	mark := must(db.EventMark(m.Q))
+	observed := must(db.GetAgentState(m.Q, agent))
 	now := m.now()
 	acct, source, have := v.E.Reading(m.Q, agent)
 	shortRetry := !have || source == "assumed" || t.Kind == "forced" || retrySoon
@@ -780,65 +802,105 @@ func (v *Mover) park(agent string, t HandoffTrigger, hid string, ok, cleared, re
 			v.log("  %s: backing off %ds after %d failure(s)", agent, back-now, tries)
 		}
 	}
-	if hid != "" {
-		check(db.AdvanceHandoff(m.Q, hid, "released", ifTrue(ok, "done")+ifTrue(!ok, "degraded"), ""))
-	}
-	check(sessionstate.HandedOff(m.Q, agent, wake, reason, fmt.Sprintf("%s; wakes at %s", label, timefmt.Stamp(wake, timefmt.Clock))))
-	if failed { // after the park, so the stall it may raise is not written over
-		m.stop(agent, sessionstate.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: "the last a handoff that degraded"})
-	}
-	v.parkedSwitch(agent, t.Kind, acct, reason, wake)
 	var acctV, srcV any
 	if have {
 		acctV, srcV = acct, source
 	}
-	must(db.AddEvent(m.Q, agent, "park", db.KV{K: "kind", V: t.Kind}, db.KV{K: "wake_at", V: wake}, db.KV{K: "account", V: acctV}, db.KV{K: "account_source", V: srcV}))
+	detail := fmt.Sprintf("%s; wakes at %s", label, timefmt.Stamp(wake, timefmt.Clock))
+	if end != nil {
+		finish := sessionstate.HandoffFinish{Observed: observed, HookMark: mark, Park: true, WakeAt: wake, Reason: reason, Detail: detail}
+		finish.Failure = parkFailure(failed)
+		finish.Work = func(q db.Q) error {
+			return v.parkHandoffIn(q, agent, t.Kind, acct, reason, wake, acctV, srcV, recovery)
+		}
+		finished, err := sessionstate.FinishHandoffEnd(m.Q, *end, finish)
+		check(err)
+		if !finished {
+			return
+		}
+		m.refreshParkedWall(agent, reason, wake)
+	} else {
+		check(sessionstate.HandedOff(m.Q, agent, wake, reason, detail))
+		if failed {
+			m.stop(agent, sessionstate.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: "the last a handoff that degraded"})
+		}
+		v.parkedSwitch(agent, t.Kind, acct, reason, wake)
+		must(db.AddEvent(m.Q, agent, "park", db.KV{K: "kind", V: t.Kind}, db.KV{K: "wake_at", V: wake}, db.KV{K: "account", V: acctV}, db.KV{K: "account_source", V: srcV}))
+	}
 	v.log("  %s: PARKED until %s", agent, timefmt.Stamp(wake, timefmt.DateTime))
+}
+
+func parkFailure(failed bool) *sessionstate.Cause {
+	if !failed {
+		return nil
+	}
+	return &sessionstate.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: "the last a handoff that degraded"}
+}
+
+func (m *Manager) refreshParkedWall(agent string, reason verdict.ParkReason, wake int64) {
+	if reason == verdict.ParkWall && wake > m.now() {
+		m.refreshView(agent)
+	}
+}
+
+func (v *Mover) parkHandoffIn(q db.Q, agent, kind, account string, reason verdict.ParkReason, wake int64, accountValue, sourceValue any, recovery bool) error {
+	pending, err := db.GetSwitch(q, agent)
+	if err != nil {
+		return err
+	}
+	if !recovery || !pending.Pending() {
+		if err := v.parkedSwitchIn(q, agent, kind, account, reason, wake); err != nil {
+			return err
+		}
+	}
+	_, err = db.AddEvent(q, agent, "park", db.KV{K: "kind", V: kind}, db.KV{K: "wake_at", V: wake}, db.KV{K: "account", V: accountValue}, db.KV{K: "account_source", V: sourceValue})
+	return err
 }
 
 // ResumeHandoff finishes a handoff from the step it reached, so a restart picks up where it landed instead of leaving the agent in
 // HANDOFF. Steps run requested -> recorded -> extracted -> released, each committed. Nothing is ended here: a daemon that was restarted
 // owns no session process, and the sweep records the agent closed.
-func (v *Mover) ResumeHandoff(row db.HandoffRow) (err error) {
+func (v *Mover) ResumeHandoff(row sessionstate.End) (err error) {
 	defer catch(&err)
 	m := v.M
-	agent, step, hid := row.Agent, row.Step, row.ID
-	doneOK := true
-	if step == "requested" {
-		doneOK = v.recordHandoff(agent, hid)
+	var release func()
+	if row.Step == "ending" {
+		var mine bool
+		release, mine = m.Typing.TakeTerminal(row.Agent)
+		if !mine {
+			return nil
+		}
+		defer release()
 	}
-	if step == "requested" || step == "recorded" || step == "folded" {
-		check(db.AdvanceHandoff(m.Q, hid, "extracted", "in_flight", ""))
+	end, err := sessionstate.ClaimEnd(m.Q, row)
+	if err != nil || end == nil {
+		return err
 	}
-	acct, source, have := v.E.Reading(m.Q, agent)
-	kind := row.TriggerKind.String
-	shortRetry := !have || source == "assumed" || kind == "forced"
-	now := m.now()
-	var wake int64
-	switch {
-	case shortRetry:
-		wake = now + states.AssumedAccountRecheckS
-	case usageTrigger(kind) || kind == states.ByHandMark:
-		w := v.E.Windows(acct, agent)
-		wake = v.E.WakeAfter(kind, w.ShortReset, w.LongReset, now)
-	default:
-		wake = now
+	if end.Step == "saving_note" {
+		end, _ = v.captureEnd(*end)
+		if end == nil {
+			return nil
+		}
 	}
-	check(db.AdvanceHandoff(m.Q, hid, "released", ifTrue(doneOK, "done")+ifTrue(!doneOK, "degraded"), ""))
-	label, reason := "resumed handoff", parkReason(kind, shortRetry)
-	switch reason {
-	case verdict.ParkByHand:
-		label = states.ByHandMark
-	case verdict.ParkMoving:
-		label = states.MovingMark
+	if end.Step != "ending" {
+		return nil
 	}
-	check(sessionstate.HandedOff(m.Q, agent, wake, reason, fmt.Sprintf("%s; wakes at %s", label, timefmt.Stamp(wake, timefmt.Clock))))
-	v.parkedSwitch(agent, kind, acct, reason, wake)
-	var acctV, srcV any
-	if have {
-		acctV, srcV = acct, source
+	if release == nil {
+		var mine bool
+		release, mine = m.Typing.TakeTerminal(end.Agent)
+		if !mine {
+			return nil
+		}
+		defer release()
 	}
-	must(db.AddEvent(m.Q, agent, "park", db.KV{K: "kind", V: kind}, db.KV{K: "wake_at", V: wake}, db.KV{K: "account", V: acctV}, db.KV{K: "account_source", V: srcV}))
-	v.log("  %s: resumed handoff from '%s' -> PARKED", agent, step)
+	if !v.endStillCurrent(*end) {
+		return nil
+	}
+	v.archiveEnd(end.Agent)
+	if state := must(db.GetAgentState(m.Q, end.Agent)); state != nil && state.State == states.Stalled {
+		v.finishWithoutPark(*end, "handoff stopped", retainOutcome, nil)
+		return nil
+	}
+	v.park(end.Agent, HandoffTrigger{Kind: end.Why, Reason: "resumed handoff"}, end, handoffCleared, noRetry, fromRecovery)
 	return nil
 }

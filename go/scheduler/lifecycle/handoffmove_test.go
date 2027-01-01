@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -164,7 +165,7 @@ func TestADeferredHandoffThreeTicksRunningLeavesTheCountersAtZero(t *testing.T) 
 		if row.StopTries != 0 || row.State == states.Handoff || len(g.pane.handles) != 0 {
 			t.Fatalf("%s: %+v closed %v", c.name, row, g.pane.handles)
 		}
-		if h, _ := db.InFlightFor(g.m.Q, "a"); h != nil {
+		if h, _ := sessionstate.CurrentEnd(g.m.Q, "a"); h != nil {
 			t.Fatalf("%s: a handoff row was started", c.name)
 		}
 		if _, _, waits, _ := db.NoteWait(g.m.Q, "a"); waits != (c.name == "note hold") {

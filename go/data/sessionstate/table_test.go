@@ -12,7 +12,7 @@ import (
 
 func TestEveryTransitionNamesAStepOrRefusal(t *testing.T) {
 	states := []string{rowstate.Idle, rowstate.Queued, rowstate.Running, rowstate.Handoff, rowstate.Degraded, rowstate.Parked, rowstate.Stalled}
-	events := []event{promptTaken, toolUsed, turnEnded, moveLanded, sessionUp, registered, handoffBegun, handoffEnded, handoffTimedOut, handoffCompleted, moveBegun, stallLifted, retryRequested, wakeWithWork, wakeWithoutWork, sessionEnded, sessionDropped, machineGone, stopRaised, stopEnded, stopFailed, terminalRecorded, terminalMoved, moveWaitEnded, switchFailed}
+	events := []event{promptTaken, toolUsed, turnEnded, moveLanded, sessionUp, registered, handoffBegun, handoffEnded, handoffTimedOut, handoffCompleted, moveBegun, endStarting, stallLifted, retryRequested, wakeWithWork, wakeWithoutWork, sessionEnded, sessionDropped, machineGone, stopRaised, stopEnded, stopFailed, terminalRecorded, terminalMoved, moveWaitEnded, switchFailed}
 	if len(events) != len(transitionRules) {
 		t.Fatalf("listed %d events, table has %d", len(events), len(transitionRules))
 	}
@@ -106,7 +106,9 @@ func applyTestEvent(q db.Q, e event, before *db.AgentState) error {
 	case handoffCompleted:
 		return HandedOff(q, "a", 100, verdict.ParkWall, "parked")
 	case moveBegun:
-		return MoveStarted(q, "a", "moving")
+		return change(q, "a", moveBegun, 0, string(verdict.ParkMoving), "moving")
+	case endStarting:
+		return change(q, "a", endStarting, 0, "", "starting")
 	case stallLifted:
 		return StallLifted(q, "a", "lifted")
 	case retryRequested:

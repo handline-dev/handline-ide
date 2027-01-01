@@ -4024,7 +4024,7 @@
     "not_on_node",
     "path"
    ],
-   "description": "Only on a runner's link (gate `node`), for an agent whose session the master opened there (gate `not_on_node`); only memory/** and handoff.md inside the agent's folder (gate `path`).",
+   "description": "Only on a runner's link (gate `node`), for an agent whose session the master opened there (gate `not_on_node`); only memory/** and handoff-note-<ask>.md inside the agent's folder (gate `path`). Legacy handoff.md is accepted and ignored. Note deletions are ignored.",
    "x-app-cache": false
   },
   {

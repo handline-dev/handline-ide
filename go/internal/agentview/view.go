@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/prompts"
@@ -908,6 +909,10 @@ func (e *Env) runningView(agent string, model, effort any) (any, error) {
 // session is closed for it and the next not yet shown as a New session line, which needs its session id (starting). A handoff that
 // parks the agent until a usage window resets is not starting. The cause is session.cause's word.
 func (e *Env) handoffView(agent string, row *db.AgentState, now int64) (any, error) {
+	active, err := sessionstate.CurrentEnd(e.Q, agent)
+	if err != nil {
+		return nil, err
+	}
 	h, err := db.LatestHandoff(e.Q, agent)
 	if err != nil {
 		return nil, err
@@ -915,8 +920,12 @@ func (e *Env) handoffView(agent string, row *db.AgentState, now int64) (any, err
 	view := func(kind, phase string, since int64) any {
 		return map[string]any{"cause": causeWord(kind), "phase": phase, "since": stamp(since)}
 	}
-	if h != nil && h.State == "in_flight" {
-		return view(h.TriggerKind.String, "writing", handoffBegan(h)), nil
+	if active != nil {
+		since := active.StepAt
+		if active.Deadline != 0 {
+			since = active.Deadline - states.HandoffDeadlineS
+		}
+		return view(active.Why, "writing", since), nil
 	}
 	// A close during the wait keeps its mark, for the wake to start fresh by: nobody writes in a closed session.
 	if kind, since, ok, err := db.NoteWaitKept(e.Q, agent, now); err != nil {

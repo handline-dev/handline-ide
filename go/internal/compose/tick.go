@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/workrank"
@@ -110,7 +111,8 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			}
 			return p.observeTerminals(names, terminals)
 		},
-		ResumeHandoff: func(_ db.Q, row db.HandoffRow) error { return lc.Mover.ResumeHandoff(row) },
+		ResumeHandoff: func(_ db.Q, row sessionstate.End) error { return lc.Mover.ResumeHandoff(row) },
+		TakeTerminal:  lc.Manager.Typing.TakeTerminal,
 		WaitingFor:    func(q db.Q, agent string) (bool, error) { return lc.Manager.WaitingFor(agent) },
 		WakeAgent: func(q db.Q, agent string) (bool, string, error) {
 			return lc.Manager.WakeAgent(agent, lifecycle.WakeOpts{})

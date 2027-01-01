@@ -1,15 +1,137 @@
 package handoff
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 )
+
+type delayedNotice struct {
+	fakeTelling
+	calls            atomic.Int32
+	entered, release chan struct{}
+}
+
+func (d *delayedNotice) TypeNotice(db.Q, string, string) (bool, error) {
+	if d.calls.Add(1) == 1 {
+		close(d.entered)
+		<-d.release
+		return false, nil
+	}
+	return true, nil
+}
+
+func TestFailedOlderAskDoesNotClearANewerAsk(t *testing.T) {
+	w := newWorld(t)
+	w.agent("a", "IDLE", "alpha", "")
+	w.event("a", "Stop", "")
+	writer := &delayedNotice{entered: make(chan struct{}), release: make(chan struct{})}
+	w.Note.Telling = writer
+	done := make(chan error, 1)
+	go func() { _, err := w.Ask("a", "close"); done <- err }()
+	<-writer.entered
+	w.event("a", "Stop", "")
+	if asked, err := w.Ask("a", "cache"); err != nil || !asked {
+		t.Fatalf("new ask=%v: %v", asked, err)
+	}
+	newPath := w.NotePath("a")
+	close(writer.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := w.NotePath("a"); got != newPath {
+		t.Fatalf("new ask lost: got %q, want %q", got, newPath)
+	}
+	if kind, _, err := db.Meta(w.DB, noteKindKey("a")); err != nil || kind != "cache" {
+		t.Fatalf("new kind=%q: %v", kind, err)
+	}
+}
+
+func TestConsecutiveAsksUseDifferentEventIDs(t *testing.T) {
+	w := newWorld(t)
+	w.agent("a", "IDLE", "alpha", "")
+	w.telling.accept = true
+	if asked, err := w.Ask("a", "close"); err != nil || !asked {
+		t.Fatalf("first ask=%v: %v", asked, err)
+	}
+	first, err := db.Cursor(w.DB, noteKey("a"))
+	if err != nil || first == 0 {
+		t.Fatalf("first id=%d: %v", first, err)
+	}
+	if err := w.clearAskForTest("a", first); err != nil {
+		t.Fatal(err)
+	}
+	if asked, err := w.Ask("a", "close"); err != nil || !asked {
+		t.Fatalf("second ask=%v: %v", asked, err)
+	}
+	second, err := db.Cursor(w.DB, noteKey("a"))
+	if err != nil || second <= first {
+		t.Fatalf("first=%d second=%d: %v", first, second, err)
+	}
+}
+
+func TestUnsentAskRemovesItsEventWithoutReusingItsID(t *testing.T) {
+	w := newWorld(t)
+	w.agent("a", "IDLE", "alpha", "")
+	if asked, err := w.Ask("a", "close"); err != nil || asked {
+		t.Fatalf("unsent ask=%v: %v", asked, err)
+	}
+	var count, sequence int64
+	if err := w.DB.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'handoff_asked'").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("events=%d: %v", count, err)
+	}
+	if err := w.DB.QueryRow("SELECT seq FROM sqlite_sequence WHERE name = 'events'").Scan(&sequence); err != nil || sequence == 0 {
+		t.Fatalf("sequence=%d: %v", sequence, err)
+	}
+	if ask, err := db.Cursor(w.DB, noteKey("a")); err != nil || ask != 0 {
+		t.Fatalf("cursor=%d: %v", ask, err)
+	}
+	if kind, _, err := db.Meta(w.DB, noteKindKey("a")); err != nil || kind != "" {
+		t.Fatalf("kind=%q: %v", kind, err)
+	}
+	w.telling.accept = true
+	if asked, err := w.Ask("a", "close"); err != nil || !asked {
+		t.Fatalf("next ask=%v: %v", asked, err)
+	}
+	if ask, err := db.Cursor(w.DB, noteKey("a")); err != nil || ask <= sequence {
+		t.Fatalf("next ask=%d after %d: %v", ask, sequence, err)
+	}
+}
+
+func (w *world) clearAskForTest(agent string, ask int64) error {
+	return w.askTransaction(func(q db.Q) error { return clearAsk(q, agent, ask) })
+}
+
+func TestOfflineRunnerUsesOnlyTheCurrentAskCopy(t *testing.T) {
+	w := newWorld(t)
+	w.agent("a", "IDLE", "alpha", "")
+	w.telling.accept = true
+	w.event("a", "Stop", "")
+	if asked, err := w.Ask("a", "close"); err != nil || !asked {
+		t.Fatalf("first ask: %v %v", asked, err)
+	}
+	w.writeNote("a", "old note")
+	w.event("a", "Stop", "")
+	if asked, err := w.Ask("a", "close"); err != nil || !asked {
+		t.Fatalf("second ask: %v %v", asked, err)
+	}
+	w.ReadNote = func(string, int64) ([]byte, error) { return nil, errors.New("offline") }
+	if note, err := w.NoteText("a"); err != nil || note != "" {
+		t.Fatalf("older note=%q: %v", note, err)
+	}
+	w.writeNote("a", "current note")
+	if note, err := w.NoteText("a"); err != nil || note != "current note" {
+		t.Fatalf("current note=%q: %v", note, err)
+	}
+}
 
 func (w *world) writeNote(agent, text string) {
 	w.t.Helper()
@@ -129,6 +251,7 @@ func TestAnAskNothingWasTypedForIsNoAsk(t *testing.T) {
 	w.agent("a", "IDLE", "alpha", "")
 	w.event("a", "Stop", "")
 	w.writeNote("a", "stale")
+	old := w.NotePath("a")
 	ok, err := w.Ask("a", "close") // the line cannot be typed now
 	if ok || err != nil {
 		t.Fatalf("%v %v", ok, err)
@@ -136,8 +259,11 @@ func TestAnAskNothingWasTypedForIsNoAsk(t *testing.T) {
 	if _, _, asked := w.asked("a"); asked {
 		t.Error("an ask that typed nothing stands")
 	}
-	if _, err := os.Stat(w.NotePath("a")); err == nil {
-		t.Error("the file stayed before the ask")
+	if _, err := os.Stat(old); err != nil {
+		t.Error("an earlier note was removed")
+	}
+	if note, err := w.NoteText("a"); err != nil || note != "" {
+		t.Fatalf("note without an ask = %q: %v", note, err)
 	}
 }
 

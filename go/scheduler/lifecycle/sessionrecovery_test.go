@@ -91,7 +91,7 @@ func TestRestartDuringClosingContinuesTheHandoffDeadline(t *testing.T) {
 	if err := sessionstate.HandoffStarted(r.Q, "a", "closing"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Q.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, deadline, state, updated) VALUES('h','a','x','requested',4000,'in_flight',1)"); err != nil {
+	if err := sessiontest.Handoff(r.Q, "h", "a", "", "context", 4000); err != nil {
 		t.Fatal(err)
 	}
 	restarted := reopenReconciler(t, r)

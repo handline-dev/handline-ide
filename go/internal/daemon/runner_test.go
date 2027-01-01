@@ -249,7 +249,7 @@ func TestAnAgentOnARunnerHasTheMastersFilesAndItsOwnComeBack(t *testing.T) {
 		}
 		asked = params
 		script := "cat $MEM/MEMORY.md " + attached + " " + skill + "; echo; echo up-9 > $MEM/new.md; echo note-5 > " +
-			paths.HandoffNoteFile(mhome, "bob") + "; echo at=$MEM; echo launched-$((2+3)); sleep 60"
+			paths.HandoffNoteFile(mhome, "bob", 12) + "; echo at=$MEM; echo launched-$((2+3)); sleep 60"
 		return &nodes.Launched{Argv: []string{"/bin/sh", "-c", script}, Env: []string{"MEM=" + filepath.Join(agentDir, "memory")}}, nil
 	}
 	rn, _ := master.nodes.Runner(node)
@@ -301,13 +301,24 @@ func TestAnAgentOnARunnerHasTheMastersFilesAndItsOwnComeBack(t *testing.T) {
 		t.Fatalf("%s holds %q, want %q", path, b, want)
 	}
 	came(filepath.Join(agentDir, "memory", "new.md"), "up-9") // sent up as it changed
-	os.Remove(paths.HandoffNoteFile(mhome, "bob"))
-	write(filepath.Join(rdir, "handoff.md"), "note-6")
+	write(paths.HandoffNoteFile(mhome, "bob", 12), "main copy")
+	write(filepath.Join(rdir, "handoff-note-12.md"), "note-6")
+	if note, err := master.nodes.ReadHandoffNote("bob", 12); err != nil || string(note) != "note-6" {
+		t.Fatalf("runner snapshot=%q: %v", note, err)
+	}
+	if note, err := os.ReadFile(paths.HandoffNoteFile(mhome, "bob", 12)); err != nil || string(note) != "main copy" {
+		t.Fatalf("reading the runner changed the main copy to %q: %v", note, err)
+	}
+	write(paths.HandoffNoteFile(mhome, "bob", 13), "newer note")
+	write(filepath.Join(rdir, "handoff-note-13.md"), "newer note")
 	if err := master.nodes.Flush("bob"); err != nil { // what a close does before it reads the note
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(paths.HandoffNoteFile(mhome, "bob")); string(b) != "note-6" {
+	if b, _ := os.ReadFile(paths.HandoffNoteFile(mhome, "bob", 12)); string(b) != "note-6" {
 		t.Fatalf("the handoff note on the master after a flush: %q", b)
+	}
+	if b, _ := os.ReadFile(paths.HandoffNoteFile(mhome, "bob", 13)); string(b) != "newer note" {
+		t.Fatalf("the newer ask changed after the old upload: %q", b)
 	}
 	write(skill, "skill-v2")
 	came(strings.Replace(skill, mhome, rhome, 1), "skill-v2")
@@ -332,7 +343,7 @@ func TestATempOnARunnerHasItsAgentsMemoryAndItsWritesComeBack(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(mem, "new.md")); strings.TrimSpace(string(b)) != "up-9" {
 		t.Fatalf("bob's memory on the master after the temp wrote it on the runner: %q", b)
 	}
-	if b, _ := os.ReadFile(paths.HandoffNoteFile(mhome, temp)); strings.TrimSpace(string(b)) != "note-5" {
+	if b, _ := os.ReadFile(paths.HandoffNoteFile(mhome, temp, 12)); strings.TrimSpace(string(b)) != "note-5" {
 		t.Fatalf("the temp's handoff note on the master: %q", b)
 	}
 }
@@ -382,7 +393,7 @@ func launchWritingMemory(t *testing.T, master *Daemon, node, rhome, hl, key, mem
 	t.Helper()
 	mhome := master.cfg.Home
 	master.nodes.Launch = func(_, agent string, _ map[string]any) (*nodes.Launched, error) {
-		note := paths.HandoffNoteFile(mhome, agent)
+		note := paths.HandoffNoteFile(mhome, agent, 12)
 		script := "cat $MEM/MEMORY.md; echo; echo up-9 > $MEM/new.md; mkdir -p " + filepath.Dir(note) + "; echo note-5 > " + note +
 			"; echo launched-$((2+3)); sleep 60"
 		return &nodes.Launched{Argv: []string{"/bin/sh", "-c", script}, Env: []string{"MEM=" + mem}}, nil
@@ -509,6 +520,55 @@ func TestNodeForwardIsOnlyARunnersLinksForItsOwnAgents(t *testing.T) {
 	}
 	if r := link.ask(`{"jsonrpc":"2.0","id":8,"method":"node.forward","params":{"agent":"bob","method":"hello","params":{}}}`); gate(r) != "method" {
 		t.Fatalf("hello was forwarded: %v", r)
+	}
+}
+
+func TestRunnerFileUploadsKeepNewerNotesAndAcceptLegacyMemory(t *testing.T) {
+	t.Parallel()
+	d := startNet(t)
+	teamtest.Seed(t, d.cfg.Home, "bob")
+	agent := teamtest.Key(t, d.cfg.Home, "bob")
+	code, _ := pairCode(d.dev)
+	box := joinAs(t, d, code, "box", "server", "n-box")["result"].(map[string]any)
+	link := dialNet(t, d)
+	link.ask(`{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"` + runner.Client + `","protocol":1,"token":"` + box["token"].(string) + `"}}`)
+	if _, err := d.db.Exec("INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES(?, 'n-box', '%1', 0)", agent); err != nil {
+		t.Fatal(err)
+	}
+	newNote := paths.HandoffNoteFile(d.cfg.Home, agent, 13)
+	if err := os.MkdirAll(filepath.Dir(newNote), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(newNote, []byte("newer note"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	request := map[string]any{"jsonrpc": "2.0", "id": 2, "method": "node.agent_files", "params": map[string]any{
+		"agent": agent,
+		"files": []any{
+			map[string]any{"path": "handoff-note-12.md", "data": "b2xkIG5vdGU=", "mode": 384},
+			map[string]any{"path": "handoff.md", "data": "bGVnYWN5", "mode": 384},
+			map[string]any{"path": "memory/notes.md", "data": "bWVtb3J5", "mode": 384},
+		},
+		"deleted": []string{"handoff-note-13.md", "handoff.md"},
+	}}
+	raw, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := link.ask(string(raw))
+	if result, _ := response["result"].(map[string]any); result["accepted"] != true {
+		t.Fatalf("upload rejected: %v", response)
+	}
+	for path, want := range map[string]string{
+		newNote: "newer note", paths.HandoffNoteFile(d.cfg.Home, agent, 12): "old note",
+		filepath.Join(paths.AgentDir(d.cfg.Home, agent), "memory", "notes.md"): "memory",
+	} {
+		if data, err := os.ReadFile(path); err != nil || string(data) != want {
+			t.Errorf("%s=%q, want %q: %v", path, data, want, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(paths.AgentDir(d.cfg.Home, agent), "handoff.md")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("legacy note was written: %v", err)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/sqltext"
 )
@@ -84,7 +85,9 @@ func TestQueueReasonSaysWhyALineWaits(t *testing.T) {
 		{"a handoff in flight", func(e *Env) {
 			addAgent(t, e, "bob", "")
 			state(t, e, "IDLE", nil)
-			run(t, e, "INSERT INTO handoff(id, agent, trigger_kind, step, deadline, state, updated) VALUES('h1', ?, 'context', 'requested', ?, 'in_flight', ?)", bobKey(t, e), db.Now()+90, db.Now())
+			if err := sessiontest.Handoff(e.DB, "h1", bobKey(t, e), "", "context", db.Now()+90); err != nil {
+				t.Fatal(err)
+			}
 		}, nil, "held while it restarts; the new session gets it", ""},
 		{"a handoff given up", func(e *Env) {
 			addAgent(t, e, "bob", "")

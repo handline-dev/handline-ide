@@ -150,7 +150,7 @@ func TestFormerMainKeepsAnOpenSessionsWorkAfterHandover(t *testing.T) {
 	waitFor(t, "the commit", func() bool { return strings.TrimSpace(sessionGitOutput(folder, "log", "-1", "--format=%s")) == "later" })
 	sha := strings.TrimSpace(sessionGitOutput(folder, "rev-parse", "HEAD"))
 	waitHandoverCommit(t, q, newBoard, c.Master.Home, sha)
-	oldNote := paths.HandoffNoteFile(c.Master.Home, "a91")
+	oldNote := paths.HandoffNoteFile(c.Master.Home, "a91", 12)
 	if err := os.MkdirAll(filepath.Dir(oldNote), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestFormerMainKeepsAnOpenSessionsWorkAfterHandover(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "the handoff note", func() bool {
-		data, _ := os.ReadFile(paths.HandoffNoteFile(next.Home, "a91"))
+		data, _ := os.ReadFile(paths.HandoffNoteFile(next.Home, "a91", 12))
 		return string(data) == "handoff from the old main"
 	})
 	if err := c.Master.Kill(); err != nil {

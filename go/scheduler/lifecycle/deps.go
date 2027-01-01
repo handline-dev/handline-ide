@@ -51,8 +51,12 @@ type Delivery interface {
 
 // HandoffPort is the handoff record, the handoff note and the prompt cache's clock as the lifecycle uses them.
 type HandoffPort interface {
-	// Capture reads the handoff record of a live session; missing names what could not be read.
-	Capture(q db.Q, agent string) (text string, missing []string, err error)
+	// CaptureForEnd reads a record and the note ask it used without writing either.
+	CaptureForEnd(q db.Q, agent, closedSession string) (text string, missing []string, ask int64, err error)
+	// Keep writes a captured record and conditionally clears its ask in the supplied transaction.
+	Keep(q db.Q, agent, text string, ask int64) error
+	// Flush brings the runner's recent memory after the record is committed.
+	Flush(agent string) error
 	// Record takes and keeps the handoff record for a session; the gaps it could not read. closedSession names the session of a
 	// closed agent, "" for the live one.
 	Record(q db.Q, agent, closedSession string) (gaps []string, err error)

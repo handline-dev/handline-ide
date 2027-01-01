@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 )
@@ -58,8 +59,10 @@ func (loggedOut) EnvFrom(env map[string]string, acct, agent string) map[string]s
 func TestF6ARestartMidHandoffEndsOnOneAccountWithItsRecord(t *testing.T) {
 	g := newTermMoveRig(t)
 	db.SetAccount(g.m.Q, "a", "acct", "")
-	db.StartHandoff(g.m.Q, "h1", "a", "s", "usage", 0)
-	h, _ := db.InFlightFor(g.m.Q, "a")
+	if err := sessiontest.Handoff(g.m.Q, "h1", "a", "s", "usage", 0); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := sessionstate.CurrentEnd(g.m.Q, "a")
 	g.v = newMoveRigOn(g.m, g.l).v // the restarted daemon's mover
 	if err := g.v.ResumeHandoff(*h); err != nil {
 		t.Fatal(err)
@@ -68,7 +71,7 @@ func TestF6ARestartMidHandoffEndsOnOneAccountWithItsRecord(t *testing.T) {
 	if row.Account.String != "acct" || row.State != states.Parked || len(g.sp.startedIn) != 0 {
 		t.Fatalf("%+v started %v", row, g.sp.startedIn)
 	}
-	if left, _ := db.InFlightFor(g.m.Q, "a"); left != nil {
+	if left, _ := sessionstate.CurrentEnd(g.m.Q, "a"); left != nil {
 		t.Fatalf("still in flight: %+v", left)
 	}
 	var step, state string

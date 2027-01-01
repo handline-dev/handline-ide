@@ -38,6 +38,7 @@ func newRec(t *testing.T, seen map[string]session.Observed) (*Reconciler, *[]str
 		Agents:           func() []string { return []string{"a"} },
 		Registered:       func() ([]string, error) { return []string{"a"}, nil },
 		Observe:          func([]string, map[string]string) map[string]session.Observed { return seen },
+		ResumeHandoff:    func(db.Q, sessionstate.End) error { return nil },
 		RefreshView:      func(db.Q, string) {},
 		StillDrawn:       func(string) bool { return false },
 		ResumableSession: func(db.Q, string) string { return "s1" },
@@ -50,19 +51,19 @@ func ptr[T any](v T) *T { return &v }
 
 func TestAHandoffPastItsDeadlineDegradesItsAgent(t *testing.T) {
 	r, _ := newRec(t, nil)
-	if _, err := r.Q.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, deadline, state, updated) VALUES('h','a','x','requested',4000,'in_flight',1)"); err != nil {
+	if err := sessiontest.Handoff(r.Q, "h", "a", "", "context", 4000); err != nil {
 		t.Fatal(err)
 	}
 	acts, err := r.ExpireHandoffs()
-	if err != nil || len(acts) != 1 || !strings.Contains(acts[0], "timed out at step 'requested'") {
+	if err != nil || len(acts) != 1 || !strings.Contains(acts[0], "timed out at step 'saving_note'") {
 		t.Fatalf("%v %v", acts, err)
 	}
 	row, _ := db.GetAgentState(r.Q, "a")
 	if row.State != states.Degraded || row.WakeAt.Int64 != 5000+states.DegradedRetryS || row.StopTries != 1 {
 		t.Fatalf("%+v", row)
 	}
-	if left, _ := db.InFlightHandoffs(r.Q); len(left) != 0 {
-		t.Fatal("still in flight")
+	if left, _ := sessionstate.CurrentEnd(r.Q, "a"); left == nil || left.Step != "ending" {
+		t.Fatalf("timed-out end: %+v", left)
 	}
 }
 
@@ -70,13 +71,13 @@ func TestAHandoffPastItsDeadlineDegradesItsAgent(t *testing.T) {
 func TestAHandoffTimingOutAtTheEndOfTheStreakStalls(t *testing.T) {
 	r, _ := newRec(t, nil)
 	countFailures(t, r.Q, verdict.MaxTries-1)
-	if _, err := r.Q.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, deadline, state, updated) VALUES('h','a','x','requested',4000,'in_flight',1)"); err != nil {
+	if err := sessiontest.Handoff(r.Q, "h", "a", "", "context", 4000); err != nil {
 		t.Fatal(err)
 	}
 	acts, err := r.ExpireHandoffs()
 	row, _ := db.GetAgentState(r.Q, "a")
 	if err != nil || len(acts) != 1 || !strings.Contains(acts[0], "STALLED after 3 failures") || row.State != states.Stalled ||
-		row.Detail.String != "3 failures in a row: handoff timed out at step 'requested'" {
+		row.Detail.String != "3 failures in a row: handoff timed out at step 'saving_note'" {
 		t.Fatalf("%v %v %+v", acts, err, row)
 	}
 }
@@ -171,8 +172,10 @@ func TestReconcileWakesDueClosedAgentsAndKeepsAFailedWakeDue(t *testing.T) {
 
 func TestAHandoffThatCannotBeResumedCountsAgainstItsAgentUntilItStalls(t *testing.T) {
 	r, _ := newRec(t, nil)
-	r.Ports.ResumeHandoff = func(db.Q, db.HandoffRow) error { return &ConfigError{errors.New("agent.yaml unreadable")} }
-	db.StartHandoff(r.Q, "h1", "a", "", "idle", 0)
+	r.Ports.ResumeHandoff = func(db.Q, sessionstate.End) error { return &ConfigError{errors.New("agent.yaml unreadable")} }
+	if err := sessiontest.Handoff(r.Q, "h1", "a", "", "idle", 0); err != nil {
+		t.Fatal(err)
+	}
 	var acts []string
 	for i := 0; i < verdict.MaxTries; i++ {
 		var err error
@@ -181,7 +184,7 @@ func TestAHandoffThatCannotBeResumedCountsAgainstItsAgentUntilItStalls(t *testin
 		}
 	}
 	row, _ := db.GetAgentState(r.Q, "a")
-	if row.State != states.Stalled || row.StopTries != verdict.MaxTries || !strings.Contains(row.Detail.String, "could not resume handoff from step 'requested'") {
+	if row.State != states.Stalled || row.StopTries != verdict.MaxTries || !strings.Contains(row.Detail.String, "could not resume handoff from step 'saving_note'") {
 		t.Fatalf("%+v %v", row, acts)
 	}
 }
@@ -270,10 +273,12 @@ func TestAGoodWakeBetweenFailuresDoesNotEndTheStreak(t *testing.T) {
 
 func TestADescriptorShortageIsNotCountedAgainstTheAgent(t *testing.T) {
 	r, logs := newRec(t, nil)
-	r.Ports.ResumeHandoff = func(db.Q, db.HandoffRow) error {
+	r.Ports.ResumeHandoff = func(db.Q, sessionstate.End) error {
 		return &fs.PathError{Op: "open", Path: "agent.yaml", Err: syscall.EMFILE}
 	}
-	db.StartHandoff(r.Q, "h1", "a", "", "idle", 0)
+	if err := sessiontest.Handoff(r.Q, "h1", "a", "", "idle", 0); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < verdict.MaxTries+1; i++ {
 		if _, err := r.Reconcile(); err != nil {
 			t.Fatal(err)
@@ -289,8 +294,10 @@ func TestADescriptorShortageIsNotCountedAgainstTheAgent(t *testing.T) {
 
 func TestOnlyAnAgentsOwnFailureStallsItAndTheDaemonsPropagates(t *testing.T) {
 	r, _ := newRec(t, nil)
-	db.StartHandoff(r.Q, "h1", "a", "", "idle", 0)
-	r.Ports.ResumeHandoff = func(db.Q, db.HandoffRow) error { return errors.New("database is locked") }
+	if err := sessiontest.Handoff(r.Q, "h1", "a", "", "idle", 0); err != nil {
+		t.Fatal(err)
+	}
+	r.Ports.ResumeHandoff = func(db.Q, sessionstate.End) error { return errors.New("database is locked") }
 	if _, err := r.Reconcile(); err == nil {
 		t.Fatal("a failed statement was counted against the agent")
 	}
@@ -298,8 +305,10 @@ func TestOnlyAnAgentsOwnFailureStallsItAndTheDaemonsPropagates(t *testing.T) {
 		t.Fatalf("%+v", row)
 	}
 	// A wake that fails on the agent's own config counts against it; any other error ends the pass.
-	r.Ports.ResumeHandoff = func(db.Q, db.HandoffRow) error { return nil }
-	db.AdvanceHandoff(r.Q, "h1", "done", "finished", "")
+	r.Ports.ResumeHandoff = func(db.Q, sessionstate.End) error { return nil }
+	if _, err := r.Q.Exec("DELETE FROM session_ends WHERE agent = 'a'"); err != nil {
+		t.Fatal(err)
+	}
 	_ = sessiontest.Set(r.Q, "w", states.Parked, 4000, "")
 	_ = sessionstate.Terminal(r.Q, "w", "t", "/wt")
 	sessiontest.Close(r.Q, "w", "s")

@@ -28,7 +28,9 @@ func (r *Registry) agentFiles(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, rpc.BadRequestError(err.Error(), "files", rpc.InvalidParams)
 	}
 	deleted := homefiles.Strings(p["deleted"])
-	ok := func(rel string) bool { return rel == "handoff.md" || strings.HasPrefix(rel, "memory/") }
+	ok := func(rel string) bool {
+		return rel == "handoff.md" || paths.IsHandoffNote(rel) || strings.HasPrefix(rel, "memory/")
+	}
 	for _, f := range files {
 		if !ok(f.Path) {
 			return nil, rpc.Refused(f.Path+" is not the agent's memory or handoff note", "path", "")
@@ -48,23 +50,21 @@ func (r *Registry) agentFiles(c *rpc.Conn, p map[string]any) (any, error) {
 	for _, f := range files {
 		if strings.HasPrefix(f.Path, "memory/") {
 			memFiles = append(memFiles, f)
-		} else {
+		} else if paths.IsHandoffNote(f.Path) {
 			noteFiles = append(noteFiles, f)
 		}
 	}
-	var memGone, noteGone []string
+	var memGone []string
 	for _, d := range deleted {
 		if strings.HasPrefix(d, "memory/") {
 			memGone = append(memGone, d)
-		} else {
-			noteGone = append(noteGone, d)
 		}
 	}
 	for _, to := range []struct {
 		dir   string
 		files []homefiles.File
 		gone  []string
-	}{{filepath.Dir(memory), memFiles, memGone}, {paths.AgentDir(r.Home, agent), noteFiles, noteGone}} {
+	}{{filepath.Dir(memory), memFiles, memGone}, {paths.AgentDir(r.Home, agent), noteFiles, nil}} {
 		if len(to.files)+len(to.gone) == 0 {
 			continue
 		}

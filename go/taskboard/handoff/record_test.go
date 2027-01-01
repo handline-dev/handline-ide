@@ -221,8 +221,13 @@ func TestRecordKeepsTheRecordWithTheNoteAndClearsTheAsk(t *testing.T) {
 	if asked, err := w.Ask("a", "close"); !asked || err != nil {
 		t.Fatalf("ask: %v %v", asked, err)
 	}
-	os.MkdirAll(filepath.Dir(w.NotePath("a")), 0o755)
-	os.WriteFile(w.NotePath("a"), []byte("deciding: X\n"), 0o644)
+	notePath := w.NotePath("a")
+	if err := os.MkdirAll(filepath.Dir(notePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(notePath, []byte("deciding: X\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	missing, err := w.Record("a", "")
 	if err != nil || len(missing) != 2 {
@@ -232,11 +237,101 @@ func TestRecordKeepsTheRecordWithTheNoteAndClearsTheAsk(t *testing.T) {
 	if !strings.Contains(got, "written by the agent just before the close:\n  deciding: X") {
 		t.Errorf("the note is not in the record:\n%s", got)
 	}
-	if _, err := os.Stat(w.NotePath("a")); err == nil {
-		t.Error("the note file stayed")
+	if _, err := os.Stat(notePath); err != nil {
+		t.Error("the note file was removed before the session ended")
 	}
 	if _, _, asked, _ := w.Asked("a"); asked {
 		t.Error("the ask stayed")
+	}
+	if note, err := w.NoteText("a"); err != nil || note != "" {
+		t.Fatalf("note without an ask = %q: %v", note, err)
+	}
+}
+
+func TestKeepLeavesANewerAskAndNote(t *testing.T) {
+	w := newWorld(t)
+	w.agent("a", "IDLE", "alpha", "")
+	w.telling.accept = true
+	w.event("a", "Stop", "")
+	if asked, err := w.Ask("a", "close"); err != nil || !asked {
+		t.Fatalf("first ask: %v %v", asked, err)
+	}
+	w.writeNote("a", "old note")
+	text, _, ask, err := w.CaptureForEnd("a", "")
+	if err != nil || ask == 0 {
+		t.Fatalf("capture ask=%d: %v", ask, err)
+	}
+	if err := w.clearAskForTest("a", ask); err != nil {
+		t.Fatal(err)
+	}
+	if asked, err := w.Ask("a", "cache"); err != nil || !asked {
+		t.Fatalf("new ask: %v %v", asked, err)
+	}
+	w.writeNote("a", "new note")
+	if err := w.keepRecord("a", text, ask); err != nil {
+		t.Fatal(err)
+	}
+	newAsk, err := db.Cursor(w.DB, noteKey("a"))
+	if err != nil || newAsk == 0 || newAsk == ask {
+		t.Fatalf("new ask=%d old=%d: %v", newAsk, ask, err)
+	}
+	if note, err := w.NoteText("a"); err != nil || note != "new note" {
+		t.Fatalf("new note=%q: %v", note, err)
+	}
+	if kind, _, err := db.Meta(w.DB, noteKindKey("a")); err != nil || kind != "cache" {
+		t.Fatalf("new ask kind=%q: %v", kind, err)
+	}
+}
+
+func TestCaptureReadsOnlyTheAskItStartedWith(t *testing.T) {
+	w := newWorld(t)
+	w.agent("a", "IDLE", "alpha", "")
+	w.telling.accept = true
+	w.event("a", "Stop", "")
+	if asked, err := w.Ask("a", "close"); err != nil || !asked {
+		t.Fatalf("first ask: %v %v", asked, err)
+	}
+	old, err := db.Cursor(w.DB, noteKey("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan int64, 1), make(chan struct{})
+	w.ReadNote = func(_ string, ask int64) ([]byte, error) {
+		entered <- ask
+		<-release
+		return []byte("old note"), nil
+	}
+	type captured struct {
+		text string
+		ask  int64
+		err  error
+	}
+	done := make(chan captured, 1)
+	go func() {
+		text, _, ask, err := w.CaptureForEnd("a", "")
+		done <- captured{text, ask, err}
+	}()
+	if got := <-entered; got != old {
+		t.Fatalf("read ask=%d, want %d", got, old)
+	}
+	if err := w.clearAskForTest("a", old); err != nil {
+		t.Fatal(err)
+	}
+	if asked, err := w.Ask("a", "cache"); err != nil || !asked {
+		t.Fatalf("new ask: %v %v", asked, err)
+	}
+	w.writeNote("a", "new note")
+	close(release)
+	got := <-done
+	if got.err != nil || got.ask != old || NoteOf(got.text) != "old note" {
+		t.Fatalf("captured=%+v", got)
+	}
+	if err := w.keepRecord("a", got.text, got.ask); err != nil {
+		t.Fatal(err)
+	}
+	w.ReadNote = nil
+	if note, err := w.NoteText("a"); err != nil || note != "new note" {
+		t.Fatalf("new note=%q: %v", note, err)
 	}
 }
 

@@ -76,6 +76,10 @@ func Start(cfg Config) (*Daemon, error) {
 		return nil, err
 	}
 	d := &Daemon{cfg: cfg, db: db, started: time.Now(), conns: map[net.Conn]struct{}{}, stop: make(chan struct{}), master: newMastership()}
+	if err := d.migrateOpenNotes(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrating open handoff notes: %w", err)
+	}
 	d.inviteWake = make(chan struct{}, 1)
 	d.removalWake = make(chan struct{}, 1)
 	d.wireTurns()

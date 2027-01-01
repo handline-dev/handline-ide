@@ -412,10 +412,10 @@ func TestAClosedAgentWhoseMovedWakeIsHeldShowsTheHold(t *testing.T) {
 	r.wake.would["harbor"] = true
 	load := hold.List{{Kind: hold.CPULimit, Name: "Mac mini", Cause: "it is at its CPU limit"}}
 	r.load = func(string) hold.List { return load }
-	if err := db.StartHandoff(r.env.Q, "h1", "harbor", "s1", "pinned", 5060); err != nil {
+	if err := sessiontest.Handoff(r.env.Q, "h1", "harbor", "s1", "pinned", 5060); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AdvanceHandoff(r.env.Q, "h1", "released", "done", ""); err != nil {
+	if err := sessiontest.FinishHandoff(r.env.Q, "h1", "done"); err != nil {
 		t.Fatal(err)
 	}
 	view := func() (any, map[string]any) {

@@ -79,10 +79,10 @@ func TestHandoffTimeoutDoesNotCountAfterCompletionOrNewTurn(t *testing.T) {
 	for _, running := range []bool{false, true} {
 		t.Run(map[bool]string{false: "finished", true: "running"}[running], func(t *testing.T) {
 			q := open(t)
-			if err := db.StartHandoff(q, "h", "a", "", "test", 10); err != nil {
+			if err := sessiontest.Handoff(q, "h", "a", "", "context", 10); err != nil {
 				t.Fatal(err)
 			}
-			rows, err := db.InFlightHandoffs(q)
+			rows, err := sessionstate.Ends(q)
 			if err != nil || len(rows) != 1 {
 				t.Fatalf("rows=%v err=%v", rows, err)
 			}
@@ -91,11 +91,11 @@ func TestHandoffTimeoutDoesNotCountAfterCompletionOrNewTurn(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				if err := db.AdvanceHandoff(q, "h", "released", "done", ""); err != nil {
+				if _, err := q.Exec("DELETE FROM session_ends WHERE agent = 'a'"); err != nil {
 					t.Fatal(err)
 				}
 			}
-			outcome, _, err := sessionstate.ExpireHandoff(q, rows[0], 20, "failures")
+			outcome, _, err := sessionstate.ExpireHandoffEnd(q, rows[0], 15, 20, "failures")
 			if err != nil {
 				t.Fatal(err)
 			}

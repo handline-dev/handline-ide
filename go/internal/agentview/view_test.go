@@ -472,7 +472,7 @@ func TestAHandoffShowsFromTheNoteWaitThroughTheLaunchUntilTheNewSessionBegins(t 
 	}
 
 	db.ClearNoteWait(r.env.Q, "a")
-	if err := db.StartHandoff(r.env.Q, "h1", "a", "", "context", 5060); err != nil {
+	if err := sessiontest.Handoff(r.env.Q, "h1", "a", "", "context", 5060); err != nil {
 		t.Fatal(err)
 	}
 	h, _ = handoff().(map[string]any)
@@ -480,7 +480,7 @@ func TestAHandoffShowsFromTheNoteWaitThroughTheLaunchUntilTheNewSessionBegins(t 
 		t.Fatalf("in flight: %v", h)
 	}
 
-	if err := db.AdvanceHandoff(r.env.Q, "h1", "released", "done", ""); err != nil {
+	if err := sessiontest.FinishHandoff(r.env.Q, "h1", "done"); err != nil {
 		t.Fatal(err)
 	}
 	r.state(t, "a", states.Parked, "")
@@ -577,8 +577,12 @@ func TestASettingsRestartShowsWaitingForTheTurnThenStartingUntilTheNewSession(t 
 func TestAHandoffForAUsageWindowDoesNotShowAsStartingAndAStaleNoteWaitShowsNothing(t *testing.T) {
 	r := newRig(t, "a")
 	r.state(t, "a", states.Parked, "")
-	db.StartHandoff(r.env.Q, "h1", "a", "", "usage", 5060)
-	db.AdvanceHandoff(r.env.Q, "h1", "released", "done", "")
+	if err := sessiontest.Handoff(r.env.Q, "h1", "a", "", "usage", 5060); err != nil {
+		t.Fatal(err)
+	}
+	if err := sessiontest.FinishHandoff(r.env.Q, "h1", "done"); err != nil {
+		t.Fatal(err)
+	}
 	r.env.RefreshOne("a")
 	if h := r.stored(t, "a")["handoff"]; h != nil {
 		t.Fatalf("usage: %v", h)
@@ -635,8 +639,8 @@ func TestAnAgentClosedSoonAfterItsMoveShowsNoHandoff(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(db.StartHandoff(r.env.Q, "h1", "a", "s1", "forced", 4950+states.HandoffDeadlineS))
-	must(db.AdvanceHandoff(r.env.Q, "h1", "released", "done", ""))
+	must(sessiontest.Handoff(r.env.Q, "h1", "a", "s1", "forced", 4950+states.HandoffDeadlineS))
+	must(sessiontest.FinishHandoff(r.env.Q, "h1", "done"))
 	const resumed = true
 	_, err := db.NoteSessionStart(r.env.Q, "a", "move", resumed, "s1", "", "", "", "", "")
 	must(err)

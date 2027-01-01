@@ -232,7 +232,7 @@ hl launch on a runner: the launch built on the master for that machine's home, a
 
 ### `node.agent_files`
 
-A runner's agent's memory and handoff note, as its session there wrote them. Only on a runner's link (gate `node`), for an agent whose session the master opened there (gate `not_on_node`); only memory/** and handoff.md inside the agent's folder (gate `path`).
+A runner's agent's memory and handoff note, as its session there wrote them. Only on a runner's link (gate `node`), for an agent whose session the master opened there (gate `not_on_node`); only memory/** and handoff-note-<ask>.md inside the agent's folder (gate `path`). Legacy handoff.md is accepted and ignored. Note deletions are ignored.
 
 ### `node.agent_upload`
 

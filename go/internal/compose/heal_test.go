@@ -65,7 +65,7 @@ func TestInterruptActsAtOnceWhileAHandoffIsInFlight(t *testing.T) {
 	h := healPorts{lc: p.LC, home: home}
 	_ = sessionstate.Terminal(p.db, "alice", "%1", t.TempDir())
 	_ = sessiontest.Set(p.db, "alice", states.Running, 0, "")
-	if err := dbpkg.StartHandoff(p.db, "h1", "alice", "s1", "context", time.Now().Unix()+90); err != nil {
+	if err := sessiontest.Handoff(p.db, "h1", "alice", "s1", "context", time.Now().Unix()+90); err != nil {
 		t.Fatal(err)
 	}
 	if held, _ := dbpkg.RestartHeld(p.db, "alice", time.Now().Unix()); !held {

@@ -32,8 +32,7 @@ func TestStoppedOnTask(t *testing.T) {
 				r.must(sessiontest.Close(r.DB, r.k("bob"), ""))
 			case "in-flight":
 				r.must(sessiontest.Close(r.DB, r.k("bob"), ""))
-				_, err := r.DB.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, state, updated) VALUES('h', ?, 'usage', 'requested', 'in_flight', ?)", r.k("bob"), r.clock)
-				r.must(err)
+				r.must(sessiontest.Handoff(r.DB, "h", r.k("bob"), "", "usage", r.clock+60))
 			case "limit":
 				r.Waits = fakeWaits{limit: map[string]bool{r.k("bob"): true}}
 			case "login":

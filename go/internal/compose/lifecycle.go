@@ -317,7 +317,8 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		}
 		cfg.Nodes.VendorOf = vendors{home: home, roster: roster}.AgentVendor
 		m.Runners = cfg.Nodes
-		ho.Fetch = cfg.Nodes.Flush
+		ho.ReadNote = cfg.Nodes.ReadHandoffNote
+		ho.Flush = cfg.Nodes.Flush
 	}
 	return p.LC
 }
@@ -651,8 +652,19 @@ type handoffPort struct {
 
 var _ lifecycle.HandoffPort = (*handoffPort)(nil)
 
-func (h *handoffPort) Capture(_ db.Q, agent string) (string, []string, error) {
-	return h.env.Capture(agent, "")
+func (h *handoffPort) CaptureForEnd(_ db.Q, agent, closedSession string) (string, []string, int64, error) {
+	return h.env.CaptureForEnd(agent, closedSession)
+}
+
+func (h *handoffPort) Keep(q db.Q, agent, text string, ask int64) error {
+	return handoff.Keep(q, agent, text, ask)
+}
+
+func (h *handoffPort) Flush(agent string) error {
+	if h.env.Flush == nil {
+		return nil
+	}
+	return h.env.Flush(agent)
 }
 
 func (h *handoffPort) Record(_ db.Q, agent, closedSession string) ([]string, error) {

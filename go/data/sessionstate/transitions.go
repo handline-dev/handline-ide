@@ -23,6 +23,7 @@ const (
 	handoffTimedOut  event = "handoff timed out"
 	handoffCompleted event = "handoff completed"
 	moveBegun        event = "move begun"
+	endStarting      event = "end starting"
 	stallLifted      event = "stall lifted"
 	retryRequested   event = "retry requested"
 	wakeWithWork     event = "wake with work"
@@ -92,7 +93,7 @@ func specialStep(e event, row *db.AgentState, at int64) (step, bool) {
 	if e == sessionUp && row.State == rowstate.Queued && row.StopKind.Valid {
 		return step{}, true
 	}
-	if e == promptTaken && row.State == rowstate.Running && row.WakeAt.Int64 == 0 {
+	if e == promptTaken && recordedRunning(row) && row.WakeAt.Int64 == 0 {
 		return step{}, true
 	}
 	if e == toolUsed && row.Closed() {
@@ -103,6 +104,8 @@ func specialStep(e event, row *db.AgentState, at int64) (step, bool) {
 	}
 	return step{}, false
 }
+
+func recordedRunning(row *db.AgentState) bool { return row.State == rowstate.Running }
 
 func allowed(q db.Q, agent string, e event) (bool, error) {
 	row, err := db.GetAgentState(q, agent)
@@ -137,6 +140,7 @@ var transitionRules = map[event]rule{
 	handoffTimedOut:  {otherwise: step{state: rowstate.Degraded}, states: map[string]step{rowstate.Running: {refusal: "turn already started"}}},
 	handoffCompleted: {otherwise: step{state: rowstate.Parked}},
 	moveBegun:        {otherwise: step{state: rowstate.Queued}},
+	endStarting:      {otherwise: step{state: rowstate.Queued}, open: &step{refusal: "session is still open"}},
 	stallLifted:      {otherwise: step{refusal: "agent is not stopped"}, states: map[string]step{rowstate.Stalled: {state: rowstate.Idle}}},
 	retryRequested:   {otherwise: step{refusal: "agent is not stopped"}, states: map[string]step{rowstate.Stalled: {state: rowstate.Queued}}},
 	wakeWithWork:     {otherwise: step{state: rowstate.Queued}, open: &step{state: rowstate.Idle}},

@@ -63,6 +63,7 @@ const (
 // conversation on purpose.
 type CloseOpts struct {
 	Force, Discard bool
+	By             string
 	// StopSubagents ends a session whose own subagents run past its turn, and them with it: a person's restart.
 	StopSubagents bool
 	// Person is a close a person asked for: a screen that shows neither a turn nor a dialog (it cannot be read) does not hold it.
@@ -286,7 +287,7 @@ func (m *Manager) workOwed(agent string, row *db.AgentState) owedWork {
 	if row != nil && (row.State == states.Stalled || !states.Evaluated[row.State]) {
 		return owedWork{}
 	}
-	if must(db.InFlightFor(m.Q, agent)) != nil {
+	if must(db.HasSessionEnd(m.Q, agent)) {
 		return owedWork{}
 	}
 	if pane, _ := row.Session(); pane == "" && !m.ResumableWithoutTerminal(row) {
@@ -497,6 +498,11 @@ func (m *Manager) CloseAgentCause(agent string, st SessionStatus, o CloseOpts) (
 		return false, TypingElsewhere + "; not closing", CloseFailed, nil
 	}
 	defer release()
+	if o.Person && o.restart == nil {
+		if ok, why := m.stopHandoffForClose(agent, o.By); !ok {
+			return false, why, CloseFailed, nil
+		}
+	}
 	ok, said, cause = m.closeAgent(agent, st, o)
 	return ok, said, cause, nil
 }
@@ -510,6 +516,16 @@ func (m *Manager) CloseFresh(agent string, st SessionStatus, o CloseOpts) (ok bo
 		return false, addr.Ref(agent) + " has never been started", nil
 	}
 	closed := row.Closed()
+	if closed && o.Person && o.restart == nil && must(db.HasSessionEnd(m.Q, agent)) {
+		release, mine := m.Typing.TakeTerminal(agent)
+		if !mine {
+			return false, TypingElsewhere + "; not closing", nil
+		}
+		defer release()
+		if ok, why := m.stopHandoffForClose(agent, o.By); !ok {
+			return false, why, nil
+		}
+	}
 	if !closed {
 		o.Discard = true
 		ok, said, err = m.CloseAgent(agent, st, o)
@@ -874,11 +890,11 @@ func (m *Manager) closeAgent(agent string, st SessionStatus, o CloseOpts) (bool,
 	// it fails, delete it. One it takes itself is kept only whole - a wake that moves elsewhere drops the resume id, the only complete
 	// copy of the context.
 	wrote := ""
-	if must(db.GetHandoff(m.Q, agent)) == "" {
-		text, missing := must2(m.Handoff.Capture(m.Q, agent))
-		if len(missing) == 0 {
-			check(db.SetHandoff(m.Q, agent, text))
-			wrote = text
+	if row != nil && must(db.GetHandoff(m.Q, agent)) == "" {
+		var kept bool
+		wrote, kept = m.captureForClose(agent, row.Terminal.String)
+		if !kept {
+			return false, "the session changed while recording its handoff; try again", CloseWorking
 		}
 	}
 	why, cause := m.endHeld(agent, o) // asked last, as a turn can start while the record is taken
@@ -901,6 +917,24 @@ func (m *Manager) closeAgent(agent string, st SessionStatus, o CloseOpts) (bool,
 		m.Handoff.ClearNote(m.Q, agent)
 	}
 	return ok, why, cause
+}
+
+func (m *Manager) captureForClose(agent, terminal string) (string, bool) {
+	mark := must(db.EventMark(m.Q))
+	text, missing, ask, err := m.Handoff.CaptureForEnd(m.Q, agent, "")
+	check(err)
+	if len(missing) != 0 {
+		return "", true
+	}
+	kept, err := observed(m.Q, agent, terminal, mark, func(q db.Q) error { return m.Handoff.Keep(q, agent, text, ask) })
+	check(err)
+	if !kept {
+		return "", false
+	}
+	if err := m.Handoff.Flush(agent); err != nil {
+		m.Log("  %s: recent memory was not brought from its runner: %v", agent, err)
+	}
+	return text, true
 }
 
 // bgMayEnd is whether a close may end the agent's background work: it is stale and the founder was told, or it is the agent's subagents

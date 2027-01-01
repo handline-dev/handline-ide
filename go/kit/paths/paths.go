@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -119,8 +121,59 @@ func RemoveCacheDir(home, name string) error {
 func AgentStatusFile(home, name string) string {
 	return filepath.Join(AgentDir(home, name), "status.json")
 }
-func HandoffNoteFile(home, agent string) string {
-	return filepath.Join(AgentDir(home, agent), "handoff.md")
+func HandoffNoteFile(home, agent string, ask int64) string {
+	return filepath.Join(AgentDir(home, agent), "handoff-note-"+strconv.FormatInt(ask, 10)+".md")
+}
+
+// IsHandoffNote names only the per-ask files, never a stray terminal handoff or another agent file.
+func IsHandoffNote(name string) bool {
+	number, ok := strings.CutPrefix(name, "handoff-note-")
+	if !ok {
+		return false
+	}
+	number, ok = strings.CutSuffix(number, ".md")
+	if !ok || number == "" {
+		return false
+	}
+	for _, digit := range number {
+		if digit < '0' || digit > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// HandoffNoteFiles lists only the note files of one agent.
+func HandoffNoteFiles(home, agent string) ([]string, error) {
+	dir := AgentDir(home, agent)
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, entry := range entries {
+		if !entry.IsDir() && IsHandoffNote(entry.Name()) {
+			files = append(files, filepath.Join(dir, entry.Name()))
+		}
+	}
+	return files, nil
+}
+
+// RemoveHandoffNotes removes an agent's per-ask notes after its session is gone or before a reused seat starts.
+func RemoveHandoffNotes(home, agent string) error {
+	files, err := HandoffNoteFiles(home, agent)
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
 }
 
 // HandoffArchiveDir keeps each handoff record an agent was handed with its note in it, one timestamped file per record.

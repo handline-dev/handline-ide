@@ -88,7 +88,7 @@
   "scheduler/agentload/agentload.go": {"reads": 1, "writes": 0},
   "scheduler/leasestore/leasestore.go": {"reads": 3, "writes": 3},
   "scheduler/lifecycle/close.go": {"reads": 1, "writes": 0},
-  "scheduler/lifecycle/handoffmove.go": {"reads": 3, "writes": 0},
+  "scheduler/lifecycle/handoffmove.go": {"reads": 2, "writes": 0},
   "scheduler/procload/procload.go": {"reads": 1, "writes": 2},
   "scheduler/runs/runs.go": {"reads": 2, "writes": 2},
   "scheduler/schedules/list.go": {"reads": 1, "writes": 0},

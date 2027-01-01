@@ -192,10 +192,10 @@ func TestAUsageParkEndsTheMomentTheReadingNoLongerFiresAndNotOnAGuess(t *testing
 	setup := func(source string) (*Tick, *world) {
 		tk, w := newWorld(t)
 		setState(t, tk, "a", states.Parked, 99_999) // not yet due: only the un-park can end it
-		if err := db.StartHandoff(tk.Q, "h1", "a", "", "usage", 99_999); err != nil {
+		if err := sessiontest.Handoff(tk.Q, "h1", "a", "", "usage", 99_999); err != nil {
 			t.Fatal(err)
 		}
-		if err := db.AdvanceHandoff(tk.Q, "h1", "done", "done", ""); err != nil {
+		if err := sessiontest.FinishHandoff(tk.Q, "h1", "done"); err != nil {
 			t.Fatal(err)
 		}
 		w.reading = &AccountReading{Account: "acct", Source: source}
@@ -226,8 +226,12 @@ func TestAUsageParkEndsTheMomentTheReadingNoLongerFiresAndNotOnAGuess(t *testing
 func TestAParkedAgentAtTheWallWithRoomElsewhereMovesOffItsAccount(t *testing.T) {
 	tk, w := newWorld(t)
 	setState(t, tk, "a", states.Parked, 99_999)
-	db.StartHandoff(tk.Q, "h1", "a", "", "usage", 99_999)
-	db.AdvanceHandoff(tk.Q, "h1", "done", "done", "")
+	if err := sessiontest.Handoff(tk.Q, "h1", "a", "", "usage", 99_999); err != nil {
+		t.Fatal(err)
+	}
+	if err := sessiontest.FinishHandoff(tk.Q, "h1", "done"); err != nil {
+		t.Fatal(err)
+	}
 	w.reading = &AccountReading{Account: "acct", Source: "recorded"}
 	w.movable["usage"] = true
 	w.movePlan, w.moved = "other", true
@@ -393,7 +397,9 @@ func TestAnAgentMidHandoffAndAnUnrelatedTriggerlessAgentAreLeftAlone(t *testing.
 	tk, w := newWorld(t)
 	over := 250_000
 	w.status = Status{TrustedCtxUsed: &over}
-	db.StartHandoff(tk.Q, "h1", "a", "", "context", 99_999)
+	if err := sessiontest.Handoff(tk.Q, "h1", "a", "", "context", 99_999); err != nil {
+		t.Fatal(err)
+	}
 	supervise(tk, "a")
 	if len(w.calls) != 0 {
 		t.Fatalf("an agent mid-handoff is excluded from trigger evaluation: %v", w.calls)

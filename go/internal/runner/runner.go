@@ -1382,6 +1382,9 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	if err := applyAgentFiles(r.cfg, files, stale); err != nil {
 		return nil, fmt.Errorf("the main computer's files for %s not written: %w", agent, err)
 	}
+	if err := removeAgentNotes(filepath.Join(r.cfg.Home, dir)); err != nil {
+		return nil, fmt.Errorf("the old handoff notes for %s could not be removed: %w", agent, err)
+	}
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
 	if ok && s.same(before) {
@@ -1578,10 +1581,36 @@ func (r *Runner) memoryInUse(agent, memory string) bool {
 
 // agentFiles are the files of a session's agent that go up: its memory and its handoff note.
 func (r *Runner) agentFiles(s session) []string {
-	if s.MemoryUnknown {
-		return []string{filepath.Join(r.cfg.Home, s.Agent, "handoff.md")}
+	var files []string
+	if !s.MemoryUnknown {
+		files = append(files, filepath.Join(r.cfg.Home, s.memory()))
 	}
-	return []string{filepath.Join(r.cfg.Home, s.memory()), filepath.Join(r.cfg.Home, s.Agent, "handoff.md")}
+	dir := filepath.Join(r.cfg.Home, s.Agent)
+	entries, _ := os.ReadDir(dir)
+	for _, entry := range entries {
+		if !entry.IsDir() && paths.IsHandoffNote(entry.Name()) {
+			files = append(files, filepath.Join(dir, entry.Name()))
+		}
+	}
+	return files
+}
+
+func removeAgentNotes(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() && paths.IsHandoffNote(entry.Name()) {
+			if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // memory is the session's memory folder under the home.

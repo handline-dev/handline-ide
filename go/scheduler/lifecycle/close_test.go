@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/data/states/statestest"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/hold"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
@@ -302,6 +303,68 @@ func TestAWakeWaitsForASessionTheSweepTookForClosed(t *testing.T) {
 	}
 	if ok, said, _ := m.WakeAgent("a", WakeOpts{Force: true}); !ok || len(sp.startedIn) != 1 {
 		t.Fatalf("%v %q", ok, said)
+	}
+}
+
+func TestMigratedPendingCloseStillBlocksASecondSession(t *testing.T) {
+	for _, withHandoff := range []bool{false, true} {
+		t.Run(map[bool]string{false: "close", true: "close and handoff"}[withHandoff], func(t *testing.T) {
+			m, delivery, terminal := newManager(t)
+			delivery.waitingMsg, delivery.tookPrompt, terminal.launchOK = "work", true, true
+			spawn := m.Spawn.(*fakeSpawn)
+			spawn.ok = true
+			run := sessionUp(m, terminal)
+			run.survives = true
+			check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
+			if ok, _, _ := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{}); ok {
+				t.Fatal("closed while the process lives")
+			}
+			check(sessiontest.Close(m.Q, "a", "sess-1"))
+			var seq int
+			var name, path string
+			if err := m.Q.QueryRow("PRAGMA database_list").Scan(&seq, &name, &path); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := m.Q.Exec("DROP TABLE session_ends"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := m.Q.Exec("DELETE FROM schema_version WHERE version = 289"); err != nil {
+				t.Fatal(err)
+			}
+			if withHandoff {
+				if _, err := m.Q.Exec("INSERT INTO handoff(id, agent, session_id, trigger_kind, step, deadline, state, updated) VALUES('h', 'a', 'sess-1', 'context', 'recorded', ?, 'in_flight', ?)", m.now()+600, m.now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := m.Q.(*sql.DB).Close(); err != nil {
+				t.Fatal(err)
+			}
+			board, err := storetest.OpenAt(t, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer board.Close()
+			m.Q = board
+			if withHandoff {
+				end, err := sessionstate.CurrentEnd(m.Q, "a")
+				if err != nil || end == nil {
+					t.Fatalf("migrated handoff=%+v: %v", end, err)
+				}
+				if err := newMoveRigOn(m, nil).v.ResumeHandoff(*end); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if ok, said, _ := m.WakeAgent("a", WakeOpts{Force: true}); ok || said != StillEndingWhy || len(spawn.startedIn) != 0 {
+				t.Fatalf("live process: ok=%v said=%q started=%v", ok, said, spawn.startedIn)
+			}
+			run.status = ""
+			if !m.SettleOrphanedClose("a") {
+				t.Fatal("the ended process was not settled")
+			}
+			if ok, said, err := m.WakeAgent("a", WakeOpts{Force: true}); err != nil || !ok || len(spawn.startedIn) != 1 {
+				t.Fatalf("ended process: ok=%v said=%q err=%v", ok, said, err)
+			}
+		})
 	}
 }
 

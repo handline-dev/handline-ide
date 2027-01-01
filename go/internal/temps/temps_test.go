@@ -267,7 +267,7 @@ func TestASeatStaysIdleOnceItsTaskIsOverAndTheNextHireTakesItFresh(t *testing.T)
 	// what its last task left: a conversation to resume and a handoff
 	_, err = r.db.Exec("INSERT INTO agent_state(agent, state, updated, resume_session, handoff) VALUES(?, 'IDLE', 1, 's-old', 'old work')", seat)
 	r.must(err)
-	note := paths.HandoffNoteFile(r.home, seat)
+	note := paths.HandoffNoteFile(r.home, seat, 12)
 	r.must(os.MkdirAll(filepath.Dir(note), 0o755))
 	r.must(os.WriteFile(note, []byte("old work"), 0o644))
 	next, tid2 := r.hire(ui)

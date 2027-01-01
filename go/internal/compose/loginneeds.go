@@ -79,8 +79,8 @@ func (p *Parts) loginStart(cfg Config, agent string, row *db.AgentState) (requir
 			return "", false, nil
 		}
 	}
-	handoff, err := db.InFlightFor(p.db, agent)
-	return required, err == nil && handoff == nil, err
+	handoff, err := db.HasSessionEnd(p.db, agent)
+	return required, err == nil && !handoff, err
 }
 
 func (p *Parts) loginStatus(cfg Config, launch *lifecycle.Launcher, agent string, row *db.AgentState) (string, *team.LoginNeed) {

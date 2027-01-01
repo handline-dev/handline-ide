@@ -117,7 +117,7 @@ func TestDaemonRestartResumesSessionWork(t *testing.T) {
 	if err := sessionstate.HandoffStarted(q, agent, "closing"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, deadline, state, updated) VALUES('h', ?, 'x', 'requested', ?, 'in_flight', 1)", agent, time.Now().Add(-time.Minute).Unix()); err != nil {
+	if err := sessiontest.Handoff(q, "h", agent, "", "x", time.Now().Add(-time.Minute).Unix()); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Master.Restart(); err != nil {
@@ -125,7 +125,11 @@ func TestDaemonRestartResumesSessionWork(t *testing.T) {
 	}
 	waitFor(t, "the interrupted handoff to time out", func() bool {
 		row, err := db.GetAgentState(q, agent)
-		return err == nil && row != nil && row.State == "DEGRADED" && row.WakeAt.Int64 > 0
+		if err != nil || row == nil || row.State != "PARKED" || row.WakeAt.Int64 == 0 || row.StopTries != 1 {
+			return false
+		}
+		history, err := db.LatestHandoff(q, agent)
+		return err == nil && history != nil && history.State == "degraded" && strings.Contains(history.Detail.String, "deadline passed")
 	})
 	waitFor(t, "both waiting starts to be considered", func() bool {
 		log, err := os.ReadFile(c.Master.Log())

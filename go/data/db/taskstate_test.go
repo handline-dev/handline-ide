@@ -169,7 +169,9 @@ func TestCommentSummaryAndHandoffRecord(t *testing.T) {
 	if k, _ := LastHandoffTrigger(q, "a"); k != "" {
 		t.Fatal(k)
 	}
-	q.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, state, updated) VALUES('h1', 'a', 'usage', 'requested', 'in_flight', 5)")
+	if err := FinishedHandoff(q, "h1", "a", "", "usage", 0, "done", ""); err != nil {
+		t.Fatal(err)
+	}
 	if k, _ := LastHandoffTrigger(q, "a"); k != "usage" {
 		t.Fatal(k)
 	}

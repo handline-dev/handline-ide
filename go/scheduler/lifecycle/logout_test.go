@@ -18,7 +18,7 @@ func TestALogoutEndsASessionNoCloseWouldAndStartsNothing(t *testing.T) {
 	run.status = "busy"
 	tm.busy, tm.bgWork, tm.dialog = true, "2 background tasks", &term.Blocker{}
 	check(sessiontest.Set(m.Q, "a", states.Handoff, 0, ""))
-	check(db.StartHandoff(m.Q, "h1", "a", "sess-1", "context", m.now()+600))
+	check(sessiontest.Handoff(m.Q, "h1", "a", "sess-1", "context", m.now()+600))
 	ok, said, err := m.EndForLogout("a")
 	if err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
@@ -27,7 +27,7 @@ func TestALogoutEndsASessionNoCloseWouldAndStartsNothing(t *testing.T) {
 	if !row.Closed() || row.State != states.Idle || !tm.closedPane {
 		t.Fatalf("%+v", row)
 	}
-	if h, err := db.InFlightFor(m.Q, "a"); err != nil || h != nil {
+	if h, err := sessionstate.CurrentEnd(m.Q, "a"); err != nil || h != nil {
 		t.Fatalf("handoff left in flight: %+v %v", h, err)
 	}
 	if sp := m.Spawn.(*fakeSpawn); len(sp.startedIn) != 0 || len(tm.relaunched) != 0 {

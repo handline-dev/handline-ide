@@ -2,8 +2,11 @@
 package sessiontest
 
 import (
+	"fmt"
+
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/rowstate"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/kit/store"
 )
 
@@ -40,4 +43,34 @@ func Close(q db.Q, agent, resume string) error {
 func Resume(q db.Q, agent, session string) error {
 	_, err := q.Exec("UPDATE agent_state SET resume_session = NULLIF(?, ''), updated = ? WHERE agent = ?", session, db.Now(), agent)
 	return err
+}
+
+// Handoff starts a handoff fixture without changing the session word.
+func Handoff(q db.Q, id, agent, session, kind string, deadline int64) error {
+	terminal, err := db.Terminal(q, agent)
+	if err != nil {
+		return err
+	}
+	inserted, err := sessionstate.InsertEnd(q, sessionstate.End{Agent: agent, ID: id, Step: "saving_note", StepAt: db.Now(), Deadline: deadline, Why: kind, AskedBy: "daemon", Next: "fresh", SessionID: session, Terminal: terminal})
+	if err == nil && !inserted {
+		return fmt.Errorf("end already exists for %s", agent)
+	}
+	return err
+}
+
+// FinishHandoff ends a handoff fixture and writes its history.
+func FinishHandoff(q db.Q, id, state string) error {
+	var agent, session, kind string
+	var deadline int64
+	if err := q.QueryRow("SELECT agent, session_id, why, deadline FROM session_ends WHERE id = ?", id).Scan(&agent, &session, &kind, &deadline); err != nil {
+		return err
+	}
+	end, err := sessionstate.CurrentEnd(q, agent)
+	if err != nil || end == nil {
+		return err
+	}
+	if _, err := sessionstate.DeleteEnd(q, *end); err != nil {
+		return err
+	}
+	return db.FinishedHandoff(q, id, agent, session, kind, deadline, state, "")
 }

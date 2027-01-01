@@ -37,7 +37,8 @@ type ReconcilerPorts struct {
 	Agents           func() []string                                                                // the agents the daemon drives
 	Registered       func() ([]string, error)                                                       // the registered agents, an error where the listing cannot be read
 	Observe          func(agents []string, terminals map[string]string) map[string]session.Observed // what the process table shows of each agent's session
-	ResumeHandoff    func(q db.Q, h db.HandoffRow) error                                            // finishes a handoff from the step it reached
+	ResumeHandoff    func(q db.Q, h sessionstate.End) error                                         // finishes a handoff from the step it reached
+	TakeTerminal     func(agent string) (func(), bool)                                              // holds external session work against a close or start
 	WaitingFor       func(q db.Q, agent string) (bool, error)                                       // whether anything waits to be told to the agent
 	WakeAgent        func(q db.Q, agent string) (bool, string, error)                               // wakes the agent: whether it started, and what was said
 	QueuedOrIdle     func(q db.Q, agent, why string, expected *db.AgentState) (string, error)       // sets the agent queued or idle if the wake is unchanged
@@ -123,16 +124,33 @@ func (r *Reconciler) logf(format string, a ...any) { r.Log(fmt.Sprintf(format, a
 func (r *Reconciler) ExpireHandoffs() ([]string, error) {
 	var actions []string
 	now := r.now()
-	rows, err := db.InFlightHandoffs(r.Q)
+	rows, err := sessionstate.Ends(r.Q)
 	if err != nil {
 		return nil, err
 	}
 	for _, h := range rows {
-		if !h.Deadline.Valid || h.Deadline.Int64 == 0 || h.Deadline.Int64 >= now {
+		if h.Deadline == 0 || h.Deadline >= now {
 			continue
 		}
+		if h.Step == "ending" {
+			if r.Ports.ResumeHandoff != nil {
+				if err := r.Ports.ResumeHandoff(r.Q, h); err != nil {
+					return actions, err
+				}
+			}
+			continue
+		}
+		release := func() {}
+		if r.Ports.TakeTerminal != nil {
+			var mine bool
+			release, mine = r.Ports.TakeTerminal(h.Agent)
+			if !mine {
+				continue
+			}
+		}
 		why := fmt.Sprintf("handoff timed out at step '%s'", h.Step)
-		outcome, tries, err := sessionstate.ExpireHandoff(r.Q, h, now+states.DegradedRetryS, HandoffStall)
+		outcome, tries, err := sessionstate.ExpireHandoffEnd(r.Q, h, now, now+states.DegradedRetryS, HandoffStall)
+		release()
 		if err != nil {
 			return actions, err
 		}
@@ -185,7 +203,7 @@ func (r *Reconciler) Reconcile() ([]string, error) {
 		return actions, err
 	}
 	// Finish the handoffs still in flight from the step they reached: a log line claiming a resume is not a resume.
-	rows, err := db.InFlightHandoffs(r.Q)
+	rows, err := sessionstate.Ends(r.Q)
 	if err != nil {
 		return actions, err
 	}

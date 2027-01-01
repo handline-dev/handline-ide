@@ -10,7 +10,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
@@ -137,7 +136,7 @@ func (e *Env) fresh(seat string) error {
 	if err := e.followAgent(seat); err != nil {
 		return err
 	}
-	if err := os.Remove(paths.HandoffNoteFile(e.Home, seat)); err != nil && !os.IsNotExist(err) {
+	if err := paths.RemoveHandoffNotes(e.Home, seat); err != nil {
 		return err
 	}
 	return nil

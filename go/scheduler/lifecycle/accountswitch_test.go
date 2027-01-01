@@ -78,8 +78,7 @@ var putOff = []struct {
 	{"mid-turn", func(g *termMoveRig) { g.run.status = "busy" }},
 	{"note hold", func(g *termMoveRig) { g.v.E.NoteHold = func(db.Q, string, string, int64) bool { return true } }},
 	{"too soon after the last", func(g *termMoveRig) {
-		db.StartHandoff(g.m.Q, "h0", "a", "s", "usage", 0)
-		db.AdvanceHandoff(g.m.Q, "h0", "released", "done", "")
+		check(db.FinishedHandoff(g.m.Q, "h0", "a", "s", "usage", 0, "done", ""))
 	}},
 }
 
@@ -151,8 +150,9 @@ func TestAnEarlyMovePutOffShowsTheMoveToTheAccountPicked(t *testing.T) {
 func TestOnlyAWallShowsSavingWhenItFiresTooSoon(t *testing.T) {
 	g := newTermMoveRig(t)
 	seen := watchSwitch(g)
-	db.StartHandoff(g.m.Q, "h0", "a", "s", "usage", 0)
-	db.AdvanceHandoff(g.m.Q, "h0", "released", "done", "")
+	if err := db.FinishedHandoff(g.m.Q, "h0", "a", "s", "usage", 0, "done", ""); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: states.EarlyUsageTrigger, Reason: "early"}, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -201,8 +201,10 @@ func TestWithNoMoveAWallWaitsAndAnythingElseEndsTheSwitch(t *testing.T) {
 
 func TestAResumedHandoffAtAWallWaitsToo(t *testing.T) {
 	g := newTermMoveRig(t)
-	db.StartHandoff(g.m.Q, "h1", "a", "s", "usage", 0)
-	h, _ := db.InFlightFor(g.m.Q, "a")
+	if err := sessiontest.Handoff(g.m.Q, "h1", "a", "s", "usage", 0); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := sessionstate.CurrentEnd(g.m.Q, "a")
 	if err := g.v.ResumeHandoff(*h); err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +304,7 @@ func TestTheLoopStopsAtAStall(t *testing.T) {
 	if row := g.row(t); row.State != states.Stalled {
 		t.Fatalf("the stall was parked over: %+v", row)
 	}
-	if h, _ := db.InFlightFor(g.m.Q, "a"); h != nil {
+	if h, _ := sessionstate.CurrentEnd(g.m.Q, "a"); h != nil {
 		t.Fatalf("the handoff was left in flight: %+v", h)
 	}
 }

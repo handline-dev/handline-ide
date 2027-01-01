@@ -42,8 +42,10 @@ type Env struct {
 	Note NoteEnv
 	// ContextUsed is the context a transcript holds, ok false when it cannot be read; nil reads nothing, so no cold wake is known to start fresh.
 	ContextUsed func(transcriptPath string) (used int64, ok bool)
-	// Fetch brings the agent's files here from the runner its session is on, before its note is read; nil when every session runs here.
-	Fetch func(agent string) error
+	// ReadNote reads one ask's note from its runner without writing the local copy; nil when every session runs here.
+	ReadNote func(agent string, ask int64) ([]byte, error)
+	// Flush brings recent memory from the runner after the record is committed.
+	Flush func(agent string) error
 }
 
 func (e *Env) now() time.Time {
@@ -320,8 +322,8 @@ func NoteOf(record string) string {
 
 // noteLines is the agent's note under its heading: the one it wrote for this close, else (none, or "nothing") the last one it wrote,
 // carried under a heading that says when it was written and how many sessions began since.
-func (e *Env) noteLines(agent string) ([]string, error) {
-	body, err := e.NoteText(agent)
+func (e *Env) noteLines(agent string, ask int64) ([]string, error) {
+	body, err := e.noteTextAt(agent, ask)
 	if err != nil {
 		return nil, err
 	}
@@ -354,6 +356,21 @@ type part struct {
 // Capture is the record, and what could not be read for it (empty when it is whole). closedSession is the id of a session that has
 // already ended: its transcript is then looked up by id instead of read from the live snapshot.
 func (e *Env) Capture(agent, closedSession string) (string, []string, error) {
+	text, missing, _, err := e.CaptureForEnd(agent, closedSession)
+	return text, missing, err
+}
+
+// CaptureForEnd also returns the ask under which the note was read, so a later ask is not cleared by the commit.
+func (e *Env) CaptureForEnd(agent, closedSession string) (string, []string, int64, error) {
+	ask, _, _, _, err := e.asked(agent)
+	if err != nil {
+		return "", nil, 0, err
+	}
+	text, missing, err := e.capture(agent, closedSession, ask)
+	return text, missing, ask, err
+}
+
+func (e *Env) capture(agent, closedSession string, ask int64) (string, []string, error) {
 	row, err := db.GetAgentState(e.DB, agent)
 	if err != nil {
 		return "", nil, err
@@ -396,7 +413,7 @@ func (e *Env) Capture(agent, closedSession string) (string, []string, error) {
 			lines = append(lines, fmt.Sprintf("(could not read %s)", part.gap))
 		}
 	}
-	note, err := e.noteLines(agent)
+	note, err := e.noteLines(agent, ask)
 	if err != nil {
 		return "", nil, err
 	}
@@ -405,26 +422,27 @@ func (e *Env) Capture(agent, closedSession string) (string, []string, error) {
 
 // Record captures the record and keeps it for the agent's next start. It returns what was missing.
 func (e *Env) Record(agent, closedSession string) ([]string, error) {
-	text, missing, err := e.Capture(agent, closedSession)
+	text, missing, ask, err := e.CaptureForEnd(agent, closedSession)
 	if err != nil {
 		return nil, err
 	}
-	if err := db.SetHandoff(e.DB, agent, text); err != nil {
+	if err := e.keepRecord(agent, text, ask); err != nil {
 		return nil, err
+	}
+	if e.Flush != nil {
+		if err := e.Flush(agent); err != nil {
+			e.log("  %s: recent memory was not brought from its runner: %v", agent, err)
+		}
 	}
 	if err := e.Archive(agent, text); err != nil {
-		return nil, err
+		e.log("  %s: handoff archive could not be written: %v", agent, err)
 	}
-	return missing, e.ClearNote(agent) // it is in the record now
+	return missing, nil
 }
 
-// Archive keeps text, the record the agent's note went into, in the agent's archive; with no note, or one that says nothing, there is
-// nothing to keep.
+// Archive keeps a record that contains the agent's own note. A carried note is not archived again.
 func (e *Env) Archive(agent, text string) error {
-	note, err := e.NoteText(agent)
-	if err != nil {
-		return err
-	}
+	note := NoteOf(text)
 	if note == "" || saysNothing(note) {
 		return nil
 	}

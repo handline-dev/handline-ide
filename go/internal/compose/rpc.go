@@ -264,7 +264,7 @@ func (c controls) Wake(call sessionrpc.Call, agent string) (bool, string, error)
 }
 
 func (c controls) Close(call sessionrpc.Call, agent string, fresh bool) (bool, string, error) {
-	st, o := c.status(agent), lifecycle.CloseOpts{Force: call.Person, Person: call.Person}
+	st, o := c.status(agent), lifecycle.CloseOpts{Force: call.Person, Person: call.Person, By: call.By}
 	if fresh {
 		return c.lc.Manager.CloseFresh(agent, st, o)
 	}

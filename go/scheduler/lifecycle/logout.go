@@ -58,13 +58,21 @@ func (m *Manager) EndForLogout(agent string) (ok bool, said string, err error) {
 	if m.stillEnding(agent) {
 		return false, StillEndingWhy, nil
 	}
+	end, why := m.prepareLogoutEnd(agent)
+	if why != "" {
+		return false, why, nil
+	}
 	handle := must(db.Terminal(m.Q, agent))
 	_, status := m.termSession(agent)
-	if row.Closed() && handle == "" && status == "" { // closed, with no start under way
+	if row.Closed() && handle == "" && status == "" && end == nil { // closed, with no start under way
 		return true, "", nil
 	}
 	st := m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent))
-	m.recordUnlessKept(agent, st.SessionID, "ended for a logout with no handoff")
+	if end == nil {
+		m.recordUnlessKept(agent, st.SessionID, "ended for a logout with no handoff")
+	} else if !(&Mover{M: m}).endStillCurrent(*end) {
+		return false, "the session end changed: try again", nil
+	}
 	switch {
 	case handle == "":
 		m.recordClosed(agent, st.SessionID, st)
@@ -82,13 +90,42 @@ func (m *Manager) EndForLogout(agent string) (ok bool, said string, err error) {
 			return false, fmt.Sprintf("a second session of it (pid %d) runs outside its terminal; end it by hand", pid), nil
 		}
 	}
-	if h := must(db.InFlightFor(m.Q, agent)); h != nil { // the session that was writing it is gone
-		check(db.AdvanceHandoff(m.Q, h.ID, "released", "degraded", "its account was logged out"))
-	}
-	if row.State == states.Handoff {
+	if end != nil {
+		finished, err := sessionstate.FinishHandoffEnd(m.Q, *end, sessionstate.HandoffFinish{ForceDegraded: true, History: "its account was logged out", Work: func(q db.Q) error {
+			return sessionstate.HandoffEnded(q, agent, "its account was logged out")
+		}})
+		check(err)
+		if !finished {
+			return false, "the session end changed: try again", nil
+		}
+	} else if row.State == states.Handoff {
 		check(sessionstate.HandoffEnded(m.Q, agent, "its account was logged out"))
 	}
 	return true, "", nil
+}
+
+func (m *Manager) prepareLogoutEnd(agent string) (*sessionstate.End, string) {
+	end := must(sessionstate.CurrentEnd(m.Q, agent))
+	if end == nil {
+		return nil, ""
+	}
+	end = must(sessionstate.ClaimEnd(m.Q, *end))
+	if end == nil {
+		return nil, "the session end changed: try again"
+	}
+	if end.Step == "saving_note" {
+		end, _ = m.captureHandoffEnd(*end)
+		if end == nil {
+			return nil, "the session end changed: try again"
+		}
+	}
+	if end.Step == "ending" {
+		if !(&Mover{M: m}).endStillCurrent(*end) {
+			return nil, "the session end changed: try again"
+		}
+		(&Mover{M: m}).archiveEnd(agent)
+	}
+	return end, ""
 }
 
 // TakeForLogout takes agent's terminal for a logout to end its session under, waiting out a start or a close under way for as long as

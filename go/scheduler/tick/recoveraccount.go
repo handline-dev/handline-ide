@@ -22,7 +22,7 @@ func (t *Tick) recoverAccount(a *agentTurn) {
 	}
 	q, agent := t.Q, a.agent
 	row := must(db.GetAgentState(q, agent)) // settling the terminal may have closed it
-	if row == nil || row.State != states.Stalled || row.StopKind != a.row.StopKind || must(db.InFlightFor(q, agent)) != nil {
+	if row == nil || row.State != states.Stalled || row.StopKind != a.row.StopKind || must(db.HasSessionEnd(q, agent)) {
 		return
 	}
 	var exclude, code string

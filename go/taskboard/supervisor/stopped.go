@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/hold"
 )
@@ -20,7 +21,7 @@ func (e *Env) StoppedOnTask(q db.Q, agent string, now int64) (stopped *StoppedTa
 	if row == nil || row.State == states.Stalled || row.State == states.Parked || row.State == states.Handoff || row.StopNeeded() || e.Waits.AtLimit(q, agent) || e.liveHold(agent).Kind == hold.DeviceOffline {
 		return nil, nil
 	}
-	if must(db.InFlightFor(q, agent)) != nil {
+	if must(sessionstate.CurrentEnd(q, agent)) != nil {
 		return nil, nil
 	}
 	if why, _ := e.Stuck.DeliveryBlock(q, agent); why != "" || e.Waits.WaitingOnPrompt(q, row) {

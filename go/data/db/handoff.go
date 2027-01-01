@@ -41,51 +41,57 @@ type HandoffRow struct {
 	Updated                int64
 }
 
-// InFlightHandoffs is the handoffs not yet finished, oldest update first.
-func InFlightHandoffs(q Q) ([]HandoffRow, error) {
-	rows, err := q.Query("SELECT id, agent, session_id, trigger_kind, step, deadline, state, detail, updated FROM handoff WHERE state = 'in_flight' ORDER BY updated")
+type OpenHandoffAsk struct {
+	Agent string
+	ID    int64
+}
+
+// OpenHandoffAsks is the set of notes that were open at startup.
+func OpenHandoffAsks(q Q) ([]OpenHandoffAsk, error) {
+	rows, err := q.Query("SELECT name, row_id FROM cursors WHERE name GLOB 'handoff_ask:*' AND row_id > 0")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []HandoffRow
+	var asks []OpenHandoffAsk
 	for rows.Next() {
-		var h HandoffRow
-		if err := rows.Scan(&h.ID, &h.Agent, &h.SessionID, &h.TriggerKind, &h.Step, &h.Deadline, &h.State, &h.Detail, &h.Updated); err != nil {
+		var name string
+		var ask OpenHandoffAsk
+		if err := rows.Scan(&name, &ask.ID); err != nil {
 			return nil, err
 		}
-		out = append(out, h)
+		ask.Agent = strings.TrimPrefix(name, "handoff_ask:")
+		asks = append(asks, ask)
 	}
-	return out, rows.Err()
+	return asks, rows.Err()
 }
 
-// AdvanceHandoff commits one step of a handoff; an empty state or detail keeps the one there.
-func AdvanceHandoff(q Q, id, step, state, detail string) error {
-	_, err := q.Exec("UPDATE handoff SET step = ?, state = COALESCE(?, state), detail = COALESCE(?, detail), updated = ? WHERE id = ?",
-		step, NullStr(state), NullStr(detail), Now(), id)
+// CursorWithTime reads an ask's identity and its time in one observation.
+func CursorWithTime(q Q, name string) (id, updated int64, err error) {
+	err = q.QueryRow("SELECT COALESCE((SELECT row_id FROM cursors WHERE name = ?), 0), COALESCE((SELECT updated FROM cursors WHERE name = ?), 0)", name, name).Scan(&id, &updated)
+	return id, updated, err
+}
+
+// FinishedHandoff records a completed handoff that did not need a session-end row.
+func FinishedHandoff(q Q, id, agent, sessionID, kind string, deadline int64, state, detail string) error {
+	_, err := q.Exec("INSERT INTO handoff(id, agent, session_id, trigger_kind, step, deadline, state, detail, updated) VALUES(?, ?, ?, ?, 'released', ?, ?, ?, ?)",
+		id, agent, NullStr(sessionID), kind, deadline, state, NullStr(detail), Now())
 	return err
 }
 
-// ExpireHandoff closes only the in-flight step and deadline the caller observed.
-func ExpireHandoff(q Q, handoff HandoffRow) (bool, error) {
-	result, err := q.Exec("UPDATE handoff SET state='degraded', detail=?, updated=? WHERE id=? AND state='in_flight' AND step=? AND deadline=?", fmt.Sprintf("deadline passed at %d", handoff.Deadline.Int64), Now(), handoff.ID, handoff.Step, handoff.Deadline.Int64)
-	if err != nil {
-		return false, err
-	}
-	count, err := result.RowsAffected()
-	return count != 0, err
-}
-
-// StartHandoff writes an in-flight handoff at its first step.
-func StartHandoff(q Q, id, agent, sessionID, triggerKind string, deadline int64) error {
-	_, err := q.Exec("INSERT OR REPLACE INTO handoff(id, agent, session_id, trigger_kind, step, deadline, state, detail, updated) VALUES(?,?,?,?,'requested',?,'in_flight',NULL,?)",
-		id, agent, NullStr(sessionID), triggerKind, deadline, Now())
+// FinishHandoff records a released handoff, including a migrated history row with the same identity.
+func FinishHandoff(q Q, id, agent, sessionID, kind string, deadline int64, state, detail string) error {
+	_, err := q.Exec(`INSERT INTO handoff(id, agent, session_id, trigger_kind, step, deadline, state, detail, updated)
+		VALUES(?, ?, ?, ?, 'released', ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET step = 'released', state = excluded.state, detail = excluded.detail, updated = excluded.updated`,
+		id, agent, NullStr(sessionID), kind, nullDeadline(deadline), state, NullStr(detail), Now())
 	return err
 }
 
-// InFlightFor is the agent's oldest handoff still in flight, nil when none.
-func InFlightFor(q Q, agent string) (*HandoffRow, error) {
-	return handoffRow(q, "agent = ? AND state = 'in_flight' ORDER BY updated", agent)
+func nullDeadline(value int64) any {
+	if value == 0 {
+		return nil
+	}
+	return value
 }
 
 // handoffRow is the first handoff row matching the clause after WHERE, nil when none does.
@@ -211,8 +217,14 @@ func RestartHeld(q Q, agent string, now int64) (bool, error) {
 			return started < at, err
 		}
 	}
-	h, err := InFlightFor(q, agent)
-	return h != nil && now-h.Updated <= NoteWaitStaleS, err
+	return HasSessionEnd(q, agent)
+}
+
+// HasSessionEnd reports whether the agent has an end under way.
+func HasSessionEnd(q Q, agent string) (bool, error) {
+	var found bool
+	err := q.QueryRow("SELECT EXISTS(SELECT 1 FROM session_ends WHERE agent = ?)", agent).Scan(&found)
+	return found, err
 }
 
 func deferredKey(agent string) string { return "handoff_deferred:" + agent }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -29,10 +30,18 @@ func TestAnAskedNoteIsArchivedByItsTimeAndSurvivesTheNextAsk(t *testing.T) {
 		t.Fatal(err)
 	}
 	stamp := time.Unix(w.now, 0).Format(ArchiveLayout)
-	first := filepath.Join(paths.HandoffArchiveDir(w.Home, "a"), stamp+".md")
+	files := w.archiveFiles("a")
+	if len(files) != 1 || !strings.HasPrefix(filepath.Base(files[0]), stamp+"-") {
+		t.Fatalf("archive name: %q", files)
+	}
+	first := files[0]
 	body, err := os.ReadFile(first)
 	if err != nil || !strings.Contains(string(body), "  Slowed: hl task done refused twice (T1)") || !strings.Contains(string(body), "# handoff · a") {
 		t.Fatalf("the record is archived as handed, by its time: %v\n%s", err, body)
+	}
+	record, _ := db.GetHandoff(w.DB, "a")
+	if err := w.Archive("a", record); err != nil || len(w.archiveFiles("a")) != 1 {
+		t.Fatalf("archive retry: %v", err)
 	}
 
 	w.now += 3600
@@ -52,6 +61,28 @@ func TestAnAskedNoteIsArchivedByItsTimeAndSurvivesTheNextAsk(t *testing.T) {
 	}
 	if got := w.archiveFiles("a"); len(got) != 2 {
 		t.Fatalf("one file per record with a note: %q", got)
+	}
+}
+
+func TestArchiveFailureDoesNotLoseTheHandoff(t *testing.T) {
+	w := newWorld(t)
+	w.agent("a", "IDLE", "alpha", "")
+	w.telling.accept = true
+	w.event("a", "Stop", "")
+	if asked, err := w.Ask("a", "close"); err != nil || !asked {
+		t.Fatalf("ask: %v %v", asked, err)
+	}
+	w.writeNote("a", "keep this note")
+	dir := paths.HandoffArchiveDir(w.Home, "a")
+	if err := os.WriteFile(dir, []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Record("a", ""); err != nil {
+		t.Fatal(err)
+	}
+	record, err := db.GetHandoff(w.DB, "a")
+	if err != nil || NoteOf(record) != "keep this note" {
+		t.Fatalf("record %q: %v", record, err)
 	}
 }
 
