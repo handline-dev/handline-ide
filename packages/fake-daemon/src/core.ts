@@ -24,7 +24,7 @@ import { endDeviceConnections, revokeDevice } from '#src/devicecalls.ts';
 import { loadOf, newestOf } from '#src/deviceload.ts';
 import { OWNER } from '#src/names.ts';
 import { subscribeTopics } from '#src/resume.ts';
-import { detail, loadReply, newSession, promptsOf, statusReply, upOf, view, type Session, type TaskCounter } from '#src/session.ts';
+import { detail, loadReply, newSession, promptsOf, statusReply, view, type Session, type TaskCounter } from '#src/session.ts';
 
 /** What these methods need of the daemon that hosts them. */
 export interface CoreHost {
@@ -105,7 +105,22 @@ export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown
 
 function nodeStatus(d: CoreHost) {
   const at = d.iso();
-  const up = upOf(d.sessions);
+  const up = [...d.sessions].filter(([, session]) => session.open && (session.state === 'running' || session.state === 'idle'));
+  const agentsOn = (node: string) => {
+    const here = up.filter(([, session]) => agentNode(session, d) === node);
+    return {
+      working: here.filter(([, session]) => session.state === 'running').length,
+      total: here.length,
+      keys: here.map(([key]) => key),
+    };
+  };
+  const lentAgents = (node: Record<string, unknown>) => {
+    const actual = agentsOn(String(node.id));
+    const seeded = node.agents as { working: number; total: number; keys: string[] } | undefined;
+    if (!node.online) return null;
+    if (!seeded || seeded.keys.length) return actual;
+    return { ...actual, working: actual.working + seeded.working, total: actual.total + seeded.total };
+  };
   const own = { id: MASTER_NODE, person: OWNER, name: 'mac', joined_at: at, last_seen: at, master_number: 1 };
   const mine = {
     ...own,
@@ -123,7 +138,7 @@ function nodeStatus(d: CoreHost) {
     metered: null,
     cpu_hour_pct: 34,
     ...loadOf(0, { online: true }),
-    agents: { working: up.filter(([, s]) => s.state === 'running').length, total: up.length, keys: up.map(([k]) => k) },
+    agents: agentsOn(MASTER_NODE),
     battery: null,
     unshared_sessions: [],
     shared: d.admin.shares.mode(MASTER_NODE) !== 'off',
@@ -134,7 +149,12 @@ function nodeStatus(d: CoreHost) {
   const last = d.admin.nodeUpdate.actions.last(MASTER_NODE, 'update', 'make_main');
   const nodes = [
     { ...mine, update_to: newest || null, updating: d.admin.nodeUpdate.masterUpdating(), ...(last ? { last_action: last } : {}) },
-    ...lent.map((n) => ({ ...n, shared: d.admin.shares.mode(String(n.id)) !== 'off', unshared_sessions: unsharedOf(d).on(String(n.id)) })),
+    ...lent.map((n) => ({
+      ...n,
+      agents: lentAgents(n),
+      shared: d.admin.shares.mode(String(n.id)) !== 'off',
+      unshared_sessions: unsharedOf(d).on(String(n.id)),
+    })),
   ];
   return {
     master: { id: own.id, number: 1 },

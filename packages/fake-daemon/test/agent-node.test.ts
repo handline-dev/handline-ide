@@ -40,3 +40,21 @@ test('a seeded open session stays where it was first seen', async () => {
   assert.equal(await node(), 'm-fake');
   client.close();
 });
+
+test('node status counts sessions on their actual device after a move', async () => {
+  const { daemon, client } = setup();
+  daemon.admin.lend({ id: 'd-test', name: 'Test', kind: 'mac' });
+  const session = newSession({ ...AGENTS[0], name: AGENT, session: null, task: null }, daemon.iso());
+  daemon.sessions.set(AGENT, session);
+  await client.start();
+  daemon.script.startSession(session, { kind: 'daemon', name: 'daemon' }, { wake: false });
+  const nodes = async () => (await client.call('node.status', {})).nodes;
+  assert.ok((await nodes()).find((node) => node.id === 'm-fake')!.agents?.keys?.includes(AGENT));
+  daemon.script.stopSession(session, 'close', { kind: 'daemon', name: 'daemon' });
+  daemon.spaces.putOn('node', 'n-d-test');
+  daemon.script.startSession(session, { kind: 'daemon', name: 'daemon' }, { wake: false });
+  const moved = await nodes();
+  assert.ok(!moved.find((node) => node.id === 'm-fake')!.agents?.keys?.includes(AGENT));
+  assert.ok(moved.find((node) => node.id === 'n-d-test')!.agents?.keys?.includes(AGENT));
+  client.close();
+});
