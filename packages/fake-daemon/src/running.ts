@@ -49,7 +49,7 @@ export function runningList(owner: object, agent: string | null, at: Timestamp) 
 }
 
 export function runningStop(owner: object, at: Timestamp, ids: unknown) {
-  if (!Array.isArray(ids) || !ids.length || ids.some((id) => typeof id !== 'string')) {
+  if (!Array.isArray(ids) || !ids.length || ids.some((id) => typeof id !== 'string' || !id.includes('/'))) {
     throw invalidParams('ids is the ids of running.list to stop', 'ids');
   }
   const running = new Set(runningList(owner, null, at).things.map((t) => t.id));
