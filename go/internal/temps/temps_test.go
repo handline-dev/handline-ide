@@ -59,6 +59,7 @@ func newRig(t *testing.T) *rig {
 			r.present[a] = false
 			return true, ""
 		}}
+	r.env.HireHandOff = r.env.HandOff
 	return r
 }
 
@@ -197,6 +198,26 @@ func TestNoRoomOrAFailedHandoffPutsNoSeatToWork(t *testing.T) {
 	}
 	if len(r.events(ui, HiredEvent)) != 0 || mustOwner(t, r.db, tid) != ui {
 		t.Fatalf("a failed hire left a line or moved T%d", tid)
+	}
+}
+
+func TestFailedHireDoesNotClearAReplacementHire(t *testing.T) {
+	r := newRig(t)
+	ui := r.key("team/ui")
+	first := r.task(ui)
+	second := r.task(ui)
+	var seat string
+	r.env.HireHandOff = func(_ int64, target, _ string) error {
+		seat = target
+		r.must(team.SetHiredFor(r.db, seat, 0))
+		r.must(team.SetHiredFor(r.db, seat, second))
+		return errors.New("hire was replaced")
+	}
+	if got := r.env.Hire(ui, first, "note"); got != "" {
+		t.Fatalf("failed hire returned %s", got)
+	}
+	if at, err := team.HiredFor(r.db, seat); err != nil || at != second {
+		t.Fatalf("replacement hire = %d, %v", at, err)
 	}
 }
 

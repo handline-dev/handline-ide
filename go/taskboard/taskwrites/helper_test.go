@@ -74,6 +74,52 @@ func TestHelperHandbackWithOwnBranchCommitPasses(t *testing.T) {
 	}
 }
 
+func TestHireChecksForDeliveryInItsTransaction(t *testing.T) {
+	home := t.TempDir()
+	database := teamtest.Seed(t, home, "crew", "crew/worker", "crew/helper")
+	worker := teamtest.Key(t, home, "crew/worker")
+	helper := teamtest.Key(t, home, "crew/helper")
+	execArgs(t, database, "UPDATE agents SET hired_from = ?, hired_for = 1 WHERE 'a' || id = ?", worker, helper)
+	execArgs(t, database, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'work', ?, ?, 1)", worker, worker)
+	execArgs(t, database, "INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts, delivered_at) VALUES(10, ?, ?, 'work', 'queued', 'task', 10, 1, 1)", worker, worker)
+	exec(t, database, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)")
+	tx, err := database.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := checkHelperHire(tx, 1, helper); err == nil {
+		t.Fatal("hire accepted after delivery")
+	}
+	if _, err := tx.Exec("UPDATE board_requests SET state = 'done' WHERE id = 10"); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkHelperHire(tx, 1, helper); err == nil {
+		t.Fatal("hire accepted after a delivered request settled")
+	}
+	if _, err := tx.Exec("UPDATE tasks SET owner = ? WHERE id = 1", helper); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkHelperHire(tx, 1, helper); err == nil {
+		t.Fatal("hire accepted after the holder changed")
+	}
+	if _, err := tx.Exec("UPDATE tasks SET owner = ? WHERE id = 1", worker); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec("UPDATE board_requests SET requester = ?, state = 'queued', delivered_at = NULL WHERE id = 10", helper); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkHelperHire(tx, 1, helper); err == nil {
+		t.Fatal("hire accepted after a helper handed the task back")
+	}
+	if _, err := tx.Exec("UPDATE agents SET hired_for = NULL WHERE 'a' || id = ?", helper); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkHelperHire(tx, 1, helper); err == nil {
+		t.Fatal("hire accepted after the helper was released")
+	}
+}
+
 func (teller *selfHandoffTeller) TaskAsk(tx *sql.Tx, in AskReq) (*Asked, error) {
 	if in.From == in.To && !in.System {
 		return &Asked{Msg: "an agent cannot ask itself"}, nil

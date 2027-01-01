@@ -269,7 +269,7 @@ func (e *Env) HandedOver(h taskwrites.Handover) (out string) {
 			e.Push(e.DB, agent, 0)
 		}
 	}
-	if !actor.IsPerson(h.To) { // the founder holds no current task and is not typed at
+	if !actor.IsPerson(h.To) && !h.Deferred { // the founder holds no current task and is not typed at
 		add(e.Push(e.DB, h.To, h.RID))
 	}
 	return strings.Join(lines, "\n")

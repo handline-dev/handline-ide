@@ -8,6 +8,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -180,12 +181,15 @@ func landsFor(q db.Q, agent string) bool {
 // ownTask is whether task t, waiting for agent, stays agent's even while a seat of it works: one it queued for itself, was already sent, or
 // has a turn on (it acts on it but does not own it).
 func ownTask(q db.Q, t *db.Task, agent string) bool {
-	if t.Owner != agent || t.QueuedBy.String == agent || must(db.Begun(q, t.ID)) {
+	if t.Owner != agent || t.QueuedBy.String == agent || must(db.BegunBy(q, t.ID, agent)) || must(db.DeliveredTo(q, t.ID, agent)) {
 		return true
 	}
 	for _, request := range must(db.TaskRequests(q, t.ID)) {
-		if request.Kind.String != "say" && db.Asks(request) {
-			return true
+		if request.Target == agent && request.Kind.String == "task" && db.Asks(request) {
+			origin := must(paths.HiredFrom(q, request.Requester))
+			if origin == agent {
+				return true
+			}
 		}
 	}
 	return false

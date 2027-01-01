@@ -41,7 +41,7 @@ func (f *fakeTemps) Hire(agent string, tid int64, note string) string {
 	f.r.agentUp(seat)
 	_, err := db.AddEvent(f.r.DB, agent, db.HiredEventKind, db.KV{K: "seat", V: seat}, db.KV{K: "task_id", V: tid})
 	f.r.must(err)
-	f.r.must(taskwrites.HandOffAsDaemon(f.r.DB, f.r.home, f.r.Env, tid, seat, note))
+	f.r.must(taskwrites.HandOffToHelper(f.r.DB, f.r.home, f.r.Env, tid, seat, note))
 	f.hired = append(f.hired, seat)
 	return seat
 }
@@ -121,6 +121,67 @@ func tempRig(t *testing.T, noRoom bool) (r *rig, temps *fakeTemps, first, second
 	r.must(sessiontest.Set(r.DB, r.k("alice"), states.Running, 0, ""))
 	second = r.newTask("alice", "carol", "a typo on the settings page")
 	return r, temps, first, second
+}
+
+func TestUndeliveredQueuedTaskCanGoToHelper(t *testing.T) {
+	const noRoom = false
+	for _, delivered := range []bool{false, true} {
+		t.Run(fmt.Sprintf("delivered=%v", delivered), func(t *testing.T) {
+			r, temps, _, waiting := tempRig(t, noRoom)
+			rid, err := db.AddRequest(r.DB, db.NewRequest{Requester: r.k("carol"), Target: r.k("alice"), Body: "waiting", Kind: "task"})
+			r.must(err)
+			r.must(db.LinkRequest(r.DB, waiting, rid))
+			if delivered {
+				_, err = r.DB.Exec("UPDATE board_requests SET delivered_at = 1 WHERE id = ?", rid)
+				r.must(err)
+			}
+			r.must(r.SweepTaskQueue(r.clock))
+			request, err := db.GetRequest(r.DB, rid)
+			r.must(err)
+			if delivered && (len(temps.hired) != 0 || request.State != "queued") {
+				t.Fatalf("delivered work moved: helpers %v, state %s", temps.hired, request.State)
+			}
+			if !delivered && (len(temps.hired) != 1 || request.State == "queued" || r.acting(waiting) != temps.hired[0]) {
+				t.Fatalf("undelivered work did not move: helpers %v, state %s", temps.hired, request.State)
+			}
+		})
+	}
+}
+
+func TestHandoffToBusyAgentGoesToHelper(t *testing.T) {
+	r := newRig(t)
+	r.bigTeam()
+	r.agentUp(r.k("alice"))
+	temps := &fakeTemps{r: r}
+	r.Temps = temps
+	current := r.newTask("alice", "carol", "current")
+	r.beginOnTop(current)
+	r.must(sessiontest.Set(r.DB, r.k("alice"), states.Running, 0, ""))
+	waiting := r.newTask("carol", "carol", "handed work")
+	r.beginOnTop(waiting)
+	r.turnCall("carol", "task.handoff", fmt.Sprintf(`{"task":%d,"to":%q,"note":"please take it","request_id":"hand"}`, waiting, r.k("alice")))
+	r.must(r.SweepTaskQueue(r.clock))
+	if len(temps.hired) != 1 || r.acting(waiting) != temps.hired[0] {
+		t.Fatalf("handed work stayed at %s; helpers %v", r.acting(waiting), temps.hired)
+	}
+}
+
+func TestHelperHandbackStaysWithItsAgent(t *testing.T) {
+	const noRoom = false
+	r, temps, _, waiting := tempRig(t, noRoom)
+	r.must(r.SweepTaskQueue(r.clock))
+	if len(temps.hired) != 1 {
+		t.Fatalf("no helper: %v", temps.hired)
+	}
+	helper := temps.hired[0]
+	r.refusedCall(helper, "task.handoff", fmt.Sprintf(`{"task":%d,"to":%q,"note":"cannot continue","request_id":"first"}`, waiting, r.k("alice")), "agent is busy")
+	r.turnCall(helper, "task.handoff", fmt.Sprintf(`{"task":%d,"to":%q,"note":"cannot continue","request_id":"second"}`, waiting, r.k("alice")))
+	r.must(team.SetHiredFor(r.DB, helper, 0))
+	temps.hired = nil
+	r.must(r.SweepTaskQueue(r.clock))
+	if len(temps.hired) != 0 || r.acting(waiting) != r.k("alice") {
+		t.Fatalf("handback was hired again: %v", temps.hired)
+	}
 }
 
 func TestBlockedNewWorkIsPlacedWhenFreed(t *testing.T) {

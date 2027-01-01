@@ -124,6 +124,13 @@ func SetHiredFor(q db.Q, seat string, tid int64) error {
 	return nil
 }
 
+// ClearHire clears only the hire for tid, leaving a later hire untouched.
+func ClearHire(q db.Q, seat string, tid int64) error {
+	_, id, _ := actor.Parse(seat)
+	_, err := q.Exec("UPDATE agents SET hired_for = NULL WHERE id = ? AND hired_from IS NOT NULL AND hired_for = ?", id, tid)
+	return err
+}
+
 // HiredFor is the task seat is at work on, 0 while it is idle.
 func HiredFor(q db.Q, seat string) (int64, error) {
 	_, id, _ := actor.Parse(seat)

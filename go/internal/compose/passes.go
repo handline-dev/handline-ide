@@ -77,6 +77,9 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	hired.HandOff = func(tid int64, agent, note string) error {
 		return taskwrites.HandOffAsDaemon(lc.Env.DB, cfg.Home, lc.Env, tid, agent, note)
 	}
+	hired.HireHandOff = func(tid int64, agent, note string) error {
+		return taskwrites.HandOffToHelper(lc.Env.DB, cfg.Home, lc.Env, tid, agent, note)
+	}
 	lc.Env.Temps = hired
 	desks := &deskSweep{lc: lc, home: cfg.Home, log: cfg.Log}
 	return []tick.NamedSweep{

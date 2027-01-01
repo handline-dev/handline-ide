@@ -29,6 +29,7 @@ type Handover struct {
 	RID          int64
 	WasCurrent   bool // the old owner held it as its current task
 	StopHelper   bool // the helper's agent took its task back
+	Deferred     bool // the recipient is busy and a helper can take this work
 	Freed        []string
 	Retired      []func()
 	After        func() string

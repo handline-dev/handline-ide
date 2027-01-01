@@ -24,6 +24,9 @@ func TestASeatThatTookItsTaskAndEndedHoldsNoHireBack(t *testing.T) {
 	r.env.HandOff = func(tid int64, agent, note string) error {
 		return taskwrites.HandOffAsDaemon(r.db, r.home, tell, tid, agent, note)
 	}
+	r.env.HireHandOff = func(tid int64, agent, note string) error {
+		return taskwrites.HandOffToHelper(r.db, r.home, tell, tid, agent, note)
+	}
 	ui := r.key("team/ui")
 	seat, tid := r.hire(ui)
 	if !r.env.Waiting(ui) {

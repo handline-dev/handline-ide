@@ -307,10 +307,19 @@ func handOn(tx *sql.Tx, tell Teller, t *task, by, to, note, told string, agents 
 		return Handover{}, nil, fmt.Errorf("task.handoff needs the supervisor to route its ask")
 	}
 	h := Handover{Task: tid, By: by, From: t.Acting, To: to, Title: t.Title, StopHelper: reclaim}
+	if !system && !actor.IsPerson(to) {
+		origin, err := paths.StandsInFor(tx, by)
+		if err != nil {
+			return Handover{}, nil, err
+		}
+		if origin != to {
+			h.Deferred, _ = tell.ForTemps(tx, by, to, "")
+		}
+	}
 	asked, err := tell.TaskAsk(tx, AskReq{From: by, To: to, Kind: "task", System: system || reclaim, Body: fmt.Sprintf("T%d handed to you by %s: %s\n\n%s", tid, addr.Ref(by), t.Title, told),
 		Within: func(rid int64) error {
 			h.RID = rid
-			return moveTask(tx, tell, &h, note, more...)
+			return moveTaskWithDelivery(tx, tell, &h, note, !h.Deferred, more...)
 		}})
 	return h, asked, err
 }

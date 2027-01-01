@@ -48,8 +48,10 @@ type Env struct {
 	Stop func(agent string) (ok bool, why string)
 	// HandOff hands task tid to agent as the daemon, with note (taskwrites.HandOffAsDaemon).
 	HandOff func(tid int64, agent, note string) error
-	Log     func(string, ...any)
-	Now     func() time.Time
+	// HireHandOff moves waiting work to a helper after checking it is still eligible.
+	HireHandOff func(tid int64, agent, note string) error
+	Log         func(string, ...any)
+	Now         func() time.Time
 }
 
 func (e *Env) now() int64 {
@@ -86,9 +88,9 @@ func (e *Env) Hire(agent string, tid int64, note string) string {
 		err = team.SetHiredFor(e.DB, seat, tid)
 	}
 	if err == nil {
-		err = e.HandOff(tid, seat, note)
+		err = e.HireHandOff(tid, seat, note)
 		if err != nil {
-			if err := team.SetHiredFor(e.DB, seat, 0); err != nil {
+			if err := team.ClearHire(e.DB, seat, tid); err != nil {
 				e.log("  %s: still marked at work: %v", seat, err)
 			}
 		}
