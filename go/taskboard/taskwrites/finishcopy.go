@@ -19,6 +19,7 @@ import (
 type finishCopy struct {
 	repo, branch, sha, old string
 	unlock                 func()
+	skip                   bool
 }
 
 type branchLock struct {
@@ -64,16 +65,9 @@ func (copy *finishCopy) release() {
 }
 
 // runnerFinishCopy uses only work sent on the node holding this claim.
-func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string, takeBranch bool) (*finishCopy, error) {
+func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string, takeBranch, needsChange, needsWorkspace bool) (*finishCopy, error) {
 	work, ok := c.ForwardWork()
 	if !ok {
-		return nil, nil
-	}
-	current, held, err := db.CurrentTask(c.Server().DB, c.Caller.Actor())
-	if err != nil {
-		return nil, err
-	}
-	if !held || current != tid {
 		return nil, nil
 	}
 	workspace, err := team.WorkspaceOfAgent(c.Server().DB, c.Caller.Actor())
@@ -84,8 +78,24 @@ func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string, takeBra
 	if err != nil {
 		return nil, err
 	}
-	if site.Machine != "" && site.Machine != joined.NodeIDOf(home) {
+	if site.Machine == work.Node {
 		return nil, nil
+	}
+	current, held, err := db.CurrentTask(c.Server().DB, c.Caller.Actor())
+	if err != nil {
+		return nil, err
+	}
+	if !held || current != tid {
+		if needsChange {
+			return nil, refusal(fmt.Sprintf("run `hl task start T%d`, then try again in a minute", tid))
+		}
+		return &finishCopy{skip: true}, nil
+	}
+	if site.Machine != "" && site.Machine != joined.NodeIDOf(home) {
+		if needsWorkspace {
+			return nil, refusal(fmt.Sprintf("the workspace is on %s and your session is on %s; its commits cannot be recorded from there: ask on the task for a person to move it to the workspace device from its device menu", nodeName(c.Server().DB, site.Machine), nodeName(c.Server().DB, work.Node)))
+		}
+		return &finishCopy{skip: true}, nil
 	}
 	started, err := startCurrentForFinish(c.Server().DB, c.Caller.Actor(), tid, work.Node)
 	if err != nil {

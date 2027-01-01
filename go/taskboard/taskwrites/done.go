@@ -72,7 +72,8 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 			return nil, err
 		}
 		const takeBranch = true
-		copy, err := runnerFinishCopy(c, home, tid, branch, takeBranch)
+		namesChange := in.Commit != "" || branch != "" || evidence != nil && !forceWords && shaLike.MatchString(*evidence)
+		copy, err := runnerFinishCopy(c, home, tid, branch, takeBranch, namesChange, branch != "" || len(given) > 0)
 		if err != nil {
 			return nil, err
 		}

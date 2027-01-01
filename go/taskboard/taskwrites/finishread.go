@@ -66,6 +66,9 @@ func (f finishRead) keep(tx *sql.Tx, tid int64) error {
 // readTip is the branch agent has checked out and the tip of its own commits on it, for a finish that records no change: the zero
 // finishRead when it works on no branch, on the default branch, or has no commit of the task's.
 func readTip(q db.Q, home, agent string, tid int64, copy *finishCopy) (finishRead, error) {
+	if copy != nil && copy.skip {
+		return finishRead{}, nil
+	}
 	repos := team.NewRoster(home).Repos(agent)
 	if len(repos) == 0 && copy == nil {
 		return finishRead{}, nil
@@ -262,6 +265,9 @@ func finishScreen(q db.Q, home, by string, tid int64, to string, p map[string]an
 // branch holds none of the task's commits reads what the push that landed it added (readLanded). A person's done reads nothing. readErr
 // is why the change could not be read; refused, a bad branch or one that cannot be read.
 func readDone(q db.Q, home, by string, tid int64, repo string, p map[string]any, answers bool, in DoneIn, copy *finishCopy) (f finishRead, readErr, refused error) {
+	if copy != nil && copy.skip {
+		return f, nil, nil
+	}
 	branch, err := branchParam(p)
 	if err != nil {
 		return f, nil, err

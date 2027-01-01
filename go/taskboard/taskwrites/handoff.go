@@ -106,7 +106,8 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			if err != nil {
 				return nil, err
 			}
-			copy, err = runnerFinishCopy(c, home, tid, branch, !actor.IsPerson(to))
+			landing := goesToLandBy(c.Server().DB, tid, to)
+			copy, err = runnerFinishCopy(c, home, tid, branch, !actor.IsPerson(to), landing, landing)
 			if err != nil {
 				return nil, err
 			}

@@ -187,7 +187,7 @@ func TestLocalFinishIgnoresWorkParameter(t *testing.T) {
 	}
 }
 
-func TestWorkspaceOnAnotherRunnerKeepsItsExistingFinishRead(t *testing.T) {
+func TestWorkspaceOnAnotherRunnerRefusesThirdDeviceFinish(t *testing.T) {
 	e := newScreenEnv(t)
 	e.task(1)
 	e.edit("go/a.go", 0, 1, "work")
@@ -210,12 +210,8 @@ func TestWorkspaceOnAnotherRunnerKeepsItsExistingFinishRead(t *testing.T) {
 	_, err = srv.DispatchContext(ctx, srv.AgentCaller(e.worker), "hl", "", "task.done", map[string]any{
 		"task": json.Number("1"), "request_id": "remote-workspace", "evidence": "finished", "branch": "t1",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	recorded, err := db.TaskChangeOf(e.d, 1)
-	if err != nil || recorded == nil || recorded.Tip != sha {
-		t.Fatalf("recorded %+v: %v", recorded, err)
+	if err == nil || !strings.Contains(err.Error(), "workspace is on runner-b and your session is on runner-a") {
+		t.Fatalf("third-device finish: %v", err)
 	}
 }
 
