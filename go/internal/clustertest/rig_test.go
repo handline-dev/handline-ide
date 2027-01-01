@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -244,18 +245,39 @@ func (r *rig) messages() (said string, stuck bool) {
 	if err := rows.Err(); err != nil {
 		return err.Error(), true
 	}
-	times := map[string]int{}
+	launches, _ := os.ReadFile(filepath.Join(r.root, "starts", "typist.launches"))
+	for _, line := range duplicateDeliveries(string(got), string(launches)) {
+		stuck = true
+		parts = append(parts, "taken in twice: "+line)
+	}
 	for _, line := range strings.Split(strings.TrimSpace(string(got)), "\n") {
 		if line == "" {
 			continue
 		}
-		if times[line]++; times[line] == 2 {
-			stuck = true
-			parts = append(parts, "taken in twice: "+line)
-		}
 		parts = append(parts, fmt.Sprintf("taken in: %.70q", line))
 	}
 	return strings.Join(parts, ", "), stuck
+}
+
+var syntheticTaskLaunch = regexp.MustCompile("^This is a fresh session and your context is empty\\. You hold T[0-9]+: read it with `hl task show T[0-9]+` and carry on with it\\.$")
+
+// duplicateDeliveries discounts only the synthetic task instruction repeated in fresh sessions.
+func duplicateDeliveries(got, launches string) []string {
+	times := map[string]int{}
+	for _, line := range strings.Split(strings.TrimSpace(launches), "\n") {
+		if syntheticTaskLaunch.MatchString(line) {
+			times[line]--
+		}
+	}
+	var duplicates []string
+	for _, line := range strings.Split(strings.TrimSpace(got), "\n") {
+		if line != "" {
+			if times[line]++; times[line] == 2 {
+				duplicates = append(duplicates, line)
+			}
+		}
+	}
+	return duplicates
 }
 
 // movedTo is the right outcome of a move to n: the agent's session is recorded on n and its CLI was started there.
@@ -423,6 +445,11 @@ var rigRows = []rigRow{
 	{name: "waiting task returns from an idle session", run: func(r *rig) seen { return waitingTaskCommit(r, idleSessionOpen) }},
 	{name: "waiting runner task returns with its commits", run: waitingRunnerCommit},
 	{name: "runner new task stays after its commit", run: runnerNewTaskCommit},
+	{name: "14 offline target", run: offlineTarget},
+	// After a failed move or a lost terminal, the agent stays closed holding its task until the 10-minute reminder.
+	{name: "14b target drops during move", known: "agent stays closed holding its task until the 10-minute reminder", run: targetDrops},
+	{name: "20 old source returns with its session", run: sourceReturns},
+	{name: "21 main restarts during move", known: "agent stays closed holding its task until the 10-minute reminder", run: restartDuringMove},
 	{name: "11 move during a turn", run: moveDuringTurn},
 	{name: "11b move with background work", run: moveWithBackgroundWork},
 	{name: "13 commits and uncommitted edits", run: editsAndCommits},

@@ -27,20 +27,7 @@ func moveDuringTurn(r *rig) seen {
 	if err := os.WriteFile(run, []byte(fmt.Sprintf(": > %q; read line < %q", marker, fifo)), 0o644); err != nil {
 		return seen{"could not start turn: " + err.Error(), false}
 	}
-	released := false
-	release := func() bool {
-		return released || until(func() bool {
-			fd, err := syscall.Open(fifo, syscall.O_WRONLY|syscall.O_NONBLOCK, 0)
-			if err != nil {
-				return false
-			}
-			f := os.NewFile(uintptr(fd), fifo)
-			_, err = f.WriteString("continue\n")
-			_ = f.Close()
-			released = err == nil
-			return released
-		})
-	}
+	release := gateRelease(fifo)
 	defer release()
 	if !until(func() bool { _, err := os.Stat(marker); return err == nil && r.state() == "RUNNING" }) {
 		return seen{"turn did not start", false}
@@ -58,6 +45,23 @@ func moveDuringTurn(r *rig) seen {
 		return seen{"could not release the held turn", false}
 	}
 	return r.movedTo(r.c.Runners[0], r.c.Master, "after a turn in progress ended", id)
+}
+
+func gateRelease(fifo string) func() bool {
+	released := false
+	return func() bool {
+		return released || until(func() bool {
+			fd, err := syscall.Open(fifo, syscall.O_WRONLY|syscall.O_NONBLOCK, 0)
+			if err != nil {
+				return false
+			}
+			f := os.NewFile(uintptr(fd), fifo)
+			_, err = f.WriteString("continue\n")
+			_ = f.Close()
+			released = err == nil
+			return released
+		})
+	}
 }
 
 func (r *rig) readyOnRunner() bool {

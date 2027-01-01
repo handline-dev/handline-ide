@@ -89,8 +89,13 @@ func (s *session) socket() string {
 func mustGetwd() string { d, _ := os.Getwd(); return d }
 
 // took is a message the session takes in: a turn that ends at once.
-func (s *session) took(origin, content string) {
+const launchPrompt, deliveredMessage = true, false
+
+func (s *session) took(origin, content string, launch bool) {
 	appendLine("got", content)
+	if launch {
+		appendLine("launches", content)
+	}
 	s.status("busy")
 	s.record(origin, content)
 	s.hook("UserPromptSubmit", content)
@@ -136,7 +141,7 @@ func (s *session) inbox(key string) {
 				Message struct{ Content string }
 			}
 			if json.Unmarshal(line, &msg) == nil && msg.Message.Content != "" {
-				s.took("peer", msg.Message.Content)
+				s.took("peer", msg.Message.Content, deliveredMessage)
 			}
 		}()
 	}
@@ -219,7 +224,7 @@ func main() {
 	s.hook("SessionStart", "")
 	switch prompt := afterDashes(args); {
 	case prompt != "": // the launch prompt is the session's first turn
-		s.took("human", prompt)
+		s.took("human", prompt, launchPrompt)
 	default:
 		s.hook("UserPromptSubmit", "")
 		s.endTurn()
@@ -262,7 +267,7 @@ func main() {
 	in.Buffer(make([]byte, 1<<20), 1<<20)
 	for in.Scan() {
 		if line := strings.TrimSpace(in.Text()); line != "" {
-			s.took("human", line)
+			s.took("human", line, deliveredMessage)
 		}
 	}
 }
