@@ -9,6 +9,9 @@ import { laterActions, useTaskLater } from '#src/requests/later.ts';
 import { MenuButton } from '#src/ui/MenuButton.tsx';
 import { notice } from '#src/ui/toasts.ts';
 
+/** Whether the task's state allows any verb: a discarded task has none. */
+export const hasMenu = (t: TaskDetail) => t.state !== 'discarded';
+
 export function TaskMenu({ t }: { t: TaskDetail }) {
   const nav = useNavigation();
   const later = useTaskLater(t.id);
@@ -37,7 +40,6 @@ export function TaskMenu({ t }: { t: TaskDetail }) {
     ...(t.state === 'queued' ? [{ id: 'draft', title: 'Back to draft', image: 'square.and.pencil' as const }] : []),
     ...(open ? [{ id: 'discard', title: 'Discard', image: 'trash' as const, attributes: { destructive: true } }] : []),
   ];
-  if (!actions.length) return null;
   const pick = (id: string) => {
     if (id.startsWith('later:')) return later?.put(id.slice('later:'.length));
     if (id === 'assign') return nav.navigate('AssignTo', { task: t.id, now: true });

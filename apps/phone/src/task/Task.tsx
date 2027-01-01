@@ -3,7 +3,7 @@ import { useHeaderHeight } from '@react-navigation/elements';
 // person, then what was said since, with its answers at the foot.
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
 import { ChevronDown, ChevronUp, ClipboardCheck } from 'lucide-react-native';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   FlatList,
   Pressable,
@@ -23,7 +23,7 @@ import { Ask, TaskTitle } from '#src/task/Ask.tsx';
 import { FoldRow } from '#src/task/FoldRow.tsx';
 import { taskLayout, TaskShape } from '#src/task/Shape.tsx';
 import { State } from '#src/task/State.tsx';
-import { TaskMenu } from '#src/task/TaskMenu.tsx';
+import { hasMenu, TaskMenu } from '#src/task/TaskMenu.tsx';
 import { TaskBar, taskBox } from '#src/task/TaskBar.tsx';
 import { threadOf, type Asked, type ThreadItem } from '#src/task/thread.ts';
 import { AgentLink } from '#src/ui/AgentLink.tsx';
@@ -72,6 +72,7 @@ function Whole({ t }: { t: TaskDetail }) {
   // on (the header is the list's first child). Without an ask it holds nothing, so a row that comes to the header moves no title.
   const hold = 1 + shown.findIndex((x) => x.part === 'thread' && x.ask);
   const title = useTitleScrolledOut();
+  const scroll = useTopKept(list, title.scrolled);
   useHeader(t, asked, title.past);
   const ended = t.state === 'done' || t.state === 'discarded';
   return (
@@ -81,10 +82,7 @@ function Whole({ t }: { t: TaskDetail }) {
           <FlatList
             ref={list}
             onContentSizeChange={grown}
-            onScroll={title.scrolled}
-            // The throttled scroll events can end short of where the list stopped.
-            onScrollEndDrag={title.scrolled}
-            onMomentumScrollEnd={title.scrolled}
+            {...scroll}
             maintainVisibleContentPosition={hold > 0 ? { minIndexForVisible: hold } : undefined}
             scrollEventThrottle={32}
             data={shown}
@@ -139,6 +137,31 @@ function useOwnLineShown(since: ThreadItem[], me: string) {
   return { list, grown };
 }
 
+type Scrolled = NativeSyntheticEvent<NativeScrollEvent>;
+
+/** The list's scroll events, each told to `seen`. Rows that go from above the line the list holds can leave it past its top, the title low
+ *  on the page: it goes back to the top, unless a finger pulled it there and it springs back by itself. */
+function useTopKept(list: RefObject<FlatList<Shown> | null>, seen: (e: Scrolled) => void) {
+  const moving = useRef(false);
+  const moves = () => {
+    moving.current = true;
+  };
+  const onScroll = (e: Scrolled) => {
+    seen(e);
+    if (!moving.current && e.nativeEvent.contentOffset.y < 0) list.current?.scrollToOffset({ offset: 0, animated: false });
+  };
+  // The throttled scroll events can end short of where the list stopped.
+  const onScrollEndDrag = (e: Scrolled) => {
+    seen(e);
+    moving.current = e.nativeEvent.contentOffset.y < 0;
+  };
+  const onMomentumScrollEnd = (e: Scrolled) => {
+    seen(e);
+    moving.current = false;
+  };
+  return { onScroll, onScrollBeginDrag: moves, onScrollEndDrag, onMomentumScrollBegin: moves, onMomentumScrollEnd };
+}
+
 /** Whether the title row has scrolled under the bar, so the bar can carry the title: its bottom edge on the screen against the bar's. */
 function useTitleScrolledOut() {
   const [past, setPast] = useState(false);
@@ -167,7 +190,8 @@ function useHeader(t: TaskDetail, asked: Asked | null, past: boolean) {
   useLayoutEffect(() => {
     nav.setOptions({
       headerTitle: () => (past ? <BarTitle title={title} who={who} /> : null),
-      headerRight: () => <TaskMenu t={t} />,
+      // An element that draws nothing still gets iOS's round glass.
+      headerRight: hasMenu(t) ? () => <TaskMenu t={t} /> : undefined,
     }); // the stack's options, not typed by the list of screens
   }, [nav, who, title, past, t]);
 }
