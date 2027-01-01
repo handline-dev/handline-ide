@@ -12,7 +12,7 @@ Go tests get the same through `internal/clustertest`: `clustertest.Start(t, opts
 
 ## The rows of work going to another device
 
-`tools/test-go.sh ./internal/clustertest -run TestRigRows -v` runs every row of `rigRows` (`go/internal/clustertest/rig_test.go`) on
+`HANDLINE_RIG=1 tools/test-go.sh ./internal/clustertest -run TestRigRows -v` (skipped without `HANDLINE_RIG=1`; the nightly run sets it) runs every row of `rigRows` (`go/internal/clustertest/rig_test.go`) on
 a cluster of its own and prints a table of the row, its status and what it saw; `HANDLINE_RIG_TABLE=<file>` writes the table there too.
 Each device runs a stand-in `claude` that keeps its conversations under its own account folder, refuses a `--resume` of one it does not
 have (as the real one does), opens a turn, takes the task it is told of and stays idle. Its starts are in `<root>/starts/<agent>.starts`,

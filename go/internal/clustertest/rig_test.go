@@ -250,6 +250,9 @@ var rigRows = []rigRow{
 
 // TestRigRows runs every row on a cluster of its own and prints the table: row, what happened, pass, known failure, or red.
 func TestRigRows(t *testing.T) {
+	if os.Getenv("HANDLINE_RIG") != "1" {
+		t.Skip("starts two-device clusters and takes minutes: set HANDLINE_RIG=1 (the nightly run does)")
+	}
 	type outcome struct{ name, status, what string }
 	results := make([]outcome, len(rigRows))
 	t.Run("rows", func(t *testing.T) {
