@@ -2652,7 +2652,7 @@
    "x-asks": "Remove account @{account}",
    "x-app-write": {
     "kind": "decided",
-    "label": "remove"
+    "label": "remove the account"
    },
    "x-since": 1,
    "description": "An account already gone is refused, gate settled (removed, the end asked for). The sequence of `hl account remove`: refused (gate `state`) while an agent is on the account or when claude's logout fails. The account's directory is moved aside, never deleted. A machine the app logged it in on logs it out too, after the reply; one that is offline does once it is back. A dry run writes nothing and records nothing. An owner removes any account; a member only one kept for them (gate `role`).",

@@ -2610,7 +2610,7 @@
    "x-write": true,
    "x-app-write": {
     "kind": "authored",
-    "label": "save"
+    "label": "save notifications"
    },
    "x-since": 1,
    "errors": [

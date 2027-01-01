@@ -11,7 +11,7 @@ import { qk, reads, type Key, type NOT_QUERIES, type ReadMethod } from '#src/rea
 import { AT_ONCE, NOT_FOR_STRUCTURED, type NOT_FROM_UI, type PAIRING } from '#src/write-lists.ts';
 import { writes } from '#src/writes.ts';
 import { holdReads, refetchFree, reread } from '#src/reread.ts';
-import { isRefused, isSettled } from '#src/errors.ts';
+import { classify, isRefused, isSettled } from '#src/errors.ts';
 import { olderCall, tellOlder } from '#src/older.ts';
 import { writeKey, type WriteCtx, type WriteSpec } from '#src/write-spec.ts';
 
@@ -37,6 +37,11 @@ export interface WriteOptions {
   inline?: boolean;
   sayRefused?: (e: unknown) => void;
 }
+
+const said = new WeakSet<object>();
+/** Whether a write's failure has had its one notice, from the store or its screen's `sayRefused`: nothing else says it again. */
+export const wasSaid = (e: unknown): boolean => typeof e === 'object' && e !== null && said.has(e);
+const markSaid = (e: unknown) => void (typeof e === 'object' && e !== null && said.add(e));
 
 /** A write; writes on one `target` (an agent, a task) run one after another. The mutation's `isPending`, `error` and `variables` give
  *  the pending mark and the reason. */
@@ -91,8 +96,13 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string, opts
       const handled = spec.fail?.(ctx(mine?.row), p as never, e) ?? false;
       if (!handled) restore(qc, mine?.snapshot ?? []);
       const side = olderCall(e, store.client.hello);
-      if (side) tellOlder({ side, client: store.client, what: spec.label });
-      else if (opts.sayRefused && isRefused(e)) opts.sayRefused(e);
+      if (side) {
+        tellOlder({ side, client: store.client, what: spec.label });
+        markSaid(e);
+      } else if (opts.sayRefused && isRefused(e)) {
+        opts.sayRefused(e);
+        markSaid(e);
+      }
       // A press whose end already holds is a result the pressing screen says in its own place, not a failure.
       else if (!opts.inline && !isSettled(e) && !spec.asks?.(e, ctx(mine?.row))) {
         // A refusal says the same again, so Try again is for a failure that may pass (a lost reply, a busy daemon), or a write that
@@ -108,6 +118,8 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string, opts
               }
             : undefined,
         );
+        // The store says nothing for a lost connection, so the screen's own words still may.
+        if (classify(e).kind !== 'transport') markSaid(e);
       }
     },
     onSuccess: async (r, p, mine) => {
@@ -213,8 +225,10 @@ export function tellFailedRows<F extends { why: unknown }>(
   { failed, again }: { failed: F[]; again: (rows: F[]) => void },
 ) {
   const passing = failed.filter(({ why }) => !isRefused(why) && !olderCall(why, store.client.hello));
-  const first = passing[0];
+  // The store says nothing for a lost connection, so its notice is another row's where there is one.
+  const first = passing.find(({ why }) => classify(why).kind !== 'transport');
   if (!first) return;
   const { label, noRetry } = writes[method];
   store.reportError(label, first.why, noRetry ? undefined : () => again(passing));
+  for (const { why } of passing) if (classify(why).kind !== 'transport') markSaid(why);
 }

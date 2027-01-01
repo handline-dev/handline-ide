@@ -4929,7 +4929,7 @@
    "x-write": true,
    "x-app-write": {
     "kind": "authored",
-    "label": "done"
+    "label": "mark it done"
    },
    "x-since": 1,
    "x-gates": [
@@ -5787,7 +5787,7 @@
    "x-write": true,
    "x-app-write": {
     "kind": "authored",
-    "label": "draft"
+    "label": "move it back to draft"
    },
    "x-since": 1,
    "errors": [

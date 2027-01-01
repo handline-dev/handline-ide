@@ -174,5 +174,5 @@ export const SCREEN_APP_WRITES: { [K in "screen.take" | "screen.release" | "scre
   "screen.release": {"kind": "decided", "label": "give back"},
   "screen.close": {"kind": "decided", "label": "close"},
   "screen.stop": {"kind": "decided", "label": "stop"},
-  "screen.input": {"kind": "uncached", "label": "key"},
+  "screen.input": {"kind": "uncached", "label": "send keys"},
 };

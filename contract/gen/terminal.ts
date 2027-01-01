@@ -188,7 +188,7 @@ export const TERMINAL_APP_CACHE: { [K in "terminal.attach" | "terminal.history" 
 /** x-app-write of each write (x-app in core.json). */
 export const TERMINAL_APP_WRITES: { [K in "terminal.resize" | "terminal.input" | "shell.open" | "shell.close" | "tools.install"]: { kind: WriteKind; label: string } | false } = {
   "terminal.resize": {"kind": "uncached", "label": "resize"},
-  "terminal.input": {"kind": "uncached", "label": "key"},
+  "terminal.input": {"kind": "uncached", "label": "send keys"},
   "shell.open": {"kind": "uncached", "label": "open shell"},
   "shell.close": {"kind": "uncached", "label": "close shell"},
   "tools.install": {"kind": "uncached", "label": "install tool"},

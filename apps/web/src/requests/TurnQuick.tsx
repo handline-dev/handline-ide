@@ -129,7 +129,7 @@ export function ProposalAnswers({
     }
     forgetAllowed(id);
     if (r.end === 'changed') toast('Proposal changed · open it first', { tone: 'warning' });
-    else if (r.end === 'refused' && r.said && !(refusalOnRow && r.onStep)) {
+    else if (r.end === 'refused' && r.said && !r.told && !(refusalOnRow && r.onStep)) {
       if (withNote && mode) setRefusal(r.said);
       else toast(`Did not answer: ${r.said}`, { tone: 'warning' });
     }

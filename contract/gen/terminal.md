@@ -8,7 +8,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `terminal.attach` | member |  | `agent?`, `terminal?`, `history?`, `format?` | `TerminalSnapshot \| TerminalBytesSnapshot` | `not_found`, `bad_request`, `refused` | role, owner, unsupported, state | not cached |
 | `terminal.history` | member |  | `terminal`, `before`, `limit`, `format?` | `HistoryPage \| HistoryBytesPage` | `not_found`, `refused`, `bad_request` | role, owner, unsupported | not cached |
 | `terminal.resize` | member | yes | `terminal`, `cols`, `rows`, `request_id` | `Accepted` | `refused`, `not_found` | role, owner, input_holder | uncached: resize |
-| `terminal.input` | member | yes | `terminal`, `data`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, owner, terminal_lock, input_holder, unsupported | uncached: key |
+| `terminal.input` | member | yes | `terminal`, `data`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, owner, terminal_lock, input_holder, unsupported | uncached: send keys |
 | `terminal.open` | member |  | `agent` | `TerminalOpening` | `not_found`, `bad_request`, `refused` | role, owner, unsupported | not cached |
 | `shell.open` | owner | yes | `agent?`, `command?`, `block?`, `request_id` | `ShellOpening` | `refused`, `not_found`, `bad_request` | unsupported, state | uncached: open shell |
 | `shell.close` | owner | yes | `terminal`, `stop?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | unsupported, state | uncached: close shell |

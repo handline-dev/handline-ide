@@ -2005,7 +2005,7 @@
    "x-asks": "Remove person {person}",
    "x-app-write": {
     "kind": "decided",
-    "label": "remove"
+    "label": "remove the person"
    },
    "x-since": 1,
    "errors": [
@@ -3194,7 +3194,7 @@
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
-    "label": "decide"
+    "label": "answer"
    },
    "x-since": 1,
    "errors": [

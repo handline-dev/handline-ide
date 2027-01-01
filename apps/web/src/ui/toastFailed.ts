@@ -1,4 +1,4 @@
-import { classify, sentence } from '@handline/app-data';
+import { classify, sentence, wasSaid } from '@handline/app-data';
 import { toast } from '#src/ui/toast.tsx';
 
 // The account server's codes that reach the shell's reasons as "account server: <code> (<status>)", in plain words.
@@ -34,5 +34,6 @@ export function failureOf(e: unknown): { line: string; details?: string } {
   return { line, ...(raw && raw !== line ? { details: raw } : {}) };
 }
 
+/** Says nothing for a write's failure that was already said: one failure, one toast. */
 export const toastFailed = (what: string, e: unknown, o: { ms?: number } = {}) =>
-  toast(failedLine(what, e), { tone: 'warning', ms: null, ...o });
+  wasSaid(e) ? () => {} : toast(failedLine(what, e), { tone: 'warning', ms: null, ...o });

@@ -1,5 +1,6 @@
 // One device's page: its name and state, then This Mac's sections for the master, or a lent machine's agents and load.
 import { useServes } from '@handline/app-data';
+import { useStore } from '@handline/app-react';
 import { BatteryMedium, Check, Ellipsis, Pencil, Plug } from 'lucide-react';
 import { useRef } from 'react';
 import { SettingsBar } from '#src/settings/SettingsBar.tsx';
@@ -75,6 +76,7 @@ function LentSections({ row, q, lit }: { row: DeviceRow; q: Devices; lit?: strin
 
 export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; back: () => void; lit?: string }) {
   const more = useRef<HTMLButtonElement>(null);
+  const store = useStore();
   const Icon = KIND_ICON[row.kind ?? 'desktop'];
   const renames = useServes('device.rename').served;
   const update = useDeviceUpdating(row);
@@ -126,7 +128,7 @@ export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; 
                 >
                   <MenuItem
                     danger
-                    onClick={() => confirmRevoke({ anchor: more.current, rows: [row], revoke: (id) => q.revoke(id).then(back) })}
+                    onClick={() => confirmRevoke({ anchor: more.current, rows: [row], revoke: (id) => q.revoke(id).then(back), store })}
                   >
                     Remove…
                   </MenuItem>

@@ -625,7 +625,7 @@
    "x-write": true,
    "x-app-write": {
     "kind": "uncached",
-    "label": "key"
+    "label": "send keys"
    },
    "x-since": 1,
    "errors": [

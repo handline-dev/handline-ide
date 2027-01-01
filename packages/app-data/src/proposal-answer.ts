@@ -4,12 +4,13 @@ import { useState } from 'react';
 import { classify, isSettled, sentence } from '#src/errors.ts';
 import { useData } from '#src/data-context.ts';
 import { useProposals } from '#src/read.ts';
-import { usePending, useWrite } from '#src/write.ts';
+import { usePending, useWrite, wasSaid } from '#src/write.ts';
 
-/** How an answer ended. `changed`: the proposal is no longer the one shown. `moved`: only the place a thing would hang at is another, and
+/** How an answer ended. `told`: the store has said the refusal, so the screen does not. `changed`: the proposal is no longer the one shown. `moved`: only the place a thing would hang at is another, and
  * the proposal, open again, has the new one. `refused`: the daemon's words for it, if it has any; with
  * `onStep` the apply failed, and the proposal, open again, carries the same words on the step they name. */
-export type AnswerEnd = { end: 'taken' } | { end: 'changed' } | { end: 'moved' } | { end: 'refused'; said: string | null; onStep: boolean };
+export type AnswerEnd =
+  { end: 'taken' } | { end: 'changed' } | { end: 'moved' } | { end: 'refused'; said: string | null; onStep: boolean; told?: boolean };
 
 type Asked = { subject?: string; hang_place?: HangPlace };
 
@@ -106,7 +107,7 @@ export function useProposalAnswer(id: number, shownKind?: Proposal['kind'], opts
         return { end: 'changed' };
       }
       // Settled elsewhere meanwhile: the proposal shows how it ended, so there is nothing to say.
-      return { end: 'refused', said: isSettled(e) ? null : sentence(f), onStep: f.kind === 'refused' && !f.gate };
+      return { end: 'refused', said: isSettled(e) ? null : sentence(f), onStep: f.kind === 'refused' && !f.gate, told: wasSaid(e) };
     }
   };
   return {

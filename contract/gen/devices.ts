@@ -846,6 +846,6 @@ export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "d
   "device.make_master": {"kind": "decided", "label": "make master"},
   "device.rename": {"kind": "authored", "label": "rename"},
   "device.push_token": false,
-  "device.notices": {"kind": "authored", "label": "save"},
+  "device.notices": {"kind": "authored", "label": "save notifications"},
   "node.sessions.stop": {"kind": "decided", "label": "take back"},
 };

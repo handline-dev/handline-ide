@@ -197,7 +197,7 @@ export function useDevices() {
   const hello = useHello();
   const me = hello?.caller.key ?? null;
   const owner = hello?.role === 'owner';
-  const revoke = useWrite('device.revoke');
+  const revoke = useWrite('device.revoke', undefined, { inline: true });
   const update = useWrite('device.update');
   const makeMaster = useWrite('device.make_master');
   const rename = useWrite('device.rename');

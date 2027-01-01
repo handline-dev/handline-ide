@@ -2,6 +2,7 @@
 // and one Deny all and one Allow for the boxes still ticked.
 import { changeRows } from '@handline/app-core/requests';
 import { grantOf, sentence, classify, useNameOf, usePending, useWrite } from '@handline/app-data';
+import { useStore } from '@handline/app-react';
 import type { Proposal } from '@handline/client';
 import { ArrowRight, Check } from 'lucide-react';
 import { useState } from 'react';
@@ -9,7 +10,7 @@ import { useLost } from '#src/connection/lost.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { GrowList } from '#src/ui/Grow.tsx';
 import { countOne, newTally, toastSettledSummary } from '#src/ui/settledSummary.ts';
-import { toast } from '#src/ui/toast.tsx';
+import { sayFailedRows } from '#src/ui/sayFailedRows.ts';
 
 export function GroupRows({ group, left, toggle }: { group: Proposal[]; left: Set<number>; toggle: (id: number) => void }) {
   const nameOf = useNameOf();
@@ -41,25 +42,42 @@ export function GroupRows({ group, left, toggle }: { group: Proposal[]; left: Se
 
 /** Deny all, or Allow each ticked one with the subject it was listed with; one the daemon refuses is said in a toast. */
 export function GroupAnswers({ group, left }: { group: Proposal[]; left: Set<number> }) {
-  const decide = useWrite('proposal.decide');
+  const decide = useWrite('proposal.decide', undefined, { inline: true });
+  const store = useStore();
   const nameOf = useNameOf();
   const busy = usePending('proposal.decide').some((w) => group.some((p) => p.id === w.proposal));
   const lost = useLost();
   const picked = group.filter((p) => !left.has(p.id));
   // All at once, so each is out from the press.
-  const answer = (approve: boolean) => {
+  const send = (approve: boolean, rows: Proposal[]) => {
     const tally = newTally();
-    const asked = (approve ? picked : group).map((p) =>
+    const failed: { p: Proposal; why: unknown }[] = [];
+    const asked = rows.map((p) =>
       countOne(tally, () =>
         decide.mutateAsync(
           approve ? { proposal: p.id, decision: 'approve', subject: p.subject, ...grantOf(p) } : { proposal: p.id, decision: 'reject' },
         ),
-      ).catch((e: unknown) => {
-        toast(`Couldn't answer ${nameOf(p.agent)}: ${sentence(classify(e)) || 'try again'}`, { tone: 'warning' });
+      ).catch((why: unknown) => {
+        failed.push({ p, why });
       }),
     );
-    void Promise.all(asked).then(() => toastSettledSummary(tally, approve ? 'allowed' : 'denied'));
+    void Promise.all(asked).then(() => {
+      toastSettledSummary(tally, approve ? 'allowed' : 'denied');
+      sayFailedRows(store, 'proposal.decide', {
+        failed,
+        again: (x) =>
+          send(
+            approve,
+            x.map((f) => f.p),
+          ),
+        line: ([first, ...more]) =>
+          more.length
+            ? `Couldn't answer ${more.length + 1} of ${rows.length}`
+            : `Couldn't answer ${nameOf(first.p.agent)}: ${sentence(classify(first.why)) || 'try again'}`,
+      });
+    });
   };
+  const answer = (approve: boolean) => send(approve, approve ? picked : group);
   return (
     <>
       <Button busy={busy} disabled={lost} onClick={() => answer(false)}>

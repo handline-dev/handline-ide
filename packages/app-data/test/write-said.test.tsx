@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RpcError } from '@handline/client';
-import { tellFailedRows, useWrite } from '#src/index.ts';
+import { tellFailedRows, useWrite, wasSaid } from '#src/index.ts';
 import { mount, openStore, probe, refuse, stubClient, unmount, until } from '#test/harness.tsx';
 
 afterEach(unmount);
@@ -25,6 +25,25 @@ describe('a write whose screen says its refusal', () => {
     await until(() => told.length === 1, 'the busy daemon, from the store');
     expect(told[0]?.retry).toBeDefined();
     expect(said).toHaveLength(1);
+  });
+});
+
+describe('a failure already said', () => {
+  it('is marked for a refused and a busy write, and not for one its screen says inline', async () => {
+    let n = 0;
+    const stub = stubClient(() => {
+      throw n++ === 1 ? new RpcError('daemon_busy', 'busy', {}) : refuse('no');
+    });
+    const w = probe(() => useWrite('task.done'));
+    const inline = probe(() => useWrite('task.discard', undefined, { inline: true }));
+    await mount(openStore(stub), [w.node, inline.node]);
+    const failed = (p: Promise<unknown>) =>
+      p.then(
+        () => null,
+        (e: unknown) => e,
+      );
+    for (const task of [7, 8]) expect(wasSaid(await act(() => failed(w.get().mutateAsync({ task }))))).toBe(true);
+    expect(wasSaid(await act(() => failed(inline.get().mutateAsync({ task: 9 }))))).toBe(false);
   });
 });
 

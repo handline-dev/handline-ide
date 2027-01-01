@@ -1,7 +1,7 @@
 // Arranging an office, in a panel at its left that its grip moves, the town's left window slid out meanwhile: Undo, Redo and Close; the
 // office's layout, one the town makes or the one arranged by hand; then the furniture itself as the town draws it, all of it, one group of it or what a search finds, each named under the pointer. One
 // pressed goes with the pointer to the floor, where it shows as it would stand (ArrangeFloor). Escape closes it as Close does.
-import { useOfficeReset, useOfficeRestore } from '@handline/app-data';
+import { useOfficeReset, useOfficeRestore, wasSaid } from '@handline/app-data';
 import { useHello, useKept } from '@handline/app-react';
 import { OFFICE_CATALOG } from '@handline/client';
 import {
@@ -153,7 +153,7 @@ function Layouts({ a, workspace, shape }: { a: Arranging; workspace: string; sha
       (e: unknown) => {
         setPressed(null);
         onKept();
-        toast(whyOf(e), { tone: 'warning' });
+        if (!wasSaid(e)) toast(whyOf(e), { tone: 'warning' });
       },
     );
   // Custom brings the arrangement set aside back; another layout of an arranged office sets it aside. Both are only its owner's.

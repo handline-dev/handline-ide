@@ -1,4 +1,6 @@
 // A device's kind, its state as a shape and a word, and the questions asked about devices.
+import { tellFailedRows, wasSaid } from '@handline/app-data';
+import type { Store } from '@handline/app-core/shared';
 import { Clock, Globe, Laptop, Loader, Server, Smartphone, Trash2, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ago, clockOrDay } from '@handline/app-core/shared';
@@ -6,7 +8,7 @@ import type { DeviceRow, State } from '#src/settings/data/devices.ts';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { confirm, prompt } from '#src/ui/modal.tsx';
 import { countOne, newTally, toastSettledSummary } from '#src/ui/settledSummary.ts';
-import { toast } from '#src/ui/toast.tsx';
+import { sayFailedRows } from '#src/ui/sayFailedRows.ts';
 import { failedLine, toastFailed } from '#src/ui/toastFailed.ts';
 
 export const KIND_WORD = {
@@ -56,16 +58,30 @@ export function StateWord({ row }: { row: Pick<DeviceRow, 'state' | 'since'> }) 
 /** A refused write says why, as a toast: the control itself has no room for it. */
 export const refused = (e: unknown) => void toastFailed('Did not change', e);
 
-/** Runs `write` on each row in turn, past any that fail, then says in one toast how many failed and why the first did. */
-export async function eachOf(rows: DeviceRow[], write: (r: DeviceRow) => Promise<unknown>, what: string) {
-  const failed: unknown[] = [];
+/** Runs `write` (`inline`) on each row in turn, past any that fail, then says the failures once for all of them. */
+export async function eachOf(rows: DeviceRow[], write: (r: DeviceRow) => Promise<unknown>, by: { what: string; store: Store }) {
+  const { what, store } = by;
+  const failed: { row: DeviceRow; why: unknown }[] = [];
   const tally = newTally();
-  for (const r of rows) await countOne(tally, () => write(r)).catch((e: unknown) => failed.push(e));
+  for (const row of rows) await countOne(tally, () => write(row)).catch((why: unknown) => failed.push({ row, why }));
   if (rows.length > 1) toastSettledSummary(tally, what);
-  if (!failed.length) return;
-  // All failed: the caller says why where it was asked (the confirm, or a toast).
-  if (failed.length === rows.length) throw failed[0];
-  toast(`${failed.length} of ${rows.length} not ${what}: ${failedLine('', failed[0]).slice(2)}`, { tone: 'warning' });
+  const again = (x: typeof failed) =>
+    void eachOf(
+      x.map((f) => f.row),
+      write,
+      by,
+    ).catch(refused);
+  // All failed: the caller says why where it was asked (the confirm, or a toast), unless the store has.
+  if (failed.length && failed.length === rows.length) {
+    tellFailedRows(store, 'device.revoke', { failed, again });
+    throw (failed.find((f) => !wasSaid(f.why)) ?? failed[0])?.why;
+  }
+  sayFailedRows(store, 'device.revoke', {
+    failed,
+    again,
+    line: ([first, ...more]) =>
+      `${more.length ? `${more.length + 1} of ${rows.length}` : first.row.name} not ${what}: ${failedLine('', first.why).slice(2)}`,
+  });
 }
 
 /** A popover at the pressed control; a row's context menu has none, so it asks in the centred window. */
@@ -76,11 +92,13 @@ export function confirmRevoke({
   anchor,
   rows,
   revoke,
+  store,
   done,
 }: {
   anchor: HTMLElement | null;
   rows: DeviceRow[];
   revoke: (id: string) => Promise<unknown>;
+  store: Store;
   done?: () => void;
 }) {
   const one = rows.length === 1 ? rows[0] : null;
@@ -94,7 +112,7 @@ export function confirmRevoke({
     icon: <Trash2 />,
     danger: true,
     run: async () => {
-      await eachOf(order, (r) => revoke(r.id), 'removed');
+      await eachOf(order, (r) => revoke(r.id), { what: 'removed', store });
       done?.();
       // The open connection outlives the token; a reload meets the refusal and shows pairing.
       if (here) location.reload();

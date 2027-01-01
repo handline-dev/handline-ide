@@ -7,6 +7,7 @@ import {
   sentence,
   settledOf,
   useProposalAnswer,
+  wasSaid,
   useWrite,
   type Settled,
 } from '@handline/app-data';
@@ -65,13 +66,13 @@ export function SecretAsk({ p, ask, answerable }: { p: Proposal; ask: Ask; answe
         onError: (e) => {
           const settled = settledOf(e);
           if (settled) setElsewhere(settled);
-          else toast(`Did not save: ${sentence(classify(e))}`, { tone: 'warning' });
+          else if (!wasSaid(e)) toast(`Did not save: ${sentence(classify(e))}`, { tone: 'warning' });
         },
       },
     );
   const decide = async (verdict: 'approve' | 'reject') => {
     const r = await answer(verdict);
-    if (r.end === 'refused' && r.said) toast(`Did not answer: ${r.said}`, { tone: 'warning' });
+    if (r.end === 'refused' && r.said && !r.told) toast(`Did not answer: ${r.said}`, { tone: 'warning' });
     if (r.end === 'taken')
       setDone(
         verdict === 'approve'

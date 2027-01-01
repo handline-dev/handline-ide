@@ -1,6 +1,7 @@
 // The team a lead proposes after reading the chats a person carried on from (groupSameChange folds its add proposals): one row per
 // member with a box to leave it out, Not now, and Create team N, whose press is the OK. While the lead still reads, the same card loads.
 import { useNameOf, usePending, useWrite } from '@handline/app-data';
+import { useStore } from '@handline/app-react';
 import type { Proposal } from '@handline/client';
 import { Users } from 'lucide-react';
 import { useLost } from '#src/connection/lost.ts';
@@ -9,7 +10,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { Mark } from '#src/ui/Face.tsx';
 import { CARD_BLOCK } from '#src/chat/cardBlock.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { sayFailedRows } from '#src/ui/sayFailedRows.ts';
 
 function Frame({ count, children }: { count?: number; children: React.ReactNode }) {
   return (
@@ -40,17 +41,35 @@ export function NewTeamCard({ group: all, left, toggle }: { group: Proposal[]; l
   // Members already answered stay out: a second press must not decide them again.
   const group = all.filter((p) => p.state === 'open');
   const nameOf = useNameOf();
-  const decide = useWrite('proposal.decide');
+  const decide = useWrite('proposal.decide', undefined, { inline: true });
+  const store = useStore();
   const lost = useLost();
   const busy = usePending('proposal.decide').some((w) => group.some((p) => p.id === w.proposal));
   const picked = group.filter((p) => !left.has(p.id));
   // All at once, so each is out from the press.
-  const answer = (approve: boolean) => {
-    for (const p of approve ? picked : group)
+  const send = (approve: boolean, rows: Proposal[]) => {
+    const failed: { p: Proposal; why: unknown }[] = [];
+    const asked = rows.map((p) =>
       decide
         .mutateAsync(approve ? { proposal: p.id, decision: 'approve', subject: p.subject } : { proposal: p.id, decision: 'reject' })
-        .catch(() => toast(`Couldn't answer ${nameOf(p.agent)}: try again`, { tone: 'warning' }));
+        .catch((why: unknown) => {
+          failed.push({ p, why });
+        }),
+    );
+    void Promise.all(asked).then(() =>
+      sayFailedRows(store, 'proposal.decide', {
+        failed,
+        again: (x) =>
+          send(
+            approve,
+            x.map((f) => f.p),
+          ),
+        line: ([first, ...more]) =>
+          more.length ? `Couldn't answer ${more.length + 1} of ${rows.length}` : `Couldn't answer ${nameOf(first.p.agent)}: try again`,
+      }),
+    );
   };
+  const answer = (approve: boolean) => send(approve, approve ? picked : group);
   return (
     <Frame count={group.length}>
       {group.map((p) => {

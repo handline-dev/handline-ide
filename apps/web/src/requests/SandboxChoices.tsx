@@ -34,7 +34,8 @@ export function SandboxChoices({ p, onRefused }: { p: Proposal & { sandbox: Sand
     const r = key === 'deny' ? await answer('reject') : await answer('approve', { grant: key === 'always' ? 'always' : 'once' });
     setPressed(null);
     if (r.end === 'changed') toast('Proposal changed · open it first', { tone: 'warning' });
-    else if (r.end === 'refused' && r.said) (onRefused ?? ((line) => toast(`Did not answer: ${line}`, { tone: 'warning' })))(r.said);
+    else if (r.end === 'refused' && r.said && !r.told)
+      (onRefused ?? ((line) => toast(`Did not answer: ${line}`, { tone: 'warning' })))(r.said);
   };
   return (
     <PermissionChoices

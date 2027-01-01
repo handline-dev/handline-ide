@@ -16,7 +16,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `person.set_look` | member | yes | `look`, `request_id` | `{accepted}` | `refused`, `not_found`, `bad_request` |  | decided: set look |
 | `person.join` | anonymous | yes | `name?`, `email?`, `look?`, `device_name`, `kind?`, `node?`, `machine?`, `request_id` | `{accepted, person, handle, token, device, node, relay}` | `refused`, `bad_request` | invite, approval | not from the app |
 | `person.set_role` | owner | yes | `person`, `role`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: change role |
-| `person.remove` | owner | yes | `person`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | settled | decided: remove |
+| `person.remove` | owner | yes | `person`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | settled | decided: remove the person |
 | `person.leave` | member | yes | `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: leave |
 | `github.list` | member |  | none | `{connections, last_action, login}` | `bad_request` |  | `github`, fed by people |
 | `github.connect` | member | yes | `machine?`, `request_id` | `Accepted & {action, login_id, state, url, device_code}` | `refused` | role, state | decided: connect GitHub |
@@ -32,7 +32,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `workspace.rules` | agent |  | `workspace?`, `agent?` | `{rules, text_bytes, limit_bytes}` | `not_found`, `bad_request` |  | not cached |
 | `team.get` | agent |  | none | `{agents, people, workspaces}` |  |  | `team`, snapshot |
 | `proposal.list` | agent |  | `state?` | `{proposals} & ReadCursor` | `bad_request` |  | `proposals`, fed by proposals |
-| `proposal.decide` | owner | yes | `proposal`, `decision`, `note?`, `images?`, `subject?`, `worktrees?`, `grant?`, `hang_place?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | proposal_changed, settled | decided: decide |
+| `proposal.decide` | owner | yes | `proposal`, `decision`, `note?`, `images?`, `subject?`, `worktrees?`, `grant?`, `hang_place?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | proposal_changed, settled | decided: answer |
 | `proposal.apply_now` | owner | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | settled | decided: apply now |
 | `proposal.stop` | owner | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | settled | decided: stop |
 | `groups.change` | agent | yes | `workspace`, `op`, `said?`, `request_id` | `{change, said, group}` | `bad_request`, `not_found`, `refused` |  | authored: change the groups |

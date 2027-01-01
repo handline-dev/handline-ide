@@ -12,7 +12,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `screen.close` | member | yes | `agent`, `source`, `request_id` | `Accepted` | `refused`, `bad_request` | role, input_holder, state | decided: close |
 | `screen.stop` | member | yes | `agent`, `source`, `undo?`, `request_id` | `Accepted` | `refused`, `bad_request` | role, state | decided: stop |
 | `screen.need` | agent |  | `source`, `for?`, `request_id` | `Accepted & {done}` | `refused`, `bad_request` | role, state, stopped | not cached |
-| `screen.input` | member | yes | `agent`, `source`, `event`, `request_id` | `Accepted` | `refused`, `bad_request` | role, input_holder, state, unsupported | uncached: key |
+| `screen.input` | member | yes | `agent`, `source`, `event`, `request_id` | `Accepted` | `refused`, `bad_request` | role, input_holder, state, unsupported | uncached: send keys |
 | `screen.act` | agent |  | `source`, `kind`, `box?` | `Accepted` | `refused`, `bad_request` | role, input_holder, stopped | not cached |
 | `screen.status` | agent |  | `source` | `{holder, watchers, machine}` | `refused`, `bad_request` | role | not cached |
 

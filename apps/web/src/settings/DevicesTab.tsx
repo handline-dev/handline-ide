@@ -4,7 +4,7 @@ import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { usePending, useServes, useSettings } from '@handline/app-data';
-import { useHello } from '@handline/app-react';
+import { useHello, useStore } from '@handline/app-react';
 import { ClusterHead, ClusterRow } from '#src/settings/ClusterList.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { prompt } from '#src/ui/modal.tsx';
@@ -31,6 +31,7 @@ import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 type Devices = ReturnType<typeof useDevices>;
 
 function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
+  const store = useStore();
   const renames = useServes('device.rename').served && q.canRename(r);
   return (
     <>
@@ -39,7 +40,7 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
       {r.may.includes('remove') && (
         <>
           <MenuSeparator />
-          <MenuItem danger onClick={() => confirmRevoke({ anchor: null, rows: [r], revoke: q.revoke })}>
+          <MenuItem danger onClick={() => confirmRevoke({ anchor: null, rows: [r], revoke: q.revoke, store })}>
             Remove…
           </MenuItem>
         </>
@@ -85,6 +86,7 @@ export function DevicesTab({
   lit?: string;
 }) {
   const q = useDevices();
+  const store = useStore();
   const alone = useAlone();
   const [showOld, setShowOld] = useState(false);
   const keep = useKeepPlace(showOld);
@@ -152,7 +154,7 @@ export function DevicesTab({
             {removable.length > 0 && (
               <Button
                 disabled={q.pending !== null}
-                onClick={(e) => confirmRevoke({ anchor: e.currentTarget, rows: removable, revoke: q.revoke })}
+                onClick={(e) => confirmRevoke({ anchor: e.currentTarget, rows: removable, revoke: q.revoke, store })}
               >
                 Remove all {removable.length}
               </Button>

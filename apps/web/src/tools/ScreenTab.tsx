@@ -1,5 +1,5 @@
 // An agent's screen (its browser, its simulator), live beside its chat: watch what it clicks and types; a press in it takes it over.
-import { useAgents, useNameOf, useScreen, useScreenPress, useWrite, why } from '@handline/app-data';
+import { useAgents, useNameOf, useScreen, useScreenPress, useWrite, wasSaid, why } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
 import { SAME_NETWORK_ONLY, type AgentScreen, type ScreenInput, type ScreenSource } from '@handline/client';
 import { Monitor, MonitorDown } from 'lucide-react';
@@ -108,7 +108,7 @@ function Source({
       : void (async () => {
           if (!mine) await takeIt();
           await send(event);
-        })().catch((e: unknown) => toast(why(e), { tone: 'warning' }));
+        })().catch((e: unknown) => void (wasSaid(e) || toast(why(e), { tone: 'warning' })));
   // A passkey the page asks for cannot reach it here: said once when it starts asking, then gone.
   useEffect(() => {
     if (passkey) toast("Passkey can't be used here");

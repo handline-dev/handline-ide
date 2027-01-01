@@ -1,5 +1,5 @@
 // Taking back one change of an office (office.undo), from its history or an agent's bubble, or of its workspace's groups (groups.undo).
-import { usePending, useOfficeUndo, useGroupUndo } from '@handline/app-data';
+import { usePending, useOfficeUndo, useGroupUndo, wasSaid } from '@handline/app-data';
 import { whyOf } from '#src/town/useArrange.ts';
 import { toast } from '#src/ui/toast.tsx';
 
@@ -26,7 +26,7 @@ export function useGroupsUndo(workspace: string) {
   const busy = usePending('groups.undo').find((w) => w.workspace === workspace)?.change ?? null;
   const undo = async (change: number) => {
     if (busy !== null) return;
-    await write.mutateAsync({ workspace, change }).catch((e: unknown) => toast(whyOf(e), { tone: 'warning' }));
+    await write.mutateAsync({ workspace, change }).catch((e: unknown) => void (wasSaid(e) || toast(whyOf(e), { tone: 'warning' })));
   };
   return { busy, undo };
 }

@@ -651,6 +651,6 @@ export const ACCOUNTS_APP_WRITES: { [K in "account.read_usage" | "account.add" |
   "account.login_code": {"kind": "decided", "label": "send code"},
   "account.adopt": {"kind": "decided", "label": "use this login"},
   "setup.bring": {"kind": "decided", "label": "bring your setup"},
-  "account.remove": {"kind": "decided", "label": "remove"},
+  "account.remove": {"kind": "decided", "label": "remove the account"},
   "account.logout": {"kind": "decided", "label": "log out"},
 };
