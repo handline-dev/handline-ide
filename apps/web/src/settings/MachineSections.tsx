@@ -14,11 +14,12 @@ import { useSetOne } from '#src/settings/data/setOne.ts';
 import type { DeviceRow, useDevices } from '#src/settings/data/devices.ts';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
+import type { DeviceSelection } from '#src/settings/DeviceSelection.tsx';
 
 /** Each keep_awake choice's word; the choices come from settings.list. */
 const AWAKE_WORD: Record<string, string> = { off: 'Off', on: 'On', working: 'While agents work' };
 
-export function MachineSections({ row, q }: { row: DeviceRow; q: ReturnType<typeof useDevices> }) {
+export function MachineSections({ row, q, selection }: { row: DeviceRow; q: ReturnType<typeof useDevices>; selection: DeviceSelection }) {
   const m = useMachine();
   const run = (go: () => Promise<unknown>) => void go().catch((e: unknown) => toastFailed('Not saved', e));
   // The daemon counts 100 for each core; the page says every CPU as a share of the Mac, as its own number at the top is.
@@ -33,7 +34,7 @@ export function MachineSections({ row, q }: { row: DeviceRow; q: ReturnType<type
   return (
     <>
       <DeviceResources node={row.node} disk={m.resources?.machine} row={row} q={q} />
-      <DeviceAgents row={row} use={use} load={load} />
+      <DeviceAgents row={row} use={use} load={load} selection={selection} />
       {load && <EverythingElse load={load} />}
       <SharedRuns />
       <div className="divide-y divide-border rounded-xl border border-border bg-bg">

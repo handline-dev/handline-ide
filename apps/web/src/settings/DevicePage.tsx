@@ -1,5 +1,5 @@
 // One device's page: its name and state, then This Mac's sections for the master, or a lent machine's agents and load.
-import { useServes } from '@handline/app-data';
+import { useNameOf, useServes } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
 import { BatteryMedium, Check, Ellipsis, Pencil, Plug } from 'lucide-react';
 import { useRef } from 'react';
@@ -25,6 +25,8 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { SlowCard } from '#src/settings/SlowCard.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
+import { useDeviceSelection, type DeviceSelection } from '#src/settings/DeviceSelection.tsx';
+import { selectionRoom, WithSelectionBar } from '#src/ui/SelectionBar.tsx';
 
 type Devices = ReturnType<typeof useDevices>;
 
@@ -50,7 +52,7 @@ function ServiceLines({ row }: { row: DeviceRow }) {
 }
 
 /** A lent machine's load and agents. */
-function LentSections({ row, q, lit }: { row: DeviceRow; q: Devices; lit?: string }) {
+function LentSections({ row, q, lit, selection }: { row: DeviceRow; q: Devices; lit?: string; selection: DeviceSelection }) {
   const battery = row.node?.online ? row.node.battery : null;
   return (
     <>
@@ -69,12 +71,14 @@ function LentSections({ row, q, lit }: { row: DeviceRow; q: Devices; lit?: strin
           </p>
         )}
       </Appearing>
-      <DeviceAgents row={row} />
+      <DeviceAgents row={row} selection={selection} />
     </>
   );
 }
 
 export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; back: () => void; lit?: string }) {
+  const nameOf = useNameOf();
+  const selection = useDeviceSelection(row.node?.agents?.keys ?? [], row.node?.id ?? '', nameOf);
   const more = useRef<HTMLButtonElement>(null);
   const store = useStore();
   const Icon = KIND_ICON[row.kind ?? 'desktop'];
@@ -83,99 +87,108 @@ export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; 
   // While it updates, the version it comes from: the app's, which the background service may be ahead of.
   const version = ((update.on && row.node?.app?.version) || row.node?.version)?.split('+')[0];
   return (
-    <SettingsPage
-      keep={`settings-device-${row.id}`}
-      bar={
-        <SettingsBar
-          title={row.name}
-          icon={<Icon size={16} className="shrink-0 text-muted" />}
-          rename={
-            renames &&
-            q.canRename(row) && (
-              <IconButton
-                label={`Rename ${row.name}`}
-                className="size-7 rounded-md"
-                onClick={() => void askRename(row, (name) => q.rename(row, name))}
-              >
-                <Pencil size={14} />
-              </IconButton>
-            )
-          }
-          back={back}
-          backTo="Devices"
-          end={
-            <>
-              {update.on && (
-                <span className="mr-3 text-sm text-muted">
-                  <UpdateRing share={update.share} />
-                </span>
-              )}
-              {/* A reason of its version has the Update on its own row below. */}
-              {!update.on && canUpdate(row) && !row.blockers.some((b) => b.kind === 'version') && (
-                <Button disabled={q.pending !== null} onClick={() => void q.update(row).catch(refused)}>
-                  {row.appReady && !row.behind ? `Update to ${row.appReady}` : 'Update'}
-                </Button>
-              )}
-              {row.may.includes('remove') && (
-                <Menu
-                  side="bottom"
-                  align="end"
-                  trigger={
-                    <IconButton ref={more} label={`More for ${row.name}`} className="size-7 rounded-md">
-                      <Ellipsis size={16} />
-                    </IconButton>
-                  }
-                >
-                  <MenuItem
-                    danger
-                    onClick={() => confirmRevoke({ anchor: more.current, rows: [row], revoke: (id) => q.revoke(id).then(back), store })}
-                  >
-                    Remove…
-                  </MenuItem>
-                </Menu>
-              )}
-            </>
-          }
-        />
-      }
-      about={
-        <span className="-mt-4 flex items-center gap-2 text-sm text-muted">
-          {row.kind && KIND_WORD[row.kind]}
-          {version && <span>· {version}</span>}
-          <SharedMark node={row.node?.id} before={<span>·</span>} />
-          {othersDevice(row) && row.person && (
-            <>
-              <span>·</span>
-              <PersonMark person={row.person} size={13} />
-            </>
-          )}
-          <CopyLink node={row.node?.id} />
-          {(row.state === 'offline' || row.state === 'starting') && !appHere(row) && (
-            <>
-              <span>·</span>
-              <StateWord row={row} />
-            </>
-          )}
-        </span>
-      }
+    <WithSelectionBar
+      className="flex-1"
+      count={selection.picked.length}
+      onClear={selection.done}
+      onDone={selection.done}
+      actions={selection.menu}
     >
-      <DeviceFailedCard row={row} q={q} />
-      <Appearing gap={6}>{appHere(row) && <ServiceLines row={row} />}</Appearing>
-      {row.master && <SlowCard />}
-      <Blockers row={row} q={q} />
-      <LoginNeeds row={row} />
-      <DeviceAccounts row={row} />
-      {row.master && (
-        <>
-          {row.node && (
-            <div className="divide-y divide-border rounded-xl border border-border bg-bg">
-              <ShareRow row={row} />
-            </div>
-          )}
-          <MachineSections row={row} q={q} />
-        </>
-      )}
-      {!row.master && row.runner && <LentSections row={row} q={q} lit={lit} />}
-    </SettingsPage>
+      <SettingsPage
+        keep={`settings-device-${row.id}`}
+        room={selectionRoom(selection.picked.length)}
+        bar={
+          <SettingsBar
+            title={row.name}
+            icon={<Icon size={16} className="shrink-0 text-muted" />}
+            rename={
+              renames &&
+              q.canRename(row) && (
+                <IconButton
+                  label={`Rename ${row.name}`}
+                  className="size-7 rounded-md"
+                  onClick={() => void askRename(row, (name) => q.rename(row, name))}
+                >
+                  <Pencil size={14} />
+                </IconButton>
+              )
+            }
+            back={back}
+            backTo="Devices"
+            end={
+              <>
+                {update.on && (
+                  <span className="mr-3 text-sm text-muted">
+                    <UpdateRing share={update.share} />
+                  </span>
+                )}
+                {/* A reason of its version has the Update on its own row below. */}
+                {!update.on && canUpdate(row) && !row.blockers.some((b) => b.kind === 'version') && (
+                  <Button disabled={q.pending !== null} onClick={() => void q.update(row).catch(refused)}>
+                    {row.appReady && !row.behind ? `Update to ${row.appReady}` : 'Update'}
+                  </Button>
+                )}
+                {row.may.includes('remove') && (
+                  <Menu
+                    side="bottom"
+                    align="end"
+                    trigger={
+                      <IconButton ref={more} label={`More for ${row.name}`} className="size-7 rounded-md">
+                        <Ellipsis size={16} />
+                      </IconButton>
+                    }
+                  >
+                    <MenuItem
+                      danger
+                      onClick={() => confirmRevoke({ anchor: more.current, rows: [row], revoke: (id) => q.revoke(id).then(back), store })}
+                    >
+                      Remove…
+                    </MenuItem>
+                  </Menu>
+                )}
+              </>
+            }
+          />
+        }
+        about={
+          <span className="-mt-4 flex items-center gap-2 text-sm text-muted">
+            {row.kind && KIND_WORD[row.kind]}
+            {version && <span>· {version}</span>}
+            <SharedMark node={row.node?.id} before={<span>·</span>} />
+            {othersDevice(row) && row.person && (
+              <>
+                <span>·</span>
+                <PersonMark person={row.person} size={13} />
+              </>
+            )}
+            <CopyLink node={row.node?.id} />
+            {(row.state === 'offline' || row.state === 'starting') && !appHere(row) && (
+              <>
+                <span>·</span>
+                <StateWord row={row} />
+              </>
+            )}
+          </span>
+        }
+      >
+        <DeviceFailedCard row={row} q={q} />
+        <Appearing gap={6}>{appHere(row) && <ServiceLines row={row} />}</Appearing>
+        {row.master && <SlowCard />}
+        <Blockers row={row} q={q} />
+        <LoginNeeds row={row} />
+        <DeviceAccounts row={row} />
+        {row.master && (
+          <>
+            {row.node && (
+              <div className="divide-y divide-border rounded-xl border border-border bg-bg">
+                <ShareRow row={row} />
+              </div>
+            )}
+            <MachineSections row={row} q={q} selection={selection} />
+          </>
+        )}
+        {!row.master && row.runner && <LentSections row={row} q={q} lit={lit} selection={selection} />}
+      </SettingsPage>
+    </WithSelectionBar>
   );
 }

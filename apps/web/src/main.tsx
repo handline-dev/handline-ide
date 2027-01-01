@@ -33,6 +33,7 @@ import { TownMode } from '#src/town/mode.tsx';
 import { inTown, useInTown } from '#src/layout/appMode.ts';
 import { isExtraWindow, useWindowTabs, WindowMoves } from '#src/layout/windows.tsx';
 import { StatusRow } from '#src/sidebar/StatusRow.tsx';
+import { useAgentMoveWatch } from '#src/settings/AgentMoveWatch.tsx';
 import { RequestsAcross } from '#src/requests/shared.tsx';
 import { Onboarding } from '#src/onboarding/Onboarding.tsx';
 import { Settings } from '#src/settings/Settings.tsx';
@@ -65,6 +66,7 @@ function useNarrow(onWide: () => void) {
 const clampWidth = (px: number) => Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, px));
 
 function App() {
+  useAgentMoveWatch();
   // An extra window holds only moved tabs: no sidebar, no town, no status bar.
   const extra = isExtraWindow();
   // Under 720 px the sidebar hides by itself and opens over the content; the wide-window choice is kept apart.

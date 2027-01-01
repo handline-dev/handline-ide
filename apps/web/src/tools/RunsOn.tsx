@@ -2,7 +2,7 @@
 import { moveConfirmOf, useAgents, useMoveSteps, useNameOf, useTaskPlace, type RunOn, type useAgentPlace } from '@handline/app-data';
 import { activityOf } from '@handline/app-core/shared';
 import type { TaskDetail } from '@handline/client';
-import { ArrowLeftRight, ArrowRightLeft, Server } from 'lucide-react';
+import { ArrowLeftRight, ArrowRightLeft, KeyRound, Server } from 'lucide-react';
 import { cloneElement, useState } from 'react';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { Mark } from '#src/workspace/MoveSteps.tsx';
@@ -29,6 +29,7 @@ export function DeviceMenu({
   side,
   foot,
   onOpen,
+  detail,
 }: {
   label: string;
   shared: Choice[];
@@ -39,12 +40,21 @@ export function DeviceMenu({
   side?: 'top';
   foot?: string;
   onOpen: () => void;
+  detail?: (to: string) => string | null;
 }) {
   const { rows } = useDevices();
   const hereNode = rows.find((r) => r.here)?.node?.id;
   const item = (c: Choice) => (
     <MenuItem key={c.to} checked={c.current} disabled={disabled || !!c.unavailable} dimsItself={!!c.unavailable} onClick={() => pick(c.to)}>
-      <DeviceChoice choice={c} here={c.to === hereNode} />
+      <span className="flex items-center gap-2 whitespace-nowrap">
+        <DeviceChoice choice={c} here={c.to === hereNode} />
+        {detail?.(c.to) && (
+          <span className="flex shrink-0 items-center gap-1 text-xs text-warning-text">
+            {detail(c.to)?.includes('Not logged in') && <KeyRound size={12} aria-hidden />}
+            {detail(c.to)}
+          </span>
+        )}
+      </span>
     </MenuItem>
   );
   const all = [...shared, ...own];

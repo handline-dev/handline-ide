@@ -1,6 +1,8 @@
-import type { Workspace } from '@handline/client';
+import type { Methods, Node, Workspace } from '@handline/client';
 import { describe, expect, it } from 'vitest';
 import { agentGroups } from '#src/settings/data/deviceAgents.ts';
+import { deviceSelectionChoices, selectableAgents } from '#src/settings/data/deviceSelection.ts';
+import { finishMoveInBatch, moveBatchFailureText, type MoveBatch } from '#src/settings/data/agentMoveBatches.ts';
 
 const workspaces = [
   { key: 'w1', name: 'site', lead: 'a-1' },
@@ -57,4 +59,78 @@ describe("a device's agents", () => {
       [null, ['a removed agent']],
     ]);
   });
+});
+
+describe('device selection', () => {
+  const node = (id: string, { online = true } = {}) => ({ id, name: id, online, person: 'p1' }) as Node;
+  const places = ({ can_move, reason = null }: { can_move: boolean; reason?: string | null }) =>
+    ({
+      current: 'here',
+      chosen: true,
+      automatic: 'here',
+      can_move,
+      places: [
+        { node: 'here', shared: false, logged_in: true, unavailable_reason: null },
+        { node: 'there', shared: false, logged_in: !reason, unavailable_reason: reason },
+        { node: 'offline', shared: false, logged_in: true, unavailable_reason: null },
+      ],
+    }) as Methods['agent.places']['result'];
+  const reads = new Map([
+    ['one', places({ can_move: true })],
+    ['two', places({ can_move: true, reason: 'Not logged in to Codex' })],
+    ['other', places({ can_move: false })],
+  ]);
+
+  it('selects only agents the person can move and ignores missing reads', () => {
+    expect(selectableAgents(['one', 'two', 'other', 'missing'], reads)).toEqual(['one', 'two']);
+  });
+
+  it('counts eligible agents per device and keeps the reason for the rest', () => {
+    const choices = deviceSelectionChoices({
+      selected: ['one', 'two'],
+      places: reads,
+      nodes: [node('here'), node('there'), node('offline', { online: false })],
+      me: 'p1',
+      current: 'here',
+    });
+    expect(choices.map((row) => row.choice.to)).toEqual(['automatic', 'there', 'offline']);
+    expect(choices[1]).toMatchObject({
+      agents: ['one'],
+      detail: 'Moves 1 of 2 · Not logged in to Codex',
+      refused: [{ agent: 'two', reason: 'Not logged in to Codex' }],
+    });
+    expect(choices[2]?.choice.unavailable).toBe('Offline');
+  });
+
+  it('shows the login key only for a device refused because login is missing', () => {
+    for (const [reason, loginMissing] of [
+      ['Not logged in', true],
+      ['No copy of the workspace', false],
+    ] as const) {
+      const choices = deviceSelectionChoices({
+        selected: ['one'],
+        places: new Map([['one', places({ can_move: true, reason })]]),
+        nodes: [node('here'), node('there'), node('offline', { online: false })],
+        me: 'p1',
+        current: 'here',
+      });
+      expect(choices.find((row) => row.choice.to === 'there')?.choice.loginMissing).toBe(loginMissing);
+      expect(choices.find((row) => row.choice.to === 'offline')?.choice.loginMissing).toBe(false);
+    }
+  });
+});
+
+it('keeps failures as they arrive and separates batches', () => {
+  const batch: MoveBatch = { id: 1, daemon: 'one', total: 3, pending: 3, actions: {}, failures: {} };
+  const other: MoveBatch = { ...batch, id: 2 };
+  const first = finishMoveInBatch(batch, 'one', { name: 'One', reason: 'Offline' });
+  const second = finishMoveInBatch(first, 'two', { name: 'Two', reason: 'Not logged in' });
+  expect(Object.values(first.failures)).toEqual([{ name: 'One', reason: 'Offline' }]);
+  expect(Object.values(second.failures)).toEqual([
+    { name: 'One', reason: 'Offline' },
+    { name: 'Two', reason: 'Not logged in' },
+  ]);
+  expect(moveBatchFailureText(first)).toBe('1 of 3 did not move: One: Offline');
+  expect(moveBatchFailureText(second)).toBe('2 of 3 did not move: One: Offline\nTwo: Not logged in');
+  expect(other.failures).toEqual({});
 });

@@ -8,6 +8,8 @@ export * from '#src/errors.ts';
 export { unlessTooLate } from '#src/place-writes.ts';
 export * from '#src/provider.ts';
 export { useData, useFeed, useServes } from '#src/data-context.ts';
+export { useDeviceAgentPlaces } from '#src/device-agent-places.ts';
+export { choicesOf as deviceChoicesOf } from '@handline/app-core/tasks';
 export * from '#src/read.ts';
 export * from '#src/reads.ts';
 export * from '#src/send-ops.ts';

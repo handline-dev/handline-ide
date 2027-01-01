@@ -17,6 +17,9 @@ export function DeviceLine({
   read,
   fold,
   end,
+  prefix,
+  compact,
+  responsive,
   className = '',
 }: {
   children: ReactNode;
@@ -25,12 +28,16 @@ export function DeviceLine({
   read: boolean;
   fold?: { open: boolean; toggle: () => void };
   end?: ReactNode;
+  prefix?: ReactNode;
+  compact?: boolean;
+  responsive?: boolean;
   className?: string;
 }) {
   const keep = useKeepPlace(fold?.open);
   const name = 'flex h-full min-w-0 flex-1 items-center gap-2 text-left';
   return (
     <div className={`group flex h-9 items-center gap-3 text-sm ${className}`}>
+      {prefix}
       {fold ? (
         <button {...keep} type="button" aria-expanded={fold.open} onClick={fold.toggle} className={name}>
           {children}
@@ -39,15 +46,15 @@ export function DeviceLine({
       ) : (
         <span className={name}>{children}</span>
       )}
-      {read && (
+      {read && !compact && (
         <>
-          <span className="flex w-32 shrink-0">
+          <span className={`${responsive ? 'hidden @lg:flex' : 'flex'} w-32 shrink-0`}>
             <Bar pct={use?.cpu_pct ?? 0} tone={(use?.cpu_pct ?? 0) > HEAVY_PCT ? 'warn' : 'ok'} />
           </span>
           <UseFigures use={use} />
         </>
       )}
-      {(read || end) && <span className={END}>{end}</span>}
+      {(read || end) && <span className={compact ? 'flex min-w-0 shrink justify-end' : END}>{end}</span>}
     </div>
   );
 }
