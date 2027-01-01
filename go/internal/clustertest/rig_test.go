@@ -141,23 +141,33 @@ func until(cond func() bool) bool {
 }
 
 // newTask opens a task for typist and waits until its session is up and has taken the task: the agent is idle on node with its task held.
+const automaticDevice, thisDevice = false, true
+
 func (r *rig) newTask(t *testing.T, node string) int64 {
+	return r.newTaskWith(t, node, automaticDevice)
+}
+
+func (r *rig) newTaskWith(t *testing.T, node string, thisDevice bool) int64 {
 	t.Helper()
-	if _, err := r.c.Master.Call("task.new", map[string]any{"owner": "typist", "title": "work", "body": "do the work", "time_box": "30m", "request_id": "rig-task"}); err != nil {
-		t.Fatal(err)
+	id, why := r.tryNewTask(node, thisDevice)
+	if why != "" {
+		t.Fatal(why)
+	}
+	return id
+}
+
+func (r *rig) tryNewTask(node string, thisDevice bool) (int64, string) {
+	if _, err := r.c.Master.Call("task.new", map[string]any{"owner": "typist", "title": "work", "body": "do the work", "time_box": "30m", "this_device": thisDevice, "request_id": "rig-task"}); err != nil {
+		return 0, "task.new refused: " + err.Error()
 	}
 	var id int64
 	if !until(func() bool {
 		return r.q.QueryRow("SELECT id FROM tasks WHERE id = (SELECT current_task FROM agent_state WHERE agent = 'a91')").Scan(&id) == nil && r.nodeOf() == node &&
 			r.live() == 1 && r.state() == "IDLE"
 	}) {
-		for _, f := range []string{"typist.typed", "typist.said"} {
-			b, _ := os.ReadFile(filepath.Join(r.root, "starts", f))
-			t.Logf("%s: %.600s", f, b)
-		}
-		t.Fatalf("the session did not take the task on %s: on %q", node, r.nodeOf())
+		return id, fmt.Sprintf("the session did not take the task on %s: on %q, state %s", node, r.nodeOf(), r.state())
 	}
-	return id
+	return id, ""
 }
 
 // nodeOf is the device the agent's session is on, "" for none.
@@ -384,7 +394,95 @@ func (r *rig) state() (state string) {
 	return state
 }
 
+func (r *rig) sharedRunnerReady() string {
+	share(r.t, r.c.Master, r.c.Runners[0])
+	runner := joined.NodeIDOf(r.c.Runners[0].Home)
+	var places any
+	if until(func() bool {
+		got, err := r.c.Master.Call("agent.places", map[string]any{"agent": "typist"})
+		places = got
+		if err != nil {
+			return false
+		}
+		list, _ := got["places"].([]any)
+		for _, p := range list {
+			v, ok := p.(map[string]any)
+			if ok && v["node"] == runner && v["shared"] == true && v["logged_in"] == true && v["unavailable_reason"] == nil {
+				return true
+			}
+		}
+		return false
+	}) {
+		return ""
+	}
+	return fmt.Sprintf("runner is not ready for placement: %v", places)
+}
+
 var rigRows = []rigRow{
+	{name: "3a Automatic chosen on the agent", run: func(r *rig) seen {
+		master := joined.NodeIDOf(r.c.Master.Home)
+		id := r.newTask(r.t, master)
+		for i, to := range []string{master, "automatic"} {
+			if _, err := r.c.Master.Call("agent.device.move", map[string]any{"agent": "typist", "from": master, "to": to, "request_id": fmt.Sprintf("agent-auto-%d", i)}); err != nil {
+				return seen{"refused: " + err.Error(), false}
+			}
+			if i == 0 && !until(func() bool {
+				var pick, by string
+				return r.q.QueryRow("SELECT COALESCE(a.device_pick, ''), COALESCE(t.device_by, '') FROM agents a JOIN tasks t ON t.id = ? WHERE a.id = 91", id).Scan(&pick, &by) == nil && pick == master && by != ""
+			}) {
+				return seen{"agent pick was not recorded", false}
+			}
+		}
+		var pick, device, by string
+		err := r.q.QueryRow("SELECT COALESCE(a.device_pick, ''), COALESCE(t.device, ''), COALESCE(t.device_by, '') FROM agents a JOIN tasks t ON t.id = ? WHERE a.id = 91", id).Scan(&pick, &device, &by)
+		if err != nil || pick != "" || by != "" || r.nodeOf() != master || r.live() != 1 {
+			return seen{fmt.Sprintf("agent pick %q, task device %q chosen by %q, session %q, live %d, error %v", pick, device, by, r.nodeOf(), r.live(), err), false}
+		}
+		return r.movedTo(r.c.Master, r.c.Runners[0], "agent returned to Automatic", id)
+	}},
+	{name: "3b Automatic chosen on the task", run: func(r *rig) seen {
+		master := joined.NodeIDOf(r.c.Master.Home)
+		id := r.newTask(r.t, master)
+		for i, to := range []string{master, "automatic"} {
+			if _, err := r.c.Master.Call("task.move", map[string]any{"task": id, "from": master, "to": to, "request_id": fmt.Sprintf("task-auto-%d", i)}); err != nil {
+				return seen{"refused: " + err.Error(), false}
+			}
+			if i == 0 && !until(func() bool {
+				var by string
+				return r.q.QueryRow("SELECT COALESCE(device_by, '') FROM tasks WHERE id = ?", id).Scan(&by) == nil && by != ""
+			}) {
+				return seen{"task pick was not recorded", false}
+			}
+		}
+		var auto int
+		err := r.q.QueryRow("SELECT device_auto FROM tasks WHERE id = ?", id).Scan(&auto)
+		if err != nil || auto != 1 || r.nodeOf() != master || r.live() != 1 {
+			return seen{fmt.Sprintf("task automatic %d, session %q, live %d, error %v", auto, r.nodeOf(), r.live(), err), false}
+		}
+		return r.movedTo(r.c.Master, r.c.Runners[0], "task returned to Automatic", id)
+	}},
+	{name: "4a new task automatically placed on runner", run: func(r *rig) seen {
+		if why := r.sharedRunnerReady(); why != "" {
+			return seen{why, false}
+		}
+		runner := joined.NodeIDOf(r.c.Runners[0].Home)
+		id, why := r.tryNewTask(runner, automaticDevice)
+		if why != "" {
+			return seen{why, false}
+		}
+		return r.movedTo(r.c.Runners[0], r.c.Master, "automatically placed", id)
+	}},
+	{name: "4b new task on This device", run: func(r *rig) seen {
+		if why := r.sharedRunnerReady(); why != "" {
+			return seen{why, false}
+		}
+		master := joined.NodeIDOf(r.c.Master.Home)
+		id, why := r.tryNewTask(master, thisDevice)
+		if why != "" {
+			return seen{why, false}
+		}
+		return r.movedTo(r.c.Master, r.c.Runners[0], "opened on This device", id)
+	}},
 	{name: "3 old CLI updated on the runner, a waiting agent", run: cliUpdateRow},
 	{name: "9 closed, its conversation still worth resuming, sent to the other device", run: func(r *rig) seen {
 		t := r.t
