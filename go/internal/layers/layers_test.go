@@ -173,6 +173,7 @@ var layer = map[string]int{
 	"data/workrank":           3,
 	"benchaccount":            3,
 	"data/github":             3,
+	"data/githubconn":         3,
 	"accounts/ghlogin":        3,
 	"data/team/teamtest":      3,
 	"data/team/templates":     3,

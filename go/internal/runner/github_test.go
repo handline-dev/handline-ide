@@ -60,13 +60,13 @@ func TestAGitHubLoginTheMasterStartsConnectsThePersonHere(t *testing.T) {
 	if state["state"] != "done" || state["account"] != "kim-gh" {
 		t.Fatalf("state: %v", state)
 	}
-	if c := r.githubConnections(); len(c) != 1 || c[0].Person != "p2" || c[0].Login != "kim-gh" || c[0].ID != 42 {
+	if c, _ := r.githubConnections(); len(c) != 1 || c[0].Person != "p2" || c[0].Login != "kim-gh" || c[0].ID != 42 {
 		t.Fatalf("the heartbeat's connections: %+v", c)
 	}
 	if _, err := r.serve("runner.github.drop", map[string]any{"person": "p2"}); err != nil {
 		t.Fatal(err)
 	}
-	if c := r.githubConnections(); len(c) != 0 {
+	if c, _ := r.githubConnections(); len(c) != 0 {
 		t.Fatalf("connected after the drop: %+v", c)
 	}
 	if _, ok := github.Connected(home, "p2"); ok {

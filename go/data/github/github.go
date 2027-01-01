@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/handline/handline/go/kit/actor"
 )
@@ -24,6 +25,7 @@ type Who struct {
 	ID    int64  `json:"id"`
 	Login string `json:"login"`
 	Name  string `json:"name,omitempty"`
+	Conn  string `json:"conn,omitempty"`
 }
 
 // Email is the account's GitHub noreply address, which a commit is credited to the account by.
@@ -66,33 +68,86 @@ func Connected(home, person string) (Who, bool) {
 }
 
 func whoIn(dir string) (Who, bool) {
-	if _, err := os.Stat(filepath.Join(dir, hostsFile)); err != nil {
-		return Who{}, false
-	}
+	w, status := inspectDir(dir)
+	return w, status == present
+}
+
+type folderStatus int
+
+const (
+	absent folderStatus = iota
+	present
+	unreadable
+)
+
+// inspectDir reads only the public account file and stats the credential file, never opening it.
+func inspectDir(dir string) (Who, folderStatus) {
 	b, err := os.ReadFile(filepath.Join(dir, whoFile))
+	if errors.Is(err, os.ErrNotExist) {
+		if _, statErr := os.Stat(filepath.Join(dir, hostsFile)); errors.Is(statErr, os.ErrNotExist) {
+			return Who{}, absent
+		}
+		return Who{}, unreadable
+	}
 	if err != nil {
-		return Who{}, false
+		return Who{}, unreadable
 	}
-	var w Who
-	if json.Unmarshal(b, &w) != nil || !w.valid() {
-		return Who{}, false
+	var record struct {
+		Who
+		NotConnected bool `json:"not_connected"`
 	}
-	return w, true
+	if json.Unmarshal(b, &record) != nil {
+		return Who{}, unreadable
+	}
+	w := record.Who
+	if record.NotConnected {
+		if w == (Who{}) {
+			return Who{}, absent
+		}
+		return Who{}, unreadable
+	}
+	if !w.valid() {
+		return Who{}, unreadable
+	}
+	if _, ok := ConnNumber(w.Conn); !ok {
+		return Who{}, unreadable
+	}
+	if _, err := os.Stat(filepath.Join(dir, hostsFile)); err != nil {
+		return Who{}, unreadable
+	}
+	return w, present
 }
 
 // Connections is every person connected on this machine, by person key.
 func Connections(home string) map[string]Who {
+	out, _ := Inventory(home)
+	return out
+}
+
+// Inventory reports readable connections and the people whose folder could not be read; "*" means the root could not be listed.
+func Inventory(home string) (map[string]Who, []string) {
 	out := map[string]Who{}
-	entries, _ := os.ReadDir(Root(home))
+	entries, err := os.ReadDir(Root(home))
+	if errors.Is(err, os.ErrNotExist) {
+		return out, nil
+	}
+	if err != nil {
+		return out, []string{"*"}
+	}
+	var unread []string
 	for _, e := range entries {
-		if k, _, ok := actor.Parse(e.Name()); !e.IsDir() || !ok || k != actor.Person {
+		if k, _, ok := actor.Parse(e.Name()); !ok || k != actor.Person {
 			continue
 		}
-		if w, ok := Connected(home, e.Name()); ok {
+		w, status := inspectDir(filepath.Join(Root(home), e.Name()))
+		if status == present {
 			out[e.Name()] = w
 		}
+		if status == unreadable {
+			unread = append(unread, e.Name())
+		}
 	}
-	return out
+	return out, unread
 }
 
 // Others is what a seat of person may not read in the GitHub folders: those of each of people but person, connected or not yet,
@@ -128,13 +183,17 @@ const notConnectedHosts = `github.com:
             oauth_token: ` + placeholder + `
 `
 
-// Keep makes dir, a folder a gh login just filled, person's connection as w, replacing the one they had. The token file is moved in
-// over the old one, never deleted first: a seat running on the folder never finds it empty, which would send its gh to the keychain.
+// Keep makes dir, a folder a gh login just filled, person's connection as w, replacing the pair in one folder operation.
 func Keep(home, person, dir string, w Who) error {
 	to := Dir(home, person)
 	if to == "" || !w.valid() {
 		return errors.New("no person or no GitHub account to keep")
 	}
+	release, err := lockPerson(home, person)
+	if err != nil {
+		return err
+	}
+	defer release()
 	b, err := json.Marshal(w)
 	if err != nil {
 		return err
@@ -142,14 +201,11 @@ func Keep(home, person, dir string, w Who) error {
 	if err := os.WriteFile(filepath.Join(dir, whoFile), b, 0o600); err != nil {
 		return fmt.Errorf("keep %s's GitHub account: %w", person, err)
 	}
-	if err := os.MkdirAll(to, 0o700); err != nil {
-		return err
+	if err := replaceDir(dir, to); err != nil {
+		return fmt.Errorf("keep %s's GitHub connection: %w", person, err)
 	}
-	for _, f := range []string{hostsFile, whoFile} {
-		if err := os.Rename(filepath.Join(dir, f), filepath.Join(to, f)); err != nil {
-			return fmt.Errorf("keep %s's GitHub connection: %w", person, err)
-		}
-	}
+	number, _ := ConnNumber(w.Conn)
+	swappedNumbers.Store(to, number)
 	return os.RemoveAll(dir)
 }
 
@@ -157,36 +213,124 @@ func Keep(home, person, dir string, w Who) error {
 // still running reaches GitHub as no one, never the keychain. gh auth logout is never run: for a folder's only account it also deletes
 // the keychain's unkeyed active slot, the Mac owner's.
 func Drop(home, person string) error {
+	_, err := drop(home, person)
+	return err
+}
+
+// DropThrough drops only a connection whose identity is at or below the supplied fence.
+func DropThrough(home, person string, through int64) (bool, error) {
 	to := Dir(home, person)
 	if to == "" {
-		return nil
+		return false, nil
 	}
-	if _, err := os.Stat(to); os.IsNotExist(err) {
-		return nil
-	}
-	f, err := os.CreateTemp(Root(home), ".drop-")
+	release, err := lockPerson(home, person)
 	if err != nil {
+		return false, err
+	}
+	defer release()
+	who, status := inspectDir(to)
+	if status == absent {
+		return false, nil
+	}
+	if status == unreadable {
+		number, _ := swappedNumbers.Load(to)
+		if value, ok := number.(int64); ok && value > through {
+			return false, nil
+		}
+		return dropLocked(home, person, to)
+	}
+	number, valid := ConnNumber(who.Conn)
+	if !valid {
+		return false, errors.New("the GitHub connection identity is invalid")
+	}
+	if number > through {
+		return false, nil
+	}
+	return dropLocked(home, person, to)
+}
+
+func drop(home, person string) (bool, error) {
+	to := Dir(home, person)
+	if to == "" {
+		return false, nil
+	}
+	release, err := lockPerson(home, person)
+	if err != nil {
+		return false, err
+	}
+	defer release()
+	if _, err := os.Stat(to); os.IsNotExist(err) {
+		return false, nil
+	}
+	return dropLocked(home, person, to)
+}
+
+func dropLocked(home, person, to string) (bool, error) {
+	dir, err := Pending(home, person)
+	if err != nil {
+		return false, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, hostsFile), []byte(notConnectedHosts), 0o600); err != nil {
+		return false, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, whoFile), []byte(`{"not_connected":true}`), 0o600); err != nil {
+		return false, err
+	}
+	if err := replaceDir(dir, to); err != nil {
+		return false, err
+	}
+	swappedNumbers.Delete(to)
+	return true, os.RemoveAll(dir)
+}
+
+// replaceDir never leaves the live folder absent while replacing an existing connection.
+func replaceDir(from, to string) error {
+	if _, err := os.Stat(to); errors.Is(err, os.ErrNotExist) {
+		return os.Rename(from, to)
+	} else if err != nil {
 		return err
 	}
-	_, werr := f.WriteString(notConnectedHosts)
-	if cerr := f.Close(); werr == nil {
-		werr = cerr
-	}
-	if werr == nil {
-		werr = os.Rename(f.Name(), filepath.Join(to, hostsFile))
-	}
-	if werr != nil {
-		_ = os.Remove(f.Name())
-		return werr
-	}
-	if err := os.Remove(filepath.Join(to, whoFile)); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	return os.RemoveAll(pendingDir(home, person))
+	return exchangeDirs(from, to)
 }
 
 // pendingDir is the folder a login of person fills before Keep.
 func pendingDir(home, person string) string { return filepath.Join(Root(home), "."+person+"-login") }
+
+// PendingPeople lists leftover login folders by the person whose login used them.
+func PendingPeople(home string) ([]string, error) {
+	entries, err := os.ReadDir(Root(home))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var people []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, ".") || !strings.HasSuffix(name, "-login") {
+			continue
+		}
+		person := strings.TrimSuffix(strings.TrimPrefix(name, "."), "-login")
+		if kind, _, ok := actor.Parse(person); ok && kind == actor.Person {
+			people = append(people, person)
+		}
+	}
+	return people, nil
+}
+
+// CleanPending removes a login folder only after its owner has proved no login is running.
+func CleanPending(home, person string) error {
+	if Dir(home, person) == "" {
+		return errors.New("no such person")
+	}
+	release, err := lockPerson(home, person)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return os.RemoveAll(pendingDir(home, person))
+}
 
 // Pending is a new, empty folder for a login of person, beside their connection, which Keep makes theirs once it is done.
 func Pending(home, person string) (string, error) {

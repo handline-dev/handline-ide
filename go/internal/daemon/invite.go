@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/peoplewrites"
@@ -117,9 +116,7 @@ func (d *Daemon) logOutRemoved() {
 	}
 	for _, id := range ids {
 		key := actor.Key(actor.Person, id)
-		if err := github.Drop(d.cfg.Home, key); err != nil {
-			d.cfg.Log("people: the GitHub connection of %s was not dropped: %v", key, err)
-		}
+		d.disconnectRemovedGitHub(key)
 		if accts, err := team.AccountsOf(d.db, key); err != nil {
 			d.cfg.Log("people: the accounts of %s were not read: %v", key, err)
 		} else if len(accts) > 0 {

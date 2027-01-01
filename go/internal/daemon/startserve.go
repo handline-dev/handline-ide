@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/agenthost"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/githubconn"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
@@ -47,7 +48,15 @@ import (
 func (d *Daemon) wirePrompts() {
 	cfg, db := d.cfg, d.db
 	d.logins = newLogins(cfg)
-	d.ghLogins = &ghlogin.Manager{Home: cfg.Home, Log: cfg.Log, Changed: func(person string) { d.endGitHubAction(person); d.githubChanged() }, Connected: d.githubConnected}
+	d.githubCheckWake = make(chan struct{}, 1)
+	d.ghLogins = &ghlogin.Manager{Home: cfg.Home, Log: cfg.Log,
+		Changed: func(person string) {
+			d.endGitHubAction(person)
+			d.reportOwnGitHub()
+			d.githubChanged()
+			d.wakeGitHubCheck()
+		},
+		CheckChanged: func(string) { d.reportOwnGitHub() }}
 	d.prompts = prompts.New(db, cfg.Home)
 	d.prompts.Changed = cfg.PromptChanged
 	d.prompts.Started, d.prompts.Stopping = d.started, d.stop
@@ -101,6 +110,14 @@ func (d *Daemon) wireTerminals() {
 	d.logins.Self, d.logins.Remote = d.nodes.Self, nodes.Logins{R: d.nodes}
 	d.ghLogins.Self, d.ghLogins.Remote = d.nodes.Self, nodes.GitHubLogins{R: d.nodes}
 	d.nodes.GitHubChanged = d.githubChanged
+	d.nodes.GitHubConnected = d.githubConnected
+	d.nodes.GitHubDropLocal = func(person string, through int64) error {
+		err := d.ghLogins.DropLocal(person, &through)
+		if err == nil {
+			d.reportOwnGitHub()
+		}
+		return err
+	}
 	d.nodes.CopiesChanged = d.nodesChanged
 	d.tchan.Missing = func() map[string]string { e := d.readsEnv(); return e.Installable() }
 	d.holds = &inputhold.Store{DB: d.db, Changed: d.tchan.HoldersChanged}
@@ -231,6 +248,9 @@ func (d *Daemon) wireDevices() {
 // forgetMachine clears what names node, a machine that is leaving: a task's machine, a workspace's machine and an agent's last machine.
 func (d *Daemon) forgetMachine(node string) error {
 	if err := team.ForgetMachine(d.db, node, d.nodes.Self); err != nil {
+		return err
+	}
+	if err := githubconn.DeleteNode(d.db, node); err != nil {
 		return err
 	}
 	return dbpkg.ForgetNode(d.db, node)
@@ -406,6 +426,8 @@ func (d *Daemon) runLoops() {
 	}()
 	d.wg.Add(1)
 	go d.looksLoop()
+	d.wg.Add(1)
+	go d.githubChecks()
 	d.wg.Add(1)
 	go d.ownAuthorLoop()
 	d.wg.Add(1)

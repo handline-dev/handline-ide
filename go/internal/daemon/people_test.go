@@ -119,8 +119,14 @@ func TestAMemberWorksLendsAndIsRemoved(t *testing.T) {
 	if r := rpcAs(owner, "person.remove", `{"person":"`+kimKey+`","request_id":"rm-kim"}`); r["result"] == nil {
 		t.Fatalf("remove: %v", r)
 	}
-	if _, ok := github.Connected(d.cfg.Home, kimKey); ok {
-		t.Fatal("Kim's GitHub stayed connected after Kim was removed")
+	for i := 0; ; i++ {
+		if _, ok := github.Connected(d.cfg.Home, kimKey); !ok {
+			break
+		}
+		if i == 500 {
+			t.Fatal("Kim's GitHub stayed connected after Kim was removed")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	for i := 0; ; i++ { // logged out in the background
 		left, err := team.AccountsOf(d.db, kimKey)

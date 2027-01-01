@@ -49,7 +49,8 @@ type Beat struct {
 	// Jobs is each agent with detached jobs recorded here: the answer names those that are no longer agents, whose jobs are forgotten.
 	Jobs []string `json:"jobs,omitempty"`
 	// GitHub is each person connected to GitHub on this machine, whose seats here commit and push as it.
-	GitHub []BeatGitHub `json:"github,omitempty"`
+	GitHub       []BeatGitHub `json:"github,omitempty"`
+	GitHubUnread []string     `json:"github_unread,omitempty"`
 	// Author is the commit author of the Handline account this machine's app is signed in to (its person's typed one, else the default
 	// of their sign-in), nil when it has none: the master keeps it for the person's seats on any machine.
 	Author *BeatAuthor `json:"author,omitempty"`

@@ -331,6 +331,12 @@ func TestMigratedPendingCloseStillBlocksASecondSession(t *testing.T) {
 			if _, err := m.Q.Exec("ALTER TABLE agent_heard DROP COLUMN own_us"); err != nil {
 				t.Fatal(err)
 			}
+			if _, err := m.Q.Exec("DROP TABLE github_connections"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := m.Q.Exec("DELETE FROM table_changes WHERE name = 'github_connections'"); err != nil {
+				t.Fatal(err)
+			}
 			if _, err := m.Q.Exec("DELETE FROM schema_version WHERE version >= 289"); err != nil {
 				t.Fatal(err)
 			}

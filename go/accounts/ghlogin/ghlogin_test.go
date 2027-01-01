@@ -51,7 +51,7 @@ func waitState(t *testing.T, m *Manager, id, want string) Login {
 // A login answers gh's device page and code, and once authorized the person is connected as the account gh api user names.
 func TestLoginConnectsThePerson(t *testing.T) {
 	m, home := manager(t)
-	l, err := m.Start("p2")
+	l, err := m.StartWithID("p2", "1-ab")
 	if err != nil || l.URL != "https://github.com/login/device" || l.Code != "ABCD-1234" || l.State != Waiting {
 		t.Fatalf("start: %+v %v", l, err)
 	}
@@ -66,7 +66,7 @@ func TestLoginConnectsThePerson(t *testing.T) {
 		t.Fatalf("done: %+v", done)
 	}
 	w, ok := github.Connected(home, "p2")
-	if !ok || w.ID != 42 || w.Login != "kim-gh" || w.Name != "Kim" {
+	if !ok || w.ID != 42 || w.Login != "kim-gh" || w.Name != "Kim" || w.Conn != l.ID {
 		t.Fatalf("connected %+v %v", w, ok)
 	}
 	if left, _ := filepath.Glob(filepath.Join(github.Root(home), ".p2-login-*")); len(left) != 0 {
@@ -131,5 +131,45 @@ func TestCancelStopsTheLogin(t *testing.T) {
 	}
 	if _, ok := github.Connected(home, "p2"); ok {
 		t.Fatal("a removed person's login connected them")
+	}
+}
+
+func TestDropThroughDoesNotCancelANewerLogin(t *testing.T) {
+	m, home := manager(t)
+	l, err := m.StartWithID("p2", "2-ab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	through := int64(1)
+	if err := m.DropLocal("p2", &through); err == nil {
+		t.Fatal("an older drop cancelled a newer login")
+	}
+	authorize(t, "")
+	waitState(t, m, l.ID, Done)
+	if got, ok := github.Connected(home, "p2"); !ok || got.Conn != l.ID {
+		t.Fatalf("connection %+v %v", got, ok)
+	}
+}
+
+func TestPendingCleanupKeepsAnActiveLogin(t *testing.T) {
+	m, home := manager(t)
+	dir, err := github.Pending(home, "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.cleanPending()
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale pending folder: %v", err)
+	}
+	login, err := m.StartWithID("p1", "1-ab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.cleanPending()
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatalf("active folder: %v", err)
+	}
+	if err := m.CancelAndWait(login.ID); err != nil {
+		t.Fatal(err)
 	}
 }

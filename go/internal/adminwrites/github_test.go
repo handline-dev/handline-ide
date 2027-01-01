@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/data/githubconn"
 	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/sqltext"
@@ -97,13 +98,13 @@ type boxRemote struct {
 	no      error // what a drop answers
 }
 
-func (boxRemote) Start(node, person string) (ghlogin.Login, error) {
-	return ghlogin.Login{ID: node + "-" + person, URL: "https://github.com/login/device", Code: "WXYZ-9876"}, nil
+func (boxRemote) Start(node, person, id string) (ghlogin.Login, error) {
+	return ghlogin.Login{ID: id, URL: "https://github.com/login/device", Code: "WXYZ-9876"}, nil
 }
-func (boxRemote) State(_, id string) (ghlogin.Login, error) {
+func (boxRemote) State(_, _, id string) (ghlogin.Login, error) {
 	return ghlogin.Login{ID: id, State: ghlogin.Waiting}, nil
 }
-func (boxRemote) Cancel(string, string) error { return nil }
+func (boxRemote) Cancel(string, string, string) (string, error) { return ghlogin.Cancelled, nil }
 func (b boxRemote) Drop(node, person string) error {
 	*b.dropped = append(*b.dropped, node+"/"+person)
 	return b.no
@@ -115,8 +116,8 @@ func TestAPersonConnectsGitHubOnARunner(t *testing.T) {
 	r := loginRig(t)
 	r.e.GitHub = &ghlogin.Manager{Home: r.e.Home, Self: "n-here", Remote: boxRemote{dropped: new([]string)}, Every: time.Hour}
 	t.Cleanup(r.e.GitHub.Close)
-	r.e.GitHubOn = func(node string) map[string]github.Who {
-		return map[string]map[string]github.Who{"n-box": {"p2": {ID: 42, Login: "kim-gh"}}}[node]
+	if _, err := githubconn.Apply(r.e.DB, "p2", "n-box", githubconn.Event{Kind: githubconn.Report, Present: true, Who: github.Who{ID: 42, Login: "kim-gh"}}); err != nil {
+		t.Fatal(err)
 	}
 	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0)",
 		"INSERT INTO people(id, display_name, role, created_at) VALUES(3, 'Lee', 'member', 0)",
@@ -159,8 +160,14 @@ func TestAPersonDisconnectsTheirOwnGitHubOnOneMachine(t *testing.T) {
 	var dropped, changed []string
 	r.e.GitHub = &ghlogin.Manager{Home: r.e.Home, GH: bin, Self: "n-here", Remote: boxRemote{dropped: &dropped}}
 	t.Cleanup(r.e.GitHub.Close)
-	r.e.GitHubOn = func(node string) map[string]github.Who {
-		return map[string]map[string]github.Who{"n-box": {"p2": {ID: 42, Login: "kim-gh"}}}[node]
+	r.e.GitHubDrop = func(node, person string, through int64) {
+		if node == "n-here" {
+			if err := r.e.GitHub.DropLocal(person, &through); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		dropped = append(dropped, node+"/"+person)
 	}
 	for person, w := range map[string]github.Who{"p1": {ID: 41, Login: "own-gh"}, "p2": {ID: 42, Login: "kim-gh"},
 		"p3": {ID: 43, Login: "lee-gh"}} {
@@ -174,6 +181,12 @@ func TestAPersonDisconnectsTheirOwnGitHubOnOneMachine(t *testing.T) {
 		if err := github.Keep(r.e.Home, person, dir, w); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := githubconn.Apply(r.e.DB, person, "n-here", githubconn.Event{Kind: githubconn.Report, Present: true, Who: w}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := githubconn.Apply(r.e.DB, "p2", "n-box", githubconn.Event{Kind: githubconn.Report, Present: true, Who: github.Who{ID: 42, Login: "kim-gh"}}); err != nil {
+		t.Fatal(err)
 	}
 	kim := &rpc.Conn{Caller: rpc.Caller{Role: "member", Kind: "device", Key: "p2", Person: "p2"}}
 	r.e.registerGitHub(r.srv)
@@ -198,7 +211,11 @@ func TestAPersonDisconnectsTheirOwnGitHubOnOneMachine(t *testing.T) {
 		t.Fatalf("after n-box: here %v, dropped %v", github.Connections(r.e.Home), dropped)
 	}
 
-	if _, err := r.e.GitHub.Start("p2"); err != nil {
+	attempt, err := githubconn.Begin(r.e.DB, "p2", "n-here", time.Now().Unix())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.e.GitHub.StartWithID("p2", attempt.Attempt); err != nil {
 		t.Fatal(err)
 	}
 	r.e.GitHub.Changed = func(person string) { changed = append(changed, person) }
@@ -218,12 +235,12 @@ func TestAPersonDisconnectsTheirOwnGitHubOnOneMachine(t *testing.T) {
 
 	changed = nil // the founder has no login waiting, whose end would tell too
 	res := r.result(r.one("github.disconnect", `{"login":"own-gh","machine":"n-here","request_id":"d1"}`))
-	if _, ok := github.Connected(r.e.Home, "p1"); ok || res["accepted"] != true || !slices.Equal(changed, []string{"p1"}) {
+	if _, ok := github.Connected(r.e.Home, "p1"); ok || res["accepted"] != true {
 		t.Fatalf("the founder's: %v, changed %v", res, changed)
 	}
 
-	r.e.GitHub.Remote = boxRemote{dropped: &dropped, no: &ghlogin.Refusal{Reason: "box is offline"}}
-	if err := ask("kim-gh", "n-box"); refusalGate(err) != "state" {
-		t.Fatalf("a runner that is offline: %v", err)
+	row, err := githubconn.Get(r.e.DB, "p2", "n-box")
+	if err != nil || row.State != githubconn.Disconnecting {
+		t.Fatalf("the offline device remains disconnecting: %+v, %v", row, err)
 	}
 }

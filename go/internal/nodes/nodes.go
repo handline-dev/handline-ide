@@ -83,10 +83,14 @@ type Registry struct {
 	Polled func(account string) bool
 	// AskedAt, when set, is when a person asked the board account's usage read now (usagepoll.AskRead), 0 for no ask: the runner that
 	// reads it is told with its heartbeat's answer.
-	AskedAt  func(account string) int64
-	dropping map[string]bool // node/person of each removed person's GitHub drop under way (dropRemoved)
+	AskedAt    func(account string) int64
+	dropping   map[string]bool // node/person of each removed person's GitHub drop under way (dropRemoved)
+	dropErrors map[string]string
 	// GitHubChanged, when set, is told a runner's heartbeat named other GitHub connections than its last.
 	GitHubChanged func()
+	// GitHubConnected hears a new connection after its ordered report commits.
+	GitHubConnected func(person, node string)
+	GitHubDropLocal func(person string, through int64) error
 	// CopiesChanged, when set, is told a runner that cannot be pulled from (PullReach) reported other commits than in its last heartbeat.
 	CopiesChanged func()
 	// HandoffClosed forgets cached branch brings for a task a runner was told is closed.

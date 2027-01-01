@@ -147,16 +147,17 @@ type Runner struct {
 	recordIdle map[string]idleRecord // since a saved session's own record first said idle
 	hooks      *hooks.Recorder
 	// changed is the agents whose turn the master has not been sent since it changed; turnSent wakes the one loop that sends them.
-	changed  map[string]bool
-	turnSent chan struct{}
-	beatNow  chan struct{} // the link came up: a heartbeat goes at once
-	beatMu   sync.Mutex    // order login hooks and heartbeats on the wire
-	recordMu sync.Mutex    // serialize changes to the joined master record
-	hasKept  hasKept
-	bareMu   sync.Mutex
-	bare     map[string]time.Time // when each session's pane was first seen with nothing running in it
-	versions cliupdate.Versions   // the version each CLI file printed, read once for each time it changed
-	procs    *procload.Tracker    // every process here and whose it is, and its agents' servers: sampled every procload.Every
+	changed         map[string]bool
+	turnSent        chan struct{}
+	githubCheckWake chan struct{}
+	beatNow         chan struct{} // the link came up: a heartbeat goes at once
+	beatMu          sync.Mutex    // order login hooks and heartbeats on the wire
+	recordMu        sync.Mutex    // serialize changes to the joined master record
+	hasKept         hasKept
+	bareMu          sync.Mutex
+	bare            map[string]time.Time // when each session's pane was first seen with nothing running in it
+	versions        cliupdate.Versions   // the version each CLI file printed, read once for each time it changed
+	procs           *procload.Tracker    // every process here and whose it is, and its agents' servers: sampled every procload.Every
 	// shown is the ports open in a web tab as the main computer last said, shownKnown that it did (under mu).
 	shown         []int
 	shownKnown    bool
@@ -322,7 +323,7 @@ func Start(cfg Config) (*Runner, error) {
 	}
 	r := &Runner{cfg: cfg, author: accountsrv.AuthorWatch{Home: cfg.Home}, sessions: map[string]session{}, ended: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{},
 		sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
-		beatNow: make(chan struct{}, 1), handoffWake: make(chan struct{}, 1), promoted: make(chan struct{}), seenAt: time.Now(),
+		beatNow: make(chan struct{}, 1), githubCheckWake: make(chan struct{}, 1), handoffWake: make(chan struct{}, 1), promoted: make(chan struct{}), seenAt: time.Now(),
 		refusedBuild: map[string]string{}, again: make(chan struct{}), left: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
 	r.configureProbes(defaultBattery, defaultMetered)
 	r.metered.Store(r.cfg.Metered() != "") // before the first pull, which may run ahead of the first heartbeat
@@ -368,14 +369,9 @@ func Start(cfg Config) (*Runner, error) {
 		go r.accept()
 	}
 	r.openRelayDoor()
-	for agent, session := range savedSessions {
-		if session.Folder != "" {
-			r.wg.Add(1)
-			go func() { defer r.wg.Done(); r.noteCommit(agent, session) }()
-		}
-	}
+	r.noteSavedCommits(savedSessions)
 	r.cleaner = r.orphans()
-	r.wg.Add(12)
+	r.wg.Add(13)
 	go func() { defer r.wg.Done(); r.procs.Run(r.stop) }()
 	go r.devicesLoop()
 	go r.heartbeats()
@@ -398,6 +394,7 @@ func Start(cfg Config) (*Runner, error) {
 		r.wg.Add(1)
 		go r.watchSavedTurns(savedSessions)
 	}
+	go r.githubChecks()
 	if cfg.MacAsks && runtime.GOOS == "darwin" {
 		r.wg.Add(1)
 		go r.macAsks()

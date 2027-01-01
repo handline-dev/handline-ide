@@ -9,8 +9,10 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/data/githubconn"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -32,13 +34,17 @@ func (l *Launcher) githubSeat(agent, node string) (github.Seat, error) {
 		author = github.Commit{Name: name, Email: email}
 	}
 	if node == "" {
-		return github.SeatOf(l.Home, person, author), nil
-	}
-	if l.Ports.Devices == nil {
+		node = joined.NodeIDOf(l.Home)
+	} else if l.Ports.Devices == nil {
 		return github.Seat{}, errors.New("no runner is known to launch on")
 	}
-	w, ok := l.Ports.Devices.GitHub(node)[person]
-	return github.SeatAs(l.Home, person, w, ok, author), nil
+	row, err := githubconn.Get(l.Q, person, node)
+	if err != nil {
+		return github.Seat{}, err
+	}
+	who := github.Who{ID: row.ID, Login: row.Login, Name: row.Name, Conn: row.Conn}
+	connected := row.State == githubconn.Connected || row.State == githubconn.Refused
+	return github.SeatAs(l.Home, person, who, connected, author), nil
 }
 
 // ownerOf is the person agent works for: a person's seat's is that person, a temp's its agent's owner; "" for no agent. A task another

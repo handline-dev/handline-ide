@@ -13,15 +13,14 @@ type fakeRemote struct {
 	cancelled []string
 }
 
-func (f *fakeRemote) Start(node, person string) (Login, error) {
+func (f *fakeRemote) Start(node, person, id string) (Login, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	id := node + "-" + person
 	f.state[id] = Login{ID: id, State: Waiting}
 	return Login{ID: id, URL: "https://github.com/login/device", Code: "WXYZ-9876"}, nil
 }
 
-func (f *fakeRemote) State(_, id string) (Login, error) {
+func (f *fakeRemote) State(_, _, id string) (Login, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	l, ok := f.state[id]
@@ -31,11 +30,11 @@ func (f *fakeRemote) State(_, id string) (Login, error) {
 	return l, nil
 }
 
-func (f *fakeRemote) Cancel(_, id string) error {
+func (f *fakeRemote) Cancel(_, _, id string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cancelled = append(f.cancelled, id)
-	return nil
+	return Cancelled, nil
 }
 
 func (f *fakeRemote) Drop(string, string) error { return nil }
@@ -59,7 +58,7 @@ func TestALoginOnAnotherMachineEndsAsItEndedThere(t *testing.T) {
 	if _, err := m.StartOn("p2", "n-box"); err == nil {
 		t.Fatal("a second login of the same person while one waits was started")
 	}
-	f.set("n-box-p2", Login{State: Done, Account: "kim-gh"})
+	f.set(l.ID, Login{State: Done, Account: "kim-gh"})
 	if done := waitState(t, m, l.ID, Done); done.Account != "kim-gh" || done.Code != "" {
 		t.Fatalf("done: %+v", done)
 	}
@@ -89,7 +88,7 @@ func TestALoginOnAnotherMachineEndsAsItEndedThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.mu.Lock()
-	delete(f.state, "n-box-p3")
+	delete(f.state, l.ID)
 	f.mu.Unlock()
 	if failed := waitState(t, m, l.ID, Failed); failed.Reason == "" {
 		t.Fatalf("failed: %+v", failed)

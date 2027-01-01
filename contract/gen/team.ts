@@ -519,6 +519,10 @@ export interface TeamMethods {
       machine: NodeRef;
       /** The machine's name (its device's); the node id when the team knows no such node. */
       machine_name: string;
+      /** The durable connection state, including a login or offline disconnect in progress. */
+      state: "connected" | "connecting" | "refused" | "disconnecting";
+      /** Ended while the kept connection is refused, including while a replacement login runs. */
+      reason: "ended" | null;
     }[];
     /** The caller's last GitHub connection (kind github) that is not dismissed: it says how the connection ended after a restart of Handline, which login (a login of memory) does not. */
     last_action?: LastAction;

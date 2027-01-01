@@ -2099,6 +2099,16 @@
          "machine_name": {
           "type": "string",
           "description": "The machine's name (its device's); the node id when the team knows no such node."
+         },
+         "state": {
+          "type": "string",
+          "enum": ["connected", "connecting", "refused", "disconnecting"],
+          "description": "The durable connection state, including a login or offline disconnect in progress."
+         },
+         "reason": {
+          "type": ["string", "null"],
+          "enum": ["ended", null],
+          "description": "Ended while the kept connection is refused, including while a replacement login runs."
          }
         },
         "required": [
@@ -2106,7 +2116,9 @@
          "login",
          "name",
          "machine",
-         "machine_name"
+         "machine_name",
+         "state",
+         "reason"
         ]
        }
       },
@@ -2301,7 +2313,7 @@
      "$ref": "#/components/errors/not_found"
     }
    ],
-   "description": "The machine forgets the token; nothing is revoked at GitHub, and the person's connections on other machines stay. A session of their agents already running there with it is refused by GitHub from then on. A new session there runs as for a person who has not connected one (github.connect). A login of theirs waiting on that machine is cancelled. people.changed is sent once it is gone. Refused (gate `role`) for another person's connection, and (gate `state`) while the machine is offline or when it did not answer, which leaves open whether it is gone. A login not connected there is not_found.",
+   "description": "The machine forgets the token; nothing is revoked at GitHub, and the person's connections on other machines stay. A new session there runs as for a person who has not connected one. A login waiting on that machine is cancelled. When the machine is offline the connection stays disconnecting until it returns and confirms removal. people.changed reports each change. Refused (gate `role`) for another person's connection. A login not connected there is not_found.",
    "x-gates": [
     "role",
     "state"

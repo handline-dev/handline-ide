@@ -82,7 +82,12 @@ export class FakeGithub implements ActionSource {
       case 'github.list': {
         const login = this.logins.get(caller);
         return {
-          connections: this.connections.map((c) => ({ ...c, machine_name: this.host.admin.nodeName(c.machine) })),
+          connections: this.connections.map((c) => ({
+            ...c,
+            machine_name: this.host.admin.nodeName(c.machine),
+            state: 'connected',
+            reason: null,
+          })),
           ...(login ? { login: { ...login }, last_action: connectionOf(login, this.timesOf(login)) } : {}),
         };
       }

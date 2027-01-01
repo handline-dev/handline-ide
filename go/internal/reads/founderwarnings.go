@@ -10,11 +10,13 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/githubconn"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // founderWarning is what the daemon needs of the founder and cannot do itself, read from state, so it leaves when the state does.
@@ -103,6 +105,11 @@ func (e *Env) allFounderWarnings() ([]founderWarning, error) {
 		return nil, err
 	}
 	out = append(out, logins...)
+	gitHub, err := e.gitHubWarnings()
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, gitHub...)
 	lost, err := e.lostMessages()
 	if err != nil {
 		return nil, err
@@ -116,6 +123,30 @@ func (e *Env) allFounderWarnings() ([]founderWarning, error) {
 		return nil, err
 	}
 	return append(append(append(out, lost...), refused...), notices...), nil
+}
+
+// gitHubWarnings exposes only the viewer's own refused connections.
+func (e *Env) gitHubWarnings() ([]founderWarning, error) {
+	rows, err := githubconn.List(e.DB)
+	if err != nil {
+		return nil, err
+	}
+	var out []founderWarning
+	for _, row := range rows {
+		if row.Person != e.person() || row.State != githubconn.Refused {
+			continue
+		}
+		name, err := db.NodeName(e.DB, row.Node, sysres.MachineName())
+		if err != nil {
+			return nil, err
+		}
+		if name == "" {
+			name = row.Node
+		}
+		out = append(out, founderWarning{id: "github:" + row.Person + "@" + row.Node, title: "GitHub sign-in ended on " + name,
+			since: ts(row.Since), view: map[string]any{"kind": "github", "machine": row.Node, "machine_name": name, "login": row.Login, "reason": "ended"}})
+	}
+	return out, nil
 }
 
 // WarningAbout is what the founder answers when they answer warning id now, for the record of it (db.WarningAnswerKind): its title; nil

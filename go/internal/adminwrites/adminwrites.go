@@ -11,7 +11,6 @@ import (
 	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/data/actions"
-	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/internal/actioncancel"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/paths"
@@ -27,8 +26,10 @@ type Env struct {
 	Logins *weblogin.Manager
 	// GitHub runs the people's GitHub logins; nil serves no github methods.
 	GitHub *ghlogin.Manager
-	// GitHubOn is each person connected to GitHub on a runner, as its heartbeat names them; nil lists this machine's only.
-	GitHubOn func(node string) map[string]github.Who
+	// GitHubDrop asks a device to carry out a recorded disconnect.
+	GitHubDrop func(node, person string, through int64)
+	// GitHubChanged tells subscribers when durable connection state changes.
+	GitHubChanged func()
 	// Run runs the vendor's logout for account.remove and a removed person's accounts, and answers its exit code (-1 when it could not
 	// run); nil runs the command.
 	Run func(argv []string, env map[string]string) int

@@ -2,16 +2,14 @@ package adminwrites
 
 import (
 	"cmp"
+	"context"
 	"errors"
-	"maps"
-	"slices"
 	"time"
 
 	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/github"
-	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/githubconn"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -45,14 +43,33 @@ func (e *Env) githubConnect(c *rpc.Conn, p map[string]any) (any, error) {
 	if err := e.mayLogInOn(c, node); err != nil {
 		return nil, err
 	}
-	// Begun before the login runs, so one that ends at once finds the action to end; the daemon ends it as the login moves.
-	began, created, beginErr := actions.Begin(e.DB, actions.KindGitHub, me, "", ghlogin.Waiting, map[string]any{"machine": node}, time.Now().Unix(), actions.Cancellable())
+	if node == "" {
+		node = e.GitHub.Self
+	}
+	tx, err := e.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := time.Now().Unix()
+	connection, err := githubconn.BeginTo(tx, me, node, now)
+	if err != nil {
+		return nil, refused(err.Error(), "state")
+	}
+	began, created, beginErr := actions.Begin(tx, actions.KindGitHub, me, "", ghlogin.Waiting, map[string]any{"machine": node, "login_id": connection.Attempt}, now, actions.Cancellable())
+	if beginErr != nil {
+		return nil, refused("a GitHub login is already in progress", "state")
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
 	endBegun := func(why string) {
+		_, _ = githubconn.Apply(e.DB, me, node, githubconn.Event{Kind: githubconn.Cancel, Attempt: connection.Attempt})
 		if beginErr == nil && created {
 			_, _ = actions.End(e.DB, began.ID, actions.Failed, why, time.Now().Unix())
 		}
 	}
-	l, err := e.GitHub.StartOn(me, node)
+	l, err := e.GitHub.StartOnWithID(me, node, connection.Attempt)
 	if no, ok := errors.AsType[*ghlogin.Refusal](err); ok {
 		endBegun(no.Reason)
 		return nil, refused(no.Reason, "state")
@@ -98,8 +115,21 @@ func (e *Env) githubConnectCancel(c *rpc.Conn, p map[string]any) (any, error) {
 	if l.Person != devices.PersonOf(c) {
 		return nil, refused("this GitHub login is another person's", "role")
 	}
-	if err := e.GitHub.Cancel(id); err != nil {
+	state, err := e.GitHub.CancelResult(id)
+	if err != nil {
 		return nil, notFound("login", id, "no such login: "+id)
+	}
+	if state != ghlogin.Done {
+		node := cmp.Or(l.Machine, e.GitHub.Self)
+		row, err := githubconn.Get(e.DB, l.Person, node)
+		if err != nil {
+			return nil, err
+		}
+		if row.Attempt == id {
+			if _, err := githubconn.Apply(e.DB, l.Person, node, githubconn.Event{Kind: githubconn.Cancel, Attempt: id}); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return wrote(c, "GitHub login cancelled", nil)
 }
@@ -114,27 +144,43 @@ func (e *Env) githubDisconnect(c *rpc.Conn, p map[string]any) (any, error) {
 	if node == "" {
 		return nil, rpc.BadParam("machine is a node id", "machine")
 	}
-	conns := map[string]github.Who{}
-	if node == e.GitHub.Self {
-		conns = github.Connections(e.Home)
-	} else if e.GitHubOn != nil {
-		conns = e.GitHubOn(node)
-	}
 	me := devices.PersonOf(c)
-	if conns[me].Login != login {
-		for _, w := range conns {
-			if w.Login == login {
+	tx, err := e.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	row, err := githubconn.Get(tx, me, node)
+	if err != nil {
+		return nil, err
+	}
+	if row.Login != login || (row.State != githubconn.Connected && row.State != githubconn.Refused) {
+		rows, err := githubconn.List(tx)
+		if err != nil {
+			return nil, err
+		}
+		for _, other := range rows {
+			if other.Node == node && other.Person != me && other.Login == login && (other.State == githubconn.Connected || other.State == githubconn.Refused) {
 				return nil, refused("this GitHub connection is another person's", "role")
 			}
 		}
 		return nil, notFound("connection", login, login+" is not connected on that machine")
 	}
-	err := e.GitHub.DropOn(me, node)
-	if no, ok := errors.AsType[*ghlogin.Refusal](err); ok {
-		return nil, refused(no.Reason, "state")
-	}
+	result, err := githubconn.ApplyTo(tx, me, node, githubconn.Event{Kind: githubconn.Disconnect})
 	if err != nil {
-		return nil, refused("GitHub could not be disconnected", "")
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	if e.GitHubChanged != nil {
+		e.GitHubChanged()
+	}
+	if row.Attempt != "" {
+		_, _ = e.GitHub.CancelResult(row.Attempt)
+	}
+	if e.GitHubDrop != nil && result.Drop {
+		e.GitHubDrop(node, me, result.Through)
 	}
 	return wrote(c, "GitHub disconnected", nil)
 }
@@ -143,28 +189,30 @@ func (e *Env) githubDisconnect(c *rpc.Conn, p map[string]any) (any, error) {
 // caller's own login since the daemon started.
 func (e *Env) githubList(c *rpc.Conn, _ map[string]any) (any, error) {
 	out := []map[string]any{}
-	add := func(node string, conns map[string]github.Who) {
-		machine, _ := db.NodeName(e.DB, node, sysres.MachineName())
+	rows, err := githubconn.List(e.DB)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if row.State == githubconn.NotConnected {
+			continue
+		}
+		machine, _ := db.NodeName(e.DB, row.Node, sysres.MachineName())
 		switch {
-		case machine == "" && node == e.GitHub.Self:
+		case machine == "" && row.Node == e.GitHub.Self:
 			machine = sysres.OwnName(e.DB, e.Home)
 		case machine == "":
-			machine = node
+			machine = row.Node
 		}
-		for _, person := range slices.Sorted(maps.Keys(conns)) {
-			w := conns[person]
-			out = append(out, map[string]any{"person": person, "login": w.Login, "name": w.Name, "machine": node, "machine_name": machine})
+		state := string(row.State)
+		if row.Attempt != "" {
+			state = "connecting"
 		}
-	}
-	add(e.GitHub.Self, github.Connections(e.Home))
-	if e.GitHubOn != nil {
-		nodes, err := team.MachinesInCluster(e.DB, e.GitHub.Self)
-		if err != nil {
-			return nil, err
+		entry := map[string]any{"person": row.Person, "login": row.Login, "name": row.Name, "machine": row.Node, "machine_name": machine, "state": state, "reason": nil}
+		if row.State == githubconn.Refused {
+			entry["reason"] = "ended"
 		}
-		for _, node := range nodes {
-			add(node, e.GitHubOn(node))
-		}
+		out = append(out, entry)
 	}
 	res := map[string]any{"connections": out}
 	if l := e.GitHub.Of(devices.PersonOf(c)); l != nil {

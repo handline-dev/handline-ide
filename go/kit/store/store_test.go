@@ -477,6 +477,27 @@ func TestOwnToolTimeMigrationConservativelyKeepsOldActivity(t *testing.T) {
 	wantText(t, db, "SELECT CAST(own_us AS TEXT) FROM agent_heard WHERE agent='agent'", "10999999")
 }
 
+func TestGitHubConnectionChangesAreCounted(t *testing.T) {
+	database, err := Open(filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	for _, statement := range []sqltext.SQL{
+		"INSERT INTO github_connections(person,node,state) VALUES('p','n','connected')",
+		"UPDATE github_connections SET state='refused' WHERE person='p' AND node='n'",
+		"DELETE FROM github_connections WHERE person='p' AND node='n'",
+	} {
+		if _, err := database.Exec(string(statement)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var count int
+	if err := database.QueryRow("SELECT n FROM table_changes WHERE name='github_connections'").Scan(&count); err != nil || count != 3 {
+		t.Fatalf("connection changes=%d error=%v", count, err)
+	}
+}
+
 func TestMessageTaskOriginMigrationKeepsExistingOrigins(t *testing.T) {
 	db := runStep(t, 278,
 		"ALTER TABLE tasks ADD COLUMN turn_origin INTEGER",
@@ -631,6 +652,14 @@ func undo(t *testing.T, p string, step int, statements ...sqltext.SQL) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	if step <= 291 {
+		if _, err := db.Exec("DROP TABLE IF EXISTS github_connections"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec("DELETE FROM table_changes WHERE name = 'github_connections'"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if step <= 290 {
 		var present int
 		if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('agent_heard') WHERE name='own_us'").Scan(&present); err != nil {

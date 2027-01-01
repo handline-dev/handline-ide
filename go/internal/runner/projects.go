@@ -43,6 +43,15 @@ func (r *Runner) committed(c *rpc.Conn, p map[string]any) (any, error) {
 	return map[string]any{"accepted": true}, nil
 }
 
+func (r *Runner) noteSavedCommits(sessions map[string]session) {
+	for agent, session := range sessions {
+		if session.Folder != "" {
+			r.wg.Add(1)
+			go func() { defer r.wg.Done(); r.noteCommit(agent, session) }()
+		}
+	}
+}
+
 // noteCommit keeps the commit agent's worktree is at and the repository folder it belongs to on its session, and has the heartbeat tell the
 // main computer now: it copies the commits (workcopy). A worktree with no commit tells nothing.
 func (r *Runner) noteCommit(agent string, expected session) uint64 {

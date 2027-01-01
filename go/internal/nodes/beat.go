@@ -681,11 +681,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	if r.afterBeatKeep != nil {
 		r.afterBeatKeep(c)
 	}
-	var addr, fp, signer *string
-	if b.Door != nil {
-		addr, fp, signer = &b.Door.Addr, &b.Door.FP, &b.Door.Signer
-	}
-	if err := r.onCurrentLink(c, node, func(q db.Q) error { return db.KeepNodeBeat(q, node, now.Unix(), addr, fp, signer) }); err != nil {
+	if err := r.keepBeatState(c, node, b, now); err != nil {
 		return nil, err
 	}
 	for _, a := range b.Accounts {
@@ -694,15 +690,11 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 	}
 	r.loginsMoved(loggedIn, r.Accounts(node))
-	r.dropRemoved(node, b)
 	if r.CLIVersions != nil {
 		r.CLIVersions(node, b.Has.CLIVersions)
 	}
 	if r.CLIFactsChanged != nil && cliFactsDiffer(before.beat, b) {
 		r.CLIFactsChanged(node)
-	}
-	if r.GitHubChanged != nil && !slices.Equal(before.beat.GitHub, b.GitHub) {
-		r.GitHubChanged()
 	}
 	r.logOutLeft(node, retryLogout)
 	if f := b.TakeOverFailed; f != nil && r.TakeOverFailed != nil {

@@ -24,7 +24,7 @@ import (
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/agenthost"
 	dbpkg "github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/data/githubconn"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
@@ -234,6 +234,8 @@ type Daemon struct {
 	loginObservations  reads.LoginObservations
 	logins             *weblogin.Manager // the web logins
 	ghLogins           *ghlogin.Manager  // the people's GitHub logins
+	githubCheckWake    chan struct{}
+	githubReportMu     sync.Mutex // orders the local folder snapshot with its durable report
 
 	acctMu        sync.Mutex        // one account.changed is made and published at a time, so the topic gets a login's moves in order
 	acctSeq       map[string]uint64 // the number of the last move published for each account
@@ -348,7 +350,9 @@ func (d *Daemon) adminEnv() *adminwrites.Env {
 		LocalLoggedOut: d.loginObservations.LoggedOut, NodesChanged: d.nodesChanged, Network: d.networkSetting(), Cancels: &d.cancels,
 		ChannelSet: d.followChannel, StopForLogout: d.cfg.StopForLogout}
 	if d.nodes != nil {
-		env.Machine, env.GitHubOn, env.NodeLoggedIn = d.nodes.Project, d.nodes.GitHub, d.nodes.LoggedIn
+		env.Machine, env.NodeLoggedIn = d.nodes.Project, d.nodes.LoggedIn
+		env.GitHubDrop = d.nodes.DropGitHub
+		env.GitHubChanged = d.githubChanged
 		logins := nodes.Logins{R: d.nodes}
 		env.LogOutElsewhere, env.LoginsElsewhere, env.LogOutLeft = logins.LogOut, logins.Of, logins.LogOutLeft
 		env.LogOutOn, env.CanLogOutOn = logins.LogOutOn, logins.CanLogOutOn
@@ -360,12 +364,10 @@ func (d *Daemon) adminEnv() *adminwrites.Env {
 // the background, as a logout on another machine can take a minute; one a machine did not log out (offline, say) is tried again, less
 // often each time, while the daemon runs.
 func (d *Daemon) personLogsOut(person string) {
-	if d.ghLogins != nil {
-		d.ghLogins.CancelOf(person) // before the drop: a login that ended after it would connect them again
+	if d.hub != nil {
+		d.reportOwnGitHub()
 	}
-	if err := github.Drop(d.cfg.Home, person); err != nil {
-		d.cfg.Log("people: the GitHub connection of %s was not dropped: %v", person, err)
-	}
+	d.disconnectRemovedGitHub(person)
 	go func() {
 		for wait := time.Minute; ; wait = min(2*wait, time.Hour) {
 			err := d.adminEnv().LogOutAccountsOf(person)
@@ -540,6 +542,16 @@ func (d *Daemon) endGitHubAction(person string) {
 		state, said = actions.Cancelled, "The GitHub login was cancelled."
 	default:
 		return
+	}
+	if l.State != ghlogin.Done {
+		node := cmp.Or(l.Machine, d.ghLogins.Self)
+		row, err := githubconn.Get(d.db, person, node)
+		if err == nil && row.Attempt == l.ID {
+			_, err = githubconn.Apply(d.db, person, node, githubconn.Event{Kind: githubconn.Cancel, Attempt: l.ID})
+		}
+		if err != nil {
+			d.cfg.Log("  github: login state for %s was not kept: %v", person, err)
+		}
 	}
 	row, running, err := actions.RunningFor(d.db, actions.KindGitHub, person)
 	if err == nil && running {

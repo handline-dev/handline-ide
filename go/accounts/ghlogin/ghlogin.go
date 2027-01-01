@@ -69,6 +69,8 @@ type Manager struct {
 	GH string
 	// Changed is told the person whose login moved; nil tells no one.
 	Changed func(person string)
+	// CheckChanged tells readers that a connection's verified state or public account changed.
+	CheckChanged func(person string)
 	// Connected is told a login that ended done: the person and the node it ran on ("" for this machine); nil tells no one.
 	Connected func(person, machine string)
 	// Log is told each login's end in one line, never its page or code; nil logs nothing.
@@ -82,7 +84,11 @@ type Manager struct {
 	mu       sync.Mutex
 	byID     map[string]*run
 	byPerson map[string]*run
+	dropping map[string]bool
 	closing  bool
+	checkRun sync.Mutex
+	checkMu  sync.Mutex
+	checks   map[string]checked
 }
 
 type run struct {
@@ -95,6 +101,14 @@ type run struct {
 
 // Start begins a login of person's GitHub and answers it once gh printed its page and code.
 func (m *Manager) Start(person string) (Login, error) {
+	return m.StartWithID(person, NewID())
+}
+
+// StartWithID runs a local login under the identity chosen by the main computer.
+func (m *Manager) StartWithID(person, id string) (Login, error) {
+	if id == "" {
+		return Login{}, &Refusal{"the login has no identity"}
+	}
 	bin := m.GH
 	if bin == "" {
 		var err error
@@ -103,7 +117,7 @@ func (m *Manager) Start(person string) (Login, error) {
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), MaxRun)
-	r := &run{Login: Login{ID: newID(), Person: person, State: Waiting}, ctx: ctx, cancel: cancel, ended: make(chan struct{})}
+	r := &run{Login: Login{ID: id, Person: person, State: Waiting}, ctx: ctx, cancel: cancel, ended: make(chan struct{})}
 	prev, err := m.register(r)
 	if err != nil {
 		cancel()
@@ -216,6 +230,9 @@ func (m *Manager) finish(r *run, cmd *exec.Cmd, bin, dir string) {
 		m.end(r, Failed, "the GitHub login did not finish")
 	default:
 		w, werr := whoami(r.ctx, bin, dir)
+		if _, valid := github.ConnNumber(r.ID); valid {
+			w.Conn = r.ID
+		}
 		kept := false
 		if werr == nil {
 			m.mu.Lock() // kept and done in one step, so a cancel comes before both or after both
@@ -243,7 +260,7 @@ func (m *Manager) finish(r *run, cmd *exec.Cmd, bin, dir string) {
 func whoami(ctx context.Context, bin, dir string) (github.Who, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "api", "user", "--jq", "{id: .id, login: .login, name: (.name // \"\")}")
+	cmd := accountCommand(ctx, bin, "api", "user", "--jq", "{id: .id, login: .login, name: (.name // \"\")}")
 	cmd.Env = env(dir)
 	cmd.Dir = dir
 	b, err := cmd.Output()
@@ -274,6 +291,12 @@ func (m *Manager) register(r *run) (*run, error) {
 	defer m.mu.Unlock()
 	if m.closing {
 		return nil, &Refusal{"the daemon is stopping"}
+	}
+	if m.byID[r.ID] != nil {
+		return nil, &Refusal{"that GitHub login identity is already in use"}
+	}
+	if m.dropping[r.Person] {
+		return nil, &Refusal{"the GitHub connection is being disconnected"}
 	}
 	prev := m.byPerson[r.Person]
 	if prev != nil && prev.State == Waiting {
@@ -322,15 +345,46 @@ func (m *Manager) changed(person string) {
 
 // Cancel stops a login; one that ended is left as it is.
 func (m *Manager) Cancel(id string) error {
+	_, err := m.CancelResult(id)
+	return err
+}
+
+// CancelResult asks the remote device first so a login that already finished remains connected.
+func (m *Manager) CancelResult(id string) (string, error) {
 	m.mu.Lock()
 	r := m.byID[id]
+	if r != nil && r.State != Waiting {
+		state := r.State
+		m.mu.Unlock()
+		return state, nil
+	}
+	var node, person, remoteID string
+	if r != nil {
+		node, person, remoteID = r.Machine, r.Person, r.remoteID
+	}
 	m.mu.Unlock()
 	if r == nil {
-		return ErrUnknown
+		return "", ErrUnknown
+	}
+	if node != "" && remoteID != "" && m.Remote != nil {
+		state, err := m.Remote.Cancel(node, person, remoteID)
+		if err == nil && state == Done {
+			m.mu.Lock()
+			if r.State == Waiting {
+				r.State, r.URL, r.Code = Done, "", ""
+			}
+			m.mu.Unlock()
+			r.cancel()
+			m.changed(person)
+			return Done, nil
+		}
 	}
 	m.end(r, Cancelled, "")
 	r.cancel()
-	return nil
+	m.mu.Lock()
+	state := r.State
+	m.mu.Unlock()
+	return state, nil
 }
 
 // CancelOf stops person's login, if one waits: a removed person's, which must keep nothing.
@@ -339,8 +393,23 @@ func (m *Manager) CancelOf(person string) {
 	r := m.byPerson[person]
 	m.mu.Unlock()
 	if r != nil {
-		_ = m.Cancel(r.ID)
+		_ = m.CancelAndWait(r.ID)
 	}
+}
+
+// CancelAndWait leaves the pending folder free before a connection is dropped or replaced.
+func (m *Manager) CancelAndWait(id string) error {
+	m.mu.Lock()
+	r := m.byID[id]
+	m.mu.Unlock()
+	if r == nil {
+		return ErrUnknown
+	}
+	if err := m.Cancel(id); err != nil {
+		return err
+	}
+	<-r.ended
+	return nil
 }
 
 // ByID is login id as it is now.
@@ -379,7 +448,7 @@ func (m *Manager) Close() {
 	}
 }
 
-func newID() string {
+func NewID() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	return "ghlogin_" + hex.EncodeToString(b)

@@ -2726,6 +2726,7 @@
        "disk",
        "slow",
        "login",
+       "github",
        "delivery",
        "undelivered",
        "notice"
@@ -2746,6 +2747,19 @@
       "type": "string",
       "description": "disk, slow: the node id of the machine whose disk is low or that is slow.",
       "x-ref": "node"
+     },
+     "machine_name": {
+      "type": "string",
+      "description": "github: the device whose connection was refused."
+     },
+     "login": {
+      "type": "string",
+      "description": "github: the refused GitHub login."
+     },
+     "reason": {
+      "type": "string",
+      "enum": ["ended"],
+      "description": "github: the connection is no longer accepted."
      },
      "ref": {
       "$ref": "#/components/schemas/RequestRef",

@@ -279,8 +279,8 @@ func (r *Runner) Beat() map[string]any {
 }
 
 func (r *Runner) beat() (map[string]any, map[string]session) {
-	b := Beat{Version: r.cfg.Sha, Wire: Wire, MinWire: MinWire, Platform: Platform(), Schema: store.LatestVersion(), Boot: bootID(), Accounts: r.accounts(), Has: r.has(), Battery: r.cfg.Battery(), Door: r.door(),
-		GitHub: r.githubConnections()}
+	b := Beat{Version: r.cfg.Sha, Wire: Wire, MinWire: MinWire, Platform: Platform(), Schema: store.LatestVersion(), Boot: bootID(), Accounts: r.accounts(), Has: r.has(), Battery: r.cfg.Battery(), Door: r.door()}
+	b.GitHub, b.GitHubUnread = r.githubConnections()
 	if s, ok := joined.SetAsideOf(r.cfg.Home); ok {
 		b.SetAside = &s
 	}

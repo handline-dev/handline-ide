@@ -12,12 +12,10 @@ import (
 // told to the person as it is.
 type Remote interface {
 	// Start begins person's login on node and answers it as that machine's Start does: its id there, the device page and code.
-	Start(node, person string) (Login, error)
+	Start(node, person, id string) (Login, error)
 	// State is the login with id on node as it is now, never its page or code; ErrUnknown when node has no such login (it restarted).
-	State(node, id string) (Login, error)
-	Cancel(node, id string) error
-	// Drop ends person's connection on node, and their login there if one waits.
-	Drop(node, person string) error
+	State(node, person, id string) (Login, error)
+	Cancel(node, person, id string) (string, error)
 }
 
 // Every is how often a login on another machine is asked how it is.
@@ -25,19 +23,27 @@ const Every = 2 * time.Second
 
 // StartOn begins a login of person's GitHub on node, this machine for "" or Self: their seats there commit and push as it.
 func (m *Manager) StartOn(person, node string) (Login, error) {
+	return m.StartOnWithID(person, node, NewID())
+}
+
+// StartOnWithID gives a login the identity already kept by the main computer.
+func (m *Manager) StartOnWithID(person, node, id string) (Login, error) {
+	if id == "" {
+		return Login{}, &Refusal{"the login has no identity"}
+	}
 	if node == "" || node == m.Self {
-		return m.Start(person)
+		return m.StartWithID(person, id)
 	}
 	if m.Remote == nil {
 		return Login{}, &Refusal{"there is no other machine to log in on"}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), MaxRun+time.Minute)
-	r := &run{Login: Login{ID: newID(), Person: person, State: Waiting, Machine: node}, ctx: ctx, cancel: cancel, ended: make(chan struct{})}
+	r := &run{Login: Login{ID: id, Person: person, State: Waiting, Machine: node}, ctx: ctx, cancel: cancel, ended: make(chan struct{})}
 	if _, err := m.register(r); err != nil {
 		cancel()
 		return Login{}, err
 	}
-	got, err := m.Remote.Start(node, person)
+	got, err := m.Remote.Start(node, person, id)
 	if err != nil {
 		why := "the login could not be started there: " + err.Error()
 		if no, ok := errors.AsType[*Refusal](err); ok {
@@ -55,7 +61,7 @@ func (m *Manager) StartOn(person, node string) (Login, error) {
 	l := r.Login
 	m.mu.Unlock()
 	if !waiting { // cancelled, or the daemon is stopping, while it started there
-		_ = m.Remote.Cancel(node, got.ID)
+		_, _ = m.Remote.Cancel(node, person, got.ID)
 		close(r.ended)
 		cancel()
 		return Login{}, &Refusal{"the login was cancelled as it started"}
@@ -65,23 +71,54 @@ func (m *Manager) StartOn(person, node string) (Login, error) {
 	return l, nil
 }
 
-// DropOn ends person's GitHub connection on node, this machine for "" or Self, and their login there if one waits, which would
-// connect them again. The token is forgotten there only: GitHub is not told.
-func (m *Manager) DropOn(person, node string) error {
-	if node != "" && node != m.Self {
-		if m.Remote == nil {
-			return &Refusal{"there is no other machine to disconnect on"}
-		}
-		return m.Remote.Drop(node, person)
+// ResumeRemote follows a durable attempt after the main computer restarts.
+func (m *Manager) ResumeRemote(person, node, id string, until time.Time) error {
+	if m.Remote == nil || node == "" || node == m.Self || id == "" {
+		return &Refusal{"the login cannot be resumed"}
 	}
-	if l := m.Of(person); l != nil && l.Machine == "" {
-		_ = m.Cancel(l.ID)
-	}
-	if err := github.Drop(m.Home, person); err != nil {
+	ctx, cancel := context.WithDeadline(context.Background(), until)
+	r := &run{Login: Login{ID: id, Person: person, State: Waiting, Machine: node}, ctx: ctx, cancel: cancel, ended: make(chan struct{}), remoteID: id}
+	if _, err := m.register(r); err != nil {
+		cancel()
 		return err
 	}
-	m.changed(person)
+	go m.follow(r)
 	return nil
+}
+
+// DropLocal stops a matching login and swaps out its connection, fencing newer attempts.
+// A nil fence is an older main computer's request to drop everything.
+func (m *Manager) DropLocal(person string, through *int64) error {
+	m.mu.Lock()
+	if m.dropping[person] {
+		m.mu.Unlock()
+		return &Refusal{"the GitHub connection is being disconnected"}
+	}
+	r := m.byPerson[person]
+	if r != nil && r.Machine != "" {
+		r = nil
+	}
+	if through != nil && r != nil && r.State == Waiting {
+		number, valid := github.ConnNumber(r.ID)
+		if valid && number > *through {
+			m.mu.Unlock()
+			return &Refusal{"a newer GitHub login is in progress"}
+		}
+	}
+	if m.dropping == nil {
+		m.dropping = map[string]bool{}
+	}
+	m.dropping[person] = true
+	m.mu.Unlock()
+	defer func() { m.mu.Lock(); delete(m.dropping, person); m.mu.Unlock() }()
+	if r != nil {
+		_ = m.CancelAndWait(r.ID)
+	}
+	if through == nil {
+		return github.Drop(m.Home, person)
+	}
+	_, err := github.DropThrough(m.Home, person, *through)
+	return err
 }
 
 // follow asks the login's machine how it is every Every until it has ended there, and ends it here as it ended there. A machine that
@@ -103,7 +140,7 @@ func (m *Manager) follow(r *run) {
 			return
 		case <-tick.C:
 		}
-		got, err := m.Remote.State(r.Machine, r.remoteID)
+		got, err := m.Remote.State(r.Machine, r.Person, r.remoteID)
 		switch {
 		case errors.Is(err, ErrUnknown):
 			m.end(r, Failed, "the machine lost the login: it restarted")
@@ -134,7 +171,7 @@ func (m *Manager) cancelThere(r *run) {
 	id := r.remoteID
 	m.mu.Unlock()
 	if r.Machine != "" && id != "" && m.Remote != nil {
-		if err := m.Remote.Cancel(r.Machine, id); err != nil {
+		if _, err := m.Remote.Cancel(r.Machine, r.Person, id); err != nil {
 			m.log("github: the login of %s was not cancelled on %s: %v", r.Person, r.Machine, err)
 		}
 	}

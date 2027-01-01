@@ -23,7 +23,6 @@ import (
 	"github.com/handline/handline/go/agentctl/agentstart"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/lessons"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
@@ -158,7 +157,6 @@ type DevicesPort interface {
 	// Models is, by board account, every model that account can run on node; one whose list is not known there is left out.
 	Models(node string) map[string][]string
 	// GitHub is each person connected to GitHub on node, as its heartbeat names them.
-	GitHub(node string) map[string]github.Who
 }
 
 // Refusal is a launch that must not go ahead, in words for the person at the terminal.

@@ -10,9 +10,11 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/data/githubconn"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -65,6 +67,9 @@ func connects(t *testing.T, r *launchRig, person, login string) {
 		t.Fatal(err)
 	}
 	if err := github.Keep(r.l.Home, person, dir, github.Who{ID: 42, Login: login}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := githubconn.ApplyTo(r.l.Q, person, joined.NodeIDOf(r.l.Home), githubconn.Event{Kind: githubconn.Report, Present: true, Who: github.Who{ID: 42, Login: login}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -230,6 +235,9 @@ func TestASeatOnARunnerRunsGitAsItsPersonsGitHubThere(t *testing.T) {
 		t.Fatalf("not connected, with their author: %v", env)
 	}
 	devices.gh["box"] = map[string]github.Who{"p2": {ID: 42, Login: "kim-gh", Name: "Kim"}}
+	if _, err := githubconn.ApplyTo(r.l.Q, "p2", "box", githubconn.Event{Kind: githubconn.Report, Present: true, Who: devices.gh["box"]["p2"]}); err != nil {
+		t.Fatal(err)
+	}
 	if env := build("box"); env["GH_CONFIG_DIR"] != github.Dir(r.l.Home, "p2") || env["GIT_AUTHOR_EMAIL"] != "kim@example.com" ||
 		env["GIT_AUTHOR_NAME"] != "Kim L" || !slices.Equal(helpers(env), []string{"", "!gh auth git-credential"}) {
 		t.Fatalf("connected on the owner's runner: %v", env)

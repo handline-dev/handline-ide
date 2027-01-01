@@ -103,7 +103,7 @@ Connect your own GitHub account on this machine or another of the team: answers 
 
 ### `github.disconnect`
 
-Forget your own GitHub connection on one machine of the team. The machine forgets the token; nothing is revoked at GitHub, and the person's connections on other machines stay. A session of their agents already running there with it is refused by GitHub from then on. A new session there runs as for a person who has not connected one (github.connect). A login of theirs waiting on that machine is cancelled. people.changed is sent once it is gone. Refused (gate `role`) for another person's connection, and (gate `state`) while the machine is offline or when it did not answer, which leaves open whether it is gone. A login not connected there is not_found.
+Forget your own GitHub connection on one machine of the team. The machine forgets the token; nothing is revoked at GitHub, and the person's connections on other machines stay. A new session there runs as for a person who has not connected one. A login waiting on that machine is cancelled. When the machine is offline the connection stays disconnecting until it returns and confirms removal. people.changed reports each change. Refused (gate `role`) for another person's connection. A login not connected there is not_found.
 
 ### `workspaces.list`
 

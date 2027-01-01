@@ -5,7 +5,7 @@ package runner
 // checks the runner's (Registry.WireWhy) and refuses plainly; a change an older peer cannot follow (a call removed or renamed, a meaning
 // changed, a field now required) raises MinWire to it too.
 // 6 was a runner stamping its work reports with a task start's token, which nothing reads; Wire never goes down.
-const Wire = 7
+const Wire = 8
 
 // MinWire is the oldest peer Wire this build still serves.
 const MinWire = 1
@@ -27,6 +27,9 @@ const WireEdits = 5
 
 // WireCLIInstall is the first wire that can install a vendor CLI on the runner.
 const WireCLIInstall = 7
+
+// WireGitHubConnections is the first wire that carries login identities and fenced drops.
+const WireGitHubConnections = 8
 
 // Compatible is whether a build speaking wire, serving peers from min, and one of this build work together: each one's Wire is at least
 // the other's MinWire. A build too old to say its Wire says 0, and is not.
