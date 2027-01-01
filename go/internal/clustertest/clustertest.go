@@ -69,11 +69,12 @@ func Start(t testing.TB, o Opts) *cluster.Cluster {
 	if o.Bin != "" {
 		bin = o.Bin
 	}
-	root, err := os.MkdirTemp("", "hlc") // not t.TempDir(): a test's name can take a socket path past its 104 bytes
+	dir, err := filepath.EvalSymlinks(os.TempDir()) // a device reports the folders it made by their real path
 	if err != nil {
 		t.Fatal(err)
 	}
-	if root, err = filepath.EvalSymlinks(root); err != nil { // a device reports the folders it made by their real path
+	root, err := os.MkdirTemp(dir, rootPattern(dir, t.Name())) // not t.TempDir(): it can take a socket path past its 104 bytes
+	if err != nil {
 		t.Fatal(err)
 	}
 	c, err := cluster.Start(cluster.Opts{Bin: bin, RunnerBin: o.RunnerBin, Root: root, Runners: o.Runners, Flags: o.Flags,
@@ -87,12 +88,25 @@ func Start(t testing.TB, o Opts) *cluster.Cluster {
 		if t.Failed() {
 			logs(t, root)
 		}
-		os.RemoveAll(root)
+		if err := os.RemoveAll(root); err != nil {
+			t.Error(err)
+		}
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return c
+}
+
+// maxRoot is the longest root whose sockets still bind: the longest under it is <root>/runner1/chat/<12 hex>.sock.
+const maxRoot = 70
+
+// rootPattern is the os.MkdirTemp pattern of a test's root in dir. It names the test, so a root tools/leakcheck.py finds left says
+// which test left it, also one written again after its removal. The name is cut to what the sockets under the root can spare.
+func rootPattern(dir, test string) string {
+	name := strings.ReplaceAll(strings.TrimPrefix(test, "Test"), "/", "-")
+	spare := maxRoot - len(dir) - len("/hlc-") - len("-4294967295") // MkdirTemp adds up to ten digits
+	return "hlc-" + name[:max(0, min(len(name), spare))] + "-"
 }
 
 func logs(t testing.TB, root string) {
