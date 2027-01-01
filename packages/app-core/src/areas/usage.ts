@@ -18,6 +18,5 @@ export {
 } from '#src/outlook.ts';
 export { creditsLine, creditsThenWords, creditsMonthWords, planUsd, weekBudgets } from '#src/plan-money.ts';
 export { spentText } from '#src/stats.ts';
-export { bytesText, usd } from '#src/amounts.ts';
 export { leftPath } from '#src/usage-lines.ts';
 export { moveTarget, stopWords, untilShort, windowElapsed } from '#src/stop-line.ts';

@@ -125,8 +125,13 @@ test('the task of an agent says where it waits, moves or did not move', () => {
   const offline = bar(placed({ kind: 'offline', since: null }));
   assert.deepEqual([offline?.subject, offline?.reason, offline?.actions], ["Ben's Air is offline", null, ['take_over']]);
   assert.deepEqual(bar(placed({ kind: 'offline', since: null }, { canMove: false }))?.actions, []);
-  const moving = bar(placed({ kind: 'moving', to: 'Mac mini', stage: 'reading' }));
-  assert.deepEqual([moving?.tone, moving?.subject, moving?.reason], ['busy', 'Moving to Mac mini', 'checking its branch']);
+  const moving = bar(placed({ kind: 'moving', to: 'Mac mini', stage: 'copying', action: 5 }));
+  assert.deepEqual([moving?.tone, moving?.subject, moving?.reason, moving?.step], ['busy', 'Moving to Mac mini', 'copying its work', 2]);
+  const waits = bar(placed({ kind: 'moving', to: 'Mac mini', stage: 'wait', action: 5 }));
+  assert.deepEqual(
+    [waits?.tone, waits?.reason, waits?.actions],
+    ['wait', 'when this turn ends', ['move_device_now', 'cancel_device_move']],
+  );
   const state = { kind: 'failed', to: 'Mac mini', why: 'It restarted.', action: 7, endedAt: null } as const;
   const failed = bar(placed(state));
   assert.deepEqual(
@@ -194,7 +199,7 @@ const moveFailed = (at: string | null) => {
 
 test("the person's device move takes a stop's place, and Dismiss gives it back", () => {
   const at = (o: Partial<BarContext>) => agentBarOf(stalled, { ...ctx, ...o });
-  const moving = at({ deviceMove: { kind: 'moving', to: 'mini', stage: 'reading' } });
+  const moving = at({ deviceMove: { kind: 'moving', to: 'mini', stage: 'stopping' } });
   assert.deepEqual([moving?.kind, moving?.tone, moving?.over?.kind], ['task_moving', 'busy', 'stuck']);
   const failed = at({ deviceMove: moveFailed(later) });
   assert.deepEqual([failed?.subject, failed?.tone, failed?.actions], ['Did not move to mini', 'stop', ['try_move', 'dismiss_task_move']]);

@@ -19,7 +19,18 @@ export { matchSeq } from '#src/line-match.ts';
 export { type ActivityItem, activityOf, addressText, askRowOf, toldOf } from '#src/task-activity.ts';
 export { type GraphNode, taskGraph } from '#src/task-graph.ts';
 export { type Lookable, STATE_WORD, failedLine, stateKey } from '#src/task-state.ts';
-export { choicesOf, noRoomOf, pickable, sendOfTask, startChoicesOf, startFoot, startWords, taskPlaceOf } from '#src/task-place.ts';
+export {
+  choicesOf,
+  moveConfirmOf,
+  moveStepsOf,
+  noRoomOf,
+  pickable,
+  sendOfTask,
+  startChoicesOf,
+  startFoot,
+  startWords,
+  taskPlaceOf,
+} from '#src/task-place.ts';
 export { taskOutcome } from '#src/task-outcome.ts';
 export { assignGroups, taskParties } from '#src/task-people.ts';
 export { heldBy, waitCause } from '#src/wait-cause.ts';

@@ -33,7 +33,7 @@ const move = (over: object) =>
     id: 7,
     kind: 'task_move',
     state: 'running',
-    stage: 'draining',
+    stage: 'wait',
     target: 'mini',
     said: '',
     started_at: 1,
@@ -51,8 +51,9 @@ test('a task has a place from its machine on until it ends', () => {
 });
 
 test('a move says its stage, and why it did not move until a later one is done', () => {
-  assert.equal(line({ last_action: move({}) })?.text, 'Moving to Mac mini · waiting for its turn to end');
-  assert.equal(line({ last_action: move({ stage: 'reading' }) })?.text, 'Moving to Mac mini · checking its branch');
+  assert.equal(line({ last_action: move({}) })?.text, 'Moving to Mac mini · when this turn ends');
+  assert.equal(line({ last_action: move({ stage: 'copying' }) })?.text, 'Moving to Mac mini');
+  assert.equal(line({ last_action: move({ stage: 'starting' }) }), null);
   const failed = move({ state: 'failed', said: 'Handline restarted during the move' });
   assert.deepEqual(line({ last_action: failed }), {
     text: 'Did not move to Mac mini: Handline restarted during the move',

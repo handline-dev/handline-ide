@@ -3,7 +3,7 @@ import type { AgentView } from '@handline/client';
 import { activityOf } from '#src/activity.ts';
 import { limitLine } from '#src/limit-wait.ts';
 import { setGoingOf } from '#src/set-going.ts';
-import { canLogIn, moveStage, type TaskPlace } from '#src/task-place.ts';
+import { canLogIn, MOVE_STEPS, moveStage, type TaskPlace } from '#src/task-place.ts';
 import type { HeldBy } from '#src/wait-cause.ts';
 
 export type BarTone = 'stop' | 'wait' | 'busy';
@@ -17,6 +17,8 @@ export type BarAction =
   | 'switch_tool'
   | 'move_now'
   | 'cancel_move'
+  | 'move_device_now'
+  | 'cancel_device_move'
   | 'dismiss_move'
   | 'take_over'
   | 'dismiss_task_move'
@@ -42,6 +44,10 @@ export type AgentBar = {
   title: string | null;
   /** Every task the pause or the busy device holds, the one that starts first on top. */
   tasks: number[];
+  /** Of a device move under way, the step it is at, 0 to 3 of MOVE_STEPS; else null. */
+  step: number | null;
+  /** How many steps that move has in all. */
+  steps: number;
   /** The stop a move's bar stands over: the agent is still stopped. */
   over?: AgentBar;
 };
@@ -108,6 +114,8 @@ const bar = (tone: BarTone, kind: string, subject: string, over: Partial<AgentBa
   task: null,
   title: null,
   tasks: [],
+  step: null,
+  steps: MOVE_STEPS.length,
   ...over,
 });
 
@@ -185,7 +193,15 @@ const tryMove = (c: BarContext): BarAction[] => (c.deviceMove?.kind === 'failed'
 /** The move of the task the agent works on, under way or failed and not dismissed. */
 function taskMoveOf(c: BarContext): AgentBar | null {
   const at = c.deviceMove ?? c.place?.state;
-  if (at?.kind === 'moving') return bar('busy', 'task_moving', `Moving to ${at.to}`, { reason: moveStage(at.stage) });
+  if (at?.kind === 'moving' && at.stage === 'wait')
+    return bar('wait', 'task_move_waiting', `Moving to ${at.to}`, {
+      reason: moveStage(at.stage),
+      actions: ['move_device_now', 'cancel_device_move'],
+    });
+  if (at?.kind === 'moving') {
+    const step = MOVE_STEPS.findIndex((x) => x === at.stage);
+    return bar('busy', 'task_moving', `Moving to ${at.to}`, { reason: moveStage(at.stage), step: step < 0 ? null : step });
+  }
   // The agent's own task that waits, sent to a device.
   if (at?.kind === 'starting') return helperStartOf({ kind: 'sent', device: c.place!.device });
   if (at?.kind === 'unstarted') return helperStartOf({ kind: 'failed', device: at.to, why: plain(at.why) });

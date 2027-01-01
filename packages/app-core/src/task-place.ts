@@ -9,7 +9,7 @@ type LoginNeed = NonNullable<AgentView['needs_login']>;
 
 /** What holds the work or is being done about it: a move first, then the machine, then the login. */
 type PlaceState =
-  | { kind: 'moving'; to: string; stage: string }
+  | { kind: 'moving'; to: string; stage: string; action: number }
   | { kind: 'failed'; to: string; why: string; action: number; endedAt: number | null }
   | { kind: 'offline'; since: string | null }
   /** A waiting task sent to a device, until it works there. */
@@ -53,8 +53,45 @@ export type RunOnChoice = {
   offline: boolean;
 };
 
-const STAGE: Record<string, string> = { draining: 'waiting for its turn to end', reading: 'checking its branch' };
+/** The stages of a device move after its wait, in the order the daemon reports them; it skips the ones a move does not need. */
+export const MOVE_STEPS = ['stopping', 'handoff', 'copying', 'starting'] as const;
+
+const STAGE: Record<string, string> = {
+  wait: 'when this turn ends',
+  stopping: 'stopping its turn',
+  handoff: 'writing its handoff',
+  copying: 'copying its work',
+  starting: 'starting there',
+};
 export const moveStage = (stage: string): string | null => STAGE[stage] ?? null;
+
+const STEP_WORD = { stopping: 'Stop its turn', handoff: 'Write its handoff', copying: 'Copy its work', starting: 'Start on' } as const;
+
+export type MoveStep = { step: (typeof MOVE_STEPS)[number]; words: string; state: 'over' | 'now' | 'next'; note: string | null };
+
+/** The steps of a move under way, from its `stage` on, with `to` the device it goes to. `seen` are the stages this screen saw: a step before
+ * the stage that it never saw was passed over by the daemon and is left out. Empty while the move waits for the turn. */
+export function moveStepsOf(o: { stage: string; to: string; seen: readonly string[] }): MoveStep[] {
+  const at = MOVE_STEPS.findIndex((x) => x === o.stage);
+  if (at < 0) return [];
+  return MOVE_STEPS.flatMap((step, i) => {
+    if (i < at && !o.seen.includes(step)) return [];
+    const words = step === 'starting' ? `${STEP_WORD[step]} ${o.to}` : STEP_WORD[step];
+    const note = step === 'copying' ? 'Commits and uncommitted edits' : null;
+    return [{ step, words, state: i < at ? 'over' : i === at ? 'now' : 'next', note } as const];
+  });
+}
+
+/** What the confirm of an immediate move asks: `device` is the one it names, `edits` what the task's menu says of uncommitted edits. */
+export function moveConfirmOf(o: { agent: string; device: string; turn: boolean; edits: string | null }) {
+  // eslint-disable-next-line handline/copy -- the agreed words
+  const goes = o.turn ? 'stops its turn, writes a handoff and goes on there.' : 'goes on there.';
+  return {
+    title: `Move to ${o.device} now?`,
+    message: [`${o.agent} ${goes}`, o.edits].filter(Boolean).join(' '),
+    confirmText: 'Move now',
+  };
+}
 
 /** A machine that left the team is on no list any more, and the task still names it. */
 const GONE = 'Removed device';
@@ -99,7 +136,7 @@ export function taskPlaceOf(o: {
 function moveOf(action: TaskDetail['last_action'], nodes: readonly Node[]): PlaceState | null {
   if (action?.kind !== 'task_move') return null;
   const to = nameOf(nodes, action.target);
-  if (action.state === 'running') return { kind: 'moving', to, stage: action.stage };
+  if (action.state === 'running') return { kind: 'moving', to, stage: action.stage, action: action.id };
   if (action.state === 'failed')
     return { kind: 'failed', to, why: action.said.trim(), action: action.id, endedAt: action.ended_at ?? null };
   return null;
@@ -134,7 +171,14 @@ function lineOf(place: Pick<TaskPlace, 'state' | 'canMove'>, tool: string): Plac
     case 'unstarted':
       return { text: s.why ? `Did not start on ${s.to}: ${s.why}` : `Did not start on ${s.to}`, tone: 'wait', action: 'start' };
     case 'moving':
-      return { text: [`Moving to ${s.to}`, moveStage(s.stage)].filter(Boolean).join(' · '), tone: 'muted', action: null };
+      // At its last step the task's device is already the new one: the steps say the rest.
+      if (s.stage === 'starting') return null;
+      // Past the wait its steps say where it is.
+      return {
+        text: [`Moving to ${s.to}`, s.stage === 'wait' ? moveStage(s.stage) : null].filter(Boolean).join(' · '),
+        tone: 'muted',
+        action: null,
+      };
     case 'failed':
       return { text: s.why ? `Did not move to ${s.to}: ${s.why}` : `Did not move to ${s.to}`, tone: 'wait', action: move };
     case 'offline':

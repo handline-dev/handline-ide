@@ -11,6 +11,13 @@ export const placeWrites: Record<string, Patch> = {
   'agent.device.move': {
     confirm: (d, p) => [keyOf(d, 'agent.places', { agent: (p as { agent: string }).agent })],
   },
+  // Move now and Cancel change the stage the agent's places carry.
+  'agent.device.move_now': {
+    confirm: (d, p) => [keyOf(d, 'agent.places', { agent: (p as { agent: string }).agent })],
+  },
+  'agent.device.move_cancel': {
+    confirm: (d, p) => [keyOf(d, 'agent.places', { agent: (p as { agent: string }).agent })],
+  },
   'task.move': {
     touches: (d, p) => [qk.task(d, taskOf(p))],
     reconcile: (c, p, r) => {

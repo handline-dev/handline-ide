@@ -1,6 +1,16 @@
 // Where a task runs and where the reader may move it, for its screen and its agent's chat.
 import type { BarContext } from '@handline/app-core/agents';
-import { choicesOf, heldBy, noRoomOf, sendOfTask, startChoicesOf, startFoot, startWords, taskPlaceOf } from '@handline/app-core/tasks';
+import {
+  choicesOf,
+  heldBy,
+  moveStepsOf,
+  noRoomOf,
+  sendOfTask,
+  startChoicesOf,
+  startFoot,
+  startWords,
+  taskPlaceOf,
+} from '@handline/app-core/tasks';
 import { useMe, useStore } from '@handline/app-react';
 import { useQueries } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -12,13 +22,15 @@ import { keyOf } from '#src/reads.ts';
 import { useAgents, useDirectory, useRead, useTask, useTasks } from '#src/read.ts';
 import { usePending, useWrite } from '#src/write.ts';
 
-export { pickable } from '@handline/app-core/tasks';
+export { moveConfirmOf, pickable } from '@handline/app-core/tasks';
 
 type TaskPlace = NonNullable<ReturnType<typeof taskPlaceOf>>;
 
 export type RunOn = TaskPlace['choices'] & {
   /** Moves the task to a choice; the one it is on already is left as it is. */
   move: (to: string) => void;
+  /** The same, stopping a turn in progress instead of waiting for its end. */
+  moveNow: (to: string) => void;
   /** Whether that choice moves the work, or is only kept. */
   moves: (to: string) => boolean;
   /** A move is on its way or runs. */
@@ -67,6 +79,19 @@ export function useSentTask<T extends TaskDetail | undefined>(task: T): T {
   return { ...task, last_action: { id: 0, kind: 'task_move', state: 'running', stage: 'wait', target, said: '' } };
 }
 
+const stagesSeen = new Map<string, string[]>();
+
+/** The steps of the move `action` at `stage`. The action carries only its present stage, so a past step is listed only when this app saw
+ * it: a page opened late shows fewer steps, never a check on one that did not happen. */
+export function useMoveSteps(o: { action: number; stage: string; to: string }): ReturnType<typeof moveStepsOf> {
+  const { daemon } = useData();
+  // Action ids are one daemon's own.
+  const move = `${daemon}:${o.action}`;
+  const seen = stagesSeen.get(move) ?? [];
+  if (!seen.includes(o.stage)) stagesSeen.set(move, [...seen, o.stage]);
+  return moveStepsOf({ ...o, seen: stagesSeen.get(move) ?? [] });
+}
+
 /** Where `task` runs and its Run on menu; null where that says nothing, before it has a machine and once it has ended. */
 export function useTaskPlace(read: TaskDetail | undefined): { place: TaskPlace; runOn: RunOn } | null {
   const task = useSentTask(read);
@@ -90,12 +115,15 @@ export function useTaskPlace(read: TaskDetail | undefined): { place: TaskPlace; 
   const moving = sent || place.state?.kind === 'moving';
   const lost = place.held?.kind === 'offline';
   const moves = (to: string) => pickMoves(to, place.node, lost);
-  const move = (to: string) => {
+  const send = (to: string, { now }: { now: boolean }) => {
     const choice = [...place.choices.shared, ...place.choices.own].find((c) => c.to === to);
-    if (!moving && choice && (!choice.current || moves(to))) write.mutate({ task: task.id, from: task.device ?? '', to });
+    if (!moving && choice && (!choice.current || moves(to)))
+      write.mutate({ task: task.id, from: task.device ?? '', to, ...(now && { now }) });
   };
+  const move = (to: string) => send(to, { now: false });
+  const moveNow = (to: string) => send(to, { now: true });
   const edits = editsNote(place.device, task.state === 'queued' || lost);
-  return { place, runOn: { ...place.choices, move, moves, moving, edits, refresh: () => void placesRead.refetch() } };
+  return { place, runOn: { ...place.choices, move, moveNow, moves, moving, edits, refresh: () => void placesRead.refetch() } };
 }
 
 /** The device `agent` runs on and the menu that picks it, with a task or without; null with one device. */
@@ -126,7 +154,8 @@ export function useAgentDevicePick(agent: string) {
   const chosen = stays ? sent.to !== 'automatic' : places.chosen;
   const last = places.last_action;
   let deviceMove: BarContext['deviceMove'] = null;
-  if (sent && !stays) deviceMove = { kind: 'moving', to: nameOf(sent.to === 'automatic' ? (places.automatic ?? '') : sent.to), stage: '' };
+  if (sent && !stays)
+    deviceMove = { kind: 'moving', to: nameOf(sent.to === 'automatic' ? (places.automatic ?? '') : sent.to), stage: 'wait' };
   else if (last?.state === 'running') deviceMove = { kind: 'moving', to: nameOf(last.target), stage: last.stage };
   else if (last?.state === 'failed')
     deviceMove = {
