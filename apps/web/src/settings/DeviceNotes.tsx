@@ -3,7 +3,10 @@ import { passesByItself } from '@handline/app-core/devices';
 import { useNameOf, useOwnerOf } from '@handline/app-data';
 import { ChevronRight, Clock, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useCluster } from '#src/connection/clusters.tsx';
-import { canInstall, InstallButton, Installing } from '#src/install/install.tsx';
+import { canInstall, InstallButton, useInstall } from '#src/install/install.tsx';
+import { openInstall } from '#src/install/InstallModal.tsx';
+import { ToolUpdate } from '#src/settings/ToolUpdate.tsx';
+import { Spinner } from '#src/ui/Loading.tsx';
 import { useDeviceUpdating } from '#src/settings/DeviceUpdate.tsx';
 import { refused } from '#src/settings/DeviceControls.tsx';
 import { openSettings } from '#src/settings/open.ts';
@@ -27,8 +30,20 @@ export function Blockers({ row, q }: { row: DeviceRow; q: Devices }) {
         <div className="@container flex flex-col divide-y divide-border rounded-xl border border-border bg-bg">
           <GrowList>
             {blockers.map((b) => {
-              const Icon = passesByItself(b) ? Clock : TriangleAlert;
+              if (b.kind === 'cli_old')
+                return (
+                  <ToolUpdate
+                    key={`${b.kind}:${b.text}:${b.detail ?? ''}:${b.account ?? ''}:${b.cause ?? ''}:${b.workspace ?? ''}`}
+                    row={row}
+                    blocker={b}
+                    stopped={
+                      stopsAll(b, row) ? <span className="shrink-0 font-medium">All agents</span> : <Stopped agents={b.agents ?? []} />
+                    }
+                  />
+                );
               const tool = toolToInstall(b, row);
+              if (tool) return <InstallRow key={`${b.kind}:${b.vendor}`} blocker={b} row={row} tool={tool} />;
+              const Icon = passesByItself(b) ? Clock : TriangleAlert;
               return (
                 <div
                   key={`${b.kind}:${b.text}:${b.detail ?? ''}:${b.account ?? ''}:${b.cause ?? ''}:${b.workspace ?? ''}`}
@@ -46,11 +61,6 @@ export function Blockers({ row, q }: { row: DeviceRow; q: Devices }) {
                     </div>
                     <Fix b={b} row={row} q={q} />
                   </div>
-                  {tool && (
-                    <div className="pl-6.5">
-                      <Installing tool={tool} />
-                    </div>
-                  )}
                 </div>
               );
             })}
@@ -58,6 +68,40 @@ export function Blockers({ row, q }: { row: DeviceRow; q: Devices }) {
         </div>
       )}
     </Appearing>
+  );
+}
+
+function InstallRow({ blocker, row, tool }: { blocker: Blocker; row: DeviceRow; tool: string }) {
+  const install = useInstall(tool);
+  return (
+    <div className="flex min-h-12 items-center gap-3 px-4 py-1.5 text-sm">
+      {install.running ? <Spinner size={14} /> : <TriangleAlert size={14} className="shrink-0 text-warning-text" />}
+      <span className="flex min-w-0 flex-1 flex-col gap-x-4 @lg:flex-row @lg:items-center">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span>{blocker.text}</span>
+          {(install.running || install.failed || blocker.detail) && (
+            <span className="text-xs text-muted">
+              {install.running ? (
+                'Installing…'
+              ) : install.failed ? (
+                <>
+                  Install failed ·{' '}
+                  <button type="button" className="text-accent hover:underline" onClick={() => openInstall(tool)}>
+                    Details
+                  </button>
+                </>
+              ) : (
+                blocker.detail
+              )}
+            </span>
+          )}
+        </span>
+        {stopsAll(blocker, row) ? <span className="shrink-0 font-medium">All agents</span> : <Stopped agents={blocker.agents ?? []} />}
+      </span>
+      <InstallButton tool={tool} icon={<Download />}>
+        Install
+      </InstallButton>
+    </div>
   );
 }
 
@@ -73,7 +117,6 @@ function toolToInstall(b: Blocker, row: DeviceRow): string | null {
 
 /** What clears a reason from here; nothing for one that is cleared on the machine itself or passes by itself. */
 function Fix({ b, row, q }: { b: Blocker; row: DeviceRow; q: Devices }) {
-  const tool = toolToInstall(b, row);
   const cluster = useCluster();
   const updating = useDeviceUpdating(row).on;
   switch (b.kind) {
@@ -86,14 +129,6 @@ function Fix({ b, row, q }: { b: Blocker; row: DeviceRow; q: Devices }) {
           <Button icon={<RefreshCw />} disabled={q.pending !== null} onClick={() => void q.update(row).catch(refused)}>
             Update
           </Button>
-        )
-      );
-    case 'cli':
-      return (
-        tool && (
-          <InstallButton tool={tool} icon={<Download />}>
-            Install
-          </InstallButton>
         )
       );
     default:

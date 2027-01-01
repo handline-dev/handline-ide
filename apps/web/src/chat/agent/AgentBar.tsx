@@ -31,7 +31,9 @@ import {
   Pause,
   Play,
   PowerOff,
+  RefreshCw,
   RotateCw,
+  TriangleAlert,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
@@ -64,6 +66,7 @@ const WAIT_MARK: Record<string, typeof Clock> = {
   login_on: KeyRound,
   device_offline: CloudOff,
   task_move_failed: ArrowRightLeft,
+  tool_old: TriangleAlert,
 };
 
 function Mark({ bar }: { bar: Bar }) {
@@ -83,6 +86,7 @@ export function useAgentBar(agent: string) {
   const starting = useHelperStart(helper);
   const listed = useAgents().data?.agents.find((x) => x.key === agent);
   const a = listed ?? helper;
+  const devices = useRead('devices.list', {}).data?.devices;
   const limit = useLimitContext();
   const ws = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === a?.workspace);
   const device = useAgentDevice(agent);
@@ -95,6 +99,7 @@ export function useAgentBar(agent: string) {
   const loginExpired = useNeedsLogin(a);
   const context: BarContext = {
     ...limit,
+    toolUpdateAllowed: !!devices?.find((device) => device.id === a?.tool_update?.device)?.may?.includes('update'),
     tool: (vendor) => vendorOf(vendor).name,
     loginExpired,
     dismissedMove: dismissedMove || null,
@@ -128,7 +133,10 @@ export function useAgentBar(agent: string) {
   const failed = move?.kind === 'failed' ? move.action : null;
   return {
     a,
-    bar: a === helper && !starting.start && a.needs_you?.source !== 'daemon' ? null : agentBarOf(a, { ...context, pausedTitle }),
+    bar:
+      a === helper && !starting.start && !a.tool_update && a.needs_you?.source !== 'daemon'
+        ? null
+        : agentBarOf(a, { ...context, pausedTitle }),
     at,
     moveTo: move?.kind === 'moving' ? move.to : null,
     moveEdits: at?.runOn.edits ?? pick?.edits ?? null,
@@ -230,6 +238,8 @@ function Action({
   const resume = useWrite('daemon.resume');
   const forceStart = useWrite('agent.force_start', agent);
   const sendNow = useWrite('task.send_now');
+  const updateTool = useWrite('device.update_cli');
+  const devices = useRead('devices.list', {}).data?.devices;
   const lost = useLost();
   const one = usePending('task.send_now').some((w) => w.task === task);
   const all = usePending('daemon.resume').length > 0;
@@ -250,7 +260,18 @@ function Action({
     });
   };
   const node: ReactNode =
-    action === 'retry' ? (
+    action === 'update_tool' &&
+    view.tool_update &&
+    devices?.find((device) => device.id === view.tool_update?.device)?.may?.includes('update') ? (
+      <Button
+        variant="primary"
+        icon={<RefreshCw />}
+        busy={updateTool.isPending}
+        onClick={() => updateTool.mutate({ device: view.tool_update!.device, vendor: view.tool_update!.vendor, request_id: uuid() })}
+      >
+        Update
+      </Button>
+    ) : action === 'retry' ? (
       <SetGoingButton agent={agent} going={{ go: 'retry', account: null, room: null }} terminal={none} primary />
     ) : action === 'login' && login ? (
       <LoginActions need={login} bare />

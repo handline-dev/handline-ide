@@ -6,6 +6,7 @@ import type { TaskPlace } from '#src/task-place.ts';
 
 const since = '2026-01-01T00:00:00Z';
 const ctx: BarContext = {
+  toolUpdateAllowed: true,
   account: (n) => n,
   tool: (v) => v,
   loginExpired: false,
@@ -20,6 +21,30 @@ const view = (over: Partial<AgentView>): AgentView => ({ key: 'a1', name: 'lead'
 const limit = (accounts: string[] = []) => ({ account: 'work', since, until: since, accounts, other_tools: [], first_reset: null });
 const need = (kind: string, over = {}) => ({ kind, since, title: 't', text: 'Why.', source: 'daemon', ...over }) as AgentView['needs_you'];
 const kind = (a: AgentView, over: Partial<BarContext> = {}) => agentBarOf(a, { ...ctx, ...over })?.kind ?? null;
+
+test('an old tool shows its update state instead of the device unavailable wait', () => {
+  const tool = { reason: 'cli_old', node: 'node', device: 'device', device_name: 'Air', vendor: 'codex' } as const;
+  const action = {
+    id: 1,
+    kind: 'cli_update',
+    state: 'running',
+    stage: 'waiting',
+    said: '',
+    started_at: 1,
+    progress: { done: 0, of: 2 },
+  } as const;
+  const make = (update: AgentView['tool_update']) => agentBarOf(view({ tool_update: update, seat_wait: 'machine_off' }), ctx);
+  assert.deepEqual([make(tool)?.subject, make(tool)?.actions], ['codex is too old on Air', ['update_tool']]);
+  assert.deepEqual(make({ ...tool, can_update: false })?.actions, []);
+  assert.deepEqual(agentBarOf(view({ tool_update: tool }), { ...ctx, toolUpdateAllowed: false })?.actions, []);
+  assert.deepEqual(
+    [make({ ...tool, action })?.subject, make({ ...tool, action })?.reason],
+    ['Updating codex on Air', 'waiting for 2 agents to finish'],
+  );
+  assert.equal(make({ ...tool, action: { ...action, progress: undefined } })?.reason, 'waiting for agents to finish');
+  assert.equal(make({ ...tool, action: { ...action, stage: 'updating' } })?.reason, null);
+  assert.equal(make({ ...tool, action: { ...action, state: 'failed' } })?.subject, 'codex not updated on Air');
+});
 
 test('nothing stops or holds a working agent', () => {
   assert.equal(kind(view({})), null);

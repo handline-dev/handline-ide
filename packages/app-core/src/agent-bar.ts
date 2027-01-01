@@ -9,6 +9,7 @@ import type { HeldBy } from '#src/wait-cause.ts';
 export type BarTone = 'stop' | 'wait' | 'busy';
 export type BarAction =
   | 'retry'
+  | 'update_tool'
   | 'login'
   | 'accounts'
   | 'connect'
@@ -70,6 +71,8 @@ type HelperStart =
 
 /** What the screen knows that the agent view does not carry: names, the account that wants a login. */
 export type BarContext = {
+  /** Whether this reader may update the device holding the old tool. */
+  toolUpdateAllowed?: boolean;
   /** A person's name for an account, and for a tool. */
   account: (name: string) => string;
   tool: (vendor: string) => string;
@@ -121,6 +124,22 @@ const bar = (tone: BarTone, kind: string, subject: string, over: Partial<AgentBa
 
 /** The one bar to show, stops before waits; null when nothing stops or holds the agent. */
 export function agentBarOf(a: AgentView, c: BarContext): AgentBar | null {
+  const update = a.tool_update;
+  if (update) {
+    const tool = c.tool(update.vendor);
+    const action = update.action;
+    const running = action?.state === 'running';
+    const waiting = running && action.stage === 'waiting';
+    const count = action?.progress?.of;
+    if (running)
+      return bar('busy', 'tool_updating', `Updating ${tool} on ${update.device_name}`, {
+        reason: waiting ? `waiting for ${count === undefined ? '' : `${count} `}${count === 1 ? 'agent' : 'agents'} to finish` : null,
+      });
+    const failed = action?.state === 'failed';
+    return bar('wait', 'tool_old', `${tool} ${failed ? 'not updated' : 'is too old'} on ${update.device_name}`, {
+      actions: update.can_update === false || !c.toolUpdateAllowed ? [] : ['update_tool'],
+    });
+  }
   // A helper that has not started: whatever else is wrong, starting it on another device is what gets it going.
   if (c.helperStart) return helperLimitOf(a, c) ?? helperStartOf(c.helperStart);
   const act = activityOf(a);
