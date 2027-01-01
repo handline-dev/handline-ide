@@ -227,4 +227,7 @@ func TestBlockersSayAToolTooOldWhenANewerOneHasTheModel(t *testing.T) {
 	hear("m0", "2.2.0", "gpt-6")
 	blocks(t, "a newer CLI with the model", p.Blockers("r1", all)[:1],
 		Blocker{Kind: BlockOldCLI, Text: "Claude 2.1.0 is too old", Detail: "Cannot run gpt-6", Vendor: "claude", Account: "k1", Cause: "no_model", Agents: []string{"a1"}, All: true})
+	if got, want := lacks(t, p, "a1"), "MacBook Air: Claude 2.1.0 is too old for gpt-6"; got != want {
+		t.Fatalf("the agent's own status: %q, want %q", got, want)
+	}
 }

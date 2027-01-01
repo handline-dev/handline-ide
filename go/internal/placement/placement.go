@@ -272,7 +272,15 @@ func (p *Placer) unfit(node string, n need) hold.Reason {
 		return p.reasonOf(node, p.ownModelWhy(n))
 	}
 	b, _, heard := p.Reg.Heard(node)
-	return p.reasonOf(node, p.lacking(node, n, b, heard))
+	why := p.lacking(node, n, b, heard)
+	if why.Cause == team.OffNoModel {
+		if old := p.tooOld(node, n.cli, why.Model, b); old != "" {
+			r := p.on(hold.DeviceUnfit, node, old+" for "+why.Model)
+			r.Vendor = n.cli
+			return r
+		}
+	}
+	return p.reasonOf(node, why)
 }
 
 // reasonOf is why as the reason node holds a session: no login or none that can start it is NotLoggedIn, any other lack keeps the machine
