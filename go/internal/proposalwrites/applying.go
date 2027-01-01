@@ -72,7 +72,7 @@ func (e *Env) SweepHeld(p HeldPorts) error {
 			e.logf("  proposal: %s: %v", prop.id(), err)
 		}
 	}
-	return nil
+	return e.dropSettledMarks()
 }
 
 // watchedBy are the agents whose sessions hold prop: those it waits on, and one it retires that started after the hold.

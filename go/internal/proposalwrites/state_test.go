@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -214,6 +215,41 @@ func TestAStopInTheMiddleOfAnApplyIsFoundOutForARosterChange(t *testing.T) {
 	r.sweep()
 	if r.state("aaaa0031") != "applied" || r.who("robert") == r.who("bob") {
 		t.Fatalf("found done, not done again: %s\n%s", r.state("aaaa0031"), r.rosterText())
+	}
+}
+
+// A mark is kept only while its proposal can still be found out by it.
+func TestAMarkIsDroppedWhenItsProposalNoLongerReadsIt(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	p, _ := r.propose("aaaa0040", "kind", "rename", "agent", "bob", "to", "robert")
+	r.leave(p, stateApplying)
+	q, _ := r.propose("aaaa0042", "kind", "rename", "agent", "bob", "to", "bobby")
+	q = r.leave(q, stateApplying)
+	if err := q.move(eventCut); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.e.save(q); err != nil {
+		t.Fatal(err)
+	}
+	for _, pid := range []string{"aaaa0040", "aaaa0041", "aaaa0042"} { // aaaa0041 has no proposal file
+		if err := db.SetMeta(r.db, appliedMark(pid), "1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.e.dropSettledMarks(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{appliedMark("aaaa0040"), appliedMark("aaaa0042")} // Applying and Interrupted still read theirs
+	if left, err := db.MetaNames(r.db, appliedMark("")); err != nil || !slices.Equal(left, want) {
+		t.Fatalf("marks kept: %v %v", left, err)
+	}
+	r.sweep() // both found applied, which ends them
+	if r.state("aaaa0040") != "applied" {
+		t.Fatalf("not applied: %s", r.state("aaaa0040"))
+	}
+	if left, err := db.MetaNames(r.db, appliedMark("")); err != nil || len(left) != 0 {
+		t.Fatalf("marks left: %v %v", left, err)
 	}
 }
 

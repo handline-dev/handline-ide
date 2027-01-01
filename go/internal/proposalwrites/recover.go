@@ -3,6 +3,7 @@ package proposalwrites
 import (
 	"database/sql"
 	"fmt"
+	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -29,6 +30,36 @@ func markApplied(tx *sql.Tx, prop *Prop) error {
 		return nil
 	}
 	return db.SetMeta(tx, appliedMark(prop.id()), "1")
+}
+
+// dropSettledMarks deletes the marks nothing reads any more: a mark is read only while its proposal is Applying or Interrupted. It takes
+// heldMu, so no apply writes a mark between the read of its proposal and the delete.
+func (e *Env) dropSettledMarks() error {
+	heldMu.Lock()
+	defer heldMu.Unlock()
+	names, err := db.MetaNames(e.DB, appliedMark(""))
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		pid := strings.TrimPrefix(name, appliedMark(""))
+		prop, err := e.load(pid)
+		if err != nil {
+			e.logf("  proposal: %s: %v", name, err)
+			continue
+		}
+		if prop == nil {
+			if _, err := os.Stat(e.path(pid)); !os.IsNotExist(err) {
+				continue // a file that cannot be read as a proposal may still be one
+			}
+		} else if prop.state() == stateApplying || prop.state() == stateInterrupted {
+			continue
+		}
+		if err := db.ClearMeta(e.DB, name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // cut ends an apply that failed after it began: the proposal is Interrupted and found out as after a stop. It answers as record does when
