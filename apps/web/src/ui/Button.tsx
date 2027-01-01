@@ -1,8 +1,9 @@
+import { saidInPlace } from '#src/ui/inPlace.ts';
 import { useShortcutButton, type ShortcutId } from '#src/ui/shortcut.ts';
 import { failureOf, toastFailed } from '#src/ui/toastFailed.ts';
 import type { Failure } from '#src/ui/FailureCard.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 
 const variants = {
   primary: 'bg-accent text-accent-fg hover:opacity-90',
@@ -99,6 +100,11 @@ export function useAction({ inline = false }: { inline?: boolean } = {}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
   const running = useRef(false);
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => void (shown.current = false);
+  }, []);
   const go = async (call: () => Promise<unknown>): Promise<boolean> => {
     if (running.current) return false;
     running.current = true;
@@ -108,8 +114,11 @@ export function useAction({ inline = false }: { inline?: boolean } = {}) {
       await call();
       return true;
     } catch (e) {
-      if (inline) setError(failureOf(e));
-      else toastFailed('Not done', e);
+      // A window closed while its call ran has no card left to say it in: the toast stays.
+      if (inline && shown.current) {
+        saidInPlace(e);
+        setError(failureOf(e));
+      } else toastFailed('Not done', e);
       return false;
     } finally {
       running.current = false;

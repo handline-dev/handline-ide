@@ -37,6 +37,8 @@ export interface StoreNotice {
   /** The whole reason, for a place with room for it; `text` carries its first sentence only. */
   reason?: string;
   retry?: () => void;
+  /** The failure itself, so a screen that says it in its own place can keep the toast off. */
+  about?: unknown;
 }
 
 export class Store {
@@ -198,6 +200,7 @@ export class Store {
       text: update ? 'Update the app to use this' : `Couldn't ${what.charAt(0).toLowerCase()}${what.slice(1)}: ${said}`,
       reason: `${reason}${hint}`,
       retry,
+      about: e,
     });
   }
 

@@ -5,6 +5,7 @@ import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { useStore } from '@handline/app-react';
 import { spring } from '#src/motion.ts';
 import { copy } from '#src/ui/copy.ts';
+import { wasSaidInPlace } from '#src/ui/inPlace.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
@@ -160,16 +161,17 @@ export function ToastHost() {
   );
 }
 
-/** The store's notices as toasts: a failure stays, with Try again when it can be asked again; a result goes by itself. */
+/** The store's notices as toasts: a failure stays, with Try again when it can be asked again; a result goes by itself. A failure waits a
+ * task first: the dialog whose call it was hears it by then and draws it itself. */
 export function StoreToasts() {
   const store = useStore();
   useEffect(
     () =>
-      store.onNotice((n) =>
-        n.level === 'fail'
-          ? toast(n.text, { tone: 'warning', ms: null, action: n.retry && { label: 'Try again', icon: <RotateCw />, run: n.retry } })
-          : toast(n.text),
-      ),
+      store.onNotice((n) => {
+        if (n.level !== 'fail') return void toast(n.text);
+        const action = n.retry && { label: 'Try again', icon: <RotateCw />, run: n.retry };
+        setTimeout(() => wasSaidInPlace(n.about) || toast(n.text, { tone: 'warning', ms: null, action }));
+      }),
     [store],
   );
   return null;

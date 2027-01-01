@@ -2,7 +2,7 @@
 // with its node (node.status: online, what stops it).
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { SETTINGS, type Device, type Node, type SettingValue } from '@handline/client';
-import { useAgents, usePending, useRead, isSettled, useWrite, why, useTaskDevice } from '@handline/app-data';
+import { useAgents, usePending, useRead, useWrite, useTaskDevice } from '@handline/app-data';
 import { passesByItself } from '@handline/app-core/devices';
 import { useHello, useThisDevice } from '@handline/app-react';
 import { useCluster, useJoined, useOwnJoined } from '#src/connection/clusters.tsx';
@@ -166,15 +166,6 @@ export function deviceRows({
   return rows.sort((a, b) => Number(b.here) - Number(a.here));
 }
 
-/** Makes a call whose refusal rejects as a sentence. */
-const said = async <T>(call: () => Promise<T>): Promise<void> => {
-  try {
-    await call();
-  } catch (e) {
-    throw isSettled(e) ? e : why(e); // an end that already holds keeps its shape, so a bulk press can count it
-  }
-};
-
 /** The write on its way to a device, as `<what>:<its row's id>`; null for none. */
 function usePendingOf(rows: DeviceRow[]): string | null {
   const revoked = usePending('device.revoke').map((p) => `revoke:${p.device}`);
@@ -210,12 +201,11 @@ export function useDevices() {
   });
   const pending = usePendingOf(rows);
   /** A machine's CPU limit on its node. */
-  const setCpu = (row: DeviceRow, value: SettingValue<'cpu_limit_pct'>) =>
-    said(() => {
-      const node = row.node?.id ?? (row.master ? '' : null);
-      if (node === null) return Promise.reject(new Error(`${row.name} has not joined yet`));
-      return setSettings.setAsync('cpu_limit_pct', value, { device: node });
-    });
+  const setCpu = async (row: DeviceRow, value: SettingValue<'cpu_limit_pct'>) => {
+    const node = row.node?.id ?? (row.master ? '' : null);
+    if (node === null) throw new Error(`${row.name} has not joined yet`);
+    return setSettings.setAsync('cpu_limit_pct', value, { device: node });
+  };
   return {
     loading: list.isPending || nodes.isPending || status.isPending,
     error: list.isError,
@@ -229,13 +219,13 @@ export function useDevices() {
     /** The share of the machine's CPU new sessions may push it to, one of the values settings.list allows. */
     setCpuLimit: (row: DeviceRow, pct: SettingValue<'cpu_limit_pct'>) => setCpu(row, pct),
     canRename: (row: DeviceRow) => row.may.includes('rename'),
-    rename: (row: DeviceRow, name: string) => said(() => rename.mutateAsync({ device: row.id, name })),
-    revoke: (id: string) => said(() => revoke.mutateAsync({ device: id })),
-    update: (row: DeviceRow) => said(() => update.mutateAsync({ device: row.id })),
+    rename: (row: DeviceRow, name: string) => rename.mutateAsync({ device: row.id, name }),
+    revoke: (id: string) => revoke.mutateAsync({ device: id }),
+    update: async (row: DeviceRow) => void (await update.mutateAsync({ device: row.id })),
     /** On the device itself (a joined cluster's engine on this Mac) it is node.promote there; anywhere else the master asks it to take
      * over (device.make_master). */
-    makeMaster: (row: DeviceRow) =>
-      said<unknown>(() => (row.here && cluster ? promoteHere(cluster) : makeMaster.mutateAsync({ device: row.id }))),
+    makeMaster: (row: DeviceRow): Promise<unknown> =>
+      row.here && cluster ? promoteHere(cluster) : makeMaster.mutateAsync({ device: row.id }),
     pending,
   };
 }
