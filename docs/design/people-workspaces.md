@@ -22,6 +22,52 @@ Only personal mode is built: one person, the owner. The person columns are there
   (the daemon's own sender) and `gate` (the owner of a task that watches outside state) are reserved keys.
 - First start makes the owner `p1`: display name from the Mac account's full name, no handle, no sign-up.
 
+## A person joining and leaving
+
+`people.join_state` says where a person is. Only `team.StepPerson` writes it, by the steps in `go/data/team/peoplestate.go`; a test
+holds this drawing to them. The app shows the state the daemon gives and works out none. A person who is removing has left the list and
+the board: what the account server still owes is the daemon's, asked again until it has taken it, across a restart.
+
+```mermaid
+stateDiagram-v2
+  [*] --> MakingLink: Add person
+  MakingLink --> Invited: link made
+  MakingLink --> Failed: no link
+  Failed --> MakingLink: Try again
+  Failed --> Removed: Cancel
+  Invited --> Invited: link given again
+  Invited --> Accepted: accepted at the link
+  Invited --> Expired: link ran out
+  Expired --> MakingLink: new link
+  Invited --> Removing: Cancel
+  Expired --> Removing: Cancel
+  Accepted --> Joined: their app opens
+  Accepted --> Removing: Cancel
+  Joined --> Removing: removed, or left
+  Removing --> Removing: the server did not take it, asked again later
+  Removing --> Removed: gone at the server too
+```
+
+## A device joining a person's team
+
+A person's first device joins with no approval. A device of a person who has another is asked of those devices: the ask is kept on the
+board (`device_ask_rows`) so the list of approvals and who settled each outlasts a restart, which ends every ask that was still waiting,
+as its connection went with the daemon. A device asked again starts a new ask. A device removed or left is taken out at the account
+server by a row in `registration_removals` that the daemon asks again until the server has taken it, which is the same retry the person
+removal has (`removalsLoop`). A test holds this drawing to `askSteps`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Asking: a device asks to join
+  Asking --> WaitingApproval: its commitment is proved
+  Asking --> Expired: 10 minutes
+  Asking --> Ended: connection gone, or a wrong reply
+  WaitingApproval --> Approved: Approve
+  WaitingApproval --> Refused: Refuse
+  WaitingApproval --> Expired: 10 minutes
+  WaitingApproval --> Ended: connection gone, or the approval failed
+```
+
 ## Names
 
 `names.Check(kind, word, workspace)` holds the rules, and the app and `hl` show its refusal as it is:

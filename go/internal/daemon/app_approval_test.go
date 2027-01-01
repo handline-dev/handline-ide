@@ -65,7 +65,7 @@ func TestAppAccountLaterMemberOpensThroughDeviceApproval(t *testing.T) {
 	if !server.AcceptInvite(strings.TrimPrefix(link.Path, "/join/"), "member@example.com", "github", "") {
 		t.Fatal("could not accept member invite")
 	}
-	if _, _, err := daemon.checkInvites(0); err != nil {
+	if _, err := daemon.checkInvites(); err != nil {
 		t.Fatal(err)
 	}
 	if name, handle, err := team.Named(daemon.db, 2); err != nil || name != "" || handle != "" {
@@ -128,7 +128,7 @@ func TestAppAccountNamesTheFirstDeviceJoinWithOrWithoutAMembershipRead(t *testin
 				t.Fatal("could not accept member invite")
 			}
 			if readMembership {
-				if _, _, err := daemon.checkInvites(0); err != nil {
+				if _, err := daemon.checkInvites(); err != nil {
 					t.Fatal(err)
 				}
 				if look, err := team.PersonLook(daemon.db, 2); err != nil || look != nil {
@@ -146,8 +146,8 @@ func TestAppAccountNamesTheFirstDeviceJoinWithOrWithoutAMembershipRead(t *testin
 			if look, err := team.PersonLook(daemon.db, 2); err != nil || look == nil {
 				t.Fatalf("look after device joins: %v, err=%v", look, err)
 			}
-			if invited, err := team.Invited(daemon.db, 2); err != nil || invited {
-				t.Fatalf("invite after device joins: %t, err=%v", invited, err)
+			if state, err := team.StateOf(daemon.db, 2); err != nil || state != team.StateJoined {
+				t.Fatalf("person after device joins: %s, err=%v", state, err)
 			}
 		})
 	}

@@ -7,11 +7,10 @@ import { uuid } from '#src/ui/uuid.ts';
 
 export type PersonRow = Person & { devices: number | null; you: boolean };
 
-/** An open invite as its row shows it: its link to copy while it works, and until when; past that, Expired. */
+/** An open invite as its row shows it: its link to copy while it works, and until when; once the daemon says it expired or made no link, Expired. */
 export function inviteState(p: Person, now: number): { link: string | null; left: string } {
-  const ms = new Date(p.invited_until ?? 0).getTime() - now;
-  if (ms <= 0) return { link: null, left: 'Expired' };
-  return { link: p.invite_link || null, left: `Expires in ${daysText(ms)}` };
+  if (p.join_state === 'expired' || p.join_state === 'failed') return { link: null, left: 'Expired' };
+  return { link: p.invite_link || null, left: `Expires in ${daysText(new Date(p.invited_until ?? 0).getTime() - now)}` };
 }
 
 /** Two letters for a person's face: the first letters of their first two words. */

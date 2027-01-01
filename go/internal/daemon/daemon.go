@@ -219,6 +219,8 @@ type Daemon struct {
 	strangers          sync.Map      // the owner registrations this master did not pair, each logged once (masterKeys)
 	joinMu             sync.Mutex    // serializes joins and invite record changes
 	inviteWake         chan struct{} // a new invite to check
+	people             *peoplewrites.Env
+	removalWake        chan struct{} // a removal to ask the account server for
 	deviceAsks         *deviceAsks
 	traffic            traffic.Meter   // what the network doors carry to each kind of device, written each minute (tallyLoop)
 	views              reads.ViewCache // the agents' view fields, shared by every read of them
@@ -811,8 +813,9 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	nodes.Register(s, func() *rpc.Server { return d.local }, d.nodes)
 	devices.Register(s, d.dev, d.hub.Emit)
 	d.app.register(s)
-	peoplewrites.Register(s, &peoplewrites.Env{DB: d.db, Dev: d.dev, Kept: protected.New(d.cfg.Home), Invite: d.invitePerson,
-		Leave: d.personLeaves, LogOut: d.personLogsOut})
+	d.people = &peoplewrites.Env{DB: d.db, Dev: d.dev, Kept: protected.New(d.cfg.Home), Invite: d.invitePerson,
+		Leave: d.personLeaves, Log: d.cfg.Log, LogOut: d.personLogsOut}
+	peoplewrites.Register(s, d.people)
 	d.registerJoin(s)
 	d.registerDeviceAsks(s)
 	stream.Register(s, d.hub)

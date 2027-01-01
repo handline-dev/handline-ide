@@ -29,11 +29,9 @@ func (d *Daemon) invitePerson(person, inviter, role string, inviterID int64) (st
 	d.joinMu.Lock()
 	defer d.joinMu.Unlock()
 	_, id, _ := actor.Parse(person)
-	invited, err := team.Invited(d.db, id)
-	if err != nil {
+	if state, err := team.StateOf(d.db, id); err != nil {
 		return "", time.Time{}, err
-	}
-	if _, accepted := accountsrv.PersonAccount(d.cfg.Home, person); !invited || accepted {
+	} else if state != team.StateMakingLink && state != team.StateInvited {
 		return "", time.Time{}, rpc.Refused("this invite has already been accepted or cancelled", "invite", "")
 	}
 	k, ok := accountsrv.Load(d.cfg.Home)
@@ -65,7 +63,9 @@ func (d *Daemon) invitePerson(person, inviter, role string, inviterID int64) (st
 		d.cfg.Log("people: the invite link of %s was not kept: %v", person, err)
 		return "", time.Time{}, rpc.Refused("the invite link could not be kept: try again", "invite", "")
 	}
-	if err := team.KeepInviteExpiry(d.db, id, exp); err != nil {
+	if _, err := team.StepPerson(d.db, id, team.EventLinkMade, team.Step{Until: exp}); errors.Is(err, team.ErrNoStep) {
+		return "", time.Time{}, rpc.Refused("this invite has already been accepted or cancelled", "invite", "")
+	} else if err != nil {
 		return "", time.Time{}, err
 	}
 	d.wakeInvites()
@@ -78,8 +78,8 @@ func (d *Daemon) forgetInviteLink(person string) {
 	}
 }
 
-// personLeaves takes person out of the cluster at the account server, asked again until it is done, the daemon stops or this master
-// leaves the cluster.
+// personLeaves ends what this machine holds of person: their invite link and account, and their device approvals. Taking them out of
+// the cluster at the account server is the removals loop's, which the person's removing state hands it.
 func (d *Daemon) personLeaves(person string) {
 	d.joinMu.Lock()
 	d.forgetInviteLink(person)
@@ -90,51 +90,20 @@ func (d *Daemon) personLeaves(person string) {
 	if d.deviceAsks != nil {
 		d.deviceAsks.endPerson(person)
 	}
-	k, ok := accountsrv.Load(d.cfg.Home)
-	if !ok || !k.Owner {
-		return
-	}
-	go func() {
-		c := accountsrv.New(k.Server)
-		for wait := time.Second; ; wait = min(2*wait, time.Minute) {
-			err := c.RemoveMember(k.Key, person)
-			if err == nil {
-				return
-			}
-			if accountsrv.Refused(err) { // asking again does not change it (this machine is no owner there now)
-				d.cfg.Log("people: the account server refused to remove %s: %v", person, err)
-				return
-			}
-			if wait == time.Second {
-				d.cfg.Log("people: %s was not removed at the account server, which is asked again: %v", person, err)
-			}
-			select {
-			case <-d.stop:
-				return
-			case <-time.After(wait):
-			}
-			now, ok := accountsrv.Load(d.cfg.Home)
-			if !ok || now.Server != k.Server || now.Cluster != k.Cluster {
-				return
-			}
-			k = now
-		}
-	}()
+	d.wakeRemovals()
 }
 
-// leaveRemoved asks the account server again to remove each removed person, as person.remove did: a removal it had not taken when
-// the daemon stopped is not lost. One already gone there is no error.
-func (d *Daemon) leaveRemoved() {
-	if k, ok := accountsrv.Load(d.cfg.Home); !ok || !k.Owner {
-		return
-	}
-	ids, err := team.RemovedPeople(d.db)
+// recoverPeople settles the people a stop interrupted: one whose link was being made has none, and says so.
+func (d *Daemon) recoverPeople() {
+	ids, err := team.InState(d.db, team.StateMakingLink)
 	if err != nil {
-		d.cfg.Log("people: the removed people were not read: %v", err)
+		d.cfg.Log("people: the people making a link were not read: %v", err)
 		return
 	}
 	for _, id := range ids {
-		d.personLeaves(actor.Key(actor.Person, id))
+		if _, err := team.StepPerson(d.db, id, team.EventLinkFailed, team.Step{Reason: "the daemon stopped while the link was being made"}); err != nil {
+			d.cfg.Log("people: the failed link of %s was not kept: %v", actor.Key(actor.Person, id), err)
+		}
 	}
 }
 
@@ -223,7 +192,7 @@ func (d *Daemon) registerJoin(s *rpc.Server) {
 		}
 		d.forgetInviteLink(person)
 		if signed.Email != "" {
-			if err := accountsrv.KeepPersonAccount(d.cfg.Home, person, accountsrv.Account{Email: signed.Email, Provider: accountsrv.KnownProvider(signed.Provider)}); err != nil {
+			if err := accountsrv.KeepPersonAccount(d.cfg.Home, person, accountsrv.Account{Email: signed.Email, Provider: accountsrv.KnownProvider(signed.Provider), Cluster: k.Cluster}); err != nil {
 				d.cfg.Log("people: the account of %s was not kept: %v", person, err)
 			}
 		}
@@ -281,8 +250,8 @@ func (d *Daemon) profileToGive(person, kind string, p map[string]any) (string, s
 		return "", "", err
 	}
 	if handle != "" {
-		invited, err := team.Invited(d.db, id)
-		if err != nil || !invited {
+		state, err := team.StateOf(d.db, id)
+		if err != nil || !state.InviteOpen() {
 			return "", "", err
 		}
 	}
@@ -327,11 +296,13 @@ func (d *Daemon) joinName(person, name, email, look string) (string, error) {
 		return "", err
 	}
 	if name != "" {
-		handle, err = team.NamePerson(tx, id, name, email)
-	} else {
-		err = team.EndInvite(tx, id)
+		if handle, err = team.NamePerson(tx, id, name, email); err != nil {
+			return "", err
+		}
 	}
-	if err != nil {
+	if err := team.Join(tx, id); errors.Is(err, team.ErrNoStep) {
+		return "", notInvited()
+	} else if err != nil {
 		return "", err
 	}
 	if current, err := team.PersonLook(tx, id); err != nil {

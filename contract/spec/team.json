@@ -707,11 +707,13 @@
      "join_state": {
       "type": "string",
       "enum": [
+       "failed",
        "invited",
+       "expired",
        "accepted",
        "joined"
       ],
-      "description": "The person's progress through joining: invited while no acceptance is known (including expired links), accepted once they accepted the invite and their first device has yet to join, joined once in the team. Absent for removed people and on older daemons."
+      "description": "The person's progress through joining, which the daemon keeps and the app shows as it is: failed when no invite link could be made, invited while the link works, expired once its time has passed, accepted once they accepted the invite and their first device has yet to join, joined once in the team. Absent for removed people and on older daemons."
      },
      "invited_until": {
       "oneOf": [
@@ -722,7 +724,7 @@
         "type": "null"
        }
       ],
-      "description": "The invite's original expiry while the person is invited or accepted. The link is spent once accepted. null once joined and for a person added before."
+      "description": "The invite's original expiry while the person is invited, expired or accepted, and the time they were added, already past, while no link could be made (failed). The link is spent once accepted. null once joined and for a person added before."
      },
      "invited_at": {
       "oneOf": [
@@ -733,7 +735,7 @@
         "type": "null"
        }
       ],
-      "description": "When person.invite made their invite. Kept on invited and accepted rows. null otherwise."
+      "description": "When person.invite made their invite. Kept on every row whose invited_until is not null. null otherwise."
      },
      "invite_link": {
       "type": "string",

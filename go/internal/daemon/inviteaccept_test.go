@@ -40,16 +40,16 @@ func TestABrowserAcceptanceSpendsTheLinkBeforeAnyDeviceJoins(t *testing.T) {
 		t.Fatalf("an invite the server refused: %v", r)
 	}
 	var reservedID int64
-	if err := d.db.QueryRow("SELECT id FROM people WHERE invite_expires_at = 0").Scan(&reservedID); err != nil {
+	if err := d.db.QueryRow("SELECT id FROM people WHERE join_state = 'failed'").Scan(&reservedID); err != nil {
 		t.Fatalf("invite reservation: %v", err)
 	}
 	reserved := actor.Key(actor.Person, reservedID)
 	for _, raw := range rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any) {
-		if raw.(map[string]any)["key"] == reserved {
-			t.Fatal("the refused invite is visible in People")
+		if row := raw.(map[string]any); row["key"] == reserved && row["join_state"] != "failed" {
+			t.Fatalf("the refused invite is listed as %v, want failed", row["join_state"])
 		}
 	}
-	if _, again, err := d.checkInvites(0); err != nil || again || reads.Load() != 0 {
+	if again, err := d.checkInvites(); err != nil || again || reads.Load() != 0 {
 		t.Fatalf("checking with no issued invites: again %t, member reads %d, error %v", again, reads.Load(), err)
 	}
 	refuseInvite.Store(false)
@@ -109,7 +109,7 @@ func TestABrowserAcceptanceSpendsTheLinkBeforeAnyDeviceJoins(t *testing.T) {
 		t.Fatalf("member's accepted row: %v", other)
 	}
 	before := reads.Load()
-	if _, again, err := d.checkInvites(0); err != nil || again || reads.Load() != before {
+	if again, err := d.checkInvites(); err != nil || again || reads.Load() != before {
 		t.Fatalf("accepted invite still asks for membership: again %t, error %v", again, err)
 	}
 	if retry := rpcAs(owner, "person.invite", `{"request_id":"invite"}`); gate(retry) != "invite" {
@@ -139,7 +139,7 @@ func TestPhoneInviteUsesSubmittedNameBeforeAndAfterMembershipRead(t *testing.T) 
 			}
 			if order == "membership first" {
 				blockMembership.Store(false)
-				if _, _, err := daemon.checkInvites(0); err != nil {
+				if _, err := daemon.checkInvites(); err != nil {
 					t.Fatal(err)
 				}
 				if name, _, err := team.Named(daemon.db, 2); err != nil || name != "Mina Park" {

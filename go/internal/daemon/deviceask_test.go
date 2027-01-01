@@ -536,7 +536,7 @@ func TestDeviceAskStateLimitsStartsAndExpires(t *testing.T) {
 	if err := asks.start(last); err != nil {
 		t.Fatal(err)
 	}
-	last.code = "123456"
+	last.code, last.state = "123456", askStateWaiting
 	now = now.Add(deviceAskTTL)
 	if _, err := asks.claim(last.person, last.id, approveAsk, "", ""); err == nil || last.result["state"] != "expired" {
 		t.Fatalf("expired approval: %v, %v", last.result, err)
@@ -557,7 +557,7 @@ func TestDeviceAskPublishesExpiryWithoutADecision(t *testing.T) {
 		t.Fatal(err)
 	}
 	asks.mu.Lock()
-	ask.code = "123456"
+	ask.code, ask.state = "123456", askStateWaiting
 	ask.expires = time.Now().Add(time.Millisecond)
 	ask.timer.Reset(time.Millisecond)
 	asks.mu.Unlock()
@@ -590,7 +590,7 @@ func TestDeviceAskHistoryBounds(t *testing.T) {
 		if err := asks.start(ask); err != nil {
 			t.Fatal(err)
 		}
-		ask.code = "123456"
+		ask.code, ask.state = "123456", askStateWaiting
 		asks.disconnect(ask)
 		settled = append(settled, ask.id)
 		now = now.Add(time.Hour)
@@ -599,7 +599,7 @@ func TestDeviceAskHistoryBounds(t *testing.T) {
 	if err := asks.start(open); err != nil {
 		t.Fatal(err)
 	}
-	open.code = "123456"
+	open.code, open.state = "123456", askStateWaiting
 	rows := asks.rows("p1")
 	if len(rows) != 6 || rows[0].ID != open.id || rows[0].State != "waiting" {
 		t.Fatalf("wrong snapshot with a waiting ask: %v", rows)

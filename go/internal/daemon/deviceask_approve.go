@@ -215,11 +215,11 @@ func (asks *deviceAsks) claim(person, id string, approve bool, by, device string
 	asks.mu.Lock()
 	defer asks.mu.Unlock()
 	ask := asks.people[person]
-	if ask != nil && ask.id == id && ask.code != "" && !ask.busy && !asks.now().Before(ask.expires) {
+	if ask != nil && ask.id == id && ask.state == askStateWaiting && !ask.busy && !asks.now().Before(ask.expires) {
 		asks.finish(ask, "expired", nil)
 		ask = nil
 	}
-	if ask == nil || ask.id != id || ask.code == "" || ask.busy {
+	if ask == nil || ask.id != id || ask.state != askStateWaiting || ask.busy {
 		for _, row := range asks.recent(person, asks.now()) {
 			if row.ID == id {
 				asked := "refused"
@@ -282,7 +282,7 @@ func (asks *deviceAsks) open(ask *deviceAsk) bool {
 }
 
 func (asks *deviceAsks) openLocked(ask *deviceAsk) bool {
-	if ask.result != nil {
+	if ask.state.settled() {
 		return false
 	}
 	if !asks.now().Before(ask.expires) {

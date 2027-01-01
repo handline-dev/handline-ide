@@ -57,7 +57,14 @@ export class FakePeople {
       people: this.people.map(({ invite_link, ...p }) => {
         const account = this.accountOf(p.key);
         if (p.removed) return p;
-        p.join_state = p.invited_until === null ? 'joined' : account ? 'accepted' : 'invited';
+        p.join_state =
+          p.invited_until === null
+            ? 'joined'
+            : account
+              ? 'accepted'
+              : new Date(p.invited_until).getTime() <= this.now().getTime()
+                ? 'expired'
+                : 'invited';
         if (account && (role === 'owner' || (p.key === caller && caller !== OWNER))) p.account = account;
         if (per.tools) p.tools = per.tools(p.key);
         if (per.waits && p.key !== caller) p.waits = per.waits(p.key);

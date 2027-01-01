@@ -128,7 +128,7 @@ func TestAnAccountIsKeptForTheOwnerWhoAddsIt(t *testing.T) {
 // stays, still theirs.
 func TestARemovedPersonsAccountsAreLoggedOutEverywhere(t *testing.T) {
 	r := loginRig(t)
-	if _, err := r.e.DB.Exec(`INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Kim', 'member', 0, 1)`); err != nil {
+	if _, err := r.e.DB.Exec(`INSERT INTO people(id, display_name, role, created_at, removed_at, join_state) VALUES(2, 'Kim', 'member', 0, 1, 'removing')`); err != nil {
 		t.Fatal(err)
 	}
 	for _, acct := range []string{"kims", "kims-work"} {

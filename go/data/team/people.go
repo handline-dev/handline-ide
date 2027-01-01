@@ -8,7 +8,6 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/names"
-	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // PeopleQ is what the people statements run on: a *sql.DB or a *sql.Tx.
@@ -23,56 +22,62 @@ var bg = context.Background()
 // ErrNoPerson is a person who is not on the board, or was removed.
 var ErrNoPerson = errors.New("no such person")
 
-// InvitePerson reserves an invitee with no name. The link has no expiry until the account server issues it.
+// InvitePerson adds a person who is making their link (StateMakingLink), with no name. It is the first step of a person.
 func InvitePerson(q PeopleQ, role string, now int64) (int64, error) {
-	r, err := q.ExecContext(bg, "INSERT INTO people(display_name, role, created_at, invite_expires_at) VALUES('', ?, ?, 0)", role, now)
+	r, err := q.ExecContext(bg, "INSERT INTO people(display_name, role, created_at, join_state) VALUES('', ?, ?, ?)", role, now, StateMakingLink)
 	if err != nil {
 		return 0, err
 	}
 	return r.LastInsertId()
 }
 
-// Invited is whether person id is invited and has not joined, nor been removed.
-func Invited(q PeopleQ, id int64) (bool, error) {
-	invited, err := personIs(q, id, "invite_expires_at IS NOT NULL AND removed_at IS NULL")
-	if errors.Is(err, ErrNoPerson) {
-		return false, nil
+// ErrNoInvite is a person whose invite link cannot be made now: they joined, accepted, or were removed.
+var ErrNoInvite = errors.New("no invite link for this person")
+
+// BeginLink starts a link for person id: a person whose last link failed or ran out asks again, one who is making it or is invited
+// (a link given again) goes on. It refuses (ErrNoInvite) any other state, and ErrNoPerson when there is none.
+func BeginLink(q PeopleQ, id int64) error {
+	state, err := StateOf(q, id)
+	if err != nil {
+		return err
 	}
-	return invited, err
+	switch state {
+	case StateMakingLink, StateInvited:
+		return nil
+	case StateLinkFailed:
+		_, err = StepPerson(q, id, EventTryAgain, Step{})
+	case StateExpired:
+		_, err = StepPerson(q, id, EventNewLink, Step{})
+	default:
+		return ErrNoInvite
+	}
+	return err
 }
 
-// UnjoinedInvites lists invite rows that had yet to expire at since and have neither joined nor been removed.
-func UnjoinedInvites(q PeopleQ, since int64) ([]int64, error) {
-	rows, err := q.QueryContext(bg, "SELECT id FROM people WHERE invite_expires_at > 0 AND invite_expires_at >= ? AND removed_at IS NULL", since)
+// OpenInvites is the people whose invite can still be accepted, invited or expired by their time, with when it ends.
+func OpenInvites(q PeopleQ) (map[int64]int64, error) {
+	rows, err := q.QueryContext(bg, "SELECT id, COALESCE(invite_expires_at, 0) FROM people WHERE join_state = ?", StateInvited)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var ids []int64
+	open := map[int64]int64{}
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var id, until int64
+		if err := rows.Scan(&id, &until); err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
+		open[id] = until
 	}
-	return ids, rows.Err()
+	return open, rows.Err()
 }
 
-// personIs is whether cond holds of person id's row; ErrNoPerson when there is none.
-func personIs(q PeopleQ, id int64, cond sqltext.SQL) (bool, error) {
-	var is bool
-	err := q.QueryRowContext(bg, string("SELECT "+cond+" FROM people WHERE id = ?"), id).Scan(&is)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, ErrNoPerson
-	}
-	return is, err
-}
-
-// KeepInviteExpiry keeps when person id's invite expires, while they are still invited.
-func KeepInviteExpiry(q PeopleQ, id, expires int64) error {
-	_, err := q.ExecContext(bg, "UPDATE people SET invite_expires_at = ? WHERE id = ? AND invite_expires_at IS NOT NULL", expires, id)
-	return err
+// InState is the people in a state.
+func InState(q PeopleQ, state JoinState) ([]int64, error) {
+	return db.Collect[int64](q.QueryContext(bg, "SELECT id FROM people WHERE join_state = ? ORDER BY id", state))(func(rows *sql.Rows) (int64, error) {
+		var id int64
+		return id, rows.Scan(&id)
+	})
 }
 
 // Named is person id's display name and handle ("" before they named themself).
@@ -147,14 +152,48 @@ func PersonLook(q PeopleQ, id int64) (*Look, error) {
 	return nil, nil
 }
 
-// RemovePerson marks person id removed at now, which ends their invite; the row stays, so their past words still name them.
+// RemovePerson takes person id off the board at now (EventRemove), which ends their invite; the row stays, so their past words still
+// name them.
 func RemovePerson(q PeopleQ, id, now int64) error {
-	_, err := q.ExecContext(bg, "UPDATE people SET removed_at = ?, invite_expires_at = NULL WHERE id = ?", now, id)
+	_, err := StepPerson(q, id, EventRemove, Step{Now: now})
 	return err
 }
 
-// Removed is whether person id was removed; ErrNoPerson when there is no such row.
-func Removed(q PeopleQ, id int64) (bool, error) { return personIs(q, id, "removed_at IS NOT NULL") }
+// Removed is whether person id was removed, and the account server may still owe it; ErrNoPerson when there is no such row.
+func Removed(q PeopleQ, id int64) (bool, error) {
+	state, err := StateOf(q, id)
+	return err == nil && !state.OnBoard(), err
+}
+
+// Join is person id's first device joining: they accept first if the daemon had not yet seen it, then join. One who has joined already
+// stays; any other state refuses (ErrNoStep).
+func Join(q PeopleQ, id int64) error {
+	state, err := StateOf(q, id)
+	if err != nil {
+		return err
+	}
+	if state == StateInvited {
+		if _, err := StepPerson(q, id, EventAccepted, Step{}); err != nil {
+			return err
+		}
+		state = StateAccepted
+	}
+	if state == StateJoined {
+		return nil
+	}
+	_, err = StepPerson(q, id, EventJoined, Step{})
+	return err
+}
+
+// RemovalDue is whether person id, who is removing, is to be asked of the account server now, and otherwise when (unix seconds).
+func RemovalDue(q PeopleQ, id, now int64) (due bool, at int64, err error) {
+	var retry sql.NullInt64
+	err = q.QueryRowContext(bg, "SELECT retry_at FROM people WHERE id = ? AND join_state = ?", id, StateRemoving).Scan(&retry)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, 0, nil
+	}
+	return retry.Int64 <= now, retry.Int64, err
+}
 
 // RemovedPeople is the id of each removed person.
 func RemovedPeople(q PeopleQ) ([]int64, error) {
@@ -166,13 +205,9 @@ func RemovedPeople(q PeopleQ) ([]int64, error) {
 
 // NamePerson gives person id the display name name and a handle made from it: the name's ASCII letters and digits, else the local part
 // of email (the sign-in's, read for this and not kept), else "person"; unique among people, agents, workspaces and the reserved words,
-// with a number on a clash. A handle that is still the one name makes is kept. It ends the person's invite.
+// with a number on a clash. A handle that is still the one name makes is kept.
 func NamePerson(tx *sql.Tx, id int64, name, email string) (string, error) {
-	handle, err := namePerson(tx, id, name, email)
-	if err != nil {
-		return "", err
-	}
-	return handle, EndInvite(tx, id)
+	return namePerson(tx, id, name, email)
 }
 
 // NameInvitee gives an invitee a profile while they wait to join on their first device.
@@ -182,12 +217,6 @@ func NameInvitee(tx *sql.Tx, id int64, name, email string) error {
 		return err
 	}
 	_, err = namePerson(tx, id, name, email)
-	return err
-}
-
-// EndInvite marks the end of a person's invitation on the board.
-func EndInvite(tx *sql.Tx, id int64) error {
-	_, err := tx.ExecContext(bg, "UPDATE people SET invite_expires_at = NULL WHERE id = ?", id)
 	return err
 }
 

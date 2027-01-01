@@ -132,7 +132,7 @@ func TestRequestProgressAndEndedBelongOnlyToTheirRequester(t *testing.T) {
 func TestAnUnacceptedInviteDoesNotHideAnUnknownRequest(t *testing.T) {
 	e := testEnv(t)
 	now := time.Now().Unix()
-	run(t, e, "INSERT INTO people(id, display_name, role, created_at, invite_expires_at) VALUES(2, 'Invite', 'member', 1, ?)", now+3600)
+	run(t, e, "INSERT INTO people(id, display_name, role, created_at, invite_expires_at, join_state) VALUES(2, 'Invite', 'member', 1, ?, 'invited')", now+3600)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, request, done_evidence, done_at) VALUES(1, 'open', 'a1', 'a1', ?, 'a1', 1, NULL, NULL), (2, 'ended', 'a1', 'a1', ?, 'a1', 2, 'done', ?)", now-30, now-30, now-10)
 	view := requestsViewOf(t, e, nil)
 	if len(view["in_progress"].([]map[string]any)) != 1 || len(view["ended"].([]map[string]any)) != 1 {

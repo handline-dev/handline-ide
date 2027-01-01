@@ -251,11 +251,11 @@ export type Person = {
   role: "owner" | "member";
   /** The owner removed them (person.remove): kept so their past words still name them, with no device and no login. */
   removed: boolean;
-  /** The person's progress through joining: invited while no acceptance is known (including expired links), accepted once they accepted the invite and their first device has yet to join, joined once in the team. Absent for removed people and on older daemons. */
-  join_state?: "invited" | "accepted" | "joined";
-  /** The invite's original expiry while the person is invited or accepted. The link is spent once accepted. null once joined and for a person added before. */
+  /** The person's progress through joining, which the daemon keeps and the app shows as it is: failed when no invite link could be made, invited while the link works, expired once its time has passed, accepted once they accepted the invite and their first device has yet to join, joined once in the team. Absent for removed people and on older daemons. */
+  join_state?: "failed" | "invited" | "expired" | "accepted" | "joined";
+  /** The invite's original expiry while the person is invited, expired or accepted, and the time they were added, already past, while no link could be made (failed). The link is spent once accepted. null once joined and for a person added before. */
   invited_until: Timestamp | null;
-  /** When person.invite made their invite. Kept on invited and accepted rows. null otherwise. */
+  /** When person.invite made their invite. Kept on every row whose invited_until is not null. null otherwise. */
   invited_at: Timestamp | null;
   /** The invite link person.invite gave last, before acceptance. To an owner only. */
   invite_link?: string;

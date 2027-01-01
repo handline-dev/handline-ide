@@ -176,6 +176,7 @@ func inviteName(person string) string { return "invite-" + person }
 type Account struct {
 	Email    string `json:"email"`
 	Provider string `json:"provider,omitempty"`
+	Cluster  string `json:"cluster,omitempty"` // the team this main computer kept it under: a person left there is removed only by that team's members list
 }
 
 // KnownProvider is p when it is a provider the app draws (google, github); "" for anything else.

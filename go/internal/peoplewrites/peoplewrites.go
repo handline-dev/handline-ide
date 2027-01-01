@@ -5,6 +5,7 @@
 package peoplewrites
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"strings"
@@ -42,6 +43,8 @@ type Env struct {
 	// Leave takes person out of the cluster at the account server, with their devices and open invites there, asked again until it
 	// is done; nothing while this master is not signed in.
 	Leave func(person string)
+	// Log writes a line to the daemon's log.
+	Log func(format string, args ...any)
 	// LogOut logs the AI accounts kept for person out of every machine and removes them; nil logs out none.
 	LogOut func(person string)
 }
@@ -99,33 +102,49 @@ func (e *Env) keepRole(person, role string) error {
 // ticket. Refused for a person who joined or was removed since.
 func (e *Env) inviteLink(c *rpc.Conn, res map[string]any) error {
 	caller := devices.PersonOf(c)
-	inviter, err := e.ownName(caller)
-	if err != nil {
-		return err
-	}
-	if e.Invite == nil {
-		return notSignedIn()
-	}
 	key, _ := res["person"].(string)
 	_, id, _ := actor.Parse(key)
-	invited, err := team.Invited(e.DB, id)
-	if err != nil {
-		return err
-	}
-	role, err := team.Role(e.DB, id)
-	if !invited || errors.Is(err, team.ErrNoPerson) {
+	if err := team.BeginLink(e.DB, id); errors.Is(err, team.ErrNoInvite) || errors.Is(err, team.ErrNoPerson) {
 		return rpc.Refused(addr.Ref(key)+" has joined or was removed: an invite link is for a person who has not joined", "invite", "")
-	}
-	if err != nil {
+	} else if err != nil {
 		return err
 	}
-	_, inviterID, _ := actor.Parse(caller)
-	link, expires, err := e.Invite(key, inviter, role, inviterID)
+	link, expires, err := e.makeLink(caller, key, id)
 	if err != nil {
+		e.linkFailed(id, err)
 		return err
 	}
 	res["link"], res["expires_at"] = link, expires.UTC().Format("2006-01-02T15:04:05Z")
 	return nil
+}
+
+func (e *Env) makeLink(caller, key string, id int64) (string, time.Time, error) {
+	inviter, err := e.ownName(caller)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	if e.Invite == nil {
+		return "", time.Time{}, notSignedIn()
+	}
+	role, err := team.Role(e.DB, id)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	_, inviterID, _ := actor.Parse(caller)
+	return e.Invite(key, inviter, role, inviterID)
+}
+
+// linkFailed leaves a person whose link was being made with the reason it was not, which the list shows; a person who was invited
+// before keeps the link they had.
+func (e *Env) linkFailed(id int64, cause error) {
+	reason := "the account server made no invite link"
+	var refusal *rpc.Error
+	if errors.As(cause, &refusal) {
+		reason = refusal.Message
+	}
+	if _, err := team.StepPerson(e.DB, id, team.EventLinkFailed, team.Step{Reason: reason}); err != nil && !errors.Is(err, team.ErrNoStep) && e.Log != nil {
+		e.Log("people: the failure to make a link for %s was not kept: %v", actor.Key(actor.Person, id), err)
+	}
 }
 
 func notSignedIn() error {
@@ -224,8 +243,8 @@ func (e *Env) setRole(c *rpc.Conn, p map[string]any) (any, error) {
 	key := actor.Key(actor.Person, id)
 	e.roles.Lock() // the write and its record, one role change at a time
 	defer e.roles.Unlock()
-	// A demotion drops the proof before the write and a promotion keeps it after: a record that fails to follow leaves a member, never an
-	// owner, as a retry gets the kept reply without coming here.
+	// A demotion drops the proof before the write; a promotion keeps it inside the write, so the board lists an owner only when the proof
+	// is kept too. A write that fails after its proof moved puts the proof back.
 	proved := e.Kept != nil && owners.Proved(e.Kept, key)
 	if role != "owner" && proved {
 		if err := e.keepRole(key, role); err != nil {
@@ -245,13 +264,18 @@ func (e *Env) setRole(c *rpc.Conn, p map[string]any) (any, error) {
 		if err := team.SetRole(tx, id, role); err != nil {
 			return nil, err
 		}
+		if role == "owner" {
+			if err := e.keepRole(key, role); err != nil {
+				return nil, err
+			}
+		}
 		return map[string]any{"accepted": true}, nil
 	})
 	switch {
 	case err != nil && role != "owner" && proved:
 		err = errors.Join(err, e.keepRole(key, "owner"))
-	case err == nil && role == "owner":
-		err = e.keepRole(key, role)
+	case err != nil && role == "owner" && !proved:
+		err = errors.Join(err, e.keepRole(key, "member"))
 	}
 	if err == nil && e.Dev != nil { // a connection holds the role it said hello with: it logs in again under the new one
 		e.Dev.CloseAllOf(actor.Key(actor.Person, id))
@@ -297,7 +321,9 @@ func (e *Env) takeOut(c *rpc.Conn, id int64, turnsTo string) (any, error) {
 			}
 		}
 		now := time.Now().Unix()
-		if err := team.RemovePerson(tx, id, now); err != nil {
+		if err := team.RemovePerson(tx, id, now); errors.Is(err, team.ErrNoStep) {
+			return nil, rpc.Refused("their invite link is being made: try again in a moment", "invite", "")
+		} else if err != nil {
 			return nil, err
 		}
 		if err := db.RecordPersonDeviceRemovals(tx, e.Kept, key, devices.PersonOf(c), now); err != nil {
@@ -314,6 +340,38 @@ func (e *Env) takeOut(c *rpc.Conn, id int64, turnsTo string) (any, error) {
 		err = e.removed(key)
 	}
 	return res, err
+}
+
+// Left takes person id out as leave does, for a person who left at the account server on their own: their turns go to the first owner.
+// The last owner stays, and is refused.
+func (e *Env) Left(id int64) error {
+	key := actor.Key(actor.Person, id)
+	tx, err := e.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }() // after the commit it does nothing
+	was, err := current(tx, id)
+	if rpc.IsNotFound(err) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if was == "owner" {
+		if err := notLastOwner(tx, id); err != nil {
+			return err
+		}
+	}
+	if err := team.RemovePerson(tx, id, time.Now().Unix()); err != nil {
+		return err
+	}
+	if err := team.TurnsTo(tx, key, actor.OwnerKey); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return e.removed(key)
 }
 
 // removed ends what a removed person still holds: their devices here, their membership at the account server, and their AI accounts.

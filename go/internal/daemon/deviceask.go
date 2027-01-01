@@ -86,7 +86,7 @@ func (d *Daemon) deviceAsk(connection *rpc.Conn, params map[string]any) (any, er
 		if retire := d.deviceAsks.disconnect(ask); len(retire) > 0 {
 			if grant, ok := accountsrv.Load(d.cfg.Home); ok && grant.Owner && grant.Server == ask.server && grant.Cluster == ask.cluster {
 				for _, id := range retire {
-					d.removeRelayRegistration(grant, id, ask.pairing.Name)
+					d.removeRelayRegistration(id, ask.pairing.Name)
 				}
 			}
 		}
@@ -114,7 +114,7 @@ func (d *Daemon) revealDeviceAsk(connection *rpc.Conn, params map[string]any) (a
 	asks.mu.Lock()
 	defer asks.mu.Unlock()
 	ask := asks.onConnection(connection, params)
-	if ask == nil || ask.result != nil || ask.code != "" {
+	if ask == nil || ask.state != askStateAsking {
 		return nil, askRefused()
 	}
 	if !asks.now().Before(ask.expires) {
@@ -126,6 +126,8 @@ func (d *Daemon) revealDeviceAsk(connection *rpc.Conn, params map[string]any) (a
 		return nil, askRefused()
 	}
 	ask.code = devices.ApprovalCode(ask.mainKey, ask.newKey, nonce, challenge)
+	ask.state = askStateWaiting
+	asks.save(ask.person, deviceAskRow{ID: ask.id, Name: ask.pairing.Name, Email: ask.email, State: "waiting", At: ask.expires.UTC()})
 	if len(ask.phones) != 0 {
 		ask.delivery = push.NewDelivery(ask.phones)
 		asks.notify(push.Note{
@@ -142,7 +144,7 @@ func (d *Daemon) waitDeviceAsk(connection *rpc.Conn, params map[string]any) (any
 	asks := d.deviceAsks
 	asks.mu.Lock()
 	ask := asks.onConnection(connection, params)
-	if ask == nil || ask.waiting || ask.code == "" {
+	if ask == nil || ask.waiting || ask.state == askStateAsking {
 		asks.mu.Unlock()
 		return nil, askRefused()
 	}

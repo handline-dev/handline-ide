@@ -57,7 +57,7 @@ func TestPeopleAndWorkspacesAreListedByKey(t *testing.T) {
 		t.Errorf("people.list %s", people)
 	}
 	// here and office are the tracker's; a removed person is never here
-	run(t, e, "INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Mia', 'member', 0, 1)")
+	run(t, e, "INSERT INTO people(id, display_name, role, created_at, removed_at, join_state) VALUES(2, 'Mia', 'member', 0, 1, 'removing')")
 	e.Presence = func(string) (bool, string) { return true, "w5" }
 	people = got(func() (any, error) {
 		return e.peopleList(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Kind: "agent", Key: "a7"}}, nil)

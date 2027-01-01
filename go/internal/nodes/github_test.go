@@ -18,7 +18,7 @@ import (
 func TestARunnersHeartbeatNamesWhoIsConnectedToGitHubThere(t *testing.T) {
 	r := registry(t)
 	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0)",
-		"INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Kim', 'member', 0, 1)",
+		"INSERT INTO people(id, display_name, role, created_at, removed_at, join_state) VALUES(2, 'Kim', 'member', 0, 1, 'removing')",
 		"INSERT INTO people(id, display_name, role, created_at) VALUES(3, 'Lee', 'member', 0)"} {
 		if _, err := r.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)

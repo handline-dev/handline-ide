@@ -612,7 +612,9 @@ func stepBack(t *testing.T, p string) {
 		"ALTER TABLE tasks ADD COLUMN turn_origin INTEGER", "CREATE INDEX tasks_turn_origin ON tasks(turn_origin) WHERE turn_origin IS NOT NULL",
 		"CREATE TABLE heavy_commands (workspace INTEGER NOT NULL, command TEXT NOT NULL, cheap INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, "+
 			"PRIMARY KEY (workspace, command))", "ALTER TABLE nodes ADD COLUMN share_with TEXT", switchColumn, minutesColumn, "ALTER TABLE nodes DROP COLUMN own_tasks",
-		"DROP INDEX events_task", "DROP TRIGGER removed_devices_on_delete", "DROP TABLE removed_devices")
+		"DROP INDEX events_task", "DROP TRIGGER removed_devices_on_delete", "DROP TABLE removed_devices",
+		"ALTER TABLE people DROP COLUMN join_state", "ALTER TABLE people DROP COLUMN join_reason", "ALTER TABLE people DROP COLUMN retry_at",
+		"DROP TABLE registration_removals", "DROP TABLE device_ask_rows")
 }
 
 // undo makes what step dropped, or drops what a later step added (the statements), and forgets the step and every one after it.
@@ -698,4 +700,14 @@ func TestOpenKeepsAQuestionMarkAndPercentInThePath(t *testing.T) {
 	if _, err := os.Stat(p); err != nil {
 		t.Fatalf("the board is not at the path asked for: %v", err)
 	}
+}
+
+// A person's state at the step comes from what the row said: no link yet is failed, an open invite is invited, a
+// removed person is removing, and the rest have joined.
+func TestThePeopleThereAtTheStepKeepTheStateTheirRowSaid(t *testing.T) {
+	db := runStep(t, 286,
+		"ALTER TABLE people DROP COLUMN join_state", "ALTER TABLE people DROP COLUMN join_reason", "ALTER TABLE people DROP COLUMN retry_at",
+		"INSERT INTO people(id, display_name, role, created_at, invite_expires_at, removed_at) VALUES(7, 'A', 'owner', 0, NULL, NULL), (8, 'B', 'member', 0, 0, NULL), "+
+			"(9, 'C', 'member', 0, 4102444800, NULL), (10, 'D', 'member', 0, 5, NULL), (11, 'E', 'member', 0, NULL, 5)")
+	wantText(t, db, "SELECT group_concat(id || ':' || join_state, ' ') FROM (SELECT * FROM people WHERE id >= 7 ORDER BY id)", "7:joined 8:failed 9:invited 10:invited 11:removing")
 }

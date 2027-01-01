@@ -132,7 +132,7 @@ func (e *Env) requestProgressRoots(open []row, board *board) (map[int64]*request
 	if err != nil {
 		return nil, nil, err
 	}
-	people, err := queryOne(e.DB, "SELECT COUNT(*) AS n FROM people WHERE removed_at IS NULL AND invite_expires_at IS NULL")
+	people, err := queryOne(e.DB, "SELECT COUNT(*) AS n FROM people WHERE join_state = 'joined'")
 	if err != nil {
 		return nil, nil, err
 	}

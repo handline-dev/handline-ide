@@ -219,7 +219,7 @@ func (d *Daemon) wireDevices() {
 	d.dev.LoginOwnerOf = d.nodes.LoginOwnerOf
 	d.dev.PushPlatforms = d.push.Platforms
 	d.wireRelay()
-	d.leaveRemoved()
+	d.recoverPeople()
 	d.logOutRemoved()
 }
 
@@ -275,6 +275,10 @@ func (d *Daemon) wireStream() {
 	d.hub = stream.NewHub()
 	d.hub.Log = &stream.Log{DB: db}
 	d.deviceAsks = newDeviceAsks(protected.New(cfg.Home), d.hub.DeviceAskChanged)
+	d.deviceAsks.db = db
+	if err := d.deviceAsks.load(); err != nil {
+		cfg.Log("device asks: the asks kept were not read: %v", err)
+	}
 	d.deviceAsks.notify = d.push.Put
 	views := &reads.Env{DB: db, Home: cfg.Home}
 	d.hub.Render, d.hub.Hides, d.hub.Shown = views.EventFor, views.EventHidden, views.ShownAs
@@ -410,6 +414,8 @@ func (d *Daemon) runLoops() {
 	go d.devicesLoop()
 	d.wg.Add(1)
 	go d.invitesLoop()
+	d.wg.Add(1)
+	go d.removalsLoop()
 	d.wg.Add(1)
 	go d.putBackLoop()
 	if d.dev != nil {

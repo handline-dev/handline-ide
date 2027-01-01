@@ -354,8 +354,8 @@ func (d *Daemon) relayKeys() []string {
 	return nil
 }
 
-// unenroll removes a revoked device at the account server, so its key buys no relay token after the one it holds expires. It
-// tries until the device is removed, the daemon stops or this master leaves the cluster.
+// unenroll removes a revoked device at the account server, so its key buys no relay token after the one it holds expires: the removal
+// is kept on the board and asked again until the account server has taken it (removalsLoop).
 func (d *Daemon) unenroll(device string) {
 	d.unenrollRegistration(device, d.accountDevice(device))
 }
@@ -364,34 +364,16 @@ func (d *Daemon) unenrollRegistration(device, acct string) {
 	if acct == "" {
 		return
 	}
-	k, ok := accountsrv.Load(d.cfg.Home)
-	if !ok || !k.Owner {
+	if k, ok := accountsrv.Load(d.cfg.Home); ok && !k.Owner { // an account server this machine cannot remove anything at
 		return
 	}
-	d.removeRelayRegistration(k, acct, device)
+	d.removeRelayRegistration(acct, device)
 }
 
-func (d *Daemon) removeRelayRegistration(k accountsrv.Kept, acct, device string) {
-	go func() {
-		c := accountsrv.New(k.Server)
-		for wait := time.Second; ; wait = min(2*wait, time.Minute) {
-			err := c.RemoveDevice(k.Key, acct)
-			if err == nil {
-				return
-			}
-			if wait == time.Second {
-				d.cfg.Log("relay: revoked device %s was not removed at the account server, which is asked again: %v", device, err)
-			}
-			select {
-			case <-d.stop:
-				return
-			case <-time.After(wait):
-			}
-			now, ok := accountsrv.Load(d.cfg.Home)
-			if !ok || now.Server != k.Server || now.Cluster != k.Cluster {
-				return
-			}
-			k = now
-		}
-	}()
+func (d *Daemon) removeRelayRegistration(acct, device string) {
+	if err := dbpkg.AddRegistrationRemoval(d.db, acct, device, time.Now().Unix()); err != nil {
+		d.cfg.Log("relay: the removal of revoked device %s at the account server was not kept: %v", device, err)
+		return
+	}
+	d.wakeRemovals()
 }
