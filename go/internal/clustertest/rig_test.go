@@ -419,6 +419,9 @@ func (r *rig) sharedRunnerReady() string {
 }
 
 var rigRows = []rigRow{
+	{name: "11 move during a turn", run: moveDuringTurn},
+	{name: "11b move with background work", run: moveWithBackgroundWork},
+	{name: "13 commits and uncommitted edits", run: editsAndCommits},
 	{name: "3a Automatic chosen on the agent", run: func(r *rig) seen {
 		master := joined.NodeIDOf(r.c.Master.Home)
 		id := r.newTask(r.t, master)
