@@ -649,10 +649,24 @@ export interface AgentsMethods {
   from: string;
   /** A listed device's node id, or automatic to clear the pick. */
   to: string;
+  /** Stop a turn in progress and ask for its handoff before moving. The move is the agent's task move when it holds a task, else its agent_device_move. False or absent waits for the turn to end. A running move reports stages wait, stopping, handoff, copying and starting in order, skipping work that is not needed; starting lasts until the new session is up, or ends done after ten seconds when nothing is left that would start one (no work waits for the agent), and after ten minutes at most. A handoff has at most five minutes; if it does not arrive, the move proceeds and the new session is told. A daemon restart fails the action at any stage; before placement the task stays on its source, and after placement it stays on its target and can start there. */
+  now?: boolean;
   request_id: RequestId;
 }; result: {
     accepted: boolean;
     action: LastAction;
+  } };
+  "agent.device.move_now": { params: {
+  agent: Who;
+  request_id: RequestId;
+}; result: {
+    accepted: boolean;
+  } };
+  "agent.device.move_cancel": { params: {
+  agent: Who;
+  request_id: RequestId;
+}; result: {
+    accepted: boolean;
   } };
   "agent.move": { params: {
   agent: Who;
@@ -1016,6 +1030,8 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "agent.options": { role: "member", callers: null, write: false, since: 1 },
   "agent.places": { role: "member", callers: null, write: false, since: 1 },
   "agent.device.move": { role: "member", callers: ["member", "owner"], write: true, since: 1 },
+  "agent.device.move_now": { role: "member", callers: ["member", "owner"], write: true, since: 1 },
+  "agent.device.move_cancel": { role: "member", callers: ["member", "owner"], write: true, since: 1 },
   "agent.move": { role: "member", callers: null, write: true, since: 1 },
   "agent.move_cancel": { role: "owner", callers: null, write: true, since: 1 },
   "agent.move_now": { role: "owner", callers: null, write: true, since: 1 },
@@ -1077,8 +1093,10 @@ export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.opti
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const AGENTS_APP_WRITES: { [K in "agent.device.move" | "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "agent.job.stop" | "agent.jobs.stop" | "agent.server.stop" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.rule_remove" | "sandbox.always_remove" | "agent.context.set" | "agent.memory.remove" | "schedule.adopt"]: { kind: WriteKind; label: string } | false } = {
+export const AGENTS_APP_WRITES: { [K in "agent.device.move" | "agent.device.move_now" | "agent.device.move_cancel" | "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "agent.job.stop" | "agent.jobs.stop" | "agent.server.stop" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.rule_remove" | "sandbox.always_remove" | "agent.context.set" | "agent.memory.remove" | "schedule.adopt"]: { kind: WriteKind; label: string } | false } = {
   "agent.device.move": {"kind": "decided", "label": "move agent device"},
+  "agent.device.move_now": {"kind": "decided", "label": "move agent device now"},
+  "agent.device.move_cancel": {"kind": "decided", "label": "cancel agent device move"},
   "agent.move": {"kind": "decided", "label": "move"},
   "agent.move_cancel": {"kind": "decided", "label": "cancel move"},
   "agent.move_now": {"kind": "decided", "label": "move now"},

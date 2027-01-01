@@ -92,10 +92,6 @@ func (p *taskMovePorts) Prepare(in taskmove.Request) (taskmove.Plan, error) {
 	return plan, err
 }
 
-func (p *taskMovePorts) CheckTarget(plan taskmove.Plan) error {
-	return p.policy.CheckTarget(plan)
-}
-
 func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func() error) (func(), error) {
 	if plan.Waiting {
 		return p.drainWaiting(plan, pin)
@@ -113,6 +109,8 @@ func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func() error) (func(), err
 			return p.placer.HoldAgent(plan.Agent, what+" is moving to "+p.reg.NodeName(plan.Move.To))
 		},
 		Stopped: p.mover.Stopped,
+		Control: p.mover.Control, Staged: p.mover.Staged, Passed: p.mover.Passed, NoNote: p.mover.NoNote,
+		Note: p.note,
 		Lost: func(plan taskmove.Plan) bool {
 			gone, err := p.policy.Gone(plan.Move.From)
 			return err == nil && gone

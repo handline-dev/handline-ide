@@ -1445,10 +1445,24 @@ export interface TasksMethods {
   from: string;
   /** A permitted machine's node id, automatic to take away the choice, shared for the least busy shared machine, or this for the caller's own machine. */
   to: string;
+  /** Stop a turn in progress and ask for its handoff before moving. False or absent waits for the turn to end. A running move reports stages wait, stopping, handoff, copying and starting in order, skipping work that is not needed; starting lasts until the new session is up, or ends done after ten seconds when nothing is left that would start one (no work waits for the agent), and after ten minutes at most. A handoff has at most five minutes; if it does not arrive, the move proceeds and the new session is told. A daemon restart fails the action at any stage; before placement the task stays on its source, and after placement it stays on its target and can start there. */
+  now?: boolean;
   request_id: RequestId;
 }; result: {
     accepted: boolean;
     action: LastAction;
+  } };
+  "task.move_now": { params: {
+  task: number;
+  request_id: RequestId;
+}; result: {
+    accepted: boolean;
+  } };
+  "task.move_cancel": { params: {
+  task: number;
+  request_id: RequestId;
+}; result: {
+    accepted: boolean;
   } };
   "task.edit": { params: {
   task: number;
@@ -1591,6 +1605,8 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
   "task.board": { role: "agent", callers: null, write: false, since: 1 },
   "task.places": { role: "member", callers: null, write: false, since: 1 },
   "task.move": { role: "member", callers: ["member", "owner"], write: true, since: 1 },
+  "task.move_now": { role: "member", callers: ["member", "owner"], write: true, since: 1 },
+  "task.move_cancel": { role: "member", callers: ["member", "owner"], write: true, since: 1 },
   "task.edit": { role: "agent", callers: null, write: true, since: 1 },
   "task.ok": { role: "agent", callers: null, write: true, since: 1 },
   "task.redo": { role: "member", callers: null, write: true, since: 1 },
@@ -1618,7 +1634,7 @@ export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history"
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.pop" | "task.done" | "task.reopen" | "task.progress" | "task.begin" | "task.start" | "task.seen" | "task.comment.add" | "task.comment.edit" | "task.comment.delete" | "task.send_now" | "task.queue" | "task.draft" | "task.merge" | "task.release" | "task.request" | "task.wait" | "task.discard" | "task.move" | "task.edit" | "task.ok" | "task.redo" | "lesson.add" | "lesson.merge" | "lesson.remove"]: { kind: WriteKind; label: string } | false } = {
+export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.pop" | "task.done" | "task.reopen" | "task.progress" | "task.begin" | "task.start" | "task.seen" | "task.comment.add" | "task.comment.edit" | "task.comment.delete" | "task.send_now" | "task.queue" | "task.draft" | "task.merge" | "task.release" | "task.request" | "task.wait" | "task.discard" | "task.move" | "task.move_now" | "task.move_cancel" | "task.edit" | "task.ok" | "task.redo" | "lesson.add" | "lesson.merge" | "lesson.remove"]: { kind: WriteKind; label: string } | false } = {
   "task.new": {"kind": "authored", "label": "new task"},
   "task.handoff": false,
   "task.turn.pop": {"kind": "decided", "label": "give back"},
@@ -1640,6 +1656,8 @@ export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.
   "task.wait": false,
   "task.discard": {"kind": "authored", "label": "discard"},
   "task.move": {"kind": "decided", "label": "move task"},
+  "task.move_now": {"kind": "decided", "label": "move task now"},
+  "task.move_cancel": {"kind": "decided", "label": "cancel task move"},
   "task.edit": {"kind": "authored", "label": "edit"},
   "task.ok": {"kind": "decided", "label": "Approve"},
   "task.redo": {"kind": "decided", "label": "Send back"},

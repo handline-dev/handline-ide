@@ -9,7 +9,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `agent.get` | agent |  | `agent` | `AgentDetail & ReadCursor` | `not_found` |  | `agent` by agent, fed by agents |
 | `agent.options` | member |  | `agent?` | `AgentOptions` |  |  | `agent-options`, snapshot |
 | `agent.places` | member |  | `agent` | `AgentDevicePlaces` | `not_found`, `refused` |  | `agent-places` by agent, fed by agents |
-| `agent.device.move` | member (only member, owner) | yes | `agent`, `from`, `to`, `request_id` | `{accepted, action}` | `refused`, `not_found`, `bad_request` | role, state, device | decided: move agent device |
+| `agent.device.move` | member (only member, owner) | yes | `agent`, `from`, `to`, `now?`, `request_id` | `{accepted, action}` | `refused`, `not_found`, `bad_request` | role, state, device | decided: move agent device |
+| `agent.device.move_now` | member (only member, owner) | yes | `agent`, `request_id` | `{accepted}` | `refused`, `bad_request` | role, state | decided: move agent device now |
+| `agent.device.move_cancel` | member (only member, owner) | yes | `agent`, `request_id` | `{accepted}` | `refused`, `bad_request` | role, state | decided: cancel agent device move |
 | `agent.move` | member | yes | `agent`, `account`, `model?`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: move |
 | `agent.move_cancel` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: cancel move |
 | `agent.move_now` | owner | yes | `agent`, `account?`, `model?`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: move now |
@@ -68,6 +70,14 @@ The caller's and shared devices for an agent, its current and picked device, and
 ### `agent.device.move`
 
 The person an agent works for picks a device for it, or returns it to Automatic. A pick waits for the current turn, carries the conversation and, when it holds a task, uses that task's move as one task_move action. Otherwise it uses an agent_device_move action. The pick remains for later work unless a task names its own device. to equal to the current device records the pick and moves nothing. automatic clears the pick, and the choice on the task it holds, and moves nothing while the current device is online. While that device is offline or gone it moves only work that is there, to the first device that can take it: a task that has begun, or edits that may stay (agent.places edits_may_stay). With neither it moves nothing, even when no device can take it, and the next start is placed by the start order. A resend with the same request_id returns the same action; a retry after failure uses a new request_id, and action.dismiss hides the ended action.
+
+### `agent.device.move_now`
+
+Tell the device move of an agent that is waiting for a turn to stop that turn and continue with its handoff. It finds the agent's move whether it is a task move or an agent device move. A move already past waiting is refused. Concurrent Move now and Cancel requests settle in the order they are recorded; only one can win. Only the person who began the move, or an owner, may say either. action.cancel cancels a move too, while it waits. An agent has one device move at a time, of either kind: another is refused (state) with 'The agent is moving already.' The account move methods agent.move_now and agent.move_cancel are separate.
+
+### `agent.device.move_cancel`
+
+Cancel the device move of an agent while it waits for the turn. It finds the agent's move whether it is a task move or an agent device move. Once stopping starts it is refused. Concurrent Move now and Cancel requests settle in the order they are recorded; only one can win. Only the person who began the move, or an owner, may say either. action.cancel cancels a move too, while it waits. An agent has one device move at a time, of either kind: another is refused (state) with 'The agent is moving already.'
 
 ### `agent.move`
 

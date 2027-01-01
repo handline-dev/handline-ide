@@ -162,6 +162,33 @@ func Stage(q db.Q, id int64, stage string, now int64) error {
 	return err
 }
 
+// Advance moves a running action from stage `from` to `to`, only while it is at `from`; false when it is not. Two callers that each
+// advance or end an action from the same stage settle here: one wins.
+func Advance(q db.Q, id int64, from, to string, now int64) (bool, error) {
+	res, err := q.Exec("UPDATE actions SET stage = ?, stage_at = ?, cancellable = cancellable AND ? != 'copying' AND ? != 'stopping', progress_done = NULL, progress_of = NULL WHERE id = ? AND state = 'running' AND stage = ?", to, now, to, to, id, from)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// Starting records that a running action has placed its work and waits for the new session, saying what the person reads meanwhile.
+func Starting(q db.Q, id int64, said string, now int64) error {
+	_, err := q.Exec("UPDATE actions SET stage = 'starting', stage_at = ?, said = ?, cancellable = 0, progress_done = NULL, progress_of = NULL WHERE id = ? AND state = 'running'", now, said, id)
+	return err
+}
+
+// EndWhile closes a running action as state, only while it is at stage; false when it is not (it moved on, or ended).
+func EndWhile(q db.Q, id int64, stage, state, said string, now int64) (bool, error) {
+	res, err := q.Exec("UPDATE actions SET state = ?, said = ?, ended_at = ?, cancellable = 0, progress_done = NULL, progress_of = NULL WHERE id = ? AND state = 'running' AND stage = ?", state, said, now, id, stage)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // Count records how far a running action has come in its stage: done of of, which must be known (of above 0); done is held within it.
 func Count(q db.Q, id, done, of int64) error {
 	if of <= 0 {
@@ -262,9 +289,9 @@ func Last(q db.Q, kind, subject string) (Row, bool, error) {
 	return maybe(scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND subject = ? AND dismissed_at IS NULL ORDER BY id DESC LIMIT 1", kind, subject)))
 }
 
-// TaskMoveForClaim is the completed move that closed a task's claim.
+// TaskMoveForClaim is the move that closed a task's claim: a completed one, or one placed and waiting for the new session to start.
 func TaskMoveForClaim(q db.Q, task, claim int64) (Row, bool, error) {
-	return maybe(scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND subject = ? AND state = 'done' AND json_extract(facts, '$.claim') = ? ORDER BY id DESC LIMIT 1", KindTaskMove, "t"+strconv.FormatInt(task, 10), claim)))
+	return maybe(scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND subject = ? AND (state = 'done' OR state = 'running' AND stage = 'starting') AND json_extract(facts, '$.claim') = ? ORDER BY id DESC LIMIT 1", KindTaskMove, "t"+strconv.FormatInt(task, 10), claim)))
 }
 
 // maybe is a scanned row as an answer that may be none: no row is not an error.

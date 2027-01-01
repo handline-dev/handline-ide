@@ -2446,6 +2446,7 @@
     {"name": "agent", "required": true, "schema": {"$ref": "#/components/schemas/Who"}},
     {"name": "from", "required": true, "schema": {"type": "string", "description": "The current node as shown by agent.places, or an empty string when none is known."}},
     {"name": "to", "required": true, "schema": {"type": "string", "description": "A listed device's node id, or automatic to clear the pick."}},
+    {"name": "now", "required": false, "schema": {"type": "boolean", "description": "Stop a turn in progress and ask for its handoff before moving. The move is the agent's task move when it holds a task, else its agent_device_move. False or absent waits for the turn to end. A running move reports stages wait, stopping, handoff, copying and starting in order, skipping work that is not needed; starting lasts until the new session is up, or ends done after ten seconds when nothing is left that would start one (no work waits for the agent), and after ten minutes at most. A handoff has at most five minutes; if it does not arrive, the move proceeds and the new session is told. A daemon restart fails the action at any stage; before placement the task stays on its source, and after placement it stays on its target and can start there."}},
     {"name": "request_id", "required": true, "schema": {"$ref": "#/components/schemas/RequestId"}}
    ],
    "result": {"name": "result", "schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "action": {"$ref": "#/components/schemas/LastAction"}}, "required": ["accepted", "action"]}},
@@ -2456,6 +2457,34 @@
    "x-since": 1,
    "errors": [{"$ref": "#/components/errors/refused"}, {"$ref": "#/components/errors/not_found"}, {"$ref": "#/components/errors/bad_request"}],
    "x-gates": ["role", "state", "device"]
+  },
+  {
+   "name": "agent.device.move_now",
+   "summary": "Tell the device move of an agent that is waiting for a turn to stop that turn and continue with its handoff. It finds the agent's move whether it is a task move or an agent device move. A move already past waiting is refused. Concurrent Move now and Cancel requests settle in the order they are recorded; only one can win. Only the person who began the move, or an owner, may say either. action.cancel cancels a move too, while it waits. An agent has one device move at a time, of either kind: another is refused (state) with 'The agent is moving already.' The account move methods agent.move_now and agent.move_cancel are separate.",
+   "paramStructure": "by-name",
+   "params": [
+    {"name": "agent", "required": true, "schema": {"$ref": "#/components/schemas/Who"}},
+    {"name": "request_id", "required": true, "schema": {"$ref": "#/components/schemas/RequestId"}}
+   ],
+   "result": {"name": "result", "schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}}, "required": ["accepted"]}},
+   "x-role": "member", "x-callers": ["member", "owner"], "x-write": true,
+   "x-app-write": {"kind": "decided", "label": "move agent device now"}, "x-since": 1,
+   "errors": [{"$ref": "#/components/errors/refused"}, {"$ref": "#/components/errors/bad_request"}],
+   "x-gates": ["role", "state"]
+  },
+  {
+   "name": "agent.device.move_cancel",
+   "summary": "Cancel the device move of an agent while it waits for the turn. It finds the agent's move whether it is a task move or an agent device move. Once stopping starts it is refused. Concurrent Move now and Cancel requests settle in the order they are recorded; only one can win. Only the person who began the move, or an owner, may say either. action.cancel cancels a move too, while it waits. An agent has one device move at a time, of either kind: another is refused (state) with 'The agent is moving already.'",
+   "paramStructure": "by-name",
+   "params": [
+    {"name": "agent", "required": true, "schema": {"$ref": "#/components/schemas/Who"}},
+    {"name": "request_id", "required": true, "schema": {"$ref": "#/components/schemas/RequestId"}}
+   ],
+   "result": {"name": "result", "schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}}, "required": ["accepted"]}},
+   "x-role": "member", "x-callers": ["member", "owner"], "x-write": true,
+   "x-app-write": {"kind": "decided", "label": "cancel agent device move"}, "x-since": 1,
+   "errors": [{"$ref": "#/components/errors/refused"}, {"$ref": "#/components/errors/bad_request"}],
+   "x-gates": ["role", "state"]
   },
   {
    "name": "agent.move",

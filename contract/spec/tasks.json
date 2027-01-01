@@ -6259,6 +6259,7 @@
     {"name": "task", "required": true, "schema": {"type": "integer"}},
     {"name": "from", "required": true, "schema": {"type": "string", "description": "The task's current machine as shown when the person chose Move, or an empty string when it has not been placed."}},
     {"name": "to", "required": true, "schema": {"type": "string", "description": "A permitted machine's node id, automatic to take away the choice, shared for the least busy shared machine, or this for the caller's own machine."}},
+    {"name": "now", "required": false, "schema": {"type": "boolean", "description": "Stop a turn in progress and ask for its handoff before moving. False or absent waits for the turn to end. A running move reports stages wait, stopping, handoff, copying and starting in order, skipping work that is not needed; starting lasts until the new session is up, or ends done after ten seconds when nothing is left that would start one (no work waits for the agent), and after ten minutes at most. A handoff has at most five minutes; if it does not arrive, the move proceeds and the new session is told. A daemon restart fails the action at any stage; before placement the task stays on its source, and after placement it stays on its target and can start there."}},
     {"name": "request_id", "required": true, "schema": {"$ref": "#/components/schemas/RequestId"}}
    ],
    "result": {
@@ -6283,6 +6284,34 @@
     {"$ref": "#/components/errors/bad_request"}
    ],
    "x-gates": ["role", "state", "device"]
+  },
+  {
+   "name": "task.move_now",
+   "summary": "Tell a task move waiting for a turn to stop that turn and continue with its handoff. A move already past waiting is refused. Concurrent Move now and Cancel requests settle in the order they are recorded; only one can win. Only the person who began the move, or an owner, may say either. action.cancel cancels a move too, while it waits.",
+   "paramStructure": "by-name",
+   "params": [
+    {"name": "task", "required": true, "schema": {"type": "integer"}},
+    {"name": "request_id", "required": true, "schema": {"$ref": "#/components/schemas/RequestId"}}
+   ],
+   "result": {"name": "result", "schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}}, "required": ["accepted"]}},
+   "x-role": "member", "x-callers": ["member", "owner"], "x-write": true,
+   "x-app-write": {"kind": "decided", "label": "move task now"}, "x-since": 1,
+   "errors": [{"$ref": "#/components/errors/refused"}, {"$ref": "#/components/errors/bad_request"}],
+   "x-gates": ["role", "state"]
+  },
+  {
+   "name": "task.move_cancel",
+   "summary": "Cancel a task move while it waits for the turn. Once stopping starts it is refused. Concurrent Move now and Cancel requests settle in the order they are recorded; only one can win. Only the person who began the move, or an owner, may say either. action.cancel cancels a move too, while it waits.",
+   "paramStructure": "by-name",
+   "params": [
+    {"name": "task", "required": true, "schema": {"type": "integer"}},
+    {"name": "request_id", "required": true, "schema": {"$ref": "#/components/schemas/RequestId"}}
+   ],
+   "result": {"name": "result", "schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}}, "required": ["accepted"]}},
+   "x-role": "member", "x-callers": ["member", "owner"], "x-write": true,
+   "x-app-write": {"kind": "decided", "label": "cancel task move"}, "x-since": 1,
+   "errors": [{"$ref": "#/components/errors/refused"}, {"$ref": "#/components/errors/bad_request"}],
+   "x-gates": ["role", "state"]
   },
   {
    "name": "task.edit",

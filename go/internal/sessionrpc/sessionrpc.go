@@ -86,6 +86,12 @@ type Env struct {
 	StartTaskMove StartTaskMove
 	TaskPlaces    func(task int64, person string) (taskmove.Places, error)
 	AgentPlaces   func(agent, person string) (taskmove.AgentPlaces, error)
+	// MoveTaskNow tells the device move of a task (or of an agent, when task is 0) that waits for a turn to stop it, ending the turn
+	// through interrupt, or refuses; CancelTaskMove ends one that still waits. nil serves neither.
+	MoveTaskNow func(q db.Q, task int64, agent, person string, owner bool, interrupt func(agent string) error) error
+	// CancelMoveRow ends the move action row (action.cancel) while it waits, for its person or an owner.
+	CancelMoveRow  func(q db.Q, row actions.Row, person string, owner bool) error
+	CancelTaskMove func(q db.Q, task int64, agent, person string, owner bool) error
 	// DismissAction hides a finished action; nil serves no action.dismiss.
 	DismissAction func(id int64) error
 	// CancelWorkspaceMove ends a workspace's move (its key or name) still waiting for its agents, or refuses; nil cancels no move.

@@ -96,6 +96,12 @@ func (e *Env) registerMoves(s *rpc.Server) {
 	if e.StartTaskMove != nil {
 		s.Register("task.move", rpc.Method{Waits: true, Handler: e.taskMove})
 	}
+	if e.MoveTaskNow != nil && e.CancelTaskMove != nil {
+		s.Register("task.move_now", rpc.Method{Handler: e.moveNowOf(false)})
+		s.Register("task.move_cancel", rpc.Method{Handler: e.moveCancelOf(false)})
+		s.Register("agent.device.move_now", rpc.Method{Handler: e.moveNowOf(true)})
+		s.Register("agent.device.move_cancel", rpc.Method{Handler: e.moveCancelOf(true)})
+	}
 	if e.AgentPlaces != nil {
 		s.Register("agent.places", rpc.Method{Read: true, Handler: e.agentPlaces})
 		s.Register("agent.device.move", rpc.Method{Waits: true, Handler: e.agentDeviceMove})

@@ -91,14 +91,14 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 
 - [core](gen/core.md): 43 methods
 - [accounts](gen/accounts.md): 16 methods
-- [agents](gen/agents.md): 43 methods
+- [agents](gen/agents.md): 45 methods
 - [chat](gen/chat.md): 21 methods
 - [chats](gen/chats.md): 4 methods
 - [devices](gen/devices.md): 46 methods
 - [office](gen/office.md): 7 methods
 - [repos](gen/repos.md): 17 methods
 - [screen](gen/screen.md): 10 methods
-- [tasks](gen/tasks.md): 40 methods
+- [tasks](gen/tasks.md): 42 methods
 - [team](gen/team.md): 34 methods
 - [terminal](gen/terminal.md): 9 methods
 - [webtab](gen/webtab.md): 15 methods

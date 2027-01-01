@@ -648,6 +648,10 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 				if env.CancelWorkspaceMove != nil {
 					d.cancels.Add(actions.KindMove, env.CancelMoveAction)
 				}
+				if env.CancelTaskMove != nil {
+					d.cancels.Add(actions.KindTaskMove, env.CancelMoveActionOf)
+					d.cancels.Add(actions.KindAgentDeviceMove, env.CancelMoveActionOf)
+				}
 				typing := d.typing()
 				env.InterruptTerminal, env.Term = typing.PressEsc, typing.Term // Term: tells a Chat session by it
 				env.ReadChat, env.ChatsRefusal = d.readChat, d.chatsRefusal

@@ -15,6 +15,9 @@ import (
 // A waiting task's move closes no session: it pins the copy its record already has.
 
 func (p *taskMovePorts) drainWaiting(plan taskmove.Plan, pin func() error) (func(), error) {
+	if err := p.mover.Passed(plan, taskmove.HandedOff); err != nil {
+		return nil, err
+	}
 	if plan.Move.WaitingCurrent {
 		if !p.placer.HoldAgent(plan.Agent, "the task is moving") {
 			return nil, moveRefused("the task or its workspace is moving already")
