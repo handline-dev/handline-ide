@@ -28,7 +28,7 @@ import { PEOPLE, lookOf, looksOf } from '@handline/app-core/look';
 import { tagsOf } from '#src/town/projected.ts';
 import { byRow, IS, type Rule } from '#src/town/cover.ts';
 import type { Shadow } from '#src/town/gl.ts';
-import { DESK_D, DESK_TOP, OUT_SEAT, SOFA_D, SOFA_SEAT, SOFA_TOP, SOFA_W } from '#src/town/furniture.ts';
+import { DESK_D, DESK_TOP, LAP_LID, OUT_SEAT, SOFA_BACK, SOFA_SEAT, SOFA_TOP, SOFA_W } from '#src/town/furniture.ts';
 import { AHEAD, DESK_EDGE, figureOf, headOver, posed, STANDING, type PoseName, type Posed } from '#src/town/poses.ts';
 
 export const BUBBLE_PX = 19;
@@ -46,13 +46,14 @@ const NAME_OVER = 10;
 /** How far forward of its seat a sofa sitter's feet rest on the floor, in metres: at the sofa's front, so its hips are on the cushion and
  *  its legs run down the front. */
 const SOFA_FEET = 0.1;
+/** The row of a seated back's cell its jumper ends at, and how far nearer than the sitter a thing must be to hide it, in metres: the back
+ *  it leans on never does, the cut ending it there. */
+const [HEM, PAST_BACK] = [60, 0.5];
 /** Where a side sofa sitter's hips rest, the underside of its seat, from its cell's feet point in sheet pixels: behind it, and up. Its
  *  shins, ahead of that by more than a seat is deep, hang clear of the sofa's front. */
 const SIDE_HIP = [-5, -12] as const;
 /** How far nearer than a side sofa sitter's body a thing must be to hide it, in metres: the cushion under it never does. */
 const SIDE_LESS = 0.1;
-/** The top of a desk chair's back, in metres. */
-const SEAT_BACK = 0.6;
 /** A box in picture pixels. */
 export type Box = { x: number; y: number; w: number; h: number };
 /** What a click opens an agent's chat from, in picture pixels: its figure, or its desk with its chair; `at` is the floor spot (metres)
@@ -194,18 +195,15 @@ function onSofa(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, les
   }
   const at = toPixel(place.x + fx * SOFA_FEET, 0, place.z + fz * SOFA_FEET);
   if (facing === 'up') {
-    // Its head as high as at a desk, everything under the top of the sofa's back cut off.
-    const [cx, top] = toPixel(place.x, SEAT_BACK, place.z);
-    const cut = toPixel(place.x, SOFA_TOP, place.z + SOFA_D - SOFA_SIT)[1];
-    return {
-      name: 'sit',
-      pose: posed('sit', 'back'),
-      at: [cx, top - OVER_CHAIR + headOver(posed('sit', 'back'))],
-      rule: byRowAt(place.z, 0.05),
-      more: { cut },
-    };
+    // Leaning on the sofa's back: its jumper ends on the back's top edge, nothing of it drawn below.
+    const [cx, cut] = toPixel(place.x, SOFA_TOP, place.z + SOFA_BACK - SOFA_SIT);
+    const pose = posed('sit', 'back');
+    const bottom = cut - 1 + pose.sheet.cell[1] - HEM;
+    return { name: 'sit', pose, at: [cx, bottom], rule: byRowAt(place.z, PAST_BACK), more: { cut } };
   }
-  return { name: 'sofa', pose: posed('sofa', 'front'), at, rule: byRowAt(place.z + SOFA_FEET, 0.05) };
+  // A helper's laptop stands nearer the camera than its feet, so off to one side of them in the picture: it sits behind its laptop.
+  const x = place.of ? toPixel(place.x, LAP_LID.up, place.z + LAP_LID.ahead)[0] : at[0];
+  return { name: 'sofa', pose: posed('sofa', 'front'), at: [x, at[1]], rule: byRowAt(place.z + SOFA_FEET, 0.05) };
 }
 
 const sideways = (facing: Place['facing']) => facing === 'left' || facing === 'right';

@@ -246,10 +246,14 @@ const CLUMPS: [number, number, number, number, number, 0 | 1 | 2][] = [
 /** A sofa's width and depth, in metres. */
 export const SOFA_W = 0.98;
 export const SOFA_D = 0.41;
+/** How far back from a sofa's front its back starts. */
+export const SOFA_BACK = 0.35;
 /** The top of a sofa's back, in metres. */
 export const SOFA_TOP = 0.42;
 /** The top of a sofa's seat cushions, in metres. */
 export const SOFA_SEAT = 0.28;
+/** Where the lid of a laptop on a sitter's knees stands: how far ahead of them and how high, in metres. */
+export const LAP_LID = { ahead: 0.25, up: SOFA_SEAT + 0.06 };
 
 /** Where a point of a sofa standing at (x, z) facing `facing` is on the floor: `u` along it, `v` back from its front. Its footprint is
  *  SOFA_W by SOFA_D, turned with it, its left front corner (as the camera sees the footprint) at (x, z). */
@@ -313,8 +317,8 @@ export const sofa = piece(
     const roll = fabric.map((c) => Math.min(255, c + 12)) as RGB;
     box([0, 0.04, 0], [SOFA_W, 0.2, SOFA_D], { colour: fabric, solid: true });
     for (const fu of [0.03, 0.91]) for (const fv of [0.34, 0.03]) box([fu, 0, fv], [fu + 0.04, 0.04, fv + 0.04], { colour: [120, 80, 50] });
-    box([0, 0.2, 0.35], [SOFA_W, 0.4, SOFA_D], { colour: fabric });
-    box([0, 0.38, 0.35], [SOFA_W, SOFA_TOP, SOFA_D], { colour: roll, round: 'x' });
+    box([0, 0.2, SOFA_BACK], [SOFA_W, 0.4, SOFA_D], { colour: fabric });
+    box([0, 0.38, SOFA_BACK], [SOFA_W, SOFA_TOP, SOFA_D], { colour: roll, round: 'x' });
     for (const au of [0, 0.86]) {
       box([au, 0.2, 0], [au + 0.12, 0.3, SOFA_D], { colour: fabric });
       box([au, 0.24, 0], [au + 0.12, 0.36, SOFA_D], { colour: roll, round: 'z' });

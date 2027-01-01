@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { sofa } from '#src/town/furniture.ts';
 import { withHelpers } from '#src/town/helpers.ts';
 import type { Person } from '#src/town/model.ts';
-import type { Block, Room } from '#src/town/room.ts';
+import { mirrored } from '#src/town/layout.ts';
+import { pen, type Block, type Room } from '#src/town/room.ts';
 
 type At = [number, number, number];
 const person = (key: string, helpers?: Person[]): Person => ({
@@ -73,5 +75,20 @@ describe('withHelpers', () => {
       ['b-4', 1.5],
       ['b-5', 2.6],
     ]);
+  });
+
+  it('seats a temp with no chair on a free sofa seat, a laptop on its knees, facing as the sofa does, mirrored or not', () => {
+    const { blocks, put } = pen();
+    sofa({ put, x: 1, z: 2, facing: 'right' });
+    const a = person('a', [person('a-2'), person('a-3'), person('a-4')]);
+    const r = withHelpers(room([a], [...blocks, ...table([2])]));
+    expect(r.places.map((p) => [p.person.key, p.how, p.facing])).toEqual([
+      ['a-2', 'table', undefined],
+      ['a-3', 'sofa', 'right'],
+      ['a-4', 'sofa', 'right'],
+    ]);
+    expect(r.blocks.some((b) => b.part === 'laptop:a-3')).toBe(true);
+    const other = room([person('b', [person('b-2')])], blocks);
+    expect(withHelpers(mirrored(other)).places[0].facing).toBe('left');
   });
 });
