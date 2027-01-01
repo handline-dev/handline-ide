@@ -224,7 +224,7 @@ func closeQueuedQuietly(tx *sql.Tx, r linked) (closed bool, err error) {
 // written in this transaction. The opener's say is typed at once; also's are notices for the digest unless the result is urgent (a done
 // task that says it failed). Whoever only passed the task along (a linked delivery's asker) hears only an urgent result. The founder is told
 // nothing: their result counts as unseen on requests.view, and one they ended themselves is already seen.
-func endTask(tx *sql.Tx, home string, tid int64, by string, t *task, text string, urgentResult bool, also []string) ([]told, error) {
+func endTask(tx *sql.Tx, home string, tid int64, by string, t *task, text string, urgentResult bool, also []string, omit ...string) ([]told, error) {
 	reqs, err := closeDeliveries(tx, tid)
 	if err != nil {
 		return nil, err
@@ -235,6 +235,9 @@ func endTask(tx *sql.Tx, home string, tid int64, by string, t *task, text string
 		}
 	}
 	skip := map[string]bool{by: true, noticeFrom: true}
+	for _, agent := range omit {
+		skip[agent] = true
+	}
 	parentOwner := ""
 	if t.Parent.Valid {
 		owner, parentWaits, err := (db.Story{Q: tx}).ParentWaits(t.Parent.Int64, tid)

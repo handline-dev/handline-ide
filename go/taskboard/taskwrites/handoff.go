@@ -263,6 +263,24 @@ func handOn(tx *sql.Tx, tell Teller, t *task, by, to, note, told string, agents 
 	if to, agents, err = handoffSeat(tx, to, tid, agents); err != nil {
 		return Handover{}, nil, err
 	}
+	reclaim := false
+	if by == to {
+		origin, err := paths.StandsInFor(tx, t.Acting)
+		if err != nil {
+			return Handover{}, nil, err
+		}
+		reclaim = origin != "" && origin == by
+	}
+	if reclaim {
+		id, requester, brief, err := db.TaskBrief(tx, tid)
+		if err != nil {
+			return Handover{}, nil, err
+		}
+		if id == 0 || requester != t.OpenedBy || strings.TrimSpace(brief) == "" {
+			brief = t.Title
+		}
+		told = strings.TrimSpace(told) + "\n\n" + strings.TrimSpace(brief)
+	}
 	if top, err := givesToTop(tx, t, by, to); err != nil {
 		return Handover{}, nil, err
 	} else if top && tell != nil {
@@ -279,8 +297,8 @@ func handOn(tx *sql.Tx, tell Teller, t *task, by, to, note, told string, agents 
 	if tell == nil {
 		return Handover{}, nil, fmt.Errorf("task.handoff needs the supervisor to route its ask")
 	}
-	h := Handover{Task: tid, By: by, From: t.Acting, To: to, Title: t.Title}
-	asked, err := tell.TaskAsk(tx, AskReq{From: by, To: to, Kind: "task", System: system, Body: fmt.Sprintf("T%d handed to you by %s: %s\n\n%s", tid, addr.Ref(by), t.Title, told),
+	h := Handover{Task: tid, By: by, From: t.Acting, To: to, Title: t.Title, StopHelper: reclaim}
+	asked, err := tell.TaskAsk(tx, AskReq{From: by, To: to, Kind: "task", System: system || reclaim, Body: fmt.Sprintf("T%d handed to you by %s: %s\n\n%s", tid, addr.Ref(by), t.Title, told),
 		Within: func(rid int64) error {
 			h.RID = rid
 			return moveTask(tx, tell, &h, note, more...)

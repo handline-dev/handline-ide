@@ -122,9 +122,9 @@ func HeldOtherTask(q Q, agent string, tid int64) (bool, error) {
 
 // MoveRequester identifies whose routing applies when a delivery is moved.
 func MoveRequester(requester, queuedBy, caller string) string {
-	if requester == NoticeRequester {
+	if IsDaemonActor(requester) {
 		requester = queuedBy
-		if requester == "" {
+		if requester == "" || IsDaemonActor(requester) {
 			requester = caller
 		}
 	}

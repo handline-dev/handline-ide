@@ -235,6 +235,24 @@ func TestTheTellerSendsATaskThatAnEditGaveToANewOwnerAndTellsTheOldOneToStop(t *
 	}
 }
 
+func TestTakeBackOnlyTellsAHelperWithASession(t *testing.T) {
+	for _, open := range []bool{false, true} {
+		t.Run(fmt.Sprintf("open %t", open), func(t *testing.T) {
+			r := newRig(t)
+			r.agentUp(r.k("alice"))
+			if open {
+				r.agentUp(r.k("bob"))
+			}
+			r.HandedOver(taskwrites.Handover{Task: 1, By: r.k("alice"), From: r.k("bob"), To: r.k("alice"), StopHelper: true})
+			var says int
+			r.must(r.row("SELECT COUNT(*) FROM requests WHERE target = ? AND kind = 'say'", r.k("bob")).Scan(&says))
+			if (says > 0) != open {
+				t.Fatalf("helper open %t: %d stop messages", open, says)
+			}
+		})
+	}
+}
+
 func TestADeliveryRacingAMoveIsTakenBackNotLeftQueued(t *testing.T) {
 	for _, opener := range []string{"bob", "alice"} { // bob's own queued task, or one queued for it
 		r := newRig(t)

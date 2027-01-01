@@ -3,6 +3,7 @@ package db
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/handline/handline/go/agentctl/verdict"
@@ -144,6 +145,9 @@ var actedKinds = []string{"comment_add", "comment_edit", "task_handoff", "task_t
 
 // daemonActors write events of those kinds on the daemon's own account.
 var daemonActors = []string{"daemon", NoticeRequester, Gate}
+
+// IsDaemonActor reports whether an actor is the daemon's own sender.
+func IsDaemonActor(actor string) bool { return slices.Contains(daemonActors, actor) }
 
 // taskMark moves when an agent or a person does something on task tid: a comment, a turn, a handoff, an edit, a progress note (kept on
 // the task, or on the request it is worked for). Zero for no task.

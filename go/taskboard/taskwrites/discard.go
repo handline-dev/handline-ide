@@ -14,6 +14,7 @@ import (
 
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/jsontext"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/ownercomments"
@@ -287,15 +288,26 @@ func discardOne(tx *sql.Tx, home string, tell Teller, by string, tid int64, reas
 			live = append(live, r)
 		}
 	}
+	helperRequests := len(live) > 0
+	for _, r := range live {
+		origin, err := paths.StandsInFor(tx, r.Target)
+		if err != nil {
+			return nil, err
+		}
+		if origin == "" || origin != by {
+			helperRequests = false
+			break
+		}
+	}
 	verdict := CancelVerdict
 	if !actor.IsPerson(by) {
 		verdict = fmt.Sprintf("withdrawn by %s: %s", addr.Ref(by), said)
 	}
-	stops := actor.IsPerson(by)
+	stops := actor.IsPerson(by) || helperRequests
 	// A request that already landed is held by its agent and no cancel can take it back: the asker or a person discards the task
 	// all the same, the hold ends with it and the holder is told.
 	var holders []string
-	if (actor.IsPerson(by) || !stops && by == who) && allLanded(live) {
+	if (actor.IsPerson(by) || by == who || helperRequests) && allLanded(live) {
 		for _, r := range live {
 			holders = append(holders, r.Target)
 		}
@@ -346,12 +358,28 @@ func finishDiscard(tx *sql.Tx, d *discarded, home string, tell Teller, by string
 	}
 	also = append(also, who, t.OpenedBy)
 	also = append(also, holders...)
+	var omit []string
+	origin, err := paths.StandsInFor(tx, t.Acting)
+	if err != nil {
+		return err
+	}
+	if origin != "" {
+		state, err := db.GetAgentState(tx, t.Acting)
+		if err != nil {
+			return err
+		}
+		if _, open := state.Session(); !open {
+			omit = append(omit, t.Acting)
+			d.sayStop = false
+		}
+	}
 	stack, err := clearStack(tx, tid, by, "")
 	if err != nil {
 		return err
 	}
 	also = append(also, stack...)
-	ended, err := endTask(tx, home, tid, by, t, strings.TrimRight(fmt.Sprintf("T%d discarded by %s: %s", tid, byWord, said), ": "), false, also)
+	const notUrgent = false
+	ended, err := endTask(tx, home, tid, by, t, strings.TrimRight(fmt.Sprintf("T%d discarded by %s: %s", tid, byWord, said), ": "), notUrgent, also, omit...)
 	if err != nil {
 		return err
 	}

@@ -247,6 +247,14 @@ func (e *Env) HandedOver(h taskwrites.Handover) (out string) {
 	for _, told := range h.Retired {
 		told()
 	}
+	if h.StopHelper {
+		state, err := db.GetAgentState(e.DB, h.From)
+		if err != nil {
+			e.log("  reading %s's session after T%d was taken back failed: %v", h.From, h.Task, err)
+		} else if _, open := state.Session(); open {
+			e.typeSay(e.DB, h.From, fmt.Sprintf("T%d was taken back by %s - stop work on it", h.Task, addr.Ref(h.By)), db.News("task taken back"))
+		}
+	}
 	if h.WasCurrent {
 		if changed, _, err := e.AdvanceCurrentTask(e.DB, h.From); err != nil {
 			e.log("  moving %s on after T%d was handed over failed: %v", h.From, h.Task, err)
@@ -331,7 +339,7 @@ func (e *Env) sendMovedTask(q db.Q, tid int64, old, by string) {
 		inHand = inHand || r.DeliveredAt.Valid && r.DeliveredAt.Int64 != 0
 	}
 	for _, r := range must(db.TaskRequests(q, tid)) { // the board's deliveries still out to old too, not only the one sent on
-		if r.Kind.String == "task" && r.Target == old && r.State == "queued" && (r.Requester == db.NoticeRequester || len(taken) > 0 && r.ID == taken[0].ID) {
+		if r.Kind.String == "task" && r.Target == old && r.State == "queued" && (db.IsDaemonActor(r.Requester) || len(taken) > 0 && r.ID == taken[0].ID) {
 			inHand = inHand || r.DeliveredAt.Valid && r.DeliveredAt.Int64 != 0
 			if _, _, err := e.Resolve(q, ResolveIn{RID: r.ID, Verdict: "moved to " + owner, State: "withdrawn"}); err != nil {
 				panic(dbFailure{err})
