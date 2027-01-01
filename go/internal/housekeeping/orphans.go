@@ -34,10 +34,11 @@ type Thing struct {
 	StopAt int64
 	// Asked is why the person asked for it ("" when nothing marked it so), Ports what it listens on, Tab whether one of them is open
 	// in a web tab.
-	Asked string
-	Ports []int
-	Tab   bool
-	away  bool // its agent had no session when it was looked at
+	Asked     string
+	Ports     []int
+	Listeners *[]Listener
+	Tab       bool
+	away      bool // its agent had no session when it was looked at
 }
 
 // Memory is the bytes its processes hold.
@@ -174,7 +175,7 @@ func (o *Orphans) Things(now int64) ([]Thing, error) {
 		seen = append(seen, agents...)
 		t := o.judge(members, agents, simulator, sessions, now)
 		var server bool
-		server, t.Ports, t.Tab = served(members)
+		server, t.Ports, t.Listeners, t.Tab = served(members)
 		if t.StopAt != 0 && (server || t.Asked != "" || o.pinned(members, pinned, t.StopAt <= now)) {
 			t.StopAt = 0
 		}
@@ -234,11 +235,12 @@ func (o *Orphans) awaySince(agent string, now int64) int64 {
 
 // served says of a tree the ports it listens on, whether one is open in a web tab, and whether it is a server to keep: one of those,
 // or any server while that cannot be said. With the sockets not read yet every tree is kept.
-func (o *Orphans) served() func([]procload.Proc) (keep bool, ports []int, tab bool) {
+func (o *Orphans) served() func([]procload.Proc) (keep bool, ports []int, listeners *[]Listener, tab bool) {
 	listeners, listened := o.Listening()
 	shown, known := o.Shown()
-	return func(members []procload.Proc) (keep bool, ports []int, tab bool) {
+	return func(members []procload.Proc) (keep bool, ports []int, addresses *[]Listener, tab bool) {
 		keep = !listened
+		found := []Listener{}
 		for _, l := range listeners {
 			if !slices.ContainsFunc(members, func(p procload.Proc) bool { return p.PID == l.PID }) {
 				continue
@@ -246,9 +248,17 @@ func (o *Orphans) served() func([]procload.Proc) (keep bool, ports []int, tab bo
 			open := slices.Contains(shown, l.Port)
 			keep, tab = keep || open || !known, tab || open
 			ports = append(ports, l.Port)
+			found = append(found, Listener{Address: l.Addr, Port: l.Port})
 		}
 		slices.Sort(ports)
-		return keep, slices.Compact(ports), tab
+		slices.SortFunc(found, func(a, b Listener) int {
+			return cmp.Or(cmp.Compare(a.Port, b.Port), cmp.Compare(a.Address, b.Address))
+		})
+		if listened {
+			found = slices.Compact(found)
+			addresses = &found
+		}
+		return keep, slices.Compact(ports), addresses, tab
 	}
 }
 

@@ -1,6 +1,7 @@
 package housekeeping
 
 import (
+	"encoding/json"
 	"maps"
 	"os"
 	"slices"
@@ -8,6 +9,35 @@ import (
 
 	"github.com/handline/handline/go/scheduler/procload"
 )
+
+func TestRunningRowsDistinguishNoListenersFromAnUnknownScan(t *testing.T) {
+	for _, known := range []bool{false, true} {
+		t.Run(map[bool]string{false: "unknown", true: "known empty"}[known], func(t *testing.T) {
+			w := newWorld()
+			w.procs = []procload.Proc{proc(100, 1, "a1", "node")}
+			w.o.Listening = func() ([]procload.Listener, bool) { return nil, known }
+			if err := w.o.Check(t0); err != nil {
+				t.Fatal(err)
+			}
+			rows := w.o.Rows()
+			if len(rows) != 1 || (rows[0].Listeners != nil) != known {
+				t.Fatalf("rows=%+v", rows)
+			}
+			wire, err := json.Marshal(rows[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var data map[string]any
+			if err := json.Unmarshal(wire, &data); err != nil {
+				t.Fatal(err)
+			}
+			value, present := data["listeners"]
+			if present != known || known && len(value.([]any)) != 0 {
+				t.Fatalf("wire=%s", wire)
+			}
+		})
+	}
+}
 
 const (
 	away = int64(1800)
@@ -257,14 +287,17 @@ func TestRunningRowsAndStop(t *testing.T) {
 	w.o.Kill = func(thing Thing) error { killed = append(killed, thing.Procs[0].PID); return nil }
 	asked, server := proc(100, 1, "a1", "node"), proc(200, 1, "a1", "python3 -m http.server")
 	asked.Asked = "a preview"
-	w.procs = []procload.Proc{asked, server, proc(300, 1, "a1", "yes")}
-	w.listen, w.shown = []procload.Listener{{PID: 200, Port: 8000}}, []int{8000}
+	w.procs = []procload.Proc{asked, server, proc(201, 200, "a1", "worker"), proc(300, 1, "a1", "yes")}
+	w.listen, w.shown = []procload.Listener{{PID: 200, Addr: "127.0.0.1", Port: 8000}, {PID: 200, Addr: "::1", Port: 8000}, {PID: 200, Addr: "127.0.0.1", Port: 8000}, {PID: 201, Addr: "0.0.0.0", Port: 9000}}, []int{8000}
 	if err := w.o.Check(t0); err != nil {
 		t.Fatal(err)
 	}
 	rows := map[string]string{}
 	for _, r := range w.o.Rows() {
 		rows[r.ID] = r.Kind + " " + r.State + " " + r.Reason
+		if r.ID == "200.990000" && (!slices.Equal(r.Ports, []int{8000, 9000}) || r.Listeners == nil || !slices.Equal(*r.Listeners, []Listener{{Address: "127.0.0.1", Port: 8000}, {Address: "::1", Port: 8000}, {Address: "0.0.0.0", Port: 9000}})) {
+			t.Errorf("server listeners=%v ports=%v", r.Listeners, r.Ports)
+		}
 	}
 	want := map[string]string{"100.990000": "app asked a preview", "200.990000": "server web_tab ", "300.990000": "app left_over "}
 	if !maps.Equal(rows, want) {

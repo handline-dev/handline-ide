@@ -11,6 +11,7 @@ type Thing = {
   name: string;
   folder: string | null;
   ports: number[];
+  listeners?: { address: string; port: number }[];
   since: Timestamp;
   memory_bytes: number;
   state: 'left_over' | 'in_use' | 'asked' | 'web_tab';
@@ -29,6 +30,7 @@ function things(agent: string | null, at: Timestamp): Thing[] {
     node: MASTER_NODE,
     agent,
     folder: '/work/shop',
+    listeners: [],
     since: at,
     memory_bytes: 400 << 20,
     reason: null,
@@ -37,8 +39,22 @@ function things(agent: string | null, at: Timestamp): Thing[] {
     ...rest,
   });
   return [
-    thing(1, { kind: 'server', name: 'node serve.js', ports: [5173], state: 'left_over', stops_at: later }),
-    thing(2, { kind: 'server', name: 'node preview.js', ports: [4173], state: 'asked', reason: 'A preview to look at' }),
+    thing(1, {
+      kind: 'server',
+      name: 'node serve.js',
+      ports: [5173],
+      listeners: [{ address: '127.0.0.1', port: 5173 }],
+      state: 'left_over',
+      stops_at: later,
+    }),
+    thing(2, {
+      kind: 'server',
+      name: 'node preview.js',
+      ports: [4173],
+      listeners: [{ address: '0.0.0.0', port: 4173 }],
+      state: 'asked',
+      reason: 'A preview to look at',
+    }),
     thing(3, { kind: 'simulator', name: 'iOS Simulator', ports: [], state: 'in_use', folder: null }),
   ];
 }

@@ -19,17 +19,24 @@ const (
 
 // Row is one running thing an agent started, as running.list gives it and a runner's heartbeat carries it.
 type Row struct {
-	ID      string `json:"id"`    // the process at its top and when that began, on its machine
-	Agent   string `json:"agent"` // "" for a simulator several agents may have booted
-	Kind    string `json:"kind"`  // server, simulator or app
-	Name    string `json:"name"`
-	Folder  string `json:"folder,omitempty"`
-	Ports   []int  `json:"ports,omitempty"`
-	Since   int64  `json:"since"`
-	Memory  int64  `json:"memory"`
-	State   string `json:"state"`
-	Reason  string `json:"reason,omitempty"`
-	StopsAt int64  `json:"stops_at,omitempty"`
+	ID        string      `json:"id"`    // the process at its top and when that began, on its machine
+	Agent     string      `json:"agent"` // "" for a simulator several agents may have booted
+	Kind      string      `json:"kind"`  // server, simulator or app
+	Name      string      `json:"name"`
+	Folder    string      `json:"folder,omitempty"`
+	Ports     []int       `json:"ports,omitempty"`
+	Listeners *[]Listener `json:"listeners,omitempty"`
+	Since     int64       `json:"since"`
+	Memory    int64       `json:"memory"`
+	State     string      `json:"state"`
+	Reason    string      `json:"reason,omitempty"`
+	StopsAt   int64       `json:"stops_at,omitempty"`
+}
+
+// Listener is one address and TCP port the process tree listens on.
+type Listener struct {
+	Address string `json:"address"`
+	Port    int    `json:"port"`
 }
 
 // Stopped is what a Stop says of one thing.
@@ -97,7 +104,7 @@ func (o *Orphans) keepRows(things []Thing, now int64) {
 			folder = o.cwd(top.PID)
 		}
 		folders[id] = folder
-		r := Row{ID: id, Agent: t.Agent, Kind: "app", Name: shortName(top.Cmd), Folder: folder, Ports: t.Ports, Since: top.Start,
+		r := Row{ID: id, Agent: t.Agent, Kind: "app", Name: shortName(top.Cmd), Folder: folder, Ports: t.Ports, Listeners: t.Listeners, Since: top.Start,
 			Memory: t.Memory(), State: RunningInUse}
 		switch name := program(top); {
 		case name == "launchd_sim":

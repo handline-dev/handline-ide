@@ -5394,6 +5394,7 @@
 "name": {"type": "string", "description": "A short name: the program and what it was given, or the simulator's or emulator's."},
 "folder": {"type": ["string", "null"], "description": "The folder it runs in, null when it cannot be read."},
 "ports": {"type": "array", "items": {"type": "integer"}, "description": "The ports it listens on."},
+"listeners": {"type": "array", "description": "TCP listen addresses and ports reported by the machine. An empty array is a successful scan with no listeners; absent means the machine has not reported them. Addresses do not prove HTTP or reachability. Wildcard addresses name all interfaces and cannot be dialed directly.", "items": {"type": "object", "additionalProperties": false, "required": ["address", "port"], "properties": {"address": {"type": "string", "description": "The listen IP address on the recorded node, including wildcard or loopback addresses."}, "port": {"type": "integer", "minimum": 1, "maximum": 65535}}}},
 "since": {"type": "string", "format": "date-time"},
 "memory_bytes": {"type": "integer", "minimum": 0, "description": "Memory of all its processes, as load.get counts it."},
 "state": {"type": "string", "enum": ["left_over", "in_use", "asked", "web_tab"], "description": "left_over: to be ended at stops_at. asked: the person asked for it (hl detach --asked), and only their stop ends it. web_tab: its address is open in a web tab, and it stays while it is."},

@@ -1189,6 +1189,12 @@ export interface CoreMethods {
       folder: unknown;
       /** The ports it listens on. */
       ports: number[];
+      /** TCP listen addresses and ports reported by the machine. An empty array is a successful scan with no listeners; absent means the machine has not reported them. Addresses do not prove HTTP or reachability. Wildcard addresses name all interfaces and cannot be dialed directly. */
+      listeners?: {
+        /** The listen IP address on the recorded node, including wildcard or loopback addresses. */
+        address: string;
+        port: number;
+      }[];
       since: string;
       /** Memory of all its processes, as load.get counts it. */
       memory_bytes: number;

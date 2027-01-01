@@ -48,6 +48,9 @@ func (d *Daemon) runningList(_ *rpc.Conn, _ map[string]any) (any, error) {
 			thing := map[string]any{"id": node + "/" + r.ID, "node": node, "agent": nil, "kind": r.Kind, "name": r.Name, "folder": nil,
 				"ports": append([]int{}, r.Ports...), "since": time.Unix(r.Since, 0).UTC().Format(time.RFC3339), "memory_bytes": r.Memory,
 				"state": r.State, "reason": nil, "stops_at": nil, "task": nil}
+			if r.Listeners != nil {
+				thing["listeners"] = *r.Listeners
+			}
 			if r.Agent != "" {
 				thing["agent"] = r.Agent
 			}
