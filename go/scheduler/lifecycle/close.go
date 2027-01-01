@@ -396,8 +396,11 @@ func (m *Manager) ColdBeforeTyping(agent string, row *db.AgentState, now int64, 
 		return false, false, nil // a close just failed: type as usual, not held forever
 	}
 	head := must(m.Delivery.EffectiveHead(m.Q, agent))
-	told := head != nil && must(db.Cursor(m.Q, "notify:"+agent)) == head.ID && !must(m.Delivery.SessionChanged(m.Q, agent))
 	found := must(m.Delivery.ForgottenResolve(m.Q, agent, row, now))
+	if found != nil {
+		head = found.Head
+	}
+	told := head != nil && (found != nil || must(db.Cursor(m.Q, "notify:"+agent)) == head.ID) && !must(m.Delivery.SessionChanged(m.Q, agent))
 	nudge := found != nil && found.IdleS >= supervisor.NudgeAfterS && must(db.Cursor(m.Q, "nudge:"+agent)) != found.Head.ID
 	if (head == nil || told) && !nudge || !m.wakesFresh(agent, row, st.SessionID, now) {
 		return false, false, nil

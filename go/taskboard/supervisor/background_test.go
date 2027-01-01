@@ -180,9 +180,50 @@ func TestForgottenResolveFindsAToldTaskNobodyAnswered(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 	// it asked something and is waiting on the answer: not forgotten
-	r.ask("bob", r.k("alice"), "can you check?", "ask")
+	ask := r.ask("bob", r.k("alice"), "can you check?", "ask")
+	tasks, err := db.TasksForRequest(r.DB, head)
+	r.must(err)
+	r.must(db.LinkRequest(r.DB, tasks[0].ID, ask))
 	if f := r.forgottenResolve(r.DB, r.k("bob"), row, r.clock); f != nil {
 		t.Fatal("a wait on an ask is not a forgotten resolve")
+	}
+}
+
+func TestForgottenResolveUsesCurrentTaskPastQueueHead(t *testing.T) {
+	r := newRig(t)
+	r.agentUp("bob")
+	older := r.task("bob", r.k("alice"), "older")
+	current := r.task("bob", r.k("alice"), "current")
+	tasks, err := db.TasksForRequest(r.DB, current)
+	r.must(err)
+	const held = true
+	r.must(db.SetCurrentTask(r.DB, r.k("bob"), tasks[0].ID, held))
+	_, err = db.MarkDelivered(r.DB, current)
+	r.must(err)
+	r.must(db.MarkLanded(r.DB, current))
+	delivery, err := db.GetRequest(r.DB, current)
+	r.must(err)
+	if delivery.State != db.Landed || !delivery.QueueOrder.Valid {
+		t.Fatalf("current delivery is not landed work: %+v", delivery)
+	}
+	r.must(db.SetCursor(r.DB, "notify:"+r.k("bob"), current))
+	row := mustState(r, r.k("bob"))
+	if f := r.forgottenResolve(r.DB, r.k("bob"), row, r.clock+NudgeAfterS); f == nil || f.Head.ID != current {
+		t.Fatalf("older task masked the current task: %+v", f)
+	}
+	ask := r.ask("bob", r.k("alice"), "another task?", "ask")
+	other, err := db.TasksForRequest(r.DB, older)
+	r.must(err)
+	r.must(db.LinkRequest(r.DB, other[0].ID, ask))
+	sent, err := r.NudgeForgottenResolve(r.DB, r.k("bob"), row, r.clock+NudgeAfterS)
+	r.must(err)
+	if !sent || !strings.HasPrefix(r.term.last(), "T2 (#2) is still yours") {
+		t.Fatalf("current task was not reminded: %v %q", sent, r.term.last())
+	}
+	_, err = r.exec("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(?, ?, 1)", tasks[0].ID, other[0].ID)
+	r.must(err)
+	if f := r.forgottenResolve(r.DB, r.k("bob"), row, r.clock+NudgeAfterS); f != nil {
+		t.Fatalf("blocked current task was reminded: %+v", f)
 	}
 }
 

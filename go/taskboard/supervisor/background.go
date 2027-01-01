@@ -198,12 +198,22 @@ func (e *Env) forgottenResolve(q db.Q, agent string, row *db.AgentState, now int
 	if e.hasBackgroundWork(q, agent) && !e.bgStale(q, agent, now) {
 		return nil // not idle: work it started is still running
 	}
-	head := e.effectiveTaskHead(q, agent)
-	if head == nil || !head.DeliveredAt.Valid || must(db.Cursor(q, "notify:"+agent)) != head.ID {
-		return nil
+	var head *db.Request
+	tid, held := ok2(db.CurrentTask(q, agent))
+	if held {
+		task := must(db.GetTask(q, tid))
+		if task != nil && !task.Ended() && task.Acting == agent {
+			head = must(db.LiveDelivery(q, tid, agent))
+			if head == nil || !head.DeliveredAt.Valid || e.headTaskBlocked(q, agent, head) {
+				return nil
+			}
+		}
 	}
-	if e.waitingOnAsk(q, agent, head) {
-		return nil
+	if head == nil {
+		head = e.effectiveTaskHead(q, agent)
+		if head == nil || !head.DeliveredAt.Valid || must(db.Cursor(q, "notify:"+agent)) != head.ID || e.waitingOnAsk(q, agent, head) {
+			return nil
+		}
 	}
 	since, _ := e.idleSince(q, agent)
 	idle := now - max(head.DeliveredAt.Int64, since)

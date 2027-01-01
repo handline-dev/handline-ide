@@ -31,6 +31,7 @@ type fakeDelivery struct {
 	told        []string // the session each waiting message was recorded as told to
 	givenBack   int      // waiting messages given back by a wake no session took them in
 	head        *db.Request
+	forgotten   *supervisor.Forgotten
 	headOnce    bool   // the head is gone after it has been read once: what was waiting is answered mid-wake
 	owesNothing bool   // BgOwesNothing: no request, ask or task waits on its background work
 	bgSince     int64  // BgSince: the current stretch of background work began, 0 for none
@@ -58,7 +59,7 @@ func (f *fakeDelivery) HeadTaskBlocked(q db.Q, agent string, head *db.Request) (
 func (f *fakeDelivery) SessionStillDrawn(string) bool             { return f.drawn }
 func (f *fakeDelivery) SessionChanged(db.Q, string) (bool, error) { return false, nil }
 func (f *fakeDelivery) ForgottenResolve(db.Q, string, *db.AgentState, int64) (*supervisor.Forgotten, error) {
-	return nil, nil
+	return f.forgotten, nil
 }
 func (f *fakeDelivery) WaitingPrompt(db.Q, string) (string, supervisor.Owed, bool, error) {
 	told := func(s string, _ bool) error { f.told = append(f.told, s); return nil }

@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/states/statestest"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/hold"
+	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
 func TestCloseFreshEndsTheSessionAndForgetsTheOneItWouldResume(t *testing.T) {
@@ -337,6 +338,22 @@ func TestAColdSessionIsClosedBeforeWorkOnlyWhenItsWakeWouldStartFresh(t *testing
 		tried, closed, err := m.ColdBeforeTyping("a", row, m.now(), SessionStatus{SessionID: "sess-1"})
 		if err != nil || tried != c.want || closed != c.want || tm.closedPane != c.want {
 			t.Errorf("%s: tried %v closed %v %v", c.name, tried, closed, err)
+		}
+	}
+}
+
+func TestColdCloseRemindsTheCurrentTaskPastAnotherHead(t *testing.T) {
+	for _, idle := range []int64{599, 600} {
+		m, d, tm := newManager(t)
+		sessionUp(m, tm)
+		d.head = &db.Request{ID: 7}
+		d.forgotten = &supervisor.Forgotten{Head: &db.Request{ID: 8}, IdleS: idle}
+		check(db.SetCursor(m.Q, "notify:a", 7))
+		check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
+		row, _ := db.GetAgentState(m.Q, "a")
+		tried, closed, err := m.ColdBeforeTyping("a", row, m.now(), SessionStatus{SessionID: "sess-1"})
+		if err != nil || tried != (idle == 600) || closed != (idle == 600) {
+			t.Fatalf("idle %d: tried %v closed %v: %v", idle, tried, closed, err)
 		}
 	}
 }
