@@ -44,7 +44,7 @@ func SetTaskRequest(q Q, tid int64) error {
 // ownedByCheckAgent reports whether owner has the check role.
 func ownedByCheckAgent(q Q, owner string) (bool, error) {
 	var check bool
-	err := q.QueryRow("SELECT EXISTS (SELECT 1 FROM agents WHERE name = ? AND role = 'check')", owner).Scan(&check)
+	err := q.QueryRow("SELECT EXISTS (SELECT 1 FROM agents WHERE 'a' || id = ? AND role = 'check')", owner).Scan(&check)
 	return check, err
 }
 

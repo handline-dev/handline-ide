@@ -320,42 +320,6 @@ func (e *editRun) part(on bool, told toldAs, do func(*sql.Tx) (string, string, e
 	}
 }
 
-func (e *editRun) addBlockers(tx *sql.Tx) error {
-	for _, blocker := range e.blockers {
-		why, err := recordBlock(tx, e.tid, blocker, e.me)
-		if err != nil {
-			return err
-		}
-		if why != "" {
-			return refusal(why)
-		}
-		delivery, err := db.HoldBlockedOriginal(tx, e.tid)
-		if err != nil {
-			return err
-		}
-		if delivery != nil {
-			e.done.Stopped = append(e.done.Stopped, Retired{RID: delivery.ID, Target: delivery.Target, Held: true})
-		}
-		said := fmt.Sprintf("task T%d now waits on T%d", e.tid, blocker)
-		took, err := e.takeBackReady(tx, blocker)
-		if err != nil {
-			return err
-		}
-		if took {
-			said += ", and its Ready for the owner is taken back"
-		}
-		freed, err := freeHolders(tx, e.tid) // after the take-back, which gives the task back to an agent
-		if err != nil {
-			return err
-		}
-		e.done.Freed = append(e.done.Freed, freed...)
-		if err := e.waitNote(tx, said, blocker); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // waitNote puts a change of what the task waits on in the reply, and tells it unless it is the team's own bookkeeping.
 func (e *editRun) waitNote(tx *sql.Tx, msg string, other int64) error {
 	e.msgs = append(e.msgs, msg)

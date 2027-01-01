@@ -190,7 +190,7 @@ func TestMessageRequestSkipsExplicitlyUnparentedAndCheckTasks(t *testing.T) {
 	srv := mk("manager", &fakeTeller{})
 	for _, tc := range []struct{ title, owner, extra string }{
 		{"unparented", "worker", `,"no_parent":true`},
-		{"check", "other", ""},
+		{"check", "a7", ""},
 		{"person's task", "worker", `,"reporter":"human"`},
 		{"work", "worker", ""},
 	} {
