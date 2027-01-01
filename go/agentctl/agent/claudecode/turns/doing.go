@@ -86,9 +86,13 @@ func (t *Tracker) Call(agent string) *Doing {
 
 // called takes a tool call seen in the running turn: it shows at once when the last one shown is doingEvery old, else when it is.
 func (t *Tracker) called(agent string, d, call *Doing) {
+	t.calledAt(agent, d, call, t.TurnMark(agent).Epoch)
+}
+
+func (t *Tracker) calledAt(agent string, d, call *Doing, epoch uint64) {
 	t.mu.Lock()
 	tr := t.get(agent)
-	if tr.state != Working {
+	if tr.state != Working || tr.epoch != epoch {
 		t.mu.Unlock()
 		return
 	}

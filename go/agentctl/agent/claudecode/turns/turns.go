@@ -86,7 +86,16 @@ func (t *Tracker) OnEnd(pid func(agent string) int, ended func(agent string)) {
 
 type turn struct {
 	state               State
+	heard               bool // a hook has spoken since this tracker started
+	started, turned     bool
+	launch              string
+	noted               string
+	turnID              string
+	epoch               uint64
+	hooks               uint64
+	legacyReady         bool
 	at                  int64 // when the hook that set state ran
+	us                  int64 // the same hook's finer timestamp, when supplied
 	background          []Job
 	bgKnown             bool          // background is what the last Stop said; an interrupt, or a StopFailure (no list), leaves it unknown
 	settled             bool          // a Stop closed the turn and no prompt has been raised since
@@ -137,107 +146,99 @@ func (tr *turn) stopWatch() {
 func (t *Tracker) Hook(agent, event string, raw map[string]any, at int64) {
 	t.mu.Lock()
 	tr := t.get(agent)
+	launch, _ := raw["handline_launch"].(string)
+	inferred, _ := raw["inferred_turn"].(bool)
+	if inferred {
+		id, _ := raw["turn_id"].(string)
+		proved, _ := raw["turn_proven"].(bool)
+		mark, marked := raw["turn_proof_mark"].(Mark)
+		if tr.turnID == "" && (!marked || mark.Hooks != tr.hooks || mark.Epoch != tr.epoch) {
+			proved = false
+		}
+		if id == "" || tr.turnID != "" && tr.turnID != id || tr.turnID == "" && (tr.noted != "" || !proved) {
+			t.mu.Unlock()
+			return
+		}
+		at = max(at, tr.at)
+	} else if tr.noted != "" && tr.noted != launch {
+		t.mu.Unlock()
+		return
+	}
+	if !inferred && launch != tr.launch {
+		tr.started, tr.turned = false, false
+	}
+	wasUnprompted := tr.started && !tr.turned && tr.state == Unknown && !tr.ended
+	if !inferred && event != "SessionStart" && event != "SessionEnd" && event != "Notification" {
+		tr.turned = true
+	}
+	if !inferred && turnBoundary(event) {
+		us := hookUS(raw)
+		if at < tr.at || at == tr.at && tr.us > 0 && us > 0 && us < tr.us {
+			changed := t.changed
+			t.mu.Unlock()
+			if wasUnprompted && changed != nil {
+				changed(agent)
+			}
+			return
+		}
+	}
+	tr.heard = true
+	if !inferred {
+		tr.hooks++
+	}
 	was, jobs, changed := tr.state, len(tr.background), t.changed
+	if !inferred && launch != tr.launch {
+		tr.epoch++
+		tr.stopWatch()
+		tr.stopPid()
+		tr.set(Unknown)
+		tr.at, tr.us, tr.background, tr.bgKnown = 0, 0, nil, false
+		tr.session, tr.transcript = "", ""
+		tr.turnID = ""
+		tr.ended, tr.live = false, false
+		tr.launch = launch
+	}
 	t.hook(tr, agent, event, raw, at)
 	now, ended := tr.state, event == "SubagentStop" && len(tr.background) != jobs // told, so a runner's master hears it too
+	unpromptedEnded := wasUnprompted && tr.turned
 	child := tr.codexChild(event, raw)
 	session, path := tr.session, tr.transcript
 	if event == "SessionStart" {
 		tr.stopPid()
 	}
-	lookup := t.pid != nil && tr.pid == 0
+	lookup, epoch := t.pid != nil && tr.pid == 0, tr.epoch
 	t.mu.Unlock()
-	if (now != was || ended || event == "SessionStart") && changed != nil { // a session's first hook also ends its launch's starting
+	if (now != was || ended || event == "SessionStart" || event == "SessionEnd" || unpromptedEnded) && changed != nil { // a session's first hook also ends its launch's starting
 		changed(agent)
 	}
 	if lookup {
-		t.watchPid(agent)
+		t.watchPid(agent, epoch)
 	}
 	if child != "" && t.SubLines != nil {
 		go t.readCodexSubagent(agent, session, path, child)
 	}
 }
 
-func (tr *turn) stopPid() {
-	if tr.unwatchPid != nil {
-		tr.unwatchPid()
-		tr.unwatchPid = nil
-	}
-	tr.pid = 0
-}
-
-// watchPid starts watching the agent's session process, found outside the lock: finding it reads files.
-func (t *Tracker) watchPid(agent string) {
-	t.mu.Lock()
-	find := t.pid
-	t.mu.Unlock()
-	pid := find(agent)
-	if pid <= 0 || zombie(pid) { // the CLI a new session replaced, not yet reaped: a later hook finds the new one
-		return
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	tr := t.get(agent)
-	if tr.pid != 0 {
-		return
-	}
-	stop, err := watchExit(pid, func() { t.exited(agent, pid) })
-	if err != nil {
-		if t.Log != nil {
-			t.Log("  turns: %s: cannot watch session pid %d, a hard kill is seen at the next tick: %v", agent, pid, err)
-		}
-		return
-	}
-	tr.pid, tr.unwatchPid = pid, stop
-}
-
-// reapWait bounds how long an exited session may stay a zombie before its end is told: the process table lists it until its shell reaps it.
-const reapWait = 2 * time.Second
-
-// exited ends the turn of a session whose process has gone, unless a newer session took the agent over meanwhile.
-func (t *Tracker) exited(agent string, pid int) {
-	wait := reapWait
-	if t.reapWait != 0 {
-		wait = t.reapWait
-	}
-	for deadline := time.Now().Add(wait); time.Now().Before(deadline) && !reaped(pid); {
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.mu.Lock()
-	tr := t.get(agent)
-	if tr.pid != pid {
-		t.mu.Unlock()
-		return
-	}
-	tr.unwatchPid, tr.pid = nil, 0
-	tr.stopWatch()
-	tr.ended = true
-	was := tr.state
-	tr.background, tr.bgKnown = nil, false
-	tr.set(Unknown)
-	changed, ended := t.changed, t.ended
-	t.mu.Unlock()
-	if was != Unknown && changed != nil {
-		changed(agent)
-	}
-	if ended != nil {
-		ended(agent)
-	}
-}
-
 // open begins or takes up agent's turn, and watches its transcript for an Esc.
 func (t *Tracker) open(tr *turn, agent string, raw map[string]any, at int64) {
 	tr.at = at
+	tr.us = hookUS(raw)
+	tr.turnID, _ = raw["turn_id"].(string)
 	tr.set(Working)
 	if path, _ := raw["transcript_path"].(string); path != "" && tr.unwatch == nil {
 		session, _ := raw["session_id"].(string)
 		tr.session, tr.transcript = session, path
-		tr.unwatch = t.watchTranscript(agent, session, path)
+		tr.unwatch = t.watchTranscript(agent, session, path, tr.epoch)
 	}
 }
 
 func (t *Tracker) hook(tr *turn, agent, event string, raw map[string]any, at int64) {
 	if at < tr.at {
+		return
+	}
+	inferred, _ := raw["inferred_turn"].(bool)
+	us := hookUS(raw)
+	if turnBoundary(event) && !inferred && at == tr.at && tr.us > 0 && us > 0 && us < tr.us {
 		return
 	}
 	tr.ended = event == "SessionEnd" // any other hook is a session speaking
@@ -247,9 +248,16 @@ func (t *Tracker) hook(tr *turn, agent, event string, raw map[string]any, at int
 	}
 	switch event {
 	case "SessionStart", "SessionEnd":
+		if event == "SessionEnd" {
+			tr.started = false
+		} else if raw["source"] != "compact" {
+			tr.started = true
+		}
 		tr.stopWatch()
 		tr.session, tr.transcript = "", ""
 		tr.at, tr.background, tr.bgKnown = at, nil, false
+		tr.us = us
+		tr.turnID = ""
 		tr.set(Unknown)
 	case "UserPromptSubmit":
 		tr.prompts++
@@ -265,6 +273,9 @@ func (t *Tracker) hook(tr *turn, agent, event string, raw map[string]any, at int
 		// a StopFailure carries no background_tasks: then the footer says what runs
 		tasks, listed := raw["background_tasks"]
 		tr.at, tr.background, tr.bgKnown = at, runningTasks(tasks), listed
+		if !inferred {
+			tr.us = us
+		}
 		tr.set(Idle)
 		tr.settled = event == "Stop" || raw["error"] != "rate_limit" // a usage limit may leave its dialog up
 	case "SubagentStop":
@@ -281,52 +292,37 @@ func (t *Tracker) hook(tr *turn, agent, event string, raw map[string]any, at int
 	}
 }
 
-// Job is one entry of Stop's background_tasks: its id, its name, "<type>: <description>" (a shell's command when it has none), its
-// type, and Command: the shell line it ran when it has no description, else "".
-type Job struct{ ID, Name, Type, Command string }
-
-// runningTasks are the entries of Stop's background_tasks still running.
-func runningTasks(v any) []Job {
-	list, _ := v.([]any)
-	var out []Job
-	for _, e := range list {
-		m, _ := e.(map[string]any)
-		if m == nil || m["status"] != "running" {
-			continue
-		}
-		d, _ := m["description"].(string)
-		cmd := ""
-		if d == "" {
-			d, _ = m["command"].(string)
-			cmd = d
-		}
-		typ, _ := m["type"].(string)
-		if typ != "" {
-			d = typ + ": " + d
-		}
-		id, _ := m["id"].(string)
-		out = append(out, Job{ID: id, Name: d, Type: typ, Command: cmd})
-	}
-	return out
+// TurnMark is a mark of the agent's turn now, for InterruptTurn.
+type Mark struct {
+	Prompts int
+	Epoch   uint64
+	Hooks   uint64
 }
 
-// TurnMark is a mark of the agent's turn now, for InterruptTurn.
-func (t *Tracker) TurnMark(agent string) int {
+func (t *Tracker) TurnMark(agent string) Mark {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.get(agent).prompts
+	tr := t.get(agent)
+	return Mark{Prompts: tr.prompts, Epoch: tr.epoch, Hooks: tr.hooks}
 }
 
 // InterruptTurn ends the running turn as an interrupt does, unless a prompt has come since mark: for an interrupt the transcript does
 // not record (an Esc before the first reply takes the prompt back and writes no interrupt entry).
-func (t *Tracker) InterruptTurn(agent string, mark int) { t.end(agent, &mark) }
+func (t *Tracker) InterruptTurn(agent string, mark Mark) { t.end(agent, &mark) }
 
 func (t *Tracker) interrupt(agent string) { t.end(agent, nil) }
 
-func (t *Tracker) end(agent string, mark *int) {
+func (t *Tracker) interruptAt(agent string, epoch uint64) {
+	mark := t.TurnMark(agent)
+	if mark.Epoch == epoch {
+		t.end(agent, &mark)
+	}
+}
+
+func (t *Tracker) end(agent string, mark *Mark) {
 	t.mu.Lock()
 	tr := t.get(agent)
-	if tr.state != Working || (mark != nil && tr.prompts != *mark) {
+	if tr.state != Working || (mark != nil && (tr.prompts != mark.Prompts || tr.epoch != mark.Epoch)) {
 		t.mu.Unlock()
 		return
 	}

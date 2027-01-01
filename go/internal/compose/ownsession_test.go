@@ -196,7 +196,7 @@ func TestClaudeSessionStatusIsNotChangedByAFailedTurnEvent(t *testing.T) {
 	p.turns = &turns.Tracker{}
 	p.turns.Hook(agent, "UserPromptSubmit", map[string]any{}, 1)
 	p.turns.Hook(agent, "StopFailure", map[string]any{"error": "authentication_failed"}, 2)
-	if got := p.agentState(agent); got != verdict.Idle {
+	if got := p.agentState(agent); got != verdict.IdleBackgroundUnknown {
 		t.Fatalf("failed Claude turn reads as %v", got)
 	}
 }

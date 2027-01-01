@@ -68,6 +68,36 @@ func TakeTerminal(home, agent string) *Hold { return take(home, agent, Terminal,
 // TakeSingleton is the right to be the only name running against this home; the holder's pid is written into the file.
 func TakeSingleton(home, name string) *Hold { return take(home, name, Singleton, true) }
 
+// Hook holds an agent's hook fence shared while its event is delivered or spooled.
+func Hook(home, agent string) *Hold {
+	if agent == "" || agent == "." || agent == ".." || strings.ContainsAny(agent, "/\\\x00") {
+		return nil
+	}
+	dir := filepath.Join(home, "locks")
+	if os.MkdirAll(dir, 0o755) != nil {
+		return nil
+	}
+	f, err := os.OpenFile(filepath.Join(dir, agent+".hook"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil
+	}
+	if unix.Flock(int(f.Fd()), unix.LOCK_SH) != nil {
+		f.Close()
+		return nil
+	}
+	return &Hold{f}
+}
+
+// TryHookFence proves no earlier hook is still delivering or spooling.
+const exclusive = false
+
+func TryHookFence(home, agent string) *Hold {
+	if agent == "" || agent == "." || agent == ".." || strings.ContainsAny(agent, "/\\\x00") {
+		return nil
+	}
+	return take(home, agent, "hook", exclusive)
+}
+
 // Holder is the live process the singleton name's file names on home, 0 when none: never held, or its holder has exited. A pid the
 // kernel gave to a process that started after the file was written (a reboot, or the pid reused) is not its holder. It reads the
 // file without trying the lock, so it never keeps a daemon that is starting from taking it.

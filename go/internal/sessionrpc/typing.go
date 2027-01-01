@@ -3,6 +3,7 @@ package sessionrpc
 import (
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/inputhold"
@@ -164,7 +165,7 @@ func (e *Env) act(c *rpc.Conn, name string, params map[string]any, wall bool, se
 // the typing calls': the terminal lock, so it never lands in the middle of something being typed, and someone else's input hold.
 // When two reads in a row then show no running turn, Turns closes the turn the Esc was pressed on.
 func (e *Env) PressEsc(c *rpc.Conn, agent string) error {
-	var mark int
+	var mark turns.Mark
 	if e.Turns != nil {
 		mark = e.Turns.TurnMark(agent)
 	}

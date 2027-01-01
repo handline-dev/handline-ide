@@ -7,13 +7,14 @@ import "strings"
 type State int
 
 const (
-	Unknown            State = iota // a process runs and what it says of itself cannot be read
-	Working                         // in a turn
-	IdleWithBackground              // idle, with background work still running
-	Idle                            // waiting for a message
-	WaitingPermission               // blocked on a permission prompt
-	Dialog                          // blocked on any other dialog, question or choice
-	Closed                          // no session runs
+	Unknown               State = iota // a process runs and what it says of itself cannot be read
+	Working                            // in a turn
+	IdleWithBackground                 // idle, with background work still running
+	Idle                               // waiting for a message
+	WaitingPermission                  // blocked on a permission prompt
+	Dialog                             // blocked on any other dialog, question or choice
+	Closed                             // no session runs
+	IdleBackgroundUnknown              // the turn is over, but background work has not been observed
 )
 
 // Turn is the turn tracker's answer, Turn unknown when none is kept.
@@ -39,6 +40,7 @@ type Input struct {
 	Status, WaitingFor string
 	Turn               Turn
 	Screen             Screen
+	BackgroundUnknown  bool
 }
 
 // AgentState is the one reading of an agent's session. A known turn decides before the file does. A turn that has ended, by the hooks
@@ -48,7 +50,7 @@ func AgentState(in Input) State {
 	case TurnWorking:
 		return Working
 	case TurnIdle:
-		return idleOr(in.Screen)
+		return idleOr(in.Screen, in.BackgroundUnknown)
 	}
 	switch in.Status {
 	case "":
@@ -59,7 +61,7 @@ func AgentState(in Input) State {
 		}
 		return Working
 	case "idle":
-		return idleOr(in.Screen)
+		return idleOr(in.Screen, in.BackgroundUnknown)
 	case "waiting":
 		if strings.Contains(strings.ToLower(in.WaitingFor), "permission") {
 			return WaitingPermission
@@ -69,9 +71,12 @@ func AgentState(in Input) State {
 	return Unknown
 }
 
-func idleOr(scr Screen) State {
+func idleOr(scr Screen, unknown bool) State {
 	if scr == ScreenBackground {
 		return IdleWithBackground
+	}
+	if unknown {
+		return IdleBackgroundUnknown
 	}
 	return Idle
 }
@@ -87,7 +92,9 @@ func (s State) PastTurn() bool { return s == IdleWithBackground }
 
 // Typeable is a session at its prompt, background work or not, that a typed line reaches as a message. What its screen shows over the
 // prompt is the screen's own check.
-func (s State) Typeable() bool { return s == Idle || s == IdleWithBackground }
+func (s State) Typeable() bool {
+	return s == Idle || s == IdleWithBackground || s == IdleBackgroundUnknown
+}
 
 // Blocked is whether the session waits on a person.
 func (s State) Blocked() bool { return s == WaitingPermission || s == Dialog }

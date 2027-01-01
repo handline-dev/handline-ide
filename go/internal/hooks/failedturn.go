@@ -63,7 +63,8 @@ type hosted struct {
 
 type hostedSession struct {
 	session, transcript string
-	turnAt, failedAt    int64
+	failedAt            int64
+	failedID            string
 }
 
 // hostedStart is an agent's newest session as the hooks a runner forwarded named it.
@@ -88,20 +89,19 @@ func (s *hosted) note(agent, kind string, data map[string]any, at int64) {
 		a.session, _ = data["session_id"].(string)
 		a.transcript = t
 	}
-	a.turnAt = max(a.turnAt, at)
-	if kind == "StopFailure" {
-		a.failedAt = max(a.failedAt, at)
+	if kind == "StopFailure" && at >= a.failedAt {
+		a.failedAt = at
+		a.failedID, _ = data["turn_id"].(string)
 	}
 	s.agents[agent] = a
 }
 
-// ended is turnEndedSince over the forwarded events: agent's session did something newer than a turn that ended at at, or that
-// turn's StopFailure is already sent.
-func (s *hosted) ended(agent string, at int64) bool {
+// ended is whether this failure, or a newer one, was already forwarded.
+func (s *hosted) ended(agent string, at int64, turnID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	a := s.agents[agent]
-	return a.turnAt > at || a.failedAt == at
+	return a.failedAt > at || a.failedAt == at && (a.failedID == "" || a.failedID == turnID)
 }
 
 // starts is each agent's newest transcript.
@@ -152,13 +152,14 @@ func (h *Recorder) NoteFailedTurns() error {
 		if !ok {
 			continue
 		}
-		if done, err := turnEndedSince(h.DB, row.Agent, turn.At); err != nil || done {
+		if done, err := db.FailureRecorded(h.DB, row.Agent, turn.At, turn.TurnID); err != nil || done {
 			if err != nil {
 				return err
 			}
 			continue
 		}
-		if err := h.apply(row.Agent, "StopFailure", failedTurnEvent(session, transcript, turn), failedTurnPrefix+turn.TurnID, turn.At); err != nil {
+		raw := failedTurnEvent(session, transcript, turn)
+		if err := h.apply(row.Agent, "StopFailure", raw, failedTurnPrefix+turn.TurnID, turn.At); err != nil {
 			return err
 		}
 	}
@@ -170,16 +171,26 @@ func (h *Recorder) NoteFailedTurns() error {
 func (h *Recorder) forwardFailedTurns() error {
 	for _, s := range h.hosted.starts() {
 		turn, ok := h.failedTurn("", s.transcript)
-		if !ok || h.hosted.ended(s.agent, turn.At) {
+		if !ok || h.hosted.ended(s.agent, turn.At, turn.TurnID) {
 			continue
 		}
 		raw, rid := failedTurnEvent(s.session, s.transcript, turn), failedTurnPrefix+turn.TurnID
 		var err error
+		h.heardMu.Lock()
 		if spoolWaiting(h.Home) { // after what waits there, in order
-			h.hosted.note(s.agent, "StopFailure", raw, turn.At)
 			err = AppendSpool(h.Home, s.agent, "StopFailure", raw, rid, turn.At)
-		} else if err = h.apply(s.agent, "StopFailure", raw, rid, turn.At); errors.Is(err, ErrUnreached) {
-			err = AppendSpool(h.Home, s.agent, "StopFailure", raw, rid, turn.At)
+			if err == nil {
+				err = h.hearWaitingLocked()
+			}
+			h.heardMu.Unlock()
+		} else {
+			h.hearLocked(s.agent, "StopFailure", raw, rid, turn.At)
+			h.heardMu.Unlock()
+			if err = h.apply(s.agent, "StopFailure", raw, rid, turn.At); errors.Is(err, ErrUnreached) {
+				h.heardMu.Lock()
+				err = AppendSpool(h.Home, s.agent, "StopFailure", raw, rid, turn.At)
+				h.heardMu.Unlock()
+			}
 		}
 		if err != nil {
 			return err
@@ -198,20 +209,9 @@ func (h *Recorder) failedTurn(acct, transcript string) (agent.FailedTurn, bool) 
 
 func failedTurnEvent(session, transcript string, turn agent.FailedTurn) map[string]any {
 	event := map[string]any{"hook_event_name": "StopFailure", "session_id": session, "transcript_path": transcript,
-		"error": turn.Error, "error_details": turn.Why}
+		"error": turn.Error, "error_details": turn.Why, "turn_id": turn.TurnID, "inferred_turn": true}
 	if turn.MayPass {
 		event[mayPass] = true
 	}
 	return event
-}
-
-// turnEndedSince is whether something the agent's session did is newer than a turn that ended at at: a turn or a session start after
-// it, or its own StopFailure already recorded.
-func turnEndedSince(q db.Q, agent string, at int64) (bool, error) {
-	after, ok, err := db.LastEventOfTS(q, agent, []string{"SessionStart", "UserPromptSubmit", "Stop", "StopFailure"})
-	if err != nil || ok && after > at {
-		return ok && after > at, err
-	}
-	wall, ok, err := db.LastEventOfTS(q, agent, []string{"StopFailure"})
-	return ok && wall >= at, err
 }

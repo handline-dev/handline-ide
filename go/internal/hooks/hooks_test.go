@@ -32,6 +32,59 @@ func testRecorder(t *testing.T) *Recorder {
 	return &Recorder{DB: db, Home: home, Log: func(string, ...any) {}}
 }
 
+func TestStoredStopIsInvalidatedByTheAgentsOwnLaterTool(t *testing.T) {
+	for _, subagent := range []bool{false, true} {
+		t.Run(strconv.FormatBool(subagent), func(t *testing.T) {
+			h := testRecorder(t)
+			at := time.Now().Unix() - 1
+			stamp := at * 1_000_000
+			apply := func(kind, id string, offset int64, raw map[string]any) {
+				t.Helper()
+				raw["session_id"] = "s"
+				raw["hook_us"] = json.Number(strconv.FormatInt(stamp+offset, 10))
+				if err := Apply(h.DB, h.Home, "w", kind, raw, id, at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			apply("PostToolUse", "before", 1, map[string]any{})
+			apply("Stop", "stop", 2, map[string]any{"background_tasks": []any{}})
+			if _, known, err := db.StopBackground(h.DB, "w", "s"); err != nil || !known {
+				t.Fatalf("before Stop: known=%v err=%v", known, err)
+			}
+			raw := map[string]any{}
+			if subagent {
+				raw["agent_id"] = "child"
+			}
+			apply("PostToolUse", "after", 3, raw)
+			if _, known, err := db.StopBackground(h.DB, "w", "s"); err != nil || known != subagent {
+				t.Fatalf("after Stop: known=%v err=%v", known, err)
+			}
+		})
+	}
+}
+
+func TestAnOldLocalHookIsRecordedButCannotChangeAPreparedTurn(t *testing.T) {
+	h := testRecorder(t)
+	h.Turns = &turns.Tracker{}
+	h.Turns.Prepared("w", "new")
+	at := time.Now().Unix()
+	if err := h.apply("w", "Stop", map[string]any{"handline_launch": "old", "session_id": "s"}, "old-stop", at); err != nil {
+		t.Fatal(err)
+	}
+	if h.Turns.State("w") != turns.Unknown {
+		t.Fatal("an old local Stop changed the prepared turn")
+	}
+	if count(t, h.DB, "SELECT COUNT(*) FROM events WHERE agent='w' AND kind='Stop'") != 1 {
+		t.Fatal("the old hook was not recorded")
+	}
+	if err := h.apply("w", "UserPromptSubmit", map[string]any{"handline_launch": "new", "session_id": "s"}, "new-prompt", at); err != nil {
+		t.Fatal(err)
+	}
+	if h.Turns.State("w") != turns.Working {
+		t.Fatal("the current launch's prompt was refused")
+	}
+}
+
 func count(t *testing.T, db *sql.DB, q sqltext.SQL, args ...any) int {
 	t.Helper()
 	var n int
@@ -410,6 +463,17 @@ func TestAStopKeepsWhatItSaidStillRunsCutShort(t *testing.T) {
 	}
 	if a := got[1]; a["id"] != "a1" || len([]rune(a["description"])) != 100 { // the string entry is skipped
 		t.Fatalf("the subagent %v", a)
+	}
+}
+
+func TestASubagentStopKeepsItsIdentityForBackgroundRecovery(t *testing.T) {
+	h := testRecorder(t)
+	if err := Apply(h.DB, h.Home, "w", "SubagentStop", map[string]any{"session_id": "session", "agent_id": "child"}, "event", time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	if err := h.DB.QueryRow("SELECT json_extract(payload,'$.agent_id') FROM events WHERE agent='w' AND kind='SubagentStop'").Scan(&id); err != nil || id != "child" {
+		t.Fatalf("agent id=%q err=%v", id, err)
 	}
 }
 

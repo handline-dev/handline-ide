@@ -2,6 +2,7 @@ package clustertest
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,9 +35,28 @@ echo '{"session_id":"s-'"$HANDLINE_AGENT"'","transcript_path":"'"$t"'"}' | '%s' 
 exec cat > /dev/null
 `
 
+const idleChatRowsCLI = `#!/bin/sh
+[ "$1" = --version ] && { echo "2.1.0 (Claude Code)"; exit 0; }
+[ -n "$HANDLINE_AGENT" ] || exit 1
+t='%s'/"$HANDLINE_AGENT.jsonl"
+: > "$t"
+mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
+echo '{"cwd":"'"$PWD"'","sessionId":"s-'"$HANDLINE_AGENT"'","status":"idle","updatedAt":1}' > "$CLAUDE_CONFIG_DIR/sessions/$$.json"
+echo '{"session_id":"s-'"$HANDLINE_AGENT"'","transcript_path":"'"$t"'"}' | '%s' hook SessionStart
+echo '{"session_id":"s-'"$HANDLINE_AGENT"'","background_tasks":[]}' | '%s' hook Stop
+exec cat > /dev/null
+`
+
 // chatRowsCluster is a master and a runner with a login, whose workspace has two agents not started yet: chatty (a90), in Chat mode, and
 // typist (a91), in a terminal. q is the master's board, root the folder of their transcripts.
+const noRealChat = false
+const realChat = true
+
 func chatRowsCluster(t *testing.T) (c *cluster.Cluster, q *sql.DB, root, folder string) {
+	return chatRowsClusterWith(t, chatRowsCLI, noRealChat)
+}
+
+func chatRowsClusterWith(t *testing.T, script string, twoHooks bool) (c *cluster.Cluster, q *sql.DB, root, folder string) {
 	t.Helper()
 	var err error
 	root, err = os.MkdirTemp("", "hlrows")
@@ -46,7 +66,12 @@ func chatRowsCluster(t *testing.T) (c *cluster.Cluster, q *sql.DB, root, folder 
 	t.Cleanup(func() { os.RemoveAll(root) })
 	root, _ = filepath.EvalSymlinks(root)
 	stub := filepath.Join(root, "claude")
-	if err := os.WriteFile(stub, fmt.Appendf(nil, chatRowsCLI, root, filepath.Join(Build(t), "hl")), 0o755); err != nil {
+	hl := filepath.Join(Build(t), "hl")
+	args := []any{root, hl}
+	if twoHooks {
+		args = append(args, hl)
+	}
+	if err := os.WriteFile(stub, fmt.Appendf(nil, script, args...), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	c = Start(t, Opts{Flags: []string{"-claude", stub}, Env: []string{"PATH=" + root + ":" + os.Getenv("PATH")}})
@@ -179,6 +204,74 @@ func TestAChatAgentsLinesOnARunnerAreKeptPastAMasterRestart(t *testing.T) {
 	}
 	appendLine("typist", `{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"text","text":"From Codex."}]}}}`)
 	waitFor(t, "the Codex line from the runner", func() bool { return kept("typist", "From Codex.") })
+}
+
+func TestAnIdleRunnerChatCanMoveAfterBothDaemonsRestart(t *testing.T) {
+	c, q, root, folder := chatRowsClusterWith(t, idleChatRowsCLI, realChat)
+	runner := c.Runners[0]
+	masterID, runnerID := joined.NodeIDOf(c.Master.Home), joined.NodeIDOf(runner.Home)
+	login(t, c.Master, "main", "claude")
+	put(t, filepath.Join(paths.AccountsDir(c.Master.Home), "main", ".claude", ".credentials.json"), "{}", 0o600)
+	put(t, filepath.Join(paths.AccountsDir(c.Master.Home), "main", ".claude", ".claude.json"), `{"oauthAccount":{"emailAddress":"main@example.com"}}`, 0o600)
+	var account string
+	waitFor(t, "the runner account on the board", func() bool {
+		return q.QueryRow("SELECT name FROM accounts LIMIT 1").Scan(&account) == nil
+	})
+	accountFolder, err := paths.AccountFolderIn(q, account)
+	if err != nil || accountFolder == "" {
+		t.Fatalf("account folder: %q %v", accountFolder, err)
+	}
+	accountFolder = filepath.Join(paths.AccountsDir(c.Master.Home), accountFolder, ".claude")
+	put(t, filepath.Join(accountFolder, ".credentials.json"), "{}", 0o600)
+	put(t, filepath.Join(accountFolder, ".claude.json"), `{"oauthAccount":{"emailAddress":"main@example.com"}}`, 0o600)
+	remote := serveRepo(t, root, "idle-chat")
+	gitIn(t, folder, "remote", "add", "origin", remote)
+	gitIn(t, folder, "push", "-q", "--force", filepath.Join(root, "served", "idle-chat.git"), "HEAD:main")
+	origins, err := json.Marshal(map[string]string{folder: remote})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec("UPDATE workspaces SET origins=? WHERE id=90", string(origins)); err != nil {
+		t.Fatal(err)
+	}
+	share(t, c.Master, runner)
+	opened := filepath.Join(root, "chatty.jsonl")
+	for attempt, end := 0, time.Now().Add(MoveWait); time.Now().Before(end); attempt++ {
+		if _, err := os.Stat(opened); err == nil {
+			break
+		}
+		_, _ = c.Master.Call("session.start", map[string]any{"agent": "chatty", "repo": folder, "request_id": fmt.Sprint("idle-start-", attempt)})
+		time.Sleep(PollEvery)
+	}
+	waitFor(t, "the idle Chat session's Stop", func() bool {
+		var count int
+		return q.QueryRow("SELECT COUNT(*) FROM events WHERE agent='a90' AND kind='Stop' AND json_type(payload,'$.background_tasks')='array'").Scan(&count) == nil && count > 0
+	})
+	if err := c.Master.RestartDaemon(); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.RestartDaemon(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the runner reconnecting", func() bool {
+		state := row(c.Master, runnerID)
+		return state != nil && state["online"] == true
+	})
+	if _, err := q.Exec("UPDATE workspaces SET origins=? WHERE id=90", string(origins)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Master.Call("agent.device.move", map[string]any{"agent": "chatty", "from": runnerID, "to": masterID, "request_id": "move-idle-chat"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the idle Chat agent moving to the main computer", func() bool {
+		var state, said, pick string
+		err := q.QueryRow(`SELECT a.state, COALESCE(a.said,''), COALESCE(g.device_pick,'') FROM actions a
+			JOIN agents g ON g.id=90 WHERE a.kind='agent_device_move' AND a.request_id='move-idle-chat'`).Scan(&state, &said, &pick)
+		if err == nil && state == "failed" {
+			t.Fatalf("move failed: %s", said)
+		}
+		return err == nil && state == "done" && pick == masterID
+	})
 }
 
 // logPast is n's log past from.

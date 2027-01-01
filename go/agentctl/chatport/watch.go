@@ -178,6 +178,10 @@ func (p *Port) bind(a, node, instance string, legacy bool) error {
 	s.bound, s.loaded, s.instance, s.node, s.legacy, s.proven = true, true, instance, node, legacy, true
 	if !adopting {
 		s.generation++
+		if s.launchWaiting {
+			s.state, s.tasks, s.tasksKnown = "", nil, false
+			s.launchWaiting = false
+		}
 	}
 	p.mu.Unlock()
 	return nil

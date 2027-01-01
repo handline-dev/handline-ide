@@ -60,12 +60,26 @@ type Lifecycle struct {
 	// Active is how many agents are mid-turn now.
 	Active func() int
 
-	usage      *usage.Env
-	roster     *team.Roster
-	term       *term.Term
-	holdMemory func(agent string) (func(), error)
+	usage       *usage.Env
+	roster      *team.Roster
+	term        *term.Term
+	holdMemory  func(agent string) (func(), error)
+	launchLocks sync.Map
+	prepared    func(agent, launch string)
 	// runsClaude is whether agent runs claude, whose folder a runner marks trusted at its launch there.
 	runsClaude func(agent string) bool
+}
+
+func (lc *Lifecycle) prepare(site *lifecycle.Site, agent string, extra []string, force bool, prompt, account, why, by string) (*lifecycle.Prepared, error) {
+	value, _ := lc.launchLocks.LoadOrStore(agent, &sync.Mutex{})
+	mu := value.(*sync.Mutex)
+	mu.Lock()
+	defer mu.Unlock()
+	got, err := lc.Launch.Prepare(site, agent, extra, force, prompt, account, why, by)
+	if err == nil && lc.prepared != nil {
+		lc.prepared(agent, got.Launch)
+	}
+	return got, err
 }
 
 // LifecycleConfig is what only the daemon main knows beyond Config.
@@ -77,6 +91,11 @@ type LifecycleConfig struct {
 // Lifecycle builds the manager over p's runner. The database must be bound.
 func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	p.nodes = cfg.Nodes
+	if cfg.Nodes != nil {
+		p.runnerTurns = cfg.Nodes
+	} else {
+		p.runnerTurns = nil
+	}
 	q, home := p.db, cfg.Home
 	roster := team.NewRoster(home)
 	uenv := &usage.Env{Home: home, Now: func() float64 { return float64(nowOf(cfg.Now)().UnixNano()) / 1e9 },
@@ -279,6 +298,19 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		runsClaude: func(agent string) bool {
 			return (vendors{home: home, roster: roster}).AgentVendor(agent) == team.DefaultVendor
 		}}
+	p.LC.prepared = func(agent, launch string) {
+		if cfg.Nodes != nil {
+			cfg.Nodes.Prepared(agent, launch)
+		} else if p.turns != nil {
+			p.turns.Prepared(agent, launch)
+		}
+		if chat := p.ChatPort(); chat != nil {
+			chat.NewLaunch(agent)
+		}
+		if p.turns != nil {
+			p.turns.Refresh(agent)
+		}
+	}
 	if cfg.Nodes != nil {
 		p.runnerEnded = cfg.Nodes.SessionEnded
 	}

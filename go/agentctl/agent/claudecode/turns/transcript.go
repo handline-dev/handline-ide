@@ -142,8 +142,8 @@ func (t *tail) watchThroughStop(path string, line, finish func([]byte)) (func(),
 const transcriptRetry, transcriptGiveUp = 500 * time.Millisecond, time.Minute
 
 // watchTranscript watches the session's transcript and, when SubLines is set, its subagents' own; the stop ends both.
-func (t *Tracker) watchTranscript(agent, session, path string) func() {
-	main := t.watchMain(agent, session, path)
+func (t *Tracker) watchTranscript(agent, session, path string, epoch uint64) func() {
+	main := t.watchMain(agent, session, path, epoch)
 	if t.SubLines == nil {
 		return main
 	}
@@ -156,7 +156,7 @@ func (t *Tracker) watchTranscript(agent, session, path string) func() {
 	}
 }
 
-func (t *Tracker) watchMain(agent, session, path string) func() {
+func (t *Tracker) watchMain(agent, session, path string, epoch uint64) func() {
 	var told func([]byte)
 	if t.Lines != nil {
 		told = t.Lines(agent, session)
@@ -171,9 +171,9 @@ func (t *Tracker) watchMain(agent, session, path string) func() {
 				told(line)
 			}
 			if interruptEntry(line) {
-				t.interrupt(agent)
+				t.interruptAt(agent, epoch)
 			} else if d, call := toolCall(line); d != nil {
-				t.called(agent, d, call)
+				t.calledAt(agent, d, call, epoch)
 			}
 		}, finish)
 	}

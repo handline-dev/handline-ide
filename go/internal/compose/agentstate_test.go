@@ -19,7 +19,9 @@ import (
 // Whether an agent is busy is one answer: the view, the tick's restart check, the lifecycle's session and the reconciler's probe all
 // read the one state, for a session file in each status with and without the hooks' word on the turn.
 func TestBusyIsAnsweredTheSameEverywhere(t *testing.T) {
-	p, _, wt := termTickRig(t)
+	p, ft, wt := termTickRig(t)
+	rule := strings.Repeat("─", 40)
+	ft.screen = []string{rule, "│ > │", rule, "  ? for shortcuts"}
 	bob := teamtest.Key(t, p.home, "bob")
 	for _, c := range []struct {
 		status, hook string
@@ -123,9 +125,115 @@ func TestAnUnreadableSessionIsMidTurnWhenItsRowSaysSo(t *testing.T) {
 	}
 }
 
-// A session on a runner cannot be read from here, so the board reads it as Unknown and a move of it would wait for ever. What the runner's
-// hooks recorded (the row's IDLE for a minute) and what its screen shows let a move go: idle when nothing runs behind the prompt, idle with
-// background work when something does, and nothing moves when the screen cannot be read.
+type testRunnerTurns struct {
+	view  turns.View
+	known bool
+}
+
+func (source *testRunnerTurns) CurrentTurn(string, string) (turns.View, bool) {
+	return source.view, source.known
+}
+
+type testIdleChat struct{}
+
+func TestRunnerFirstPromptNeedsCurrentLaunchEvidence(t *testing.T) {
+	p, _, _ := termTickRig(t)
+	agent := teamtest.Key(t, p.home, "bob")
+	p.turns = &turns.Tracker{}
+	if _, err := p.db.Exec("UPDATE agent_state SET terminal = ? WHERE agent = ?", "runner1:%0", agent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.db.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES
+		(1,?,'session_prepared','{"launch":"one","prompted":false}'),
+		(2,?,'SessionStart','{"handline_launch":"one"}')`, agent, agent); err != nil {
+		t.Fatal(err)
+	}
+	view := &testRunnerTurns{known: true, view: turns.View{Launch: "one", Unprompted: true}}
+	p.runnerTurns = view
+	if !p.agentState(agent).Typeable() || !p.awaitsFirstPrompt(agent) {
+		t.Fatal("matching unprompted launch should accept its first prompt")
+	}
+	view.known = false
+	if p.agentState(agent).Typeable() || p.awaitsFirstPrompt(agent) {
+		t.Fatal("missing current link view accepted")
+	}
+	if p.typeable(agent) == "" {
+		t.Fatal("typing accepted without a current view")
+	}
+	view.known = true
+	view.view.Launch = "other"
+	if p.agentState(agent).Typeable() || p.awaitsFirstPrompt(agent) {
+		t.Fatal("another launch accepted")
+	}
+	view.view.Launch, view.view.State = "one", turns.Working
+	p.turns.SetView(agent, view.view)
+	if p.agentState(agent).Typeable() || p.awaitsFirstPrompt(agent) {
+		t.Fatal("running turn accepted")
+	}
+	if p.typeable(agent) == "" {
+		t.Fatal("typing accepted while the first prompt is in flight")
+	}
+	view.view.State = turns.Unknown
+	if _, err := p.db.Exec("INSERT INTO events(ts,agent,kind,payload) VALUES(3,?,'UserPromptSubmit','{}')", agent); err != nil {
+		t.Fatal(err)
+	}
+	if p.agentState(agent).Typeable() || p.awaitsFirstPrompt(agent) {
+		t.Fatal("already stored prompt accepted")
+	}
+}
+
+func (testIdleChat) Headless(string) bool                         { return true }
+func (testIdleChat) Interrupt(string) error                       { return nil }
+func (testIdleChat) EndInput(string) error                        { return nil }
+func (testIdleChat) Idle(string) (bool, bool)                     { return true, true }
+func (testIdleChat) Background(string) (string, bool)             { return "", false }
+func (testIdleChat) AtLimit(string) bool                          { return false }
+func (testIdleChat) StopBackground(string, []string) (int, error) { return 0, nil }
+func (testIdleChat) StopTask(string, string) error                { return nil }
+
+func TestRunnerChatNeedsTheCurrentTurnAndAStopForBackground(t *testing.T) {
+	p, _, _ := termTickRig(t)
+	agent := teamtest.Key(t, p.home, "bob")
+	p.LC.term.Chat = testIdleChat{}
+	if _, err := p.db.Exec("UPDATE agent_state SET terminal = ? WHERE agent = ?", "runner1:%0", agent); err != nil {
+		t.Fatal(err)
+	}
+	view := &testRunnerTurns{view: turns.View{State: turns.Idle}, known: false}
+	p.runnerTurns = view
+	if got := p.agentState(agent); got != verdict.Unknown {
+		t.Fatalf("old stream without a view: %v", got)
+	}
+	view.known = true
+	view.view.Ended = true
+	if got := p.agentState(agent); got != verdict.Closed {
+		t.Fatalf("runner ended with old idle stream: %v", got)
+	}
+	view.view.Ended = false
+	view.view.State = turns.Working
+	if got := p.agentState(agent); got != verdict.Working {
+		t.Fatalf("runner working with old idle stream: %v", got)
+	}
+	view.view.State = turns.Idle
+	if got := p.agentState(agent); got != verdict.IdleBackgroundUnknown {
+		t.Fatalf("no background evidence: %v", got)
+	}
+	if _, err := p.db.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES
+		(10,?,'SessionStart','{"session_id":"session"}'),
+		(20,?,'Stop','{"session_id":"session","background_tasks":[]}')`, agent, agent); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.agentState(agent); got != verdict.Idle {
+		t.Fatalf("Stop with no background: %v", got)
+	}
+	if _, err := p.db.Exec(`UPDATE events SET payload='{"session_id":"session","background_tasks":[{"id":"shell","status":"running"}]}' WHERE agent=? AND kind='Stop'`, agent); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.agentState(agent); got != verdict.IdleWithBackground {
+		t.Fatalf("Stop with background: %v", got)
+	}
+}
+
+// A runner's current-link turn and its background evidence feed every reader, never an old IDLE row.
 func TestAnIdleSessionOnARunnerCanBeMoved(t *testing.T) {
 	p, ft, _ := termTickRig(t)
 	bob := teamtest.Key(t, p.home, "bob")
@@ -134,27 +242,35 @@ func TestAnIdleSessionOnARunnerCanBeMoved(t *testing.T) {
 	empty := []string{rule, "│ > │", rule, "  ? for shortcuts"}
 	working := []string{rule, "│ > │", rule, "  1 shell · ↓ to manage"}
 	for _, c := range []struct {
-		terminal, row string
-		since         int64 // when the row last changed
-		screen        []string
-		want          verdict.State
+		row    string
+		view   turns.View
+		known  bool
+		screen []string
+		want   verdict.State
 	}{
-		{"runner1:%0", states.Idle, 0, empty, verdict.Idle},
-		{"runner1:%0", states.Idle, 0, working, verdict.IdleWithBackground},
-		{"runner1:%0", states.Idle, 0, nil, verdict.Unknown},                   // its screen cannot be read
-		{"runner1:%0", states.Idle, time.Now().Unix(), empty, verdict.Unknown}, // said so a moment ago: a turn may have begun since
-		{"runner1:%0", states.Running, 0, empty, verdict.Working},
-		{"%1", states.Idle, 0, empty, verdict.Closed}, // this machine's own session is read from its file, not from the row
+		{states.Idle, turns.View{}, false, empty, verdict.Unknown},
+		{states.Running, turns.View{}, false, empty, verdict.Unknown},
+		{states.Idle, turns.View{State: turns.Idle}, true, empty, verdict.Idle},
+		{states.Idle, turns.View{State: turns.Idle}, true, working, verdict.IdleWithBackground},
+		{states.Idle, turns.View{State: turns.Idle}, true, nil, verdict.IdleBackgroundUnknown},
+		{states.Idle, turns.View{State: turns.Working}, true, empty, verdict.Working},
 	} {
 		if err := sessiontest.Set(p.db, bob, c.row, 0, ""); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := p.db.Exec("UPDATE agent_state SET terminal = ?, updated = ? WHERE agent = ?", c.terminal, c.since, bob); err != nil {
+		if _, err := p.db.Exec("UPDATE agent_state SET terminal = ? WHERE agent = ?", "runner1:%0", bob); err != nil {
 			t.Fatal(err)
 		}
+		p.runnerTurns = &testRunnerTurns{view: c.view, known: c.known}
 		ft.screen = c.screen
 		if st := (termRun{p}).State(bob); st != c.want {
-			t.Fatalf("%s with the row %s and screen %q: %v, want %v", c.terminal, c.row, c.screen, st, c.want)
+			t.Fatalf("row %s, view %+v, screen %q: %v, want %v", c.row, c.view, c.screen, st, c.want)
+		}
+		if st := p.agentState(bob); st != c.want {
+			t.Fatalf("shared state for row %s, screen %q: %v, want %v", c.row, c.screen, st, c.want)
+		}
+		if idle := (tickHost{p: p, terminals: true}).SessionIdle(bob); idle != c.want.Typeable() {
+			t.Fatalf("the move reads idle=%v, want %v", idle, c.want.Typeable())
 		}
 	}
 }

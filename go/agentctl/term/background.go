@@ -1,5 +1,28 @@
 package term
 
+// ChatBackground is the headless stream's own background list, without falling back to a screen or hooks.
+func (t *Term) ChatBackground(handle string) (string, bool) {
+	if !t.headless(handle) {
+		return "", false
+	}
+	return t.Chat.Background(handle)
+}
+
+// ScreenBackground is a terminal's visible background work, without falling back to hook state.
+func (t *Term) ScreenBackground(handle string) (string, bool) {
+	if t.headless(handle) {
+		return "", false
+	}
+	screen := t.screen(handle, 40)
+	if screen == nil {
+		return "", false
+	}
+	if reader, ok := t.driver(handle).(screenBackgroundReader); ok {
+		return reader.ScreenBackground(screen.Tail)
+	}
+	return FooterBackground(screen.Tail)
+}
+
 // BackgroundWork is what the session itself says is still running behind its prompt ("2 monitors"), "" when it says nothing; ok
 // is false when its screen could not be read.
 func (t *Term) BackgroundWork(handle string) (string, bool) {

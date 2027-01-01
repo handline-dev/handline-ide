@@ -52,7 +52,7 @@ func (p *Parts) wsMover(cfg Config) *wsmove.Mover {
 				if !ok || p.LC == nil {
 					return wsmove.Sessions{}, false
 				}
-				return wsmove.Sessions{Alive: held.Alive, Idle: held.Idle, Close: held.Close, Blocker: p.moveBlocker, Wake: held.Start,
+				return wsmove.Sessions{Alive: held.Alive, Idle: func(agent string) bool { return held.Idle(agent) && p.safeToEndForMove(agent) }, Close: held.Close, Blocker: p.moveBlocker, Wake: held.Start,
 					Note: func(agent string) bool {
 						hold, _ := p.LC.Handoff.Hold(agent, "move", time.Now().Unix())
 						return hold

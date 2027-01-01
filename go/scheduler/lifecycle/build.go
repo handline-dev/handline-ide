@@ -594,6 +594,7 @@ func (l *Launcher) noteToolMoved(agent, from, to string) error {
 
 // Prepared is a launch ready to become the agent: the command line and the whole environment, as KEY=VALUE.
 type Prepared struct {
+	Launch     string
 	Argv       []string
 	Env        []string
 	CodexMCP   string
@@ -726,7 +727,7 @@ func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool,
 	for _, k := range keys {
 		flat = append(flat, k+"="+env[k])
 	}
-	return &Prepared{Argv: argv, Env: flat, Hold: hold, CodexMCP: site.codexMCP, CodexSetup: site.codexSetup}, nil
+	return &Prepared{Launch: launch, Argv: argv, Env: flat, Hold: hold, CodexMCP: site.codexMCP, CodexSetup: site.codexSetup}, nil
 }
 
 // refuseOthersPane refuses a launch from a pane the daemon opened for another agent: the pane is that agent's terminal, not ours to take.

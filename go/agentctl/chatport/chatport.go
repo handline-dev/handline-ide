@@ -76,16 +76,17 @@ type session struct {
 	instance, node                                                       string
 	ready                                                                bool
 	// active are the commands written or started and not yet finished, by uuid: a turn runs while any is.
-	active     map[string]bool
-	held       []held
-	ops        map[string]string // uuid -> op written and not yet confirmed
-	receipts   map[string]delivery.Receipt
-	inflight   map[string]chan struct{}
-	heldWrites map[string]chan struct{}
-	writes     uint64
-	generation uint64
-	writeMu    sync.Mutex
-	releaseMu  sync.Mutex
+	active        map[string]bool
+	held          []held
+	ops           map[string]string // uuid -> op written and not yet confirmed
+	receipts      map[string]delivery.Receipt
+	inflight      map[string]chan struct{}
+	heldWrites    map[string]chan struct{}
+	writes        uint64
+	generation    uint64
+	launchWaiting bool
+	writeMu       sync.Mutex
+	releaseMu     sync.Mutex
 	// What the stream last said: the turn ("" before it said), the background work, and the usage limit.
 	state      string
 	tasks      []agent.Task
@@ -716,8 +717,21 @@ func (p *Port) Run(ctx context.Context, names func() []string, every time.Durati
 func (p *Port) Idle(a string) (idle, known bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	st := p.peek(a).state
+	s := p.peek(a)
+	if s.launchWaiting {
+		return false, false
+	}
+	st := s.state
 	return st == "idle", st != ""
+}
+
+// NewLaunch hides the previous holder's state until a new holder is bound.
+func (p *Port) NewLaunch(a string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s := p.state(a)
+	s.state, s.tasks, s.tasksKnown = "", nil, false
+	s.launchWaiting = true
 }
 
 // peek is a's state without keeping one for an agent never seen.
@@ -733,6 +747,9 @@ func (p *Port) Background(a string) ([]agent.Task, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	s := p.peek(a)
+	if s.launchWaiting {
+		return nil, false
+	}
 	return slices.Clone(s.tasks), s.tasksKnown
 }
 

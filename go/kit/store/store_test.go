@@ -471,6 +471,12 @@ func TestRunIsOnAndPauseAndOffAreOff(t *testing.T) {
 	wantText(t, db, "SELECT group_concat(id || working, ' ') FROM (SELECT id, working FROM nodes ORDER BY id)", "a1 b0 c0")
 }
 
+func TestOwnToolTimeMigrationConservativelyKeepsOldActivity(t *testing.T) {
+	db := runStep(t, 290, "ALTER TABLE agent_heard DROP COLUMN own_us",
+		"INSERT INTO agent_heard(agent, at) VALUES('agent', 10)")
+	wantText(t, db, "SELECT CAST(own_us AS TEXT) FROM agent_heard WHERE agent='agent'", "10999999")
+}
+
 func TestMessageTaskOriginMigrationKeepsExistingOrigins(t *testing.T) {
 	db := runStep(t, 278,
 		"ALTER TABLE tasks ADD COLUMN turn_origin INTEGER",
@@ -625,6 +631,17 @@ func undo(t *testing.T, p string, step int, statements ...sqltext.SQL) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	if step <= 290 {
+		var present int
+		if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('agent_heard') WHERE name='own_us'").Scan(&present); err != nil {
+			t.Fatal(err)
+		}
+		if present != 0 {
+			if _, err := db.Exec("ALTER TABLE agent_heard DROP COLUMN own_us"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	for _, statement := range statements {
 		if _, err := db.Exec(string(statement)); err != nil {
 			t.Fatal(err)

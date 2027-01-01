@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
@@ -490,8 +491,8 @@ func (e *Env) stop(c *rpc.Conn, params map[string]any) (any, error) {
 
 // TurnEnder is the turns tracker's side of an interrupt: a mark of the turn before the Esc, and closing that turn.
 type TurnEnder interface {
-	TurnMark(agent string) int
-	InterruptTurn(agent string, mark int)
+	TurnMark(agent string) turns.Mark
+	InterruptTurn(agent string, mark turns.Mark)
 }
 
 // interrupt stops the running turn by Esc on the agent's pane.

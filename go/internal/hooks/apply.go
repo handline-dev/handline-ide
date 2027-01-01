@@ -20,6 +20,7 @@ import (
 	"github.com/handline/handline/go/kit/policy"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/waitnote"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 const hookKeep = policy.HookKeep
@@ -35,7 +36,7 @@ var answers = set("PostToolUse", "PostToolUseFailure")
 var endsWait = set("UserPromptSubmit", "Stop", "StopFailure", "SessionStart", "SessionEnd")
 
 // allowlist is, per event, the stdin fields worth keeping.
-var allowlist = []string{"session_id", "handline_launch", "hook_event_name", "source", "reason", "cwd", "prompt_length", "transcript_path",
+var allowlist = []string{"session_id", "agent_id", "handline_launch", "turn_id", "inferred_turn", "hook_us", "hook_event_name", "source", "reason", "cwd", "prompt_length", "transcript_path",
 	"model", "trigger", "tool_name", "error", "error_details", "notification_type", "background_tasks", mayPass}
 
 // bgTasksKept is how many of a Stop's background_tasks are stored, and bgTaskFields what of each: never the command, which can hold a secret.
@@ -161,8 +162,8 @@ func limitReason(raw map[string]any) (string, bool) {
 //
 // An event older than the newest already applied for this agent is recorded but moves nothing. A time ahead of
 // the daemon's clock is taken as the time of arrival. On equal times the one that arrives later wins.
-func Apply(db *sql.DB, home, agent, event string, raw map[string]any, requestID string, at int64) error {
-	tx, err := db.Begin()
+func Apply(database *sql.DB, home, agent, event string, raw map[string]any, requestID string, at int64) error {
+	tx, err := database.BeginTx(context.Background(), nil)
 	if err != nil {
 		return err
 	}
@@ -190,7 +191,17 @@ func Apply(db *sql.DB, home, agent, event string, raw map[string]any, requestID 
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil
 	}
-	if err := apply(tx, home, agent, event, raw, at, newest.Valid && at < newest.Int64); err != nil {
+	late := newest.Valid && at < newest.Int64
+	if event == "StopFailure" && raw["inferred_turn"] == true {
+		session, _ := raw["session_id"].(string)
+		turnID, _ := raw["turn_id"].(string)
+		proved, err := db.MatchingFailedTurnPrompt(tx, agent, session, turnID, at)
+		if err != nil {
+			return err
+		}
+		late = late || !proved
+	}
+	if err := apply(tx, home, agent, event, raw, at, late); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -199,7 +210,15 @@ func Apply(db *sql.DB, home, agent, event string, raw map[string]any, requestID 
 func apply(tx *sql.Tx, home, agent, event string, raw map[string]any, at int64, late bool) error {
 	if answers[event] {
 		// One row per agent, only ever forward: db.LastActivity reads it.
-		if _, err := tx.Exec("INSERT INTO agent_heard(agent, at) VALUES(?, ?) ON CONFLICT(agent) DO UPDATE SET at = MAX(at, excluded.at)", agent, at); err != nil {
+		ownUS := int64(0)
+		if id, _ := raw["agent_id"].(string); id == "" {
+			var ok bool
+			ownUS, ok = rpc.AsInt(raw["hook_us"])
+			if !ok || ownUS <= 0 {
+				ownUS = at*1_000_000 + 999_999
+			}
+		}
+		if _, err := tx.ExecContext(context.Background(), "INSERT INTO agent_heard(agent, at, own_us) VALUES(?, ?, ?) ON CONFLICT(agent) DO UPDATE SET at = MAX(at, excluded.at), own_us = MAX(own_us, excluded.own_us)", agent, at, ownUS); err != nil {
 			return err
 		}
 		if err := noteSimulator(tx, agent, raw, at); err != nil {

@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/kit/jsontext"
+	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/session"
 )
@@ -41,6 +42,16 @@ func hook(c *hlclient.Client, args []string) (int, bool) {
 		gitCommit(c)
 		return 0, true
 	}
+	agent := hlclient.Agent()
+	if agent == "" || sessiontoken.New(c.Home).Nested(0) {
+		fmt.Println("{}")
+		return 0, true
+	}
+	var fence *lock.Hold
+	if event != "PreToolUse" {
+		fence = lock.Hook(c.Home, agent)
+		defer fence.Release()
+	}
 	text, _ := io.ReadAll(os.Stdin)
 	var raw map[string]any
 	if strings.TrimSpace(string(text)) != "" {
@@ -54,16 +65,12 @@ func hook(c *hlclient.Client, args []string) (int, bool) {
 	if event == "Interrupt" {
 		event = "Stop" // codex's Esc ends the turn, as Claude Code's Stop does
 	}
-	agent := hlclient.Agent()
-	if agent == "" || sessiontoken.New(c.Home).Nested(0) {
-		fmt.Println("{}")
-		return 0, true
-	}
 	codexSession(event, raw)
 	tool, _ := raw["tool_name"].(string)
 	input := raw["tool_input"]
 	if event == "PermissionRequest" {
 		record(c, agent, event, raw)
+		fence.Release()
 		fmt.Println(askPermission(c, tool, input))
 		return 0, true
 	}
@@ -323,7 +330,9 @@ func record(c *hlclient.Client, agent, event string, raw map[string]any) map[str
 	if launch := os.Getenv("HANDLINE_LAUNCH"); launch != "" {
 		raw["handline_launch"] = launch
 	}
-	rid, at := newRequestID(), time.Now().Unix()
+	now := time.Now()
+	raw["hook_us"] = json.Number(fmt.Sprint(now.UnixMicro()))
+	rid, at := newRequestID(), now.Unix()
 	quick := &hlclient.Client{Home: c.Home, Dial: hlclient.Dialer(c.Home, 2*time.Second), As: "hook", Deadline: 2 * time.Second}
 	res, err := quick.Call("hook.record", map[string]any{"agent": agent, "kind": event, "at": at, "data": raw, "request_id": rid})
 	if err != nil {

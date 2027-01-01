@@ -2,6 +2,13 @@ package verdict
 
 import "testing"
 
+func TestIdleWithUnknownBackgroundIsTypeableButNotMovable(t *testing.T) {
+	state := AgentState(Input{Turn: TurnIdle, BackgroundUnknown: true})
+	if state != IdleBackgroundUnknown || !state.Typeable() || state.SafeToMove() || !state.Engaged() || state.PastTurn() || state.Busy() {
+		t.Fatalf("unexpected answers for %v", state)
+	}
+}
+
 func TestAgentStateFromStatusWaitingForAndTurn(t *testing.T) {
 	for _, c := range []struct {
 		name string

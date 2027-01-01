@@ -328,7 +328,10 @@ func TestMigratedPendingCloseStillBlocksASecondSession(t *testing.T) {
 			if _, err := m.Q.Exec("DROP TABLE session_ends"); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := m.Q.Exec("DELETE FROM schema_version WHERE version = 289"); err != nil {
+			if _, err := m.Q.Exec("ALTER TABLE agent_heard DROP COLUMN own_us"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := m.Q.Exec("DELETE FROM schema_version WHERE version >= 289"); err != nil {
 				t.Fatal(err)
 			}
 			if withHandoff {

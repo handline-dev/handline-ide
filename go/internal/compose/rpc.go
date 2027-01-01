@@ -88,7 +88,7 @@ func (lc *Lifecycle) prepareLaunch(r sessionrpc.LaunchRequest) (sessionrpc.Launc
 	var warnings []string
 	site := &lifecycle.Site{Cwd: r.Cwd, Env: r.Env, Binary: r.Binary, HlExe: r.HlExe, Handle: r.Handle, WorktreeID: r.WorktreeID, PID: r.PID,
 		Warn: func(s string) { warnings = append(warnings, s) }}
-	got, err := lc.Launch.Prepare(site, r.Agent, r.Extra, r.Force, r.PromptFile, r.Account, r.Why, r.By)
+	got, err := lc.prepare(site, r.Agent, r.Extra, r.Force, r.PromptFile, r.Account, r.Why, r.By)
 	var refused *lifecycle.Refusal
 	if errors.As(err, &refused) {
 		return sessionrpc.LaunchResult{}, &sessionrpc.LaunchRefusal{Msg: refused.Msg}
@@ -117,7 +117,7 @@ func (lc *Lifecycle) runnerLaunch(node, nodeName, agent string, params map[strin
 	if r.Handle != "" {
 		site.Handle = term.RunnerHandle(node, r.Handle)
 	}
-	got, err := lc.Launch.Prepare(site, agent, r.Extra, r.Force, r.PromptFile, r.Account, r.Why, r.By)
+	got, err := lc.prepare(site, agent, r.Extra, r.Force, r.PromptFile, r.Account, r.Why, r.By)
 	var refused *lifecycle.Refusal
 	if errors.As(err, &refused) {
 		return nil, rpc.Refused(refused.Msg, "state", "")

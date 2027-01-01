@@ -3,12 +3,14 @@ package hooks
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/kit/jsontext"
 )
 
@@ -93,25 +95,87 @@ func safeName(s string) bool {
 	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, "/\\\x00")
 }
 
+// ReplayTurns gives the local tracker the complete spooled hooks without consuming or forwarding them.
+func (h *Recorder) ReplayTurns() error {
+	h.heardMu.Lock()
+	defer h.heardMu.Unlock()
+	return h.hearWaitingLocked()
+}
+
+func (h *Recorder) hearWaitingLocked() error {
+	if h.Turns == nil && h.Forward == nil {
+		return nil
+	}
+	for _, path := range []string{ingesting(h.Home), spoolPath(h.Home)} {
+		file, err := os.Open(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := syscall.Flock(int(file.Fd()), syscall.LOCK_SH); err != nil {
+			_ = file.Close()
+			return err
+		}
+		data, err := io.ReadAll(file)
+		_ = file.Close()
+		if err != nil {
+			return err
+		}
+		for raw := range strings.SplitSeq(string(data), "\n") {
+			if raw == "" {
+				continue
+			}
+			line, err := parse(raw)
+			if err == nil {
+				h.hearLocked(line.agent, line.kind, line.data, line.requestID, line.at)
+			}
+		}
+	}
+	return nil
+}
+
+// ViewOf hears all waiting events before returning a complete turn view.
+func (h *Recorder) ViewOf(agent string) (turns.View, error) {
+	h.heardMu.Lock()
+	defer h.heardMu.Unlock()
+	if err := h.hearWaitingLocked(); err != nil {
+		return turns.View{}, err
+	}
+	return h.Turns.ViewOf(agent), nil
+}
+
 // Ingest applies every spooled line, then removes the file; the number applied. The file is renamed first, so a
 // hook writing meanwhile starts a new one. A line that cannot be parsed is set aside; on a failure of the database
 // the lines not yet applied stay in the file for the next try, and the ones already applied are safe to see again.
 func (h *Recorder) Ingest() (int, error) {
+	h.ingestMu.Lock()
+	defer h.ingestMu.Unlock()
+	h.heardMu.Lock()
 	work := ingesting(h.Home)
-	if _, err := os.Stat(spoolPath(h.Home)); err == nil {
-		if _, err := os.Stat(work); err != nil {
-			if err := os.Rename(spoolPath(h.Home), work); err != nil {
-				return 0, err
-			}
+	if _, err := os.Stat(work); os.IsNotExist(err) {
+		if err := h.renameSpool(work); err != nil {
+			h.heardMu.Unlock()
+			return 0, err
 		}
 	}
 	b, err := os.ReadFile(work)
 	if os.IsNotExist(err) {
+		h.heardMu.Unlock()
 		return 0, nil
 	}
 	if err != nil {
+		h.heardMu.Unlock()
 		return 0, err
 	}
+	if h.Forward != nil {
+		if err := h.hearWaitingLocked(); err != nil {
+			h.heardMu.Unlock()
+			return 0, err
+		}
+	}
+	h.heardMu.Unlock()
 	text := strings.ReplaceAll(strings.ToValidUTF8(string(b), "�"), "\r\n", "\n")
 	lines := strings.Split(text, "\n")
 	if lines[len(lines)-1] == "" {
@@ -122,14 +186,20 @@ func (h *Recorder) Ingest() (int, error) {
 		l, perr := parse(raw)
 		if perr != nil {
 			if !h.reject(raw, "ValueError", perr.Error()) {
-				return n, keep(work, lines[i:])
+				h.heardMu.Lock()
+				err := keep(work, lines[i:])
+				h.heardMu.Unlock()
+				return n, err
 			}
 			rejected++
 			continue
 		}
 		if err := h.apply(l.agent, l.kind, l.data, l.requestID, l.at); err != nil {
 			h.Log("  spool: stopped at a line the database could not take (%v); %d line(s) left for the next try", err, len(lines)-i)
-			if kerr := keep(work, lines[i:]); kerr != nil {
+			h.heardMu.Lock()
+			kerr := keep(work, lines[i:])
+			h.heardMu.Unlock()
+			if kerr != nil {
 				return n, kerr
 			}
 			return n, err
@@ -139,7 +209,36 @@ func (h *Recorder) Ingest() (int, error) {
 	if rejected > 0 {
 		h.Log("  spool: %d line(s) set aside in %s", rejected, filepath.Join(h.Home, rejectedName))
 	}
-	return n, os.Remove(work)
+	h.heardMu.Lock()
+	err = os.Remove(work)
+	if err == nil {
+		for _, raw := range lines {
+			if line, parseErr := parse(raw); parseErr == nil {
+				delete(h.heardSpool, line.agent+"\x00"+line.requestID)
+			}
+		}
+	}
+	h.heardMu.Unlock()
+	return n, err
+}
+
+func (h *Recorder) renameSpool(work string) error {
+	file, err := os.Open(spoolPath(h.Home))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	err = os.Rename(spoolPath(h.Home), work)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
 }
 
 // reject sets a line that cannot be applied aside, whole, with what went wrong and when. False when even that cannot
@@ -178,14 +277,39 @@ func keep(work string, rest []string) error {
 func AppendSpool(home, agent, kind string, data map[string]any, requestID string, at int64) error {
 	line := fmt.Sprintf(`{"agent": %s, "kind": %s, "at": %d, "data": %s, "request_id": %s}`+"\n",
 		jsontext.Spaced(agent, false, true), jsontext.Spaced(kind, false, true), at, jsontext.Spaced(data, false, true), jsontext.Spaced(requestID, false, true))
-	f, err := os.OpenFile(spoolPath(home), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
-	if err != nil {
+	return appendSpoolLine(home, line, nil)
+}
+
+func appendSpoolLine(home, line string, openedFile *os.File) error {
+	for {
+		f := openedFile
+		openedFile = nil
+		if f == nil {
+			var err error
+			f, err = os.OpenFile(spoolPath(home), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+			if err != nil {
+				return err
+			}
+		}
+		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+			f.Close()
+			return err
+		}
+		opened, openErr := f.Stat()
+		current, statErr := os.Stat(spoolPath(home))
+		if openErr != nil || statErr != nil && !os.IsNotExist(statErr) {
+			f.Close()
+			if openErr != nil {
+				return openErr
+			}
+			return statErr
+		}
+		if statErr != nil || !os.SameFile(opened, current) {
+			f.Close()
+			continue
+		}
+		_, err := f.WriteString(line)
+		f.Close()
 		return err
 	}
-	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-		return err
-	}
-	_, err = f.WriteString(line)
-	return err
 }

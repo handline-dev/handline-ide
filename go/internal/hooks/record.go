@@ -4,9 +4,11 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/fresheyes"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -32,6 +34,9 @@ type Recorder struct {
 	FailedTurns TurnReader
 	turnRead    read
 	hosted      hosted
+	heardMu     sync.Mutex
+	ingestMu    sync.Mutex
+	heardSpool  map[string]time.Time
 	// TurnEnded is told each Stop, StopFailure and SessionEnd once it is applied.
 	TurnEnded func(agent, kind string)
 	// Elsewhere is whether agent's session runs on a runner, whose own tracker watches it and tells this daemon its turn (node.turn):
@@ -42,6 +47,29 @@ type Recorder struct {
 	// Forward, on a runner, takes each event in place of the board (DB): it sends it to the master and answers the master's nudge.
 	// ErrUnreached is a master that cannot be reached now: the event goes to the spool and is sent again when it can be.
 	Forward func(agent, kind string, data map[string]any, requestID string, at int64) (nudge string, err error)
+}
+
+// hearLocked hears a request once while the caller holds heardMu.
+func (h *Recorder) hearLocked(agent, kind string, data map[string]any, requestID string, at int64) {
+	key := agent + "\x00" + requestID
+	if h.heardSpool == nil {
+		h.heardSpool = make(map[string]time.Time)
+	}
+	if _, ok := h.heardSpool[key]; ok {
+		return
+	}
+	if !spoolWaiting(h.Home) {
+		for id, heard := range h.heardSpool {
+			if time.Since(heard) >= time.Minute {
+				delete(h.heardSpool, id)
+			}
+		}
+	}
+	h.heardSpool[key] = time.Now()
+	if h.Turns != nil {
+		h.Turns.Hook(agent, kind, data, at)
+	}
+	h.hosted.note(agent, kind, data, at)
 }
 
 // ErrUnreached is Forward's error while the master cannot be reached.
@@ -146,16 +174,23 @@ func (h *Recorder) record(c *rpc.Conn, params map[string]any) (any, error) {
 		if h.BeforeForward != nil {
 			h.BeforeForward(kind, data)
 		}
-		if h.Turns != nil {
-			h.Turns.Hook(agent, kind, data, at)
-		}
-		h.hosted.note(agent, kind, data, at)
+		h.heardMu.Lock()
 		if spoolWaiting(h.Home) { // after what waits there, in order
-			return map[string]any{}, AppendSpool(h.Home, agent, kind, data, rid, at)
+			err := AppendSpool(h.Home, agent, kind, data, rid, at)
+			if err == nil {
+				err = h.hearWaitingLocked()
+			}
+			h.heardMu.Unlock()
+			return map[string]any{}, err
 		}
+		h.hearLocked(agent, kind, data, rid, at)
+		h.heardMu.Unlock()
 		var err error
 		if nudge, err = h.Forward(agent, kind, data, rid, at); errors.Is(err, ErrUnreached) {
-			return map[string]any{}, AppendSpool(h.Home, agent, kind, data, rid, at)
+			h.heardMu.Lock()
+			err := AppendSpool(h.Home, agent, kind, data, rid, at)
+			h.heardMu.Unlock()
+			return map[string]any{}, err
 		} else if err != nil {
 			return nil, err
 		}
@@ -183,10 +218,6 @@ func (h *Recorder) record(c *rpc.Conn, params map[string]any) (any, error) {
 
 func (h *Recorder) apply(agent, kind string, data map[string]any, requestID string, at int64) error {
 	if h.Forward != nil { // a spooled line; one hl spooled itself the tracker has not heard (a heard one moves nothing again)
-		if h.Turns != nil {
-			h.Turns.Hook(agent, kind, data, at)
-		}
-		h.hosted.note(agent, kind, data, at)
 		_, err := h.Forward(agent, kind, data, requestID, at)
 		if err != nil && !errors.Is(err, ErrUnreached) { // the master refused it: sending it again changes nothing
 			h.Log("  spool: the main computer refused %s's %s: %v", agent, kind, err)
@@ -195,6 +226,16 @@ func (h *Recorder) apply(agent, kind string, data map[string]any, requestID stri
 		return err
 	}
 	_, noted := Notified(h.Home, agent)
+	if kind == "StopFailure" && data["inferred_turn"] == true && h.Turns != nil {
+		data["turn_proof_mark"] = h.Turns.TurnMark(agent)
+		session, _ := data["session_id"].(string)
+		turnID, _ := data["turn_id"].(string)
+		proved, err := db.MatchingFailedTurnPrompt(h.DB, agent, session, turnID, at)
+		if err != nil {
+			return err
+		}
+		data["turn_proven"] = proved
+	}
 	if err := Apply(h.DB, h.Home, agent, kind, data, requestID, at); err != nil {
 		return err
 	}

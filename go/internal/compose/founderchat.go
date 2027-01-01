@@ -6,6 +6,7 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/agentctl/delivery"
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/inputhold"
@@ -28,6 +29,14 @@ func (p *Parts) typedOp(agent, op string) bool {
 // in place of its session (term.ShellLeft). A person or device holding its input does not stop it: the typing takes the terminal lock,
 // so it never lands between someone's keys. A Chat session takes them on its stream like any message, with no screen to read.
 func (p *Parts) typeable(agent string) string {
+	if p.db != nil {
+		handle, _ := db.Terminal(p.db, agent)
+		if _, _, remote := term.OnRunner(handle); remote {
+			if pending, err := db.HasUnpromptedLaunch(p.db, agent); err != nil || pending && !p.awaitsFirstPrompt(agent) {
+				return "its first prompt is not ready"
+			}
+		}
+	}
 	if p.chatSession(agent) {
 		return ""
 	}

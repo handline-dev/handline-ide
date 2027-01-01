@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode"
+	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/internal/inputhold"
 	"github.com/handline/handline/go/kit/addr"
@@ -137,8 +138,10 @@ type ender struct {
 	closed []int
 }
 
-func (e *ender) TurnMark(string) int                  { return e.mark }
-func (e *ender) InterruptTurn(agent string, mark int) { e.closed = append(e.closed, mark) }
+func (e *ender) TurnMark(string) turns.Mark { return turns.Mark{Prompts: e.mark} }
+func (e *ender) InterruptTurn(agent string, mark turns.Mark) {
+	e.closed = append(e.closed, mark.Prompts)
+}
 
 // An Esc before the first reply writes no interrupt entry, so the screen is the witness: the turn the Esc was pressed on is closed when
 // its status row is gone, and left alone when the row stays (a queued message the Esc sent starts the next turn), when the screen

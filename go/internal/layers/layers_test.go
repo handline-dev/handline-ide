@@ -112,6 +112,7 @@ var layer = map[string]int{
 	"shrink/shrinktest":      0,
 	"webtab":                 0,
 	"outcome":                0,
+	"sessionrecord":          0,
 	"status":                 0,
 	"scheduler/staymove":     0,
 	"chatterm":               0,

@@ -117,7 +117,7 @@ func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func() error) (func(), err
 		},
 		Unhold:  func(plan taskmove.Plan) { p.placer.Unhold(plan.Agent) },
 		Picking: p.placer.Picking, TakeTerminal: p.p.LC.Manager.Typing.TakeTerminal,
-		Alive: held.Alive, Idle: held.Idle, Close: p.closeForMove, Fence: p.reg.Fence,
+		Alive: held.Alive, Idle: func(agent string) bool { return held.Idle(agent) && p.p.safeToEndForMove(agent) }, Close: p.closeForMove, Fence: p.reg.Fence,
 		BeforeClose: func(plan taskmove.Plan) error {
 			if plan.LongWait { // the turn waited out may have ended its task or taken one
 				_, held, err := p.policy.Holding(plan.Agent)

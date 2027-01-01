@@ -163,6 +163,7 @@ func TestTheMastersBuildIsTakenOnlyWhenNoTurnRunsOrOnUpdate(t *testing.T) {
 		if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": home, "command": "claude"}); err != nil {
 			t.Fatal(err)
 		}
+		r.turns.OnEnd(func(string) int { return 0 }, nil) // the fake pane has no process to watch
 		o, read := offerOf("v9", map[string]string{"handlined": "daemon nine", "hl": "cli nine"})
 		if err := fetchBuild(home, o, read); err != nil { // kept already: the take reads nothing over the link
 			t.Fatal(err)

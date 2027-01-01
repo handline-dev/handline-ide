@@ -2,23 +2,17 @@ package compose
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/peerinbox"
-	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/sessionrecord"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/peer"
@@ -34,22 +28,16 @@ import (
 
 // sessionRec is what a session file says: the process, the session, and what the session reports of itself (idle, busy, waiting with
 // what it waits for, or at a shell).
-type sessionRec struct {
-	Pid        int
-	SessionID  string
-	Status     string
-	WaitingFor string
-	UpdatedAt  int64 // the record's own clock, in ms
-}
+type sessionRec = sessionrecord.Record
 
 // lookup is what looking for a session says. Unknown is not none: a file that cannot be read or parsed under a live pid may be the session
 // being looked for, and taking it for no session would have a live agent recorded closed.
-type lookup int
+type lookup = sessionrecord.Lookup
 
 const (
-	sessionNone lookup = iota
-	sessionFound
-	sessionUnknown
+	sessionNone    = sessionrecord.None
+	sessionFound   = sessionrecord.Found
+	sessionUnknown = sessionrecord.Unknown
 )
 
 // terminalSessions is the terminal agents with a session running, agent to the session's pid.
@@ -172,59 +160,7 @@ func (p *Parts) inPane(handle string) (mine func(pid int) bool, known bool) {
 // that cannot be listed, or a file under a live pid that cannot be read or parsed, makes the answer unknown unless a session is found
 // beside it.
 func sessionIn(dir, wt string, mine func(pid int) bool) (sessionRec, lookup) {
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return sessionRec{}, sessionNone
-	}
-	if err != nil {
-		return sessionRec{}, sessionUnknown
-	}
-	best, unknown := sessionRec{}, false
-	var bestAt int64
-	for _, e := range entries {
-		name := e.Name()
-		pid, err := strconv.Atoi(strings.TrimSuffix(name, ".json"))
-		if !strings.HasSuffix(name, ".json") || err != nil || pid <= 0 || !lock.Alive(pid) {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Join(dir, name))
-		var rec struct {
-			Cwd        string `json:"cwd"`
-			SessionID  string `json:"sessionId"`
-			Status     string `json:"status"`
-			WaitingFor string `json:"waitingFor"`
-			UpdatedAt  int64  `json:"updatedAt"`
-		}
-		if err != nil || json.Unmarshal(b, &rec) != nil {
-			unknown = true // a half-written file, or one that cannot be read: this may be the session
-			continue
-		}
-		if !sameDir(rec.Cwd, wt) || mine != nil && !mine(pid) {
-			continue
-		}
-		if best.Pid == 0 || rec.UpdatedAt > bestAt {
-			best, bestAt = sessionRec{Pid: pid, SessionID: rec.SessionID, Status: rec.Status, WaitingFor: rec.WaitingFor, UpdatedAt: rec.UpdatedAt}, rec.UpdatedAt
-		}
-	}
-	switch {
-	case best.Pid != 0:
-		return best, sessionFound
-	case unknown:
-		return sessionRec{}, sessionUnknown
-	}
-	return sessionRec{}, sessionNone
-}
-
-func sameDir(a, b string) bool {
-	if a == "" || b == "" {
-		return false
-	}
-	ra, errA := filepath.EvalSymlinks(a)
-	rb, errB := filepath.EvalSymlinks(b)
-	if errA != nil || errB != nil {
-		return filepath.Clean(a) == filepath.Clean(b)
-	}
-	return ra == rb
+	return sessionrecord.Find(dir, wt, mine)
 }
 
 // resolvedDir is dir with its symlinks resolved, or only cleaned when it cannot be: equal for two dirs sameDir takes for one.
@@ -368,33 +304,9 @@ func readParents() map[int]int { return proctree.Parents() }
 // under is whether pid is root or one of its descendants.
 func under(parent map[int]int, pid, root int) bool { return proctree.Under(parent, pid, root) }
 
-// runnerIdleSettleS is how long a runner's row must have said IDLE before a move of its session takes it for idle.
-const runnerIdleSettleS = 60
-
-// State is agentState for a move of the session: a session on a runner is unreadable here (its file is on the runner), so its reading is
-// Unknown, which is never idle. What the runner's hooks last recorded of its turn (the row's IDLE, kept for a minute: a turn that began
-// a moment ago may not have reached the board yet) says it is idle, and its screen, read over the link as any handle's is, says whether
-// work runs behind the prompt. A screen that cannot be read leaves it Unknown, so a move never ends a session whose screen it did not see.
+// State is the shared reading of the session for a move.
 func (t termRun) State(agent string) verdict.State {
-	st := t.p.agentState(agent)
-	if st != verdict.Unknown || t.p.LC == nil || t.p.LC.term == nil {
-		return st
-	}
-	row, err := db.GetAgentState(t.p.db, agent)
-	if err != nil || row == nil || row.State != states.Idle || time.Now().Unix()-row.Updated < runnerIdleSettleS {
-		return st
-	}
-	if _, _, onRunner := term.OnRunner(row.Terminal.String); !onRunner {
-		return st
-	}
-	running, known := t.p.LC.term.BackgroundWork(row.Terminal.String)
-	switch {
-	case !known:
-		return st
-	case running != "":
-		return verdict.IdleWithBackground
-	}
-	return verdict.Idle
+	return t.p.agentState(agent)
 }
 
 func (t termRun) Tell(agent, _, text string) error {

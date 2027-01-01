@@ -1,14 +1,187 @@
 package hooks
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/agent/codex"
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/protocol/rpc"
 )
+
+func TestInferredFailureNeedsTheLatestPromptAndIsRecordedOnce(t *testing.T) {
+	for _, test := range []struct {
+		name, promptID string
+		stamp          int64
+		want           bool
+	}{
+		{"matching", "turn", 10, true}, {"different", "new", 10, false},
+		{"old prompt before", "", 9, true}, {"old prompt same second", "", 10, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := testRecorder(t)
+			payload, _ := json.Marshal(map[string]any{"session_id": "s", "turn_id": test.promptID})
+			if _, err := h.DB.Exec("INSERT INTO events(ts,agent,kind,payload) VALUES(?,'w','UserPromptSubmit',?)", test.stamp, string(payload)); err != nil {
+				t.Fatal(err)
+			}
+			got, err := db.MatchingFailedTurnPrompt(h.DB, "w", "s", "turn", 10)
+			if err != nil || got != test.want {
+				t.Fatalf("matching=%v err=%v", got, err)
+			}
+		})
+	}
+	h := testRecorder(t)
+	if _, err := h.DB.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(10,'w','StopFailure','{"turn_id":"first"}')`); err != nil {
+		t.Fatal(err)
+	}
+	if seen, err := db.FailureRecorded(h.DB, "w", 10, "first"); err != nil || !seen {
+		t.Fatalf("same failure=%v err=%v", seen, err)
+	}
+	if seen, err := db.FailureRecorded(h.DB, "w", 10, "second"); err != nil || seen {
+		t.Fatalf("second failure=%v err=%v", seen, err)
+	}
+}
+
+func TestTwoInferredFailuresInOneSecondCannotEndEachOthersTurn(t *testing.T) {
+	h := testRecorder(t)
+	h.Turns = &turns.Tracker{}
+	h.Turns.Prepared("w", "launch")
+	at := time.Now().Unix() - 1
+	h.Turns.Hook("w", "UserPromptSubmit", map[string]any{"handline_launch": "launch", "turn_id": "second"}, at)
+	for _, id := range []string{"first", "second"} {
+		seen, err := db.FailureRecorded(h.DB, "w", at, id)
+		if err != nil || seen {
+			t.Fatalf("%s already seen=%v err=%v", id, seen, err)
+		}
+		turn := agent.FailedTurn{TurnID: id, At: at, Error: "rate_limit"}
+		if err := h.apply("w", "StopFailure", failedTurnEvent("s", "rollout", turn), failedTurnPrefix+id, at); err != nil {
+			t.Fatal(err)
+		}
+		want := turns.Working
+		if id == "second" {
+			want = turns.Idle
+		}
+		if got := h.Turns.State("w"); got != want {
+			t.Fatalf("%s changed turn to %v", id, got)
+		}
+	}
+	if count(t, h.DB, "SELECT COUNT(*) FROM events WHERE agent='w' AND kind='StopFailure'") != 2 {
+		t.Fatal("both failures were not recorded")
+	}
+}
+
+func TestReplayedPromptCannotMakeAnOldFailureEndTheCurrentTurn(t *testing.T) {
+	h := testRecorder(t)
+	h.Turns = &turns.Tracker{}
+	at := time.Now().Unix() - 1
+	prompt := func(id, stamp string) {
+		t.Helper()
+		raw := map[string]any{"session_id": "s", "turn_id": id, "hook_us": json.Number(stamp)}
+		if err := h.apply("w", "UserPromptSubmit", raw, "prompt-"+id, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := at * 1_000_000
+	prompt("new", strconv.FormatInt(base+2, 10))
+	prompt("old", strconv.FormatInt(base+1, 10))
+	for _, id := range []string{"old", "new"} {
+		failure := failedTurnEvent("s", "rollout", agent.FailedTurn{TurnID: id, At: at, Error: "rate_limit"})
+		if err := h.apply("w", "StopFailure", failure, "failure-"+id, at); err != nil {
+			t.Fatal(err)
+		}
+		wantState, wantTurn := "RUNNING", turns.Working
+		if id == "new" {
+			wantState, wantTurn = "IDLE", turns.Idle
+		}
+		var state string
+		if err := h.DB.QueryRow("SELECT state FROM agent_state WHERE agent = 'w'").Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		if state != wantState || h.Turns.State("w") != wantTurn {
+			t.Fatalf("%s: board=%s tracker=%v", id, state, h.Turns.State("w"))
+		}
+	}
+	if count(t, h.DB, "SELECT COUNT(*) FROM events WHERE kind='StopFailure'") != 2 {
+		t.Fatal("both failures must be recorded")
+	}
+}
+
+type mutableFailedTurn struct {
+	path string
+	turn agent.FailedTurn
+}
+
+func (*mutableFailedTurn) Hookless(string) bool            { return true }
+func (r *mutableFailedTurn) Transcript(_, _ string) string { return r.path }
+func (r *mutableFailedTurn) FailedTurn(_, _ string) (agent.FailedTurn, bool) {
+	return r.turn, true
+}
+
+func TestReplayedPromptAndFailureAfterRestart(t *testing.T) {
+	for _, forwarded := range []bool{false, true} {
+		t.Run(strconv.FormatBool(forwarded), func(t *testing.T) {
+			h := testRecorder(t)
+			at := time.Now().Unix() - 1
+			stamp := at * 1_000_000
+			prompt := func(id string, offset int64) map[string]any {
+				return map[string]any{"session_id": "s", "turn_id": id, "hook_us": json.Number(strconv.FormatInt(stamp+offset, 10))}
+			}
+			if err := h.apply("w", "UserPromptSubmit", prompt("new", 2), "new-prompt", at); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.DB.Exec("UPDATE agent_state SET account='cx' WHERE agent='w'"); err != nil {
+				t.Fatal(err)
+			}
+			if err := AppendSpool(h.Home, "w", "UserPromptSubmit", prompt("old", 1), "old-prompt", at); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.Ingest(); err != nil {
+				t.Fatal(err)
+			}
+			h.Turns = &turns.Tracker{}
+			path := filepath.Join(h.Home, "rollout")
+			reader := &mutableFailedTurn{path: path}
+			h.FailedTurns = reader
+			for _, id := range []string{"old", "new"} {
+				reader.turn = agent.FailedTurn{TurnID: id, At: at, Error: "rate_limit", Why: "usage limit"}
+				if forwarded {
+					_, err := h.Record(&rpc.Conn{}, map[string]any{"agent": "w", "kind": "StopFailure", "data": failedTurnEvent("s", path, reader.turn), "request_id": "failure-" + id, "at": json.Number(strconv.FormatInt(at, 10))})
+					if err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					if err := os.WriteFile(path, []byte(id), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					if err := h.NoteFailedTurns(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				wantState, wantTurn := "RUNNING", turns.Unknown
+				if id == "new" {
+					wantState = "IDLE"
+					wantTurn = turns.Idle
+				}
+				var state string
+				if err := h.DB.QueryRow("SELECT state FROM agent_state WHERE agent='w'").Scan(&state); err != nil {
+					t.Fatal(err)
+				}
+				if state != wantState || h.Turns.State("w") != wantTurn {
+					t.Fatalf("%s: board=%s tracker=%v", id, state, h.Turns.State("w"))
+				}
+			}
+			if count(t, h.DB, "SELECT COUNT(*) FROM events WHERE kind='StopFailure' AND json_extract(payload,'$.error')='rate_limit'") != 2 {
+				t.Fatal("both limits must be recorded")
+			}
+		})
+	}
+}
 
 // codexLimits is a TurnReader over codex's own, each codex account's session s1 kept at the path it maps to.
 type codexTurns map[string]string
@@ -25,7 +198,7 @@ func (codexTurns) FailedTurn(_, transcript string) (agent.FailedTurn, bool) {
 }
 
 // A codex turn refused at the limit fires no hook: its StopFailure is read from the transcript the session's start named, recorded once
-// as a wall, and not again once the agent has run a turn since.
+// as a wall. A late wall is still recorded after the agent has started another turn.
 func TestACodexTurnRefusedAtTheLimitIsRecordedAsTheWall(t *testing.T) {
 	h := testRecorder(t)
 	b, err := os.ReadFile(filepath.Join("..", "..", "agentctl", "agent", "codex", "testdata", "rollout-wall.jsonl"))
@@ -61,7 +234,7 @@ func TestACodexTurnRefusedAtTheLimitIsRecordedAsTheWall(t *testing.T) {
 	if n := count(t, h.DB, walls, ended); n != 1 {
 		t.Fatalf("%d walls recorded, want 1", n)
 	}
-	// a day on, the applied id is gone: only the turn since keeps the wall from being recorded again
+	// If the old record was removed, a later prompt does not prevent recording the wall again.
 	if _, err := h.DB.Exec("DELETE FROM events WHERE kind = 'StopFailure'; DELETE FROM hook_applied WHERE request_id LIKE 'failed-turn:%'"); err != nil {
 		t.Fatal(err)
 	}
@@ -75,8 +248,8 @@ func TestACodexTurnRefusedAtTheLimitIsRecordedAsTheWall(t *testing.T) {
 	if err := h.NoteFailedTurns(); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, h.DB, "SELECT COUNT(*) FROM events WHERE kind = 'StopFailure'"); n != 0 {
-		t.Fatalf("a turn since, and the old wall recorded again: %d", n)
+	if n := count(t, h.DB, "SELECT COUNT(*) FROM events WHERE kind = 'StopFailure'"); n != 1 {
+		t.Fatalf("a late wall was not recorded: %d", n)
 	}
 }
 
@@ -107,10 +280,10 @@ func TestARunnerForwardsACodexTurnRefusedAtTheLimit(t *testing.T) {
 		return "", nil
 	}}
 	const ended = int64(1797207906)
-	if err := h.apply("w", "SessionStart", map[string]any{"session_id": "s1", "transcript_path": rollout}, "s", ended-60); err != nil {
+	if _, err := h.Record(&rpc.Conn{}, map[string]any{"agent": "w", "kind": "SessionStart", "data": map[string]any{"session_id": "s1", "transcript_path": rollout}, "request_id": "s", "at": json.Number(strconv.FormatInt(ended-60, 10))}); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.apply("w", "UserPromptSubmit", map[string]any{}, "p1", ended); err != nil {
+	if _, err := h.Record(&rpc.Conn{}, map[string]any{"agent": "w", "kind": "UserPromptSubmit", "data": map[string]any{}, "request_id": "p1", "at": json.Number(strconv.FormatInt(ended, 10))}); err != nil {
 		t.Fatal(err)
 	}
 	away = true
@@ -143,15 +316,15 @@ func TestARunnerForwardsACodexTurnRefusedAtTheLimit(t *testing.T) {
 	}
 }
 
-// A session that outlived the runner's restart sent no session start since: its prompt names the transcript. A prompt after the wall
-// keeps it from being sent.
+// A session that outlived the runner's restart names its transcript in its prompt. The failure still goes to the board even if a
+// later prompt means it must not end the current turn.
 func TestARunnerReadsTheTranscriptAnyEventNames(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "agentctl", "agent", "codex", "testdata", "rollout-wall.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	const ended = int64(1797207906)
-	for after, want := range map[int64]int{ended: 1, ended + 1: 0} {
+	for after, want := range map[int64]int{ended: 1, ended + 1: 1} {
 		home := t.TempDir()
 		rollout := filepath.Join(home, "rollout.jsonl")
 		if err := os.WriteFile(rollout, b, 0o600); err != nil {
@@ -164,7 +337,7 @@ func TestARunnerReadsTheTranscriptAnyEventNames(t *testing.T) {
 			}
 			return "", nil
 		}}
-		if err := h.apply("w", "UserPromptSubmit", map[string]any{"session_id": "s1", "transcript_path": rollout}, "p1", after); err != nil {
+		if _, err := h.Record(&rpc.Conn{}, map[string]any{"agent": "w", "kind": "UserPromptSubmit", "data": map[string]any{"session_id": "s1", "transcript_path": rollout}, "request_id": "p1", "at": json.Number(strconv.FormatInt(after, 10))}); err != nil {
 			t.Fatal(err)
 		}
 		if err := h.NoteFailedTurns(); err != nil {

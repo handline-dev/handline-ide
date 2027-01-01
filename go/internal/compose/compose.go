@@ -91,8 +91,11 @@ type Parts struct {
 	workPullOnce  sync.Once
 	workPuller    *workcopy.Puller
 
-	db       *sql.DB
-	nodes    *nodes.Registry
+	db          *sql.DB
+	nodes       *nodes.Registry
+	runnerTurns interface {
+		CurrentTurn(node, agent string) (turns.View, bool)
+	}
 	home     string
 	notified bool // Config.NotifiedNeedsYou
 	turns    *turns.Tracker

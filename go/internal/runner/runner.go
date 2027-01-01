@@ -144,8 +144,9 @@ type Runner struct {
 	tabs *webtab.RunnerDoor
 	// turns watches the sessions here, from their hooks and processes, and tells the master each turn (node.turn); hooks records
 	// each hook event: the tracker hears it, then the master, or the spool while the master is away.
-	turns *turns.Tracker
-	hooks *hooks.Recorder
+	turns      *turns.Tracker
+	recordIdle map[string]idleRecord // since a saved session's own record first said idle
+	hooks      *hooks.Recorder
 	// changed is the agents whose turn the master has not been sent since it changed; turnSent wakes the one loop that sends them.
 	changed  map[string]bool
 	turnSent chan struct{}
@@ -352,11 +353,7 @@ func Start(cfg Config) (*Runner, error) {
 		testAccountFault(r.local, cfg.AccountsHome)
 	}
 	r.local.Fallback = r.forward
-	r.turns = &turns.Tracker{Log: cfg.Log, Lines: r.transcriptLines, SubLines: r.subagentTranscriptLines}
-	r.turns.OnEnd(r.sessionPid, nil)
-	r.turns.OnChange(r.tellTurn)
-	r.hooks = &hooks.Recorder{Home: cfg.Home, Log: cfg.Log, Turns: r.turns, BeforeForward: r.observeLoginHook, Forward: r.sendHook}
-	r.hooks.FailedTurns = runnerTurns{team.HooklessAccounts{Home: cfg.AccountsHome}}
+	r.prepareTurns(savedSessions)
 	if cfg.AccountsHome != cfg.Home {
 		lendLogins(cfg.AccountsHome)
 	}
@@ -397,6 +394,10 @@ func Start(cfg Config) (*Runner, error) {
 	go r.drainSpool()
 	go r.sendTokens()
 	go r.sendTurns()
+	if len(savedSessions) != 0 {
+		r.wg.Add(1)
+		go r.watchSavedTurns(savedSessions)
+	}
 	if cfg.MacAsks && runtime.GOOS == "darwin" {
 		r.wg.Add(1)
 		go r.macAsks()
@@ -1385,17 +1386,7 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	if err := removeAgentNotes(filepath.Join(r.cfg.Home, dir)); err != nil {
 		return nil, fmt.Errorf("the old handoff notes for %s could not be removed: %w", agent, err)
 	}
-	r.mu.Lock()
-	s, ok := r.sessions[agent]
-	if ok && s.same(before) {
-		s.Agent, s.Memory, s.MemoryUnknown = dir, memory, false
-		s.Launch = launchFromEnv(got["env"])
-		r.sessions[agent] = s
-		err = r.save()
-	} else {
-		ok = false
-	}
-	r.mu.Unlock()
+	s, ok, err := r.keepLaunch(agent, before, dir, memory, got["env"])
 	if !ok {
 		return nil, fmt.Errorf("%s has no session here to launch in", agent)
 	}
@@ -1733,6 +1724,10 @@ func (r *Runner) tellTurn(agent string) {
 // an older one, and changes that came meanwhile go as one.
 func (r *Runner) sendTurns() {
 	defer r.wg.Done()
+	var fencedLink *rpc.Link
+	fenced := map[string]bool{}
+	waiting := map[string]time.Time{}
+	logged := map[string]bool{}
 	for {
 		select {
 		case <-r.stop:
@@ -1747,9 +1742,66 @@ func (r *Runner) sendTurns() {
 		if l == nil {
 			continue
 		}
+		if l != fencedLink {
+			fencedLink = l
+			fenced = map[string]bool{}
+			waiting = map[string]time.Time{}
+			logged = map[string]bool{}
+		}
+		var retry []string
+		fenceWait := false
 		for agent := range agents {
-			if _, err := l.Call("node.turn", map[string]any{"agent": agent, "view": r.turns.ViewOf(agent)}, hlclient.Quick); err != nil {
+			if r.hooks != nil && !fenced[agent] {
+				if !r.passTurnFence(agent, waiting, logged) {
+					retry = append(retry, agent)
+					fenceWait = true
+					continue
+				}
+				fenced[agent] = true
+			}
+			view := r.turns.ViewOf(agent)
+			if r.hooks != nil {
+				var err error
+				view, err = r.hooks.ViewOf(agent)
+				if err != nil {
+					retry = append(retry, agent)
+					continue
+				}
+			}
+			r.mu.Lock()
+			current := r.sessions[agent]
+			r.mu.Unlock()
+			if current.Launch != "" && view.Launch != current.Launch {
+				view = turns.View{Launch: current.Launch}
+			}
+			if _, err := l.Call("node.turn", map[string]any{"agent": agent, "view": view}, hlclient.Quick); err != nil {
 				r.cfg.Log("runner: %s: its turn did not reach the main computer: %v", agent, err)
+				var refused *rpc.Error
+				if !errors.As(err, &refused) || refused.Data["gate"] != "not_on_node" {
+					retry = append(retry, agent)
+				}
+			}
+		}
+		if len(retry) != 0 {
+			delay := time.Second
+			if fenceWait {
+				delay = 100 * time.Millisecond
+			}
+			select {
+			case <-r.stop:
+				return
+			case <-time.After(delay):
+			}
+			r.mu.Lock()
+			if r.link == l {
+				for _, agent := range retry {
+					r.changed[agent] = true
+				}
+			}
+			r.mu.Unlock()
+			select {
+			case r.turnSent <- struct{}{}:
+			default:
 			}
 		}
 	}

@@ -139,6 +139,7 @@ type Registry struct {
 	local      func() *rpc.Server // set once by Register, before any link (so read without the lock): where an agent's name is read as its key
 	mu         sync.Mutex
 	links      map[string]*rpc.Conn
+	turnViews  map[string]runnerTurnView
 	homes      map[*rpc.Conn]string   // each link's runner's home, once asked
 	shared     map[*rpc.Conn]bool     // the links WatchShared has sent the shared items on
 	sending    map[string]*sync.Mutex // by node: one send of files at a time, so the pieces of two never mix
@@ -168,6 +169,12 @@ type Registry struct {
 	refRE   *regexp.Regexp // a path under the attachments folder
 }
 
+type runnerTurnView struct {
+	node string
+	link *rpc.Conn
+	view turns.View
+}
+
 // stream is one stream a runner sends on its link (Stream).
 type stream struct {
 	c     *rpc.Conn
@@ -195,11 +202,24 @@ func New(db *sql.DB, home string) *Registry {
 func (r *Registry) Link(node string, c *rpc.Conn) {
 	r.mu.Lock()
 	r.links[node] = c
+	var cleared []string
+	for agent, view := range r.turnViews {
+		if view.node == node {
+			delete(r.turnViews, agent)
+			if r.Turns != nil {
+				r.Turns.SetViewQuiet(agent, turns.View{})
+				cleared = append(cleared, agent)
+			}
+		}
+	}
 	h := r.beats[node]
 	h.at = r.Now() // its hello is heard from it; its version and schema step are what its next heartbeat says
 	h.beat.Version, h.beat.Schema = "", 0
 	r.beats[node] = h
 	r.mu.Unlock()
+	for _, agent := range cleared {
+		r.Turns.Refresh(agent)
+	}
 	c.OnNotice(func(method string, p map[string]any) {
 		if method == rpc.CancelCallNotice {
 			id, _ := p["id"].(string)
@@ -217,8 +237,18 @@ func (r *Registry) Link(node string, c *rpc.Conn) {
 	c.OnClose(func() {
 		r.mu.Lock()
 		gone := r.links[node] == c
+		var clearedTurns []string
 		if gone {
 			delete(r.links, node)
+			for agent, view := range r.turnViews {
+				if view.node == node {
+					delete(r.turnViews, agent)
+					if r.Turns != nil {
+						r.Turns.SetViewQuiet(agent, turns.View{})
+						clearedTurns = append(clearedTurns, agent)
+					}
+				}
+			}
 			r.lost[node] = r.Now()
 			if r.Copy != nil {
 				r.Copy.set(node, nil) // its copy goes on only while it pulls
@@ -234,6 +264,9 @@ func (r *Registry) Link(node string, c *rpc.Conn) {
 			}
 		}
 		r.mu.Unlock()
+		for _, agent := range clearedTurns {
+			r.Turns.Refresh(agent)
+		}
 		for _, f := range ended {
 			f()
 		}
@@ -244,10 +277,61 @@ func (r *Registry) Link(node string, c *rpc.Conn) {
 				r.Log("nodes: read the sessions of %s that closed: %v", node, err)
 			}
 			for _, a := range agents {
-				r.forget(a)
+				r.forgetIfUnlinked(node, a)
 			}
 		}
 	})
+}
+
+// CurrentTurn returns only a view sent on the runner's current link.
+func (r *Registry) CurrentTurn(node, agent string) (turns.View, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	view, ok := r.turnViews[agent]
+	if !ok || view.node != node || view.link == nil || r.links[node] != view.link {
+		return turns.View{}, false
+	}
+	view.view.Background = append([]turns.Job(nil), view.view.Background...)
+	if view.view.Doing != nil {
+		doing := *view.view.Doing
+		view.view.Doing = &doing
+	}
+	return view.view, true
+}
+
+// Prepared clears the view and fences the tracker before the new process can start.
+func (r *Registry) Prepared(agent, launch string) {
+	r.mu.Lock()
+	delete(r.turnViews, agent)
+	if r.Turns != nil {
+		r.Turns.Prepared(agent, launch)
+	}
+	r.mu.Unlock()
+}
+
+// keepTurn answers whether the link is current and whether the view was accepted.
+func (r *Registry) keepTurn(node, agent string, link *rpc.Conn, view turns.View, tagged bool) (bool, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.links[node] != link || link == nil {
+		return false, false
+	}
+	if r.Turns != nil {
+		if !r.Turns.AcceptViewQuiet(agent, view, tagged) {
+			return true, false
+		}
+		view = r.Turns.ViewOf(agent)
+	}
+	if r.turnViews == nil {
+		r.turnViews = make(map[string]runnerTurnView)
+	}
+	view.Background = append([]turns.Job(nil), view.Background...)
+	if view.Doing != nil {
+		doing := *view.Doing
+		view.Doing = &doing
+	}
+	r.turnViews[agent] = runnerTurnView{node: node, link: link, view: view}
+	return true, true
 }
 
 // IsLinked is whether the master holds a link to node now: a heartbeat alone is not one.
@@ -642,8 +726,33 @@ func (r *Runner) Stop(agent string) error {
 // forget drops what the runner's tracker last said of agent's turn.
 func (r *Registry) forget(agent string) {
 	if r.Turns != nil && r.local != nil {
-		r.Turns.Forget(r.local().AgentCaller(agent).Key)
+		key := r.local().AgentCaller(agent).Key
+		r.mu.Lock()
+		delete(r.turnViews, key)
+		r.Turns.SetViewQuiet(key, turns.View{})
+		r.mu.Unlock()
+		r.Turns.Refresh(key)
 	}
+}
+
+func (r *Registry) forgetIfUnlinked(node, agent string) {
+	if r.Turns == nil || r.local == nil {
+		return
+	}
+	key := r.local().AgentCaller(agent).Key
+	r.mu.Lock()
+	if _, linked := r.links[node]; linked {
+		r.mu.Unlock()
+		return
+	}
+	if view, ok := r.turnViews[key]; ok && view.node != node {
+		r.mu.Unlock()
+		return
+	}
+	delete(r.turnViews, key)
+	r.Turns.SetViewQuiet(key, turns.View{})
+	r.mu.Unlock()
+	r.Turns.Refresh(key)
 }
 
 // Terminals is the runners' terminals as term.Machines drives them, by node and the runner's own handle.
@@ -916,10 +1025,20 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 			return nil, err
 		}
 		key := local().AgentCaller(agent).Key
-		if r.Turns != nil { // by the agent's key, as its hooks reach this tracker
-			r.Turns.SetView(key, v)
+		viewFields, _ := p["view"].(map[string]any)
+		_, tagged := viewFields["launch"]
+		current, accepted := r.keepTurn(node, key, c.Root(), v, tagged)
+		if !current {
+			return nil, rpc.Refused("the runner link was replaced", "not_on_node", "")
 		}
-		if v.State == turns.Idle && r.Idle != nil {
+		if !accepted {
+			return map[string]any{}, nil
+		}
+		if r.Turns != nil { // by the agent's key, as its hooks reach this tracker
+			r.Turns.Refresh(key)
+		}
+		kept, still := r.CurrentTurn(node, key)
+		if still && kept.State == turns.Idle && r.Idle != nil {
 			r.Idle(key)
 		}
 		return map[string]any{}, nil
