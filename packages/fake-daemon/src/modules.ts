@@ -332,7 +332,7 @@ const AREAS: Area[] = [
                 ? { ...p, device: own }
                 : method === 'devices.list' || method === 'device.update' || method === 'device.make_master'
                   ? { ...p, asker: askerOf(c) }
-                  : method === 'device.update_cli' || method === 'device.cli_update'
+                  : method === 'device.update_cli' || method === 'device.install_cli' || method === 'device.cli_update'
                     ? { ...p, asker: askerOf(c), busy: (node: string, vendor: string) => busyOn(d, node, vendor) }
                     : p,
               ok,

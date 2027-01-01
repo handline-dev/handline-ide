@@ -198,6 +198,7 @@ type Has struct {
 	CLIs        []string          `json:"clis"`                   // the agent CLIs on its PATH
 	CLIVersions map[string]string `json:"cli_versions,omitempty"` // the version of each, by vendor
 	CLIUpdates  map[string]bool   `json:"cli_updates,omitempty"`  // whether each installed CLI can be updated here
+	CLIInstalls map[string]bool   `json:"cli_installs,omitempty"` // whether each vendor's missing CLI can be installed here
 	MCP         []string          `json:"mcp"`                    // the MCP servers its accounts set up whose program is there
 	Xcode       bool              `json:"xcode"`                  // Xcode is installed
 	Simulators  []string          `json:"simulators"`             // the iOS simulators it has

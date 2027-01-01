@@ -24,12 +24,13 @@ type ownLooks struct {
 }
 
 type ownLook struct {
-	accounts   []runner.BeatAccount
-	logins     map[string]bool // whether each account may start here, by its login alone
-	clis       []string
-	versions   map[string]string // the version of each CLI, by vendor
-	cliUpdates map[string]bool
-	battery    bool
+	accounts    []runner.BeatAccount
+	logins      map[string]bool // whether each account may start here, by its login alone
+	clis        []string
+	versions    map[string]string // the version of each CLI, by vendor
+	cliUpdates  map[string]bool
+	cliInstalls map[string]bool
+	battery     bool
 }
 
 // ownBeat is the master's own heartbeat now, in the form a runner sends its own (nodes.Registry.Own).
@@ -39,6 +40,7 @@ func (d *Daemon) ownBeat() runner.Beat {
 	l := d.ownLook()
 	b.Accounts, b.Has.CLIs, b.Has.CLIVersions, b.Battery = l.accounts, l.clis, l.versions, l.battery
 	b.Has.CLIUpdates = l.cliUpdates
+	b.Has.CLIInstalls = l.cliInstalls
 	return b
 }
 
@@ -86,6 +88,7 @@ func (d *Daemon) look() ownLook {
 	now := ownLook{logins: map[string]bool{}, clis: runner.InstalledCLIs(), battery: runner.OnBattery()}
 	now.versions = d.ownCLIVersions()
 	now.cliUpdates = cliupdate.Available(paths.UserHome())
+	now.cliInstalls = cliupdate.Installable()
 	for _, a := range paths.ListAccounts(d.cfg.Home) {
 		now.logins[a] = accts.MayStart(a)
 	}

@@ -2,6 +2,7 @@ package devices
 
 import (
 	"database/sql"
+	"errors"
 
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -61,24 +62,50 @@ func registerCLIUpdate(s *rpc.Server, m *Manager) {
 		if id == "" || vendor == "" {
 			return Device{}, "", rpc.BadRequestError("device and vendor are strings", "device", rpc.InvalidParams)
 		}
+		if matched, found, err := m.device(id); err != nil {
+			return Device{}, "", err
+		} else if (!found || matched.ID != id) && m.NodeDevice != nil {
+			resolved, err := m.NodeDevice(id)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return Device{}, "", err
+			}
+			if resolved != "" {
+				id = resolved
+			}
+		}
 		d, err := m.controlled(c, id, Update, "only the person whose device it is updates its tools")
 		return d, vendor, err
 	}
-	s.Register("device.update_cli", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
-		if m == nil || m.UpdateCLI == nil {
-			return nil, rpc.Refused("this daemon updates no tools", "state", "")
+	change := func(method string) func(*rpc.Conn, map[string]any) (any, error) {
+		return func(c *rpc.Conn, p map[string]any) (any, error) {
+			unavailable := "this daemon updates no tools"
+			if method == "device.install_cli" {
+				unavailable = "this daemon installs no tools"
+			}
+			if m == nil {
+				return nil, rpc.Refused(unavailable, "state", "")
+			}
+			start := m.UpdateCLI
+			if method == "device.install_cli" {
+				start = m.InstallCLI
+			}
+			if start == nil {
+				return nil, rpc.Refused(unavailable, "state", "")
+			}
+			d, vendor, err := device(c, p)
+			if err != nil {
+				return nil, err
+			}
+			requestID, _ := p["request_id"].(string)
+			action, err := start(d, vendor, c.Caller.Actor(), requestID)
+			if err != nil {
+				return nil, err
+			}
+			return c.Effect(func(*sql.Tx) (map[string]any, error) { return map[string]any{"accepted": true, "action": action}, nil })
 		}
-		d, vendor, err := device(c, p)
-		if err != nil {
-			return nil, err
-		}
-		requestID, _ := p["request_id"].(string)
-		action, err := m.UpdateCLI(d, vendor, c.Caller.Actor(), requestID)
-		if err != nil {
-			return nil, err
-		}
-		return c.Effect(func(*sql.Tx) (map[string]any, error) { return map[string]any{"accepted": true, "action": action}, nil })
-	}})
+	}
+	s.Register("device.update_cli", rpc.Method{Handler: change("device.update_cli")})
+	s.Register("device.install_cli", rpc.Method{Handler: change("device.install_cli")})
 	s.Register("device.cli_update", rpc.Method{Read: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		if m == nil || m.CLIUpdate == nil {
 			return map[string]any{"action": nil, "command": "", "output": ""}, nil

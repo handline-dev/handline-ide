@@ -29,6 +29,7 @@ func (d *Daemon) nodeFacts(node string) reads.NodeFacts {
 		return f
 	}
 	f.Version, f.Battery = b.Version, &b.Battery
+	f.CLIInstalls = b.Has.CLIInstalls
 	if b.App != nil {
 		f.App = &reads.NodeApp{Version: b.App.Version, Ready: b.App.Ready}
 	}

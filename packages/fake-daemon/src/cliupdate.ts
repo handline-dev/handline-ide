@@ -50,8 +50,13 @@ export class FakeCliUpdate {
     if (vendor !== 'claude' && vendor !== 'codex') throw invalidParams('vendor is claude or codex', 'vendor');
     // Offline as node.status says it.
     const offline = dev.id !== 'd-master' && (of.lent.get(dev.id)?.row.online === false || !dev.connected) ? dev.name : null;
-    const action = this.start({ node, vendor, busy: () => of.busy(node, vendor), offline });
-    return Object.assign({}, accepted('Updating.'), { action });
+    const install = method === 'device.install_cli';
+    const row = of.lent.get(dev.id)?.row;
+    const hasCapability = !row || !('cli_installs' in row) || row.cli_installs?.[vendor] === true;
+    if (install && (offline || !hasCapability))
+      throw refused({ gate: 'state', reason: offline ? 'the device is offline' : 'this device cannot install that tool' });
+    const action = this.start({ node, vendor, busy: () => of.busy(node, vendor), offline, install });
+    return Object.assign({}, accepted(install ? 'Installing.' : 'Updating.'), { action });
   }
 
   /** Ends the running update of `vendor` on `node`: at its own time, or at once from a test, which may say how it failed. */
@@ -72,7 +77,19 @@ export class FakeCliUpdate {
   }
 
   /** `offline` names a machine that cannot be asked, else null. */
-  private start({ node, vendor, busy, offline }: { node: string; vendor: string; busy: () => number; offline: string | null }): LastAction {
+  private start({
+    node,
+    vendor,
+    busy,
+    offline,
+    install,
+  }: {
+    node: string;
+    vendor: string;
+    busy: () => number;
+    offline: string | null;
+    install: boolean;
+  }): LastAction {
     const subject = `${node}:${vendor}`;
     if (this.actions.running('cli_update', subject)) throw refused({ gate: 'state', reason: 'The update is under way already.' });
     this.actions.dismissFailedCliUpdates(subject);
@@ -83,7 +100,7 @@ export class FakeCliUpdate {
       setTimeout(() => this.actions.running('cli_update', subject) === row && step(), this.stepMs()).unref();
     };
     const update = () => {
-      this.actions.stage('cli_update', subject, 'updating');
+      this.actions.stage('cli_update', subject, install ? 'installing' : 'updating');
       this.changed(node, vendor);
       const failure = offline === null ? undefined : { said: `The update could not be asked of ${offline}`, command: '', output: '' };
       later(() => this.finish(node, vendor, failure));
@@ -110,11 +127,14 @@ export class FakeCliUpdate {
 }
 
 /** The device `p.device` names (its id, or its name when one device has it) when the caller may update it. */
-function controlled({ devices, at, asker }: CliDevices, p: Record<string, unknown>): Device {
+function controlled({ devices, lent, at, asker }: CliDevices, p: Record<string, unknown>): Device {
   if (!p.device || !p.vendor) throw badRequest('device and vendor are strings', 'device');
   const all = [masterDevice(at), ...devices];
   const named = all.filter((d) => d.name === p.device);
-  const dev = all.find((d) => d.id === p.device) ?? (named.length === 1 ? named[0] : undefined);
+  const dev =
+    all.find((d) => d.id === p.device) ??
+    all.find((d) => (d.id === 'd-master' ? MASTER_NODE : lent.get(d.id)?.node) === p.device) ??
+    (named.length === 1 ? named[0] : undefined);
   if (!dev) throw new Failure('not_found', `no such device: ${String(p.device)}`, { what: 'device' });
   if (!mayCall(asker.role, METHODS['device.update'].role) || asker.person !== (dev.person ?? OWNER))
     throw refused({ gate: 'person', reason: 'only the person whose device it is updates its tools' });

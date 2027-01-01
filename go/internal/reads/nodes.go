@@ -30,6 +30,7 @@ type NodeFacts struct {
 	Agents            *NodeAgents // the agents with a session there
 	UpdateTo          string      // the version its Update installs, "" when it runs the newest it can take
 	Updating          *NodeUpdating
+	CLIInstalls       map[string]bool
 }
 
 // NodeUpdating is a machine's Mac app update in progress: its phase, and how far that phase is (0 to 1) when known.
@@ -54,6 +55,9 @@ type NodeAgents struct {
 // on puts f on a node.status row. mine is whether the reader may see what runs there and how hard: the owner on every machine, a
 // member on their own.
 func (f NodeFacts) on(row map[string]any, mine bool) {
+	if f.CLIInstalls != nil {
+		row["cli_installs"] = f.CLIInstalls
+	}
 	if !mine {
 		f.CPU, f.Cores, f.RAMTotal, f.Agents = nil, 0, 0, nil
 	}

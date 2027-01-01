@@ -366,6 +366,11 @@
       "type": "string",
       "description": "The machine's name, as it calls itself."
      },
+     "cli_installs": {
+      "type": "object",
+      "additionalProperties": {"type": "boolean"},
+      "description": "Whether this machine can install each vendor's missing CLI. Absent when its runner has not reported the capability."
+     },
      "joined_at": {
       "$ref": "#/components/schemas/Timestamp"
      },
@@ -2084,7 +2089,7 @@
    "summary": "Update a vendor's CLI (Claude Code or Codex) on a machine of the team, the way it was installed there, for the person who may update that machine. New sessions of the vendor wait on it, the turns under way end first, and success is a newer version read back, never the tool's exit code. The action's stages are waiting (its progress counts the agents still working) and updating; a failure says why in one line (said) and keeps the command to run by hand and the cleaned last lines of output for device.cli_update. A success leaves nothing to show. A resend with the same request_id answers the same action; one for the same machine and vendor under way is refused (gate state); a way of installing Handline does not update ends failed.",
    "paramStructure": "by-name",
    "params": [
-    {"name": "device", "required": true, "schema": {"type": "string", "description": "The device's id, or its name when one device has it."}},
+    {"name": "device", "required": true, "schema": {"type": "string", "description": "The device's id, its unique name, or its node id."}},
     {"name": "vendor", "required": true, "schema": {"type": "string", "description": "The vendor's name, claude or codex."}},
     {"name": "request_id", "required": true, "schema": {"$ref": "#/components/schemas/RequestId"}}
    ],
@@ -2097,11 +2102,28 @@
    "x-gates": ["person", "state"]
   },
   {
-   "name": "device.cli_update",
-   "summary": "What a vendor's CLI update on a machine last came to, for the person who may update that machine: its action (stage, how many agents it waits for, why it failed in one line) and, for a failure, the command to run by hand on that machine (the very command the update ran, with the full path of the tool that runs it; empty when there is none) and the last lines of its output (at most 20 lines and 2 KB, colour codes removed, tokens, keys and emails replaced; empty when cleaning failed). It ends with the action: a new try, a success, or the machine reporting a newer version removes it. Null when there is nothing to show.",
+   "name": "device.install_cli",
+   "summary": "Install Claude Code or Codex on the selected machine for the person who may update it. The action uses the same per-device and vendor slot and nodes.changed notifications as device.update_cli; its stages are waiting and installing. Success means the device can resolve the installed CLI. A failure gives its reason, command and cleaned output through device.cli_update. An older or unsupported device has no true entry for the vendor in node.status cli_installs and is refused.",
    "paramStructure": "by-name",
    "params": [
-    {"name": "device", "required": true, "schema": {"type": "string", "description": "The device's id, or its name when one device has it."}},
+    {"name": "device", "required": true, "schema": {"type": "string", "description": "The device's id, its unique name, or its node id as LoginNeed.machine names it."}},
+    {"name": "vendor", "required": true, "schema": {"type": "string", "description": "The vendor's name, claude or codex."}},
+    {"name": "request_id", "required": true, "schema": {"$ref": "#/components/schemas/RequestId"}}
+   ],
+   "result": {"name": "result", "schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "action": {"$ref": "#/components/schemas/LastAction"}}, "required": ["accepted", "action"]}},
+   "x-role": "agent",
+   "x-write": true,
+   "x-app-write": {"kind": "decided", "label": "install tool"},
+   "x-since": 1,
+   "errors": [{"$ref": "#/components/errors/refused"}, {"$ref": "#/components/errors/not_found"}, {"$ref": "#/components/errors/bad_request"}],
+   "x-gates": ["person", "state"]
+  },
+  {
+   "name": "device.cli_update",
+   "summary": "What a vendor's CLI update or install on a machine last came to, for the person who may update that machine: its action (stage, how many agents it waits for, why it failed in one line) and, for a failure, the command to run by hand on that machine and the last lines of its output (at most 20 lines and 2 KB, colour codes removed, tokens, keys and emails replaced; empty when cleaning failed). It ends with the action: a new try, a success, or the machine reporting a newer version or installed CLI removes it. Null when there is nothing to show.",
+   "paramStructure": "by-name",
+   "params": [
+    {"name": "device", "required": true, "schema": {"type": "string", "description": "The device's id, its unique name, or its node id."}},
     {"name": "vendor", "required": true, "schema": {"type": "string", "description": "The vendor's name, claude or codex."}}
    ],
    "result": {"name": "result", "schema": {"type": "object", "properties": {"action": {"anyOf": [{"$ref": "#/components/schemas/LastAction"}, {"type": "null"}]}, "command": {"type": "string"}, "output": {"type": "string"}}, "required": ["action", "command", "output"]}},
@@ -3148,7 +3170,7 @@
      "required": false,
      "schema": {
       "type": "object",
-      "description": "What it has for an agent's work: clis, cli_versions, cli_updates (whether each installed CLI can be updated here), mcp, xcode, simulators."
+      "description": "What it has for an agent's work: clis, cli_versions, cli_updates (whether each installed CLI can be updated here), cli_installs (whether each vendor's missing CLI can be installed here; absent on older devices), mcp, xcode, simulators."
      }
     },
     {

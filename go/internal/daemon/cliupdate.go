@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/cliupdate"
 	"github.com/handline/handline/go/internal/cliupdates"
+	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -30,10 +31,12 @@ func (d *Daemon) cliUpdates() *cliupdates.Env {
 				d.cfg.Log("cli update: the placer cannot hold a vendor's new sessions: the update runs without that hold")
 				return func() {}
 			},
-			Busy:    d.busyAgents,
-			Local:   d.updateOwnCLI,
-			Remote:  d.nodes.UpdateCLI,
-			Updated: d.oweCLIRestarts,
+			Busy:          d.busyAgents,
+			Local:         d.updateOwnCLI,
+			Remote:        d.nodes.UpdateCLI,
+			InstallLocal:  d.installOwnCLI,
+			InstallRemote: d.nodes.InstallCLI,
+			Updated:       d.oweCLIRestarts,
 			Changed: func(node, vendor string) {
 				d.nodesChanged()
 				d.refreshAgentViews()
@@ -42,6 +45,63 @@ func (d *Daemon) cliUpdates() *cliupdates.Env {
 		d.cliupdatesEnv = env
 	})
 	return d.cliupdatesEnv
+}
+
+func (d *Daemon) installOwnCLI(vendor string) cliupdate.Result {
+	var tool agent.Tool
+	for _, candidate := range agent.Tools() {
+		if candidate.Vendor == vendor {
+			tool = candidate
+		}
+	}
+	driver, ok := agent.New(vendor, agent.Host{})
+	if !ok || tool.Vendor == "" {
+		return cliupdate.Result{Failed: true, Reason: "That tool is not one Handline knows"}
+	}
+	result := cliupdate.Install(context.Background(), tool, driver.Binary, nil)
+	if !result.Failed {
+		team.FetchModelLists(d.cfg.Home, team.LoggedInNames(d.cfg.Home), d.stop, d.cfg.Log)
+		select {
+		case d.looks.stale <- struct{}{}:
+		default:
+		}
+	}
+	return result
+}
+
+func (d *Daemon) startCLIInstall(dev devices.Device, vendor, person, requestID string) (map[string]any, error) {
+	node, err := d.nodeOfDevice(dev.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, rpc.Refused("only a Mac or a server that joined installs its tools from here", "kind", "")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if vendor != "claude" && vendor != "codex" {
+		return nil, rpc.BadParam("vendor is claude or codex", "vendor")
+	}
+	if row, found, err := d.cliUpdates().ReplayInstall(node, vendor, person, requestID); err != nil {
+		return nil, err
+	} else if found {
+		return row.Listed(), nil
+	}
+	if !d.nodes.State(node).Up {
+		return nil, rpc.Refused("the device is offline", "state", "")
+	}
+	beat, _, known := d.nodes.Heard(node)
+	if !known || !beat.Has.CLIInstalls[vendor] {
+		return nil, rpc.Refused("this device cannot install that tool", "state", "")
+	}
+	if node != d.nodes.Self {
+		if why := d.nodes.WireWhy(node, runner.WireCLIInstall, "install a CLI"); why != "" {
+			return nil, rpc.Refused(why, "state", "")
+		}
+	}
+	row, err := d.cliUpdates().StartInstall(node, vendor, person, requestID)
+	if err != nil {
+		return nil, err
+	}
+	return row.Listed(), nil
 }
 
 // refreshAgentViews lets an old-tool hold follow the machine facts it uses.

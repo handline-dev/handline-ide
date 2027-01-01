@@ -94,6 +94,42 @@ func TestEachDeviceRowSaysTheControlsItsCallerMayUse(t *testing.T) {
 	}
 }
 
+func TestCLIActionNodeIDsKeepDevicePermissions(t *testing.T) {
+	m, s := controlRig(t)
+	if err := m.store.(*MemStore).Add(Device{ID: "other", Name: "n_o1", Person: "p1", Node: "n_other"}, "hash"); err != nil {
+		t.Fatal(err)
+	}
+	m.NodeDevice = func(node string) (string, error) {
+		if node == "n_o1" {
+			return "o1", nil
+		}
+		if node == "n_o2" {
+			return "o2", nil
+		}
+		return "", nil
+	}
+	m.CLIUpdate = func(d Device, vendor string) (map[string]any, error) {
+		return map[string]any{"device": d.ID, "vendor": vendor}, nil
+	}
+	got, err := call(s, "device.cli_update", callers["first owner"], map[string]any{"device": "n_o1", "vendor": "claude"})
+	if err != nil || got.(map[string]any)["device"] != "o1" {
+		t.Fatalf("own node: %v %v", got, err)
+	}
+	if _, err = call(s, "device.cli_update", callers["first owner"], map[string]any{"device": "n_o2", "vendor": "claude"}); err == nil {
+		t.Fatal("another person's device was readable")
+	}
+	sentinel := errors.New("observed")
+	for _, method := range []string{"device.update_cli", "device.install_cli"} {
+		var target string
+		start := func(d Device, _, _, _ string) (map[string]any, error) { target = d.ID; return nil, sentinel }
+		m.UpdateCLI, m.InstallCLI = start, start
+		_, err := call(s, method, callers["first owner"], map[string]any{"device": "n_o1", "vendor": "claude"})
+		if !errors.Is(err, sentinel) || target != "o1" {
+			t.Fatalf("%s target %q: %v", method, target, err)
+		}
+	}
+}
+
 // Every write goes through exactly when the row says so: device.update, device.rename, device.make_master, device.revoke and a machine's
 // switch, for each caller on each device.
 func TestEachWriteFollowsTheControlsTheRowGives(t *testing.T) {

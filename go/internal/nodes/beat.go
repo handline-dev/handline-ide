@@ -46,7 +46,7 @@ type heard struct {
 }
 
 func cliFactsDiffer(before, after runner.Beat) bool {
-	if !maps.Equal(before.Has.CLIVersions, after.Has.CLIVersions) || !maps.Equal(before.Has.CLIUpdates, after.Has.CLIUpdates) {
+	if !maps.Equal(before.Has.CLIVersions, after.Has.CLIVersions) || !maps.Equal(before.Has.CLIUpdates, after.Has.CLIUpdates) || !maps.Equal(before.Has.CLIInstalls, after.Has.CLIInstalls) {
 		return true
 	}
 	return !slices.EqualFunc(before.Accounts, after.Accounts, func(a, b runner.BeatAccount) bool {

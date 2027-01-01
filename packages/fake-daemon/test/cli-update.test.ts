@@ -16,6 +16,31 @@ function lent(restartMs = 60_000) {
   return { daemon, client, read, update };
 }
 
+test('a CLI install takes a node id, uses the same action, and exposes capability', async () => {
+  const { daemon, client, read } = lent();
+  await client.start();
+  const node = (await client.call('node.status', {})).nodes.find((item) => item.id === 'n-d-old')!;
+  assert.equal(node.cli_installs?.codex, true);
+  const started = await client.call('device.install_cli', { device: 'n-d-old', vendor: 'codex', request_id: 'install' });
+  assert.equal(started.action.stage, 'installing');
+  assert.equal((await read('n-d-old')).action?.id, started.action.id);
+  daemon.admin.cliUpdate.finish('n-d-old', 'codex');
+  assert.equal((await read()).action, null);
+  daemon.admin.lend({ id: 'd-legacy', name: 'Legacy', kind: 'mac', lent: { cli_installs: {} } });
+  await assert.rejects(
+    client.call('device.install_cli', { device: 'n-d-legacy', vendor: 'codex', request_id: 'old' }),
+    (e: RpcError) => e.data?.gate === 'state',
+  );
+  daemon.admin.lend({ id: 'd-older', name: 'Older', kind: 'mac', lent: { cli_installs: undefined } });
+  const older = (await client.call('node.status', {})).nodes.find((item) => item.id === 'n-d-older')!;
+  assert.equal(older.cli_installs, undefined);
+  await assert.rejects(
+    client.call('device.install_cli', { device: 'n-d-older', vendor: 'codex', request_id: 'older' }),
+    (e: RpcError) => e.data?.gate === 'state',
+  );
+  client.close();
+});
+
 test('a CLI update is one action a resend answers, a second press is refused, and a success leaves nothing', async () => {
   const { daemon, client, read, update } = lent();
   await client.start();

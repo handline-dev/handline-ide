@@ -14,7 +14,20 @@ import (
 
 // cliUpdate is runner.cli.update: the main computer asks this machine to update a vendor's CLI the way it was installed here
 // (cliupdate.Update) and says how it ended. The binary is the one the runner starts for that vendor.
+const (
+	updateTool  = false
+	installTool = true
+)
+
 func (r *Runner) cliUpdate(p map[string]any) (any, error) {
+	return r.cliChange(p, updateTool)
+}
+
+func (r *Runner) cliInstall(p map[string]any) (any, error) {
+	return r.cliChange(p, installTool)
+}
+
+func (r *Runner) cliChange(p map[string]any, install bool) (any, error) {
 	vendor, _ := p["vendor"].(string)
 	var tool agent.Tool
 	for _, t := range agent.Tools() {
@@ -26,7 +39,12 @@ func (r *Runner) cliUpdate(p map[string]any) (any, error) {
 	if tool.Vendor == "" || !ok {
 		return nil, rpc.BadRequestError("vendor names a CLI the runner knows", "vendor", rpc.InvalidParams)
 	}
-	res := cliupdate.Update(context.Background(), tool, driver.Binary(), paths.UserHome(), nil)
+	var res cliupdate.Result
+	if install {
+		res = cliupdate.Install(context.Background(), tool, driver.Binary, nil)
+	} else {
+		res = cliupdate.Update(context.Background(), tool, driver.Binary(), paths.UserHome(), nil)
+	}
 	if !res.Failed {
 		// The new version may offer models its logins' lists did not: read them again now, not at the next round, so an agent that waited
 		// for the model starts.

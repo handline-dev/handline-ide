@@ -183,3 +183,16 @@ func TestNodeStatusSaysToAMemberWhichMachinesAreShared(t *testing.T) {
 		}
 	}
 }
+
+func TestNodeReportsOnlyKnownCLIInstallCapabilities(t *testing.T) {
+	const mine = true
+	row := map[string]any{}
+	(NodeFacts{}).on(row, mine)
+	if _, ok := row["cli_installs"]; ok {
+		t.Fatal("an unknown capability was reported")
+	}
+	(NodeFacts{CLIInstalls: map[string]bool{"claude": true}}).on(row, mine)
+	if got, ok := row["cli_installs"].(map[string]bool); !ok || !got["claude"] {
+		t.Fatalf("capability %v", row)
+	}
+}

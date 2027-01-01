@@ -175,6 +175,67 @@ func TestOneUpdateRunsAtATimeForADeviceAndVendor(t *testing.T) {
 	e.Wait()
 }
 
+func TestInstallUsesTheSameActionAndReportsFailureUntilCLIAppears(t *testing.T) {
+	e := rig(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	e.InstallRemote = func(node, vendor string) (cliupdate.Result, string) {
+		close(started)
+		<-release
+		return cliupdate.Result{Failed: true, Reason: "The installed tool could not be found", Command: "install", Output: "mail a.person@example.com"}, ""
+	}
+	row, err := e.StartInstall("r1", "claude", "p1", "install")
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	if got := last(t, e, "r1", "claude"); got.ID != row.ID || got.Stage != "installing" {
+		t.Fatalf("action %+v", got)
+	}
+	if _, err := e.Start("r1", "claude", "p1", "update"); err == nil {
+		t.Fatal("update ran during install")
+	}
+	close(release)
+	e.Wait()
+	got := last(t, e, "r1", "claude")
+	if got.State != actions.Failed || got.Facts["output"] != "mail [email]" {
+		t.Fatalf("failure %+v", got)
+	}
+	e.Reported("r1", "claude", "1.2.3")
+	if _, found, err := actions.Last(e.DB, actions.KindCLIUpdate, Subject("r1", "claude")); err != nil || found {
+		t.Fatalf("failure remained: %v %v", found, err)
+	}
+}
+
+func TestCLIRequestIDCannotNameAnotherOperationOrDevice(t *testing.T) {
+	for _, installFirst := range []bool{false, true} {
+		e := rig(t)
+		e.Remote = func(string, string) (cliupdate.Result, string) { return cliupdate.Result{}, "" }
+		e.InstallRemote = e.Remote
+		start := e.Start
+		other := e.StartInstall
+		if installFirst {
+			start, other = other, start
+		}
+		row, err := start("r1", "claude", "p1", "same")
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.Wait()
+		if again, err := start("r1", "claude", "p1", "same"); err != nil || again.ID != row.ID {
+			t.Fatalf("replay: %+v %v", again, err)
+		}
+		if _, err := other("r1", "claude", "p1", "same"); err == nil {
+			t.Fatal("another operation reused the request")
+		}
+		if _, err := start("r2", "claude", "p1", "same"); err == nil {
+			t.Fatal("another device reused the request")
+		}
+		if _, err := start("r1", "claude", "p2", "same"); err == nil {
+			t.Fatal("another person reused the request")
+		}
+	}
+}
+
 // Who is working that cannot be read is not nobody: the update does not run under live turns, and ends failed when it never can be read.
 func TestAnUpdateDoesNotRunWhenWhoIsWorkingCannotBeRead(t *testing.T) {
 	e := rig(t)

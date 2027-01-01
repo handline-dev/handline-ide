@@ -1135,6 +1135,8 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return r.workFetch(p)
 	case "runner.cli.update":
 		return r.cliUpdate(p)
+	case "runner.cli.install":
+		return r.cliInstall(p)
 	case "runner.file":
 		return fileon.Serve(p)
 	case "runner.running":

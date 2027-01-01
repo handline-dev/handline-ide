@@ -18,6 +18,11 @@ import (
 // Subject names the action of vendor's CLI on node: one runs at a time, and a resend answers the same row.
 func Subject(node, vendor string) string { return node + ":" + vendor }
 
+const (
+	updateTool  = false
+	installTool = true
+)
+
 // Env is what an update asks of the daemon.
 type Env struct {
 	DB   *sql.DB
@@ -28,8 +33,10 @@ type Env struct {
 	// Busy is the agents of vendor with a turn under way on node; an error is not an empty answer, the update waits.
 	Busy func(node, vendor string) ([]string, error)
 	// Local runs the update on this machine; Remote asks node's runner to, and says why it could not.
-	Local  func(vendor string) cliupdate.Result
-	Remote func(node, vendor string) (cliupdate.Result, string)
+	Local         func(vendor string) cliupdate.Result
+	Remote        func(node, vendor string) (cliupdate.Result, string)
+	InstallLocal  func(vendor string) cliupdate.Result
+	InstallRemote func(node, vendor string) (cliupdate.Result, string)
 	// Updated is told of a success while new sessions are still held: the ones open on node run the old version.
 	Updated func(node, vendor string)
 	// Changed tells list readers when the visible action changes.
@@ -55,10 +62,40 @@ func (e *Env) now() int64 {
 // Start begins the update of vendor's CLI on node for person and answers its action at once. A resend of the request answers the same
 // action; one already running for the device and vendor is refused.
 func (e *Env) Start(node, vendor, person, requestID string) (actions.Row, error) {
+	return e.start(node, vendor, person, requestID, updateTool)
+}
+
+// StartInstall runs an installation in the same per-device action slot as an update.
+func (e *Env) StartInstall(node, vendor, person, requestID string) (actions.Row, error) {
+	return e.start(node, vendor, person, requestID, installTool)
+}
+
+// ReplayInstall returns the original action before checking whether the device is currently reachable.
+func (e *Env) ReplayInstall(node, vendor, person, requestID string) (actions.Row, bool, error) {
+	if requestID == "" {
+		return actions.Row{}, false, nil
+	}
+	row, found, err := actions.ByRequest(e.DB, actions.KindCLIUpdate, requestID)
+	if err != nil || !found {
+		return row, found, err
+	}
+	return row, true, validateReplay(row, node, vendor, person, installTool)
+}
+
+func validateReplay(row actions.Row, node, vendor, person string, install bool) error {
+	previousInstall, _ := row.Facts["install"].(bool)
+	previousPerson, _ := row.Facts["person"].(string)
+	if row.Subject != Subject(node, vendor) || previousInstall != install || previousPerson != person {
+		return rpc.Refused("The request id was already used for another CLI action.", "state", "")
+	}
+	return nil
+}
+
+func (e *Env) start(node, vendor, person, requestID string, install bool) (actions.Row, error) {
 	if requestID == "" {
 		return actions.Row{}, errors.New("an update needs a request id")
 	}
-	facts := map[string]any{"node": node, "vendor": vendor, "person": person}
+	facts := map[string]any{"node": node, "vendor": vendor, "person": person, "install": install}
 	tx, err := e.DB.BeginTx(context.Background(), nil)
 	if err != nil {
 		return actions.Row{}, err
@@ -70,6 +107,11 @@ func (e *Env) Start(node, vendor, person, requestID string) (actions.Row, error)
 	}
 	if err != nil {
 		return row, err
+	}
+	if !created {
+		if err := validateReplay(row, node, vendor, person, install); err != nil {
+			return row, err
+		}
 	}
 	if created {
 		if err := actions.DismissFailures(tx, actions.KindCLIUpdate, Subject(node, vendor), e.now()); err != nil {
@@ -84,20 +126,24 @@ func (e *Env) Start(node, vendor, person, requestID string) (actions.Row, error)
 	}
 	e.changed(node, vendor)
 	e.steps.Add(1)
-	go func() { defer e.steps.Done(); e.run(row.ID, node, vendor) }()
+	go func() { defer e.steps.Done(); e.run(row.ID, node, vendor, install) }()
 	return row, nil
 }
 
 // Wait waits for the updates under way: the daemon stops after them.
 func (e *Env) Wait() { e.steps.Wait() }
 
-func (e *Env) run(id int64, node, vendor string) {
+func (e *Env) run(id int64, node, vendor string, install bool) {
 	name := node
 	if e.Name != nil {
 		name = e.Name(node)
 	}
+	verb, stage := "updated", "updating"
+	if install {
+		verb, stage = "installed", "installing"
+	}
 	if e.Hold != nil {
-		release := e.Hold(node, vendor, "its "+vendor+" is being updated")
+		release := e.Hold(node, vendor, "its "+vendor+" is being "+verb)
 		defer release()
 	}
 	if !e.waitForTurns(id, node, vendor) {
@@ -105,23 +151,16 @@ func (e *Env) run(id int64, node, vendor string) {
 		e.changed(node, vendor)
 		return
 	}
-	if err := actions.Stage(e.DB, id, "updating", e.now()); err != nil {
+	if err := actions.Stage(e.DB, id, stage, e.now()); err != nil {
 		e.log("update of %s on %s: %v", vendor, node, err)
 		_, _ = actions.End(e.DB, id, actions.Failed, "The update could not begin", e.now())
 		e.changed(node, vendor)
 		return
 	}
 	e.changed(node, vendor)
-	var res cliupdate.Result
-	if node == e.Self {
-		res = e.Local(vendor)
-	} else if r, why := e.Remote(node, vendor); why != "" {
-		res = cliupdate.Result{Failed: true, Reason: why}
-	} else {
-		res = r
-	}
+	res := e.perform(node, vendor, install)
 	if !res.Failed {
-		if e.Updated != nil {
+		if !install && e.Updated != nil {
 			e.Updated(node, vendor)
 		}
 		// A success leaves nothing to show.
@@ -131,13 +170,28 @@ func (e *Env) run(id int64, node, vendor string) {
 		}
 		return
 	}
-	facts := map[string]any{"node": node, "vendor": vendor, "before": res.Before, "command": res.Command, "output": cliupdate.Clean(res.Output)}
+	facts := map[string]any{"node": node, "vendor": vendor, "install": install, "before": res.Before, "command": res.Command, "output": cliupdate.Clean(res.Output)}
 	if row, err := actions.Get(e.DB, id); err == nil {
 		facts["person"] = row.Facts["person"]
 	}
 	_ = actions.SetFacts(e.DB, id, facts)
 	_, _ = actions.End(e.DB, id, actions.Failed, res.Reason, e.now())
 	e.changed(node, vendor)
+}
+
+func (e *Env) perform(node, vendor string, install bool) cliupdate.Result {
+	local, remote := e.Local, e.Remote
+	if install {
+		local, remote = e.InstallLocal, e.InstallRemote
+	}
+	if node == e.Self {
+		return local(vendor)
+	}
+	result, why := remote(node, vendor)
+	if why != "" {
+		return cliupdate.Result{Failed: true, Reason: why}
+	}
+	return result
 }
 
 // waitForTurns waits until no agent of vendor has a turn under way on node, counting them in the action meanwhile; false when they are
@@ -182,7 +236,9 @@ func (e *Env) Reported(node, vendor, version string) {
 	if err != nil || !found || row.State != actions.Failed {
 		return
 	}
-	if before, _ := row.Facts["before"].(string); before != "" && cliupdate.Newer(version, before) {
+	before, _ := row.Facts["before"].(string)
+	install, _ := row.Facts["install"].(bool)
+	if (install && version != "") || (before != "" && cliupdate.Newer(version, before)) {
 		_ = actions.Dismiss(e.DB, row.ID, e.now())
 		e.changed(node, vendor)
 	}

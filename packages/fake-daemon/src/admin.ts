@@ -33,7 +33,7 @@ type Accepted = (said: string) => unknown;
 
 /** The methods this answers. */
 const ADMIN =
-  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|devices?\.(list|revoke|update|update_cli|cli_update|make_master|rename|notices|push_token)|daemon\.(pause|resume|slow)|task\.send_now)/;
+  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|devices?\.(list|revoke|update|update_cli|install_cli|cli_update|make_master|rename|notices|push_token)|daemon\.(pause|resume|slow)|task\.send_now)/;
 
 export class FakeAdmin {
   readonly worktrees: FakeWorktrees;
@@ -189,6 +189,7 @@ export class FakeAdmin {
           cpu_hour_pct: ({ Studio: 91 } as Record<string, number>)[d.name] ?? 12,
           battery: null,
           app: null,
+          cli_installs: { claude: true, codex: true },
           ...loadOf(i + 1, { online }),
           ...n.row,
           online,
@@ -261,7 +262,7 @@ export class FakeAdmin {
   call(method: string, p: Record<string, unknown>, accepted: Accepted): unknown {
     if (this.worktrees.owns(method)) return this.worktrees.call(method, p);
     if (this.prefs.owns(method)) return this.prefs.call(method, p, accepted);
-    if (method === 'device.update_cli' || method === 'device.cli_update') {
+    if (method === 'device.update_cli' || method === 'device.install_cli' || method === 'device.cli_update') {
       const of = { devices: this.devices, lent: this.lent, at: this.now(), asker: p.asker as Asker, busy: p.busy as CliDevices['busy'] };
       return this.cliUpdate.call(of, { method, p }, accepted);
     }

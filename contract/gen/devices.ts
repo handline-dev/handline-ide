@@ -91,6 +91,8 @@ export type Node = {
   person: PersonRef | null;
   /** The machine's name, as it calls itself. */
   name: string;
+  /** Whether this machine can install each vendor's missing CLI. Absent when its runner has not reported the capability. */
+  cli_installs?: { [key: string]: boolean };
   joined_at: Timestamp;
   /** When the master last heard from it: for its own row, the daemon's start. */
   last_seen: Timestamp | null;
@@ -409,7 +411,17 @@ export interface DevicesMethods {
   request_id: RequestId;
 }; result: Accepted };
   "device.update_cli": { params: {
-  /** The device's id, or its name when one device has it. */
+  /** The device's id, its unique name, or its node id. */
+  device: string;
+  /** The vendor's name, claude or codex. */
+  vendor: string;
+  request_id: RequestId;
+}; result: {
+    accepted: boolean;
+    action: LastAction;
+  } };
+  "device.install_cli": { params: {
+  /** The device's id, its unique name, or its node id as LoginNeed.machine names it. */
   device: string;
   /** The vendor's name, claude or codex. */
   vendor: string;
@@ -419,7 +431,7 @@ export interface DevicesMethods {
     action: LastAction;
   } };
   "device.cli_update": { params: {
-  /** The device's id, or its name when one device has it. */
+  /** The device's id, its unique name, or its node id. */
   device: string;
   /** The vendor's name, claude or codex. */
   vendor: string;
@@ -575,7 +587,7 @@ export interface DevicesMethods {
   sessions?: { [key: string]: unknown }[];
   /** Each Claude account folder there logged in to an account: name, email, dir (its config dir, relative to the runner's home), reading (its newest usage reading: age_s, said_age_s (how long ago the vendor gave the figures, for a Codex account, whose CLI keeps them in its own files), windows of minutes, pct and reset, and plan (the plan a Codex account's CLI named with them, absent when none)) and login_failed (its login was refused even after a real turn). */
   accounts?: { [key: string]: unknown }[];
-  /** What it has for an agent's work: clis, cli_versions, cli_updates (whether each installed CLI can be updated here), mcp, xcode, simulators. */
+  /** What it has for an agent's work: clis, cli_versions, cli_updates (whether each installed CLI can be updated here), cli_installs (whether each vendor's missing CLI can be installed here; absent on older devices), mcp, xcode, simulators. */
   has?: { [key: string]: unknown };
   /** The machine runs on its battery now. */
   battery?: boolean;
@@ -785,6 +797,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "device.revoke": { role: "member", callers: null, write: true, since: 1 },
   "device.update": { role: "agent", callers: null, write: true, since: 1 },
   "device.update_cli": { role: "agent", callers: null, write: true, since: 1 },
+  "device.install_cli": { role: "agent", callers: null, write: true, since: 1 },
   "device.cli_update": { role: "agent", callers: null, write: false, since: 1 },
   "app.state": { role: "owner", callers: null, write: false, since: 1 },
   "device.share_asks": { role: "owner", callers: null, write: false, since: 1 },
@@ -850,7 +863,7 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "device.redeem_failed" | "signin.start" | "signin.cancel" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.update_cli" | "device.share_decide" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices" | "node.sessions.stop"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "device.redeem_failed" | "signin.start" | "signin.cancel" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.update_cli" | "device.install_cli" | "device.share_decide" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices" | "node.sessions.stop"]: { kind: WriteKind; label: string } | false } = {
   "device.ask": false,
   "device.ask_reveal": false,
   "device.ask_decide": {"kind": "decided", "label": "answer device approval"},
@@ -864,6 +877,7 @@ export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "d
   "device.revoke": {"kind": "decided", "label": "revoke"},
   "device.update": {"kind": "decided", "label": "update"},
   "device.update_cli": {"kind": "decided", "label": "update tool"},
+  "device.install_cli": {"kind": "decided", "label": "install tool"},
   "device.share_decide": {"kind": "decided", "label": "decide sharing"},
   "device.make_master": {"kind": "decided", "label": "make master"},
   "device.rename": {"kind": "authored", "label": "rename"},

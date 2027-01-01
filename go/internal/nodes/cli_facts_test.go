@@ -32,3 +32,11 @@ func TestCLIFactsChangeOnlyWhenAReadingAffectsToolPlacement(t *testing.T) {
 		t.Fatal("usage-only change counted")
 	}
 }
+
+func TestInstallCapabilityChangeNotifiesReaders(t *testing.T) {
+	before := runner.Beat{}
+	after := runner.Beat{Has: runner.Has{CLIInstalls: map[string]bool{"claude": true}}}
+	if !cliFactsDiffer(before, after) {
+		t.Fatal("install capability change was missed")
+	}
+}

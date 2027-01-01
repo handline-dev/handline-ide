@@ -677,6 +677,7 @@ func (r *Runner) has() Has {
 	h.MCP = mcpPrograms(r.cfg.AccountsHome)
 	h.CLIVersions = r.cliVersions()
 	h.CLIUpdates = cliupdate.Available(paths.UserHome())
+	h.CLIInstalls = cliupdate.Installable()
 	if out, err := r.probe("xcode-select", "-p"); err == nil && strings.TrimSpace(string(out)) != "" {
 		h.Xcode = true
 		if out, err := r.probe("xcrun", "simctl", "list", "devices", "available"); err == nil {

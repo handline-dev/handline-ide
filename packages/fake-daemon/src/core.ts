@@ -129,6 +129,7 @@ function nodeStatus(d: CoreHost) {
     self: true,
     online: true,
     on: true,
+    cli_installs: { claude: true, codex: true },
     blockers: [],
     workspaces: d.admin.workspacesOn(MASTER_NODE),
     device: 'd-master',

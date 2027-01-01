@@ -19,6 +19,7 @@ export type Lent = Partial<{
   /** The mark on its network: cellular data or Low Data Mode. */
   metered: Node['metered'];
   battery: boolean;
+  cli_installs: Record<string, boolean>;
   /** Its memory in use in percent, null with no heartbeat. */
   mem_pct: number | null;
   blockers: (Pick<Blocker, 'kind' | 'text'> & Partial<Blocker>)[];

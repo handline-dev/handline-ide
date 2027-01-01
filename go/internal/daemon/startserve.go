@@ -208,12 +208,16 @@ func (d *Daemon) wireDevices() {
 	}
 	d.dev.Update, d.dev.Renamed = d.updateDevice, d.nodesChanged
 	d.dev.UpdateCLI, d.dev.CLIUpdate = d.startCLIUpdate, d.readCLIUpdate
+	d.dev.InstallCLI = d.startCLIInstall
+	d.dev.NodeDevice = func(node string) (string, error) {
+		return dbpkg.DeviceOfNode(d.db, node)
+	}
 	d.nodes.CLIVersions = func(node string, versions map[string]string) {
 		for vendor, version := range versions {
 			d.cliUpdates().Reported(node, vendor, version)
 		}
 	}
-	d.nodes.CLIFactsChanged = func(string) { d.refreshAgentViews() }
+	d.nodes.CLIFactsChanged = func(string) { d.nodesChanged(); d.refreshAgentViews() }
 	d.dev.MakeMaster = d.makeMaster
 	d.wirePairActions()
 	d.dev.WorksFor, d.dev.FirstOwner = d.worksFor, d.firstOwner

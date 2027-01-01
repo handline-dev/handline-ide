@@ -22,6 +22,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.revoke` | member | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | settled | decided: revoke |
 | `device.update` | agent | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind, build, app | decided: update |
 | `device.update_cli` | agent | yes | `device`, `vendor`, `request_id` | `{accepted, action}` | `refused`, `not_found`, `bad_request` | person, state | decided: update tool |
+| `device.install_cli` | agent | yes | `device`, `vendor`, `request_id` | `{accepted, action}` | `refused`, `not_found`, `bad_request` | person, state | decided: install tool |
 | `device.cli_update` | agent |  | `device`, `vendor` | `{action, command, output}` | `refused`, `not_found`, `bad_request` | person | not cached |
 | `app.state` | owner |  | `version`, `ready?`, `channel?`, `own?`, `update?` | `object` | `refused`, `bad_request` | app | not cached |
 | `device.share_asks` | owner |  | none | `{asks}` |  |  | `share_asks`, fed by device_asks |
@@ -121,9 +122,13 @@ Update a machine of the team, the master's own included: a lent machine takes th
 
 Update a vendor's CLI (Claude Code or Codex) on a machine of the team, the way it was installed there, for the person who may update that machine. New sessions of the vendor wait on it, the turns under way end first, and success is a newer version read back, never the tool's exit code. The action's stages are waiting (its progress counts the agents still working) and updating; a failure says why in one line (said) and keeps the command to run by hand and the cleaned last lines of output for device.cli_update. A success leaves nothing to show. A resend with the same request_id answers the same action; one for the same machine and vendor under way is refused (gate state); a way of installing Handline does not update ends failed.
 
+### `device.install_cli`
+
+Install Claude Code or Codex on the selected machine for the person who may update it. The action uses the same per-device and vendor slot and nodes.changed notifications as device.update_cli; its stages are waiting and installing. Success means the device can resolve the installed CLI. A failure gives its reason, command and cleaned output through device.cli_update. An older or unsupported device has no true entry for the vendor in node.status cli_installs and is refused.
+
 ### `device.cli_update`
 
-What a vendor's CLI update on a machine last came to, for the person who may update that machine: its action (stage, how many agents it waits for, why it failed in one line) and, for a failure, the command to run by hand on that machine (the very command the update ran, with the full path of the tool that runs it; empty when there is none) and the last lines of its output (at most 20 lines and 2 KB, colour codes removed, tokens, keys and emails replaced; empty when cleaning failed). It ends with the action: a new try, a success, or the machine reporting a newer version removes it. Null when there is nothing to show.
+What a vendor's CLI update or install on a machine last came to, for the person who may update that machine: its action (stage, how many agents it waits for, why it failed in one line) and, for a failure, the command to run by hand on that machine and the last lines of its output (at most 20 lines and 2 KB, colour codes removed, tokens, keys and emails replaced; empty when cleaning failed). It ends with the action: a new try, a success, or the machine reporting a newer version or installed CLI removes it. Null when there is nothing to show.
 
 ### `app.state`
 
