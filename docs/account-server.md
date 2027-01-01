@@ -155,7 +155,7 @@ The device key is shown once and kept in the protected store. A used, expired or
 | `GET /v1/me` | any device | | `{"cluster", "device": {"id", "kind", "owner", "person"}}` |
 | `GET /v1/devices` | any device | | `{"devices": [{"id", "kind", "owner", "person", "created_at", "last_seen_at", "enc_pub"}]}` |
 | `POST /v1/devices` | owner | `{"kind", "owner", "enc_pub"}` | `201 {"id", "key"}` |
-| `DELETE /v1/devices/{id}` | owner | | `204`; `404 not_found` outside the team |
+| `DELETE /v1/devices/{id}` | owner; any device for its own id, also while suspended | | `204`; `404 not_found` outside the team; a device's own key answers `401 unauthorized` once it is gone |
 | `POST /v1/tickets` | owner | | `201 {"ticket", "expires_at"}`, 15 minutes |
 | `POST /v1/tickets/redeem` | anyone with the ticket | `{"ticket"}` | `{"cluster", "token", "expires_at"}`; once, else `400 invalid_ticket` |
 | `POST /v1/invites` | owner | `{"person"}` | `201 {"ticket", "expires_at"}` |
