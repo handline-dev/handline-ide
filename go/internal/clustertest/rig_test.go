@@ -431,6 +431,7 @@ var rigRows = []rigRow{
 	{name: "17 no workspace copy", run: missingWorkspace},
 	{name: "15 no login", noRunnerLogin: true, run: missingLogin},
 	{name: "16 CPU limit", exclusive: true, run: cpuLimit},
+	{name: "1b runner to runner and back", runners: 2, run: runnerRoundTrip},
 	{name: "waiting task resumes with its commits", run: func(r *rig) seen { return waitingTaskCommit(r, idleSessionClosed) }},
 	{name: "waiting task returns from an idle session", run: func(r *rig) seen { return waitingTaskCommit(r, idleSessionOpen) }},
 	{name: "waiting runner task returns with its commits", run: waitingRunnerCommit},
