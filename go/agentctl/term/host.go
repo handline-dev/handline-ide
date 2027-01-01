@@ -203,20 +203,22 @@ func (t *Term) Relaunch(handle, command string, started func() bool) (bool, stri
 	if !t.Alive(handle) {
 		return false, "terminal " + handle + " is not alive"
 	}
-	if session, _ := t.SessionOnScreen(handle); session {
+	switch session, known := t.SessionOnScreen(handle); {
+	case session:
 		// Whatever the process table says, a session is drawn there: the line would reach it as a prompt.
 		return false, "a session is on the terminal's screen; not typing a launch line at it"
+	case !known:
+		// A runner's Chat session shows no screen, and restarting the shell would end it.
+		return false, "the terminal's screen cannot be read; not restarting its shell"
 	}
-	if scr := t.screen(handle, 40); scr != nil && !ShellPromptIn(scr.Tail) && t.driver(handle).FirstRunScreen(scr.Tail) {
-		// A program that started before its config said setup was done sits on its first-run screens with no session under it: the
-		// line would only step it through them. A fresh shell drops it, and the launch starts past them.
-		h := t.host()
-		if h == nil {
-			return false, "the terminal shows a first-run screen and the " + t.Backend.Name() + " terminal host cannot restart its shell"
-		}
-		if ok, why := h.RespawnTerminal(handle); !ok {
-			return false, "could not clear the first-run screen: " + Cut(why, 200)
-		}
+	// A CLI an earlier launch left running with no session (a sign-in menu, a first-run screen) would take the line as keys. Whatever
+	// runs there is ended first, so the line always reaches a fresh shell.
+	h := t.host()
+	if h == nil {
+		return false, "the " + t.Backend.Name() + " terminal host cannot restart a terminal's shell"
+	}
+	if ok, why := h.RespawnTerminal(handle); !ok {
+		return false, "could not restart the terminal's shell: " + Cut(why, 200)
 	}
 	// The line and its Enter go as two sends, in case an Enter that arrives with the line is swallowed by a shell taking it as a paste.
 	ok, out := t.Send(handle, command, false)

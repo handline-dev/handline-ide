@@ -75,7 +75,7 @@ func (p *Parts) loginStart(cfg Config, agent string, row *db.AgentState) (requir
 			if !p.expiredLogin(cfg, agent, row) {
 				return "", false, nil
 			}
-		case row.Terminal.String != "" || !states.Evaluated[row.State]:
+		case row.Terminal.String != "" && !row.Closed() || !states.Evaluated[row.State]: // a closed one's pane holds no session
 			return "", false, nil
 		}
 	}

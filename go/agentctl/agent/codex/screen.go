@@ -200,6 +200,3 @@ func (Screen) TrustScreen(tail []string) (string, bool) {
 	}
 	return folder.String(), true
 }
-
-// FirstRunScreen: no first-run screen of codex's is known here.
-func (Screen) FirstRunScreen([]string) bool { return false }

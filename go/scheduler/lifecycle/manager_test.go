@@ -124,7 +124,17 @@ func (f *fakeTerm) Relaunch(_, cmd string, started func() bool) (bool, string) {
 	return false, "nothing started"
 }
 
-type fakeLaunch struct{ Launch }
+type fakeLaunch struct {
+	Launch
+	signedOut map[string]bool
+}
+
+func (f fakeLaunch) SignedOut(_, acct string) string {
+	if f.signedOut[acct] {
+		return acct + " is not logged in"
+	}
+	return ""
+}
 
 func (fakeLaunch) FullWait(string, string) *WakeWait                         { return nil }
 func (fakeLaunch) LimitChoices(string, map[string]string, bool) LimitChoices { return LimitChoices{} }

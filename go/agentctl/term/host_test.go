@@ -29,6 +29,9 @@ func (h *hostBackend) WaitIdle(string, int, func([]string) bool) bool { h.waited
 func (h *hostBackend) ReadScreen(string, int) *term.Screen {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.screen == nil {
+		return nil
+	}
 	return &term.Screen{Tail: h.screen(len(h.sent)), Source: "screen"}
 }
 func (h *hostBackend) Send(_, text string, enter bool) (bool, string) {
@@ -45,7 +48,7 @@ func (h *hostBackend) CloseTerminal(handle string, _ bool) (bool, string) {
 	return true, ""
 }
 func (h *hostBackend) RespawnTerminal(handle string) (bool, string) {
-	h.respawn = append(h.respawn, handle)
+	h.respawn = append(h.respawn, fmt.Sprintf("%s after %d sends", handle, len(h.sent)))
 	return true, ""
 }
 
@@ -82,59 +85,34 @@ func TestARelaunchTypesTheLineThenItsEnterAndAsksWhetherAnythingStarted(t *testi
 	if ok, why := hostTerm(h).Relaunch("%1", "hl launch alice", func() bool { return true }); !ok || h.waited != 0 {
 		t.Fatalf("%v %q, waited for idle %d times", ok, why, h.waited)
 	}
-	// a session already drawn there is not typed at
+	// a session already drawn there is neither ended nor typed at
 	h = &hostBackend{live: map[string]bool{"%1": true}, screen: func(int) []string { return composer }}
-	if ok, why := hostTerm(h).Relaunch("%1", "hl launch alice", nil); ok || len(h.sent) != 0 || !strings.Contains(why, "a session is on the terminal's screen") {
+	if ok, why := hostTerm(h).Relaunch("%1", "hl launch alice", nil); ok || len(h.sent) != 0 || len(h.respawn) != 0 || !strings.Contains(why, "a session is on the terminal's screen") {
 		t.Fatalf("%v %q %q", ok, why, h.sent)
 	}
 }
 
-// Claude Code's first-run steps as a stuck agent's terminal drew them (Claude Code 2.1.331).
-var (
-	themeStep = []string{" Let's get started.", " Choose the text style that looks best with your terminal", " To change this later, run /theme",
-		" ❯ ✔ Auto (match terminal)", "     Dark mode", "  Syntax theme: Monokai Extended (ctrl+t to disable)"}
-	securityStep = []string{" Security notes:", " 1. Claude can make mistakes", "    You're responsible for Claude's actions and should always",
-		"    review them, especially when running code.", " 2. Due to prompt injection risks, only use it with code you trust",
-		"    Learn more: https://code.claude.com/docs/en/security", " Press Enter to continue"}
-)
-
-func TestClaudesFirstRunStepsAreReadAndThemeInASessionIsNot(t *testing.T) {
-	for _, s := range [][]string{themeStep, securityStep} {
-		if !(claudecode.Screen{}).FirstRunScreen(s) {
-			t.Errorf("not read as first-run: %q", s)
-		}
-	}
-	themeInSession := themeStep[1:]                                                                  // /theme in a session draws the picker with no "Let's get started."
-	shown := append(append([]string{}, securityStep...), "  shown by a program, with more below it") // the words, not the step
-	for _, s := range [][]string{themeInSession, shown, composer, {"~/work $ "}} {
-		if (claudecode.Screen{}).FirstRunScreen(s) {
-			t.Errorf("read as first-run: %q", s)
-		}
+// A CLI from an earlier launch that has no session (Codex's sign-in menu, Claude Code's first-run step) would take the launch line as
+// keys. Whatever it draws, the terminal's shell is restarted before the line is typed.
+// A screen that cannot be read may be a runner's Chat session, which has none to show: its shell is not restarted.
+func TestARelaunchOfAScreenThatCannotBeReadEndsNothing(t *testing.T) {
+	h := &hostBackend{live: map[string]bool{"%1": true}}
+	ok, why := hostTerm(h).Relaunch("%1", "hl launch alice", nil)
+	if ok || len(h.respawn) != 0 || len(h.sent) != 0 || !strings.Contains(why, "cannot be read") {
+		t.Fatalf("%v %q respawn %q sent %q", ok, why, h.respawn, h.sent)
 	}
 }
 
-// A program that started before its config said setup was done sits on a first-run step with no session under it. A wake restarts
-// the terminal's shell and launches there, instead of typing the line into the step, which would only move it to the next one.
-func TestARelaunchOnAFirstRunStepRestartsTheShellAndLaunchesInIt(t *testing.T) {
-	for _, step := range [][]string{themeStep, securityStep} {
-		h := &hostBackend{live: map[string]bool{"%1": true}}
-		h.screen = func(int) []string {
-			if len(h.respawn) == 0 {
-				return step
-			}
-			return []string{"~/work $ "}
-		}
-		ok, why := hostTerm(h).Relaunch("%1", "hl launch alice", func() bool { return true })
-		if !ok || strings.Join(h.respawn, ",") != "%1" || strings.Join(h.sent, ",") != "hl launch alice/false,/true" {
-			t.Fatalf("%v %q respawn %q sent %q", ok, why, h.respawn, h.sent)
-		}
-	}
-	// at a shell, nothing is restarted: with nothing above its prompt, or with the step's words printed above it (a file shown, a
-	// program that exited)
-	for _, scr := range [][]string{{"~/work $ "}, append(append([]string{}, securityStep...), "~/work $ ")} {
-		h := &hostBackend{live: map[string]bool{"%1": true}, screen: func(int) []string { return scr }}
-		if hostTerm(h).Relaunch("%1", "hl launch alice", func() bool { return true }); len(h.respawn) != 0 {
-			t.Fatalf("a shell was restarted: %q", h.respawn)
+func TestARelaunchRestartsTheShellBeforeItTypes(t *testing.T) {
+	for _, left := range [][]string{
+		{"  Sign in with ChatGPT", "  Sign in with Device Code"},
+		{" Let's get started.", "  Syntax theme: Monokai Extended (ctrl+t to disable)"},
+		{"~/work $ "},
+	} {
+		h := &hostBackend{live: map[string]bool{"%1": true}, screen: func(int) []string { return left }}
+		hostTerm(h).Relaunch("%1", "hl launch alice", func() bool { return false })
+		if strings.Join(h.respawn, ",") != "%1 after 0 sends" || strings.Join(h.sent, ",") != "hl launch alice/false,/true" {
+			t.Fatalf("%q: respawn %q sent %q", left, h.respawn, h.sent)
 		}
 	}
 }

@@ -251,7 +251,11 @@ func (t Tmux) RespawnTerminal(handle string) (bool, string) {
 	if !paneRE.MatchString(handle) {
 		return false, "not a tmux pane: " + term.Quote(handle)
 	}
-	code, _, err := t.tmux(tmuxTimeout, "", "respawn-pane", "-k", "-t", handle)
+	args := []string{"respawn-pane", "-k"}
+	for _, kv := range t.Env { // tmux keeps the new window's -e variables for its first process only
+		args = append(args, "-e", kv)
+	}
+	code, _, err := t.tmux(tmuxTimeout, "", append(args, "-t", handle)...)
 	return code == 0, err
 }
 

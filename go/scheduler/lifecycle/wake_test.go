@@ -782,6 +782,10 @@ func (f *firstTurn) Send(handle, _ string, enter bool) (bool, string) {
 }
 func (f *firstTurn) WaitIdle(string, int, func([]string) bool) bool { <-f.done; return true }
 
+func (*firstTurn) CreateTerminal(string, string, string, string) (string, string) { return "", "" }
+func (*firstTurn) CloseTerminal(string, bool) (bool, string)                      { return true, "" }
+func (*firstTurn) RespawnTerminal(string) (bool, string)                          { return true, "" }
+
 // hostRelaunch is fakeTerm with the real Relaunch, over a host of the test's own.
 type hostRelaunch struct {
 	*fakeTerm
@@ -1417,5 +1421,56 @@ func countFailures(t *testing.T, q db.Q, n int) {
 		if _, _, err := sessionstate.Failed(q, "a", sessionstate.Cause{Kind: verdict.StuckWake, What: WakeStall, Why: "no session"}); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A closed agent whose own account is signed out, with no other to go to, is not launched into the CLI's sign-in: nothing is typed and no
+// failed wake is counted. Once the sign-in is done the next wake launches it, with nothing pressed.
+func TestAResumeOnASignedOutAccountWaitsForTheSignInThenStarts(t *testing.T) {
+	m, d, tm := newManager(t)
+	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
+	launch := fakeLaunch{signedOut: map[string]bool{"resume-acct": true}}
+	m.Launch = launch
+	if err := errors.Join(sessionstate.Terminal(m.Q, "a", "t1", "/wt/a"), sessiontest.Close(m.Q, "a", "sess-a")); err != nil {
+		t.Fatal(err)
+	}
+	for range verdict.MaxTries + 1 {
+		ok, said, err := m.wake("a", WakeOpts{Force: true, Warm: true})
+		if ok || err != nil || said != "resume-acct is not logged in" {
+			t.Fatalf("%v %q %v", ok, said, err)
+		}
+	}
+	row, _ := db.GetAgentState(m.Q, "a")
+	if len(tm.relaunched) != 0 || row.StopKind.Valid || !row.Closed() {
+		t.Fatalf("launched %q, stop %v, closed %v", tm.relaunched, row.StopKind, row.Closed())
+	}
+	delete(launch.signedOut, "resume-acct")
+	if ok, said, err := m.wake("a", WakeOpts{Force: true, Warm: true}); !ok || err != nil {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if len(tm.relaunched) != 1 || !strings.Contains(tm.relaunched[0], "--resume sess-a") {
+		t.Fatalf("%q", tm.relaunched)
+	}
+}
+
+// stampedTerm is a host whose pane was opened for someone else.
+type stampedTerm struct{ *fakeTerm }
+
+func (stampedTerm) PaneAgent(string) (string, bool) { return "b", true }
+
+func TestAWakeLeavesAPaneOpenedForAnotherAndOpensItsOwn(t *testing.T) {
+	m, d, tm := newManager(t)
+	d.waitingMsg, d.tookPrompt = "Here is your request.", true
+	spawn := &fakeSpawn{ok: true}
+	m.Term, m.Spawn = stampedTerm{tm}, spawn
+	wt := t.TempDir()
+	if err := errors.Join(sessionstate.Terminal(m.Q, "a", "t1", wt), sessiontest.Close(m.Q, "a", "sess-a")); err != nil {
+		t.Fatal(err)
+	}
+	if ok, said, err := m.wake("a", WakeOpts{Force: true, Warm: true}); !ok || err != nil {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if len(tm.relaunched) != 0 || len(spawn.startedIn) != 1 {
+		t.Fatalf("relaunched %q, started %q", tm.relaunched, spawn.startedIn)
 	}
 }

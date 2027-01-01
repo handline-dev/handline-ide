@@ -58,6 +58,7 @@ func (p termPort) DriverScope() func()                    { return p.t.DriverSco
 
 func (p termPort) DialogUp(handle string) *term.Blocker       { return p.t.DialogUp(handle) }
 func (p termPort) CloseTerminal(handle string) (bool, string) { return p.t.CloseTerminal(handle) }
+func (p termPort) PaneAgent(handle string) (string, bool)     { return p.t.PaneAgent(handle) }
 func (p termPort) Relaunch(handle, cmd string, started func() bool) (bool, string) {
 	return p.t.Relaunch(handle, cmd, started)
 }

@@ -104,6 +104,8 @@ type Launch interface {
 	// CommandFor is the launch command for a wake; account "" for the agent's own.
 	CommandFor(agent, account, why, by string) (string, error)
 	ChooseAccount(q db.Q, agent string) bool
+	// SignedOut is the sign-in a launch of agent on acct waits for, "" when none.
+	SignedOut(agent, acct string) string
 	// AccountFor is the account this launch would run on, "" for none; resuming goes back to the recorded one.
 	AccountFor(q db.Q, agent string, resuming bool) string
 	// Placing holds every other placement off until the returned func is called: the choice and its wake_reserved are one step.

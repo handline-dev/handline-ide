@@ -349,6 +349,15 @@ func (l *Launcher) loggedInOn(m machine, acct string) bool {
 	return l.Ports.Accounts.MayStart(acct)
 }
 
+// SignedOut is the sign-in a launch of agent on acct waits for, "" when acct is not known to be logged out where the agent runs.
+func (l *Launcher) SignedOut(agent, acct string) string {
+	m := l.machineOf(agent)
+	if acct == "" || l.loggedInOn(m, acct) {
+		return ""
+	}
+	return fmt.Sprintf("%s is not logged in%s - sign in to it on the AI accounts page", l.Ports.Usage.Label(acct), l.onRunner(m.node))
+}
+
 func (l *Launcher) mayStartOn(m machine, agent string) []string { return l.mayStartOnAs(m, agent, "") }
 
 // mayStartOnAs is mayStartOn of agent running model, "" for its own.
@@ -2194,6 +2203,8 @@ func (p LaunchPort) ChooseAccount(_ db.Q, agent string) bool {
 }
 
 func (p LaunchPort) NoRoom(agent string) string { return p.L.NoRoom(agent) }
+
+func (p LaunchPort) SignedOut(agent, acct string) string { return p.L.SignedOut(agent, acct) }
 
 // SandboxAllowWrite are the folders a sandboxed session of agent may write beyond its worktrees and its cache folder: the .git of its
 // repo and of each other git folder of its workspace, where a worktree's commits and refs live (the CLI's sandbox keeps .git/hooks and

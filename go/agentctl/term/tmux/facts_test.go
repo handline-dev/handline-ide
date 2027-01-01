@@ -111,3 +111,21 @@ func TestAHoldSharesOneListOfTerminalsUntilAPaneChanges(t *testing.T) {
 		t.Fatalf("read after the hold: %d", n)
 	}
 }
+
+// A restarted shell gets the place's variables again, as a new window does: tmux keeps a window's -e variables for its first process only.
+func TestARestartedShellKeepsThePlacesVariables(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> "+log+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	host := tmux.Tmux{Place: term.Place{Socket: t.Name(), Env: []string{"HANDLINE_HOME=/scratch"}}}
+	if ok, why := host.RespawnTerminal("%1"); !ok {
+		t.Fatal(why)
+	}
+	calls, err := os.ReadFile(log)
+	if err != nil || !strings.Contains(string(calls), "respawn-pane -k -e HANDLINE_HOME=/scratch -t %1") {
+		t.Fatalf("%q %v", calls, err)
+	}
+}

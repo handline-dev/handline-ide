@@ -616,6 +616,14 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	if wait != "" {
 		return false, wait
 	}
+	// A resume keeps its account even signed out, with nowhere else to go: it waits for the sign-in instead of launching into it. Asked
+	// before the desk, so a wait leaves the task unstarted.
+	if at.to == "" && at.session != "" && s.Why != freshTooBig {
+		const resuming = true
+		if why := m.Launch.SignedOut(agent, m.Launch.AccountFor(m.Q, agent, resuming)); why != "" {
+			return false, why
+		}
+	}
 	var started *claimStart
 	if m.Desks != nil {
 		desk, why, took := m.takeDesk(agent)
@@ -1134,6 +1142,13 @@ func (m *Manager) ownLateSession(agent string) (bool, int) {
 // launchInPane runs the launch command for agent: typed into the shell its last session left, or - a closed session's pane is closed
 // with it - in a new terminal in its worktree. started says whether a typed launch took.
 func (m *Manager) launchInPane(agent, handle, wt, cmd string, started func() bool) (bool, string) {
+	// Restarting the shell ends what runs in it, so a pane not opened for this agent (a pane id reused by a restarted tmux server) is left
+	// alone and a new terminal opened.
+	if p, ok := m.Term.(interface{ PaneAgent(string) (string, bool) }); ok && handle != "" {
+		if owner, known := p.PaneAgent(handle); known && owner != agent {
+			handle = ""
+		}
+	}
 	if handle != "" {
 		m.Spawn.Trust(agent, wt)
 		// Relaunch asks started right after the line is typed.
