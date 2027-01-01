@@ -26,6 +26,9 @@ export RIG_LOG='%s' RIG_HL='%s'
 exec '%s' "$@"
 `
 
+// Each copied repository needs its own test identity, independent of the machine's Git configuration.
+const rigSessionGit = "export GIT_CONFIG_GLOBAL=/dev/null; git config user.useConfigOnly true && git config user.name Test && git config user.email test@localhost && "
+
 // buildRigClaude is the stand-in claude built from this tree.
 func buildRigClaude(t *testing.T, root string) string {
 	t.Helper()
@@ -258,7 +261,7 @@ func (r *rig) movedTo(n *cluster.Node, from *cluster.Node, label string, task in
 		what += fmt.Sprintf("; start args end: %.300s", l[max(len(l)-300, 0):])
 	}
 	if ok { // what the new session can do: comment, hand off and finish its task
-		out := r.sessionSays(fmt.Sprintf("git commit -q --allow-empty -m work && hl task comment T%d add 'from the new session' && for i in 1 2 3 4 5 6 7 8 9 10; do hl task done T%d 'done on the new device' && exit 0; sleep 4; done; exit 1", task, task))
+		out := r.sessionSays(rigSessionGit + fmt.Sprintf("git commit -q --allow-empty -m work && hl task comment T%d add 'from the new session' && for i in 1 2 3 4 5 6 7 8 9 10; do hl task done T%d 'done on the new device' && exit 0; sleep 4; done; exit 1", task, task))
 		calls := strings.Join(strings.Fields(out), " ")
 		what += fmt.Sprintf("; its calls (%d refusals before the last): %.200s", strings.Count(out, "not copied yet"), calls[max(len(calls)-200, 0):])
 		ok = strings.Contains(out, "ran under "+n.Home+"/") && strings.HasSuffix(strings.TrimSpace(out), "rc=0")

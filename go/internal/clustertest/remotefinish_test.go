@@ -60,7 +60,7 @@ func TestRemoteFinishFollowsTheStartedTask(t *testing.T) {
 		}
 		return sha
 	}
-	old := shaFrom(r.sessionSays("git checkout -q -b remote-finish && git commit -q --allow-empty -m old && git rev-parse HEAD"))
+	old := shaFrom(r.sessionSays(rigSessionGit + "git checkout -q -b remote-finish && git commit -q --allow-empty -m old && git rev-parse HEAD"))
 	copyAt := func(task int64, sha string) bool {
 		var got string
 		return r.q.QueryRow("SELECT COALESCE(sha, '') FROM task_refs WHERE task = ? ORDER BY claim DESC LIMIT 1", task).Scan(&got) == nil && got == sha
