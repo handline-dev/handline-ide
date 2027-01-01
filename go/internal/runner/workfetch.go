@@ -78,7 +78,7 @@ func (r *Runner) takeBundle(repo, into, rev, name string, ask map[string]any, ha
 		}
 	}
 	rcv, got, err := workbundle.Receive(WorkDir(r.cfg.Home), name, func(offset int64) (workbundle.Answer, error) {
-		params := map[string]any{"have": have, "offset": offset}
+		params := map[string]any{"have": have, "offset": offset, "fetch": true}
 		maps.Copy(params, ask)
 		answer, err := l.Call("node.work.mirror", params, hlclient.Quick)
 		if err != nil {

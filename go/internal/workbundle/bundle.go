@@ -24,6 +24,9 @@ const Chunk = 512 << 10
 // Limit is how long one git command of a copy may take; a bundle of a first pull can be a whole history.
 const Limit = 10 * time.Minute
 
+// abandoned is how old a file of a served bundle is when no transfer can still want it.
+const abandoned = 24 * time.Hour
+
 // Answer is one piece of a bundle: the object name rev stood at when the bundle was made, the bundle's whole size, and the piece at the
 // offset asked for. A bundle of nothing the other side lacks has Size 0.
 type Answer struct {
@@ -47,7 +50,8 @@ func ObjectName(s string) bool {
 
 // Serve is one piece of the bundle of rev in the repository at folder, less what the one asking holds (have, the commits it names;
 // those this repository does not know are left out, as it cannot subtract them). At offset 0 the bundle is made into dir, named by
-// who asked, folder and rev; each piece reads it from there, and the last removes it. rev is a ref or HEAD.
+// who asked, folder and rev; each piece reads it from there, and the last removes it. rev is a ref or HEAD. who tells apart the transfers
+// that may run at once: two of one name would remove each other's bundle.
 func Serve(dir, who, folder, rev string, have []string, offset int64) (Answer, error) {
 	file := filepath.Join(dir, "serve-"+key(who, folder, rev)+".bundle")
 	out := gitrun.RunTimeout(folder, Limit, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
@@ -100,7 +104,8 @@ func makeBundle(dir, file, folder, rev, sha string, have []string) error {
 		return err
 	}
 	os.Remove(file)
-	args := []string{"bundle", "create", file, rev}
+	removeAbandoned(dir)
+	var excluded []string
 	for _, h := range have {
 		if !ObjectName(h) {
 			continue
@@ -109,19 +114,38 @@ func makeBundle(dir, file, folder, rev, sha string, have []string) error {
 			return nil // the asker holds the tip: nothing to send
 		}
 		if gitrun.RunTimeout(folder, Limit, "cat-file", "-e", h+"^{commit}").RC == 0 {
-			args = append(args, "^"+h)
+			excluded = append(excluded, "^"+h)
 		}
 	}
-	out := gitrun.RunTimeout(folder, Limit, args...)
+	// git writes under a lock file beside its target, which a killed git leaves behind: a name of this run's own never meets it
+	tmp, err := os.CreateTemp(dir, "make-*.bundle")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	out := gitrun.RunTimeout(folder, Limit, append([]string{"bundle", "create", tmp.Name(), rev}, excluded...)...)
 	switch {
 	case out.RC == 0:
-		return nil
+		return os.Rename(tmp.Name(), file)
 	case strings.Contains(out.Stderr, "empty bundle"): // every commit of rev is behind what the asker holds
-		os.Remove(file)
 		return nil
 	}
-	os.Remove(file)
 	return fmt.Errorf("git bundle: %s", strings.TrimSpace(out.Stderr))
+}
+
+// removeAbandoned drops what transfers that stopped partway, and killed gits, left under dir: no later run writes those names again.
+func removeAbandoned(dir string) {
+	for _, pattern := range []string{"serve-*", "make-*"} {
+		files, _ := filepath.Glob(filepath.Join(dir, pattern))
+		for _, f := range files {
+			if info, err := os.Stat(f); err == nil && time.Since(info.ModTime()) > abandoned {
+				os.Remove(f)
+			}
+		}
+	}
 }
 
 func key(parts ...string) string {

@@ -94,7 +94,9 @@ func (r *Runner) serveWork(p map[string]any, agent, folder, rev string) (any, er
 		}
 	}
 	offset, _ := rpc.AsInt(p["offset"])
-	return workbundle.Serve(WorkDir(r.cfg.Home), agent, folder, rev, have, offset)
+	// two claims of one agent and folder are pulled at once: each has its own bundle
+	who := fmt.Sprintf("%s %v-%v", agent, p["task"], p["claim"])
+	return workbundle.Serve(WorkDir(r.cfg.Home), who, folder, rev, have, offset)
 }
 
 // WorkMirrorEvery is how often a shared machine looks for what the main computer gained of the commits of open tasks.

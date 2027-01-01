@@ -558,7 +558,53 @@ func TestARunnersCommitReachesTheMainComputersClaimRefOverADirectLinkOnly(t *tes
 	r.noRemoteRefs(t)
 }
 
-// A pull that failed waits for the connection to be replaced, not for a clock.
+func TestAFailedPullIsTriedAgainAfterAWaitThatDoubles(t *testing.T) {
+	r := newRig(t)
+	sha := commit(t, r.wt, "one")
+	if err := workrefs.NoteReported(r.db, r.task, r.claim, "r1", "a1", r.theirs, sha); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	p := r.puller(t, "", &calls)
+	ok := p.Call
+	var down atomic.Bool
+	down.Store(true)
+	p.Call = func(node, method string, q map[string]any) (map[string]any, error) {
+		if down.Load() {
+			calls.Add(1)
+			return nil, sql.ErrConnDone
+		}
+		return ok(node, method, q)
+	}
+	clock := time.Unix(2000, 0)
+	p.Now = func() time.Time { return clock }
+	sweepAt := func(after time.Duration, want int32) {
+		t.Helper()
+		clock = time.Unix(2000, 0).Add(after)
+		if err := p.Sweep(); err != nil {
+			t.Fatal(err)
+		}
+		settle(t, p)
+		if got := calls.Load(); got != want {
+			t.Fatalf("at %s: %d calls, want %d", after, got, want)
+		}
+	}
+	sweepAt(0, 1)
+	sweepAt(retryFirst-time.Second, 1)
+	sweepAt(retryFirst, 2)
+	sweepAt(3*retryFirst-time.Second, 2)
+	sweepAt(3*retryFirst, 3)
+	down.Store(false)
+	clock = clock.Add(retryMost)
+	if err := p.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, p)
+	if got := r.heldSHA(t); got != sha {
+		t.Fatalf("the retry brought %q, want %q", got, sha)
+	}
+}
+
 func TestAFailedPullIsTriedAgainWhenTheLinkIsReplaced(t *testing.T) {
 	r := newRig(t)
 	sha := commit(t, r.wt, "one")

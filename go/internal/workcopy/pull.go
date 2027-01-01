@@ -18,8 +18,9 @@ import (
 // Puller copies the commits of claims running on other machines to the main computer. It is a level trigger: every pass looks at the
 // claims whose machine reported work this machine does not hold (task_refs), so a commit reported a second ago and one reported while
 // the daemon was down are pulled the same way. A pull that failed is tried again when the machine's connection is replaced or it
-// reports other work: no clock decides it. A machine reached only over the relay, or held on cellular data, is not pulled from until a direct
-// link comes: every byte there is counted, as the board's copy is.
+// reports other work, and otherwise after a wait that doubles with each failure: a task cannot finish until its commits are here. A
+// machine reached only over the relay, or held on cellular data, is not pulled from until a direct link comes: every byte there is
+// counted, as the board's copy is.
 type Puller struct {
 	DB   *sql.DB
 	Self string // the main computer's node id
@@ -44,6 +45,12 @@ type Puller struct {
 
 type claim struct{ task, claim int64 }
 
+// The wait before a failed pull runs again with nothing changed: the first, and the most it grows to.
+const (
+	retryFirst = 30 * time.Second
+	retryMost  = 10 * time.Minute
+)
+
 // Rescue is the work of a session taken back: sha, in the repository folder Repo of Node, the claim it belongs to and the agent that made it.
 type Rescue struct {
 	Task, Claim int64
@@ -57,6 +64,8 @@ type try struct {
 	reported reportID // the report that pull was for
 	link     any      // the connection it ran on
 	running  bool
+	wait     time.Duration // the wait the last failure set
+	again    time.Time     // when that wait ends
 }
 
 type reportID struct{ sha, node, agent, folder string }
@@ -90,27 +99,31 @@ func (p *Puller) Sweep() error {
 		if why := p.Reach(w.ReportedNode); why != "" {
 			continue
 		}
-		key := claim{w.Task, w.Claim}
-		p.mu.Lock()
-		if p.tries == nil {
-			p.tries = map[claim]*try{}
-		}
-		t := p.tries[key]
-		if t == nil {
-			t = &try{}
-			p.tries[key] = t
-		}
-		link := p.Link(w.ReportedNode)
-		due := !t.running && (t.reported != reportOf(w) || t.err != "" && t.link != link)
-		if due {
-			t.running = true
-		}
-		p.mu.Unlock()
-		if due {
+		if t, link, due := p.claimTry(claim{w.Task, w.Claim}, w); due {
 			go p.run(w, t, link)
 		}
 	}
 	return p.sweepRescues()
+}
+
+// claimTry marks key's pull of w running when one is due, and returns it with the connection it is to run on.
+func (p *Puller) claimTry(key claim, w workrefs.Row) (*try, any, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.tries == nil {
+		p.tries = map[claim]*try{}
+	}
+	t := p.tries[key]
+	if t == nil {
+		t = &try{}
+		p.tries[key] = t
+	}
+	link := p.Link(w.ReportedNode)
+	due := !t.running && (t.reported != reportOf(w) || t.err != "" && (t.link != link || !p.now().Before(t.again)))
+	if due {
+		t.running = true
+	}
+	return t, link, due
 }
 
 // sweepRescues starts the pull of each rescue the main computer does not hold yet, as Sweep does a claim's work.
@@ -130,23 +143,8 @@ func (p *Puller) sweepRescues() error {
 			continue
 		}
 		w.ReportedSHA, w.ReportedNode, w.ReportedAgent, w.ReportedDir = r.SHA, r.Node, r.Agent, r.Repo
-		key := claim{r.Task, -r.Claim - 1} // a rescue of a claim is tried apart from the claim's own work
-		p.mu.Lock()
-		if p.tries == nil {
-			p.tries = map[claim]*try{}
-		}
-		t := p.tries[key]
-		if t == nil {
-			t = &try{}
-			p.tries[key] = t
-		}
-		link := p.Link(r.Node)
-		due := !t.running && (t.reported != reportOf(w) || t.err != "" && t.link != link)
-		if due {
-			t.running = true
-		}
-		p.mu.Unlock()
-		if due {
+		// a rescue of a claim is tried apart from the claim's own work
+		if t, link, due := p.claimTry(claim{r.Task, -r.Claim - 1}, w); due {
 			go p.runWith(w, t, link, p.PullRescue)
 		}
 	}
@@ -178,6 +176,9 @@ func (p *Puller) runWith(w workrefs.Row, t *try, link any, pull func(workrefs.Ro
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	t.running = false
+	if t.reported != reportOf(w) || err == nil {
+		t.wait = 0 // other work, or a pull that went through, starts the waits over
+	}
 	t.reported, t.link, t.err = reportOf(w), link, ""
 	if errors.Is(err, errReportChanged) {
 		t.reported = reportID{}
@@ -185,6 +186,8 @@ func (p *Puller) runWith(w workrefs.Row, t *try, link any, pull func(workrefs.Ro
 	}
 	if err != nil {
 		t.err = oneLine(err)
+		t.wait = min(max(2*t.wait, retryFirst), retryMost)
+		t.again = p.now().Add(t.wait)
 		p.log("workcopy: task %d claim %d from %s: %v", w.Task, w.Claim, w.ReportedNode, err)
 	}
 }

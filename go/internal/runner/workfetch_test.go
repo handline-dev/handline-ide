@@ -2,9 +2,12 @@ package runner
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -116,5 +119,33 @@ func TestWorkFetchRefusesARefThatIsNotAClaimRef(t *testing.T) {
 		if _, err := r.workFetch(map[string]any{"repo": repo, "ref": ref, "sha": strings.Repeat("a", 40)}); err == nil {
 			t.Fatalf("%q was taken", ref)
 		}
+	}
+}
+
+func TestPullsOfOneFolderForTwoClaimsKeepApart(t *testing.T) {
+	source, _ := repoWithCommit(t, "source")
+	big := make([]byte, workbundle.Chunk+1<<10) // random, so its bundle takes more than one piece
+	if _, err := rand.Read(big); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(source, "big"), big, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fetchGit(t, source, "add", "big")
+	fetchGit(t, source, "commit", "-q", "-m", "big")
+	r := &Runner{cfg: Config{Home: t.TempDir()}}
+	piece := func(task, offset int, have ...any) workbundle.Answer {
+		t.Helper()
+		got, err := r.serveWork(map[string]any{"task": task, "claim": 0, "offset": json.Number(strconv.Itoa(offset)), "have": have}, "a1", source, "HEAD")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(workbundle.Answer)
+	}
+	first := piece(1, 0)
+	piece(2, 0, fetchGit(t, source, "rev-parse", "HEAD")) // another claim that holds the tip: it is sent nothing
+	rest := piece(1, len(first.Data))
+	if int64(len(first.Data)+len(rest.Data)) != first.Size {
+		t.Fatalf("got %d and %d of %d bytes", len(first.Data), len(rest.Data), first.Size)
 	}
 }

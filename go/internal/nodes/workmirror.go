@@ -85,7 +85,11 @@ func (r *Registry) workMirror(c *rpc.Conn, p map[string]any) (any, error) {
 			}
 		}
 		offset, _ := rpc.AsInt(p["offset"])
-		return workbundle.Serve(filepath.Join(r.Home, "work-copy"), node, w.Folder, w.Ref, have, offset)
+		who := node
+		if fetch, _ := p["fetch"].(bool); fetch { // the machine's mirror pass may be reading this ref at the same time
+			who += " fetch"
+		}
+		return workbundle.Serve(filepath.Join(r.Home, "work-copy"), who, w.Folder, w.Ref, have, offset)
 	}
 	return nil, rpc.Refused("the main computer keeps no such ref", "ref", "")
 }
