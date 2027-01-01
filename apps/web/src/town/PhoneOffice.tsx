@@ -19,6 +19,8 @@ import { useEvening } from '#src/town/daylight.ts';
 import { EVENING_YARD, lawnAt } from '#src/town/palette.ts';
 import { SLAB } from '#src/town/room.ts';
 import { paceFrames } from '#src/town/frames.ts';
+import { ReadCells } from '#src/town/hungCells.tsx';
+import type { Art } from '#src/town/offer.ts';
 import { arrangedOf, farthestOf, frameOf, houseOf, personAt, PHONE_ZOOM, wholeOf, type Scene } from '#src/town/phoneScene.ts';
 import type { Founder } from '#src/town/founder.tsx';
 import { seatedAt, Talk, useGiven } from '#src/town/PhoneSample.tsx';
@@ -45,11 +47,15 @@ export function PhoneOffice({ scene, visible, onAgent }: { scene: Scene; visible
   const desks = useToDesks(crowd, house);
   const layoutKey = scene.office ? `${scene.office.version}:${JSON.stringify(scene.office.layout)}` : '';
   const arranged = useMemo(() => arrangedOf(scene.office), [layoutKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { office, drawn } = useOffice({ house, dark: desks, density: 'wide', arranged, where: scene.workspace });
+  const [art, setArt] = useState<Art>({});
+  const { office, drawn } = useOffice({ house, dark: desks, density: 'wide', arranged, art, where: scene.workspace });
   const evening = useEvening();
   const lawn = lawnAt(evening, EVENING_YARD);
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden" style={{ backgroundColor: lawn }}>
+      {Object.entries(scene.pictures ?? {}).map(([id, url]) => (
+        <ReadCells key={id} url={url} onRead={(cells) => setArt((was) => ({ ...was, [id]: cells }))} />
+      ))}
       {drawn && <Room scene={scene} visible={visible} house={house} crowd={crowd} office={office} drawn={drawn} onAgent={onAgent} />}
     </div>
   );

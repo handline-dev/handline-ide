@@ -3,11 +3,12 @@
 // their agent. One WebView serves every workspace: a new workspace is a new scene.
 import { useIsFocused } from '@react-navigation/native';
 import { Asset } from 'expo-asset';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, StyleSheet, type ViewStyle, type StyleProp } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import page from '#assets/town/index.html';
 import { fromPage, toPage, type Scene } from '#src/town/bridge.ts';
+import { useEaselPictures } from '#src/town/useEaselPictures.tsx';
 import { useScene } from '#src/town/useScene.ts';
 
 const entry = Asset.fromModule(page);
@@ -24,7 +25,14 @@ function useActive(): boolean {
 
 export function Town({ workspace, onAgent, style }: { workspace: string; onAgent: (agent: string) => void; style?: StyleProp<ViewStyle> }) {
   const scene = useScene(workspace);
-  return <TownView scene={scene} onAgent={onAgent} style={style} />;
+  const { pictures, readers } = useEaselPictures(scene.office);
+  const shown = useMemo(() => ({ ...scene, pictures }), [scene, pictures]);
+  return (
+    <>
+      {readers}
+      <TownView scene={shown} onAgent={onAgent} style={style} />
+    </>
+  );
 }
 
 type ViewProps = { scene: Scene; onAgent: (agent: string) => void; onReady?: () => void; style?: StyleProp<ViewStyle> };

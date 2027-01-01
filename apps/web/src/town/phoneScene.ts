@@ -20,6 +20,8 @@ export type Scene = {
   office: KeptOffice | null;
   agents: AgentView[];
   people: BoardPerson[];
+  /** The pictures on the office's easels the host has read, as data urls by attachment id. */
+  pictures?: Record<string, string>;
   sample?: Sample;
 };
 
@@ -49,7 +51,7 @@ export function heardOf(raw: unknown): ToPage | null {
   if (!isObject(msg)) return null;
   if (msg.type === 'visible') return typeof msg.visible === 'boolean' ? { type: 'visible', visible: msg.visible } : null;
   if (msg.type !== 'scene' || !isObject(msg.scene)) return null;
-  const { workspace, me, listed, office, agents, people, sample } = msg.scene;
+  const { workspace, me, listed, office, agents, people, pictures, sample } = msg.scene;
   if (typeof workspace !== 'string' || typeof me !== 'string' || !Array.isArray(agents)) return null;
   if (office !== null && !isObject(office)) return null;
   return {
@@ -61,6 +63,7 @@ export function heardOf(raw: unknown): ToPage | null {
       office: office as KeptOffice | null,
       agents: agents.filter(isObject) as unknown as AgentView[],
       people: (Array.isArray(people) ? people.filter(isObject) : []) as unknown as BoardPerson[],
+      ...(isObject(pictures) ? { pictures: pictures as Record<string, string> } : {}),
       ...(isObject(sample) && typeof sample.lead === 'string' ? { sample: sample as Sample } : {}),
     },
   };

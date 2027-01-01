@@ -11,6 +11,8 @@ export type Scene = {
   office: Methods['office.get']['result'] | null;
   agents: Methods['agents.list']['result']['agents'];
   people: Methods['people.list']['result']['people'];
+  /** The pictures on the office's easels read so far, as data urls by attachment id. */
+  pictures?: Record<string, string>;
   /** A made-up office to be watched: all of it in view, the owner ('you') at their desk with `lead` beside. `talks` speaks now; `gives` is a
    *  paper carried to a desk, walked once for each `n`. */
   sample?: { lead: string; talks: string | null; gives: { n: number; from: string; to: string } | null };
