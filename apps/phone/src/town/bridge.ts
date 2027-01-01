@@ -6,6 +6,8 @@ import type { Methods } from '@handline/client';
 export type Scene = {
   workspace: string;
   me: string;
+  /** The workspace as listed, which holds its lead and its groups; a made-up office has none. */
+  listed?: Methods['workspaces.list']['result']['workspaces'][number];
   office: Methods['office.get']['result'] | null;
   agents: Methods['agents.list']['result']['agents'];
   people: Methods['people.list']['result']['people'];

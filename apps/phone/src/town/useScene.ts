@@ -10,14 +10,16 @@ export function useScene(workspace: string): Scene {
   const office = useRead('office.get', { workspace }).data ?? null;
   const agents = useRead('agents.list', {}).data?.agents;
   const people = useRead('people.list', {}).data?.people;
+  const listed = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === workspace);
   return useMemo(
     () => ({
       workspace,
       me: me ?? '',
+      listed,
       office,
       agents: (agents ?? []).filter((a) => a.workspace === workspace),
       people: people ?? [],
     }),
-    [workspace, me, office, agents, people],
+    [workspace, me, listed, office, agents, people],
   );
 }

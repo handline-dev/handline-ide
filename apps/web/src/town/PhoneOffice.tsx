@@ -40,12 +40,12 @@ const NOBODY = { get: () => null, subscribe: () => () => {} } as unknown as Foun
 /** The scene's office drawn in the page's whole size; `visible` false stops every frame; `onAgent` hears a tap on a person. */
 export function PhoneOffice({ scene, visible, onAgent }: { scene: Scene; visible: boolean; onAgent: (agent: string) => void }) {
   const crowd = useCrowd();
-  const base = useMemo(() => houseOf(scene), [scene.workspace, scene.agents, scene.sample?.lead]); // eslint-disable-line react-hooks/exhaustive-deps
+  const base = useMemo(() => houseOf(scene), [scene.workspace, scene.listed, scene.agents, scene.sample?.lead]); // eslint-disable-line react-hooks/exhaustive-deps
   const house = useSteady(base);
   const desks = useToDesks(crowd, house);
   const layoutKey = scene.office ? `${scene.office.version}:${JSON.stringify(scene.office.layout)}` : '';
   const arranged = useMemo(() => arrangedOf(scene.office), [layoutKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { office, drawn } = useOffice({ house, dark: desks, density: scene.sample ? 'wide' : undefined, arranged, where: scene.workspace });
+  const { office, drawn } = useOffice({ house, dark: desks, density: 'wide', arranged, where: scene.workspace });
   const evening = useEvening();
   const lawn = lawnAt(evening, EVENING_YARD);
   return (

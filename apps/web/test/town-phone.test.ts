@@ -17,6 +17,12 @@ describe('what the phone page hears from its host', () => {
     expect(heardOf({ type: 'visible', visible: false })).toEqual({ type: 'visible', visible: false });
   });
 
+  it('draws the room of each team as the listed workspace has them', () => {
+    const listed = { key: 'w1', name: 'one', lead: null, groups: [{ id: 1, name: 'Core' }] } as unknown as Scene['listed'];
+    const heard = heardOf({ type: 'scene', scene: scene({ listed }) });
+    expect(heard?.type === 'scene' && houseOf(heard.scene).groups).toEqual([{ id: 1, name: 'Core' }]);
+  });
+
   it('fills what the host left out and refuses what it cannot draw', () => {
     expect(heardOf({ type: 'scene', scene: { workspace: 'w1', me: 'me', office: null, agents: [] } })).toEqual({
       type: 'scene',
