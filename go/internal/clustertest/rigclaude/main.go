@@ -93,8 +93,15 @@ const launchPrompt, deliveredMessage = true, false
 
 func (s *session) took(origin, content string, launch bool) {
 	appendLine("got", content)
-	if launch {
-		appendLine("launches", content)
+	if file, err := os.OpenFile(filepath.Join(logDir, agent+".received"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+		line, _ := json.Marshal(struct {
+			Session string `json:"session"`
+			Origin  string `json:"origin"`
+			Launch  bool   `json:"launch"`
+			Content string `json:"content"`
+		}{s.id, origin, launch, content})
+		_, _ = file.Write(append(line, '\n'))
+		_ = file.Close()
 	}
 	s.status("busy")
 	s.record(origin, content)
@@ -219,6 +226,7 @@ func main() {
 		_ = os.WriteFile(filepath.Join(conv, id), nil, 0o644)
 	}
 	s := &session{id: id, transcript: filepath.Join(config, "projects", "rig", id+".jsonl")}
+	appendLine("conversations", id)
 	_ = os.MkdirAll(filepath.Dir(s.transcript), 0o755)
 	key := fmt.Sprintf("key-%d", os.Getpid())
 	_ = os.WriteFile(filepath.Join(config, "sessions", fmt.Sprintf("%d.rig.key", os.Getpid())), []byte(key), 0o600)

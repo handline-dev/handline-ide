@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -245,11 +244,6 @@ func (r *rig) messages() (said string, stuck bool) {
 	if err := rows.Err(); err != nil {
 		return err.Error(), true
 	}
-	launches, _ := os.ReadFile(filepath.Join(r.root, "starts", "typist.launches"))
-	for _, line := range duplicateDeliveries(string(got), string(launches)) {
-		stuck = true
-		parts = append(parts, "taken in twice: "+line)
-	}
 	for _, line := range strings.Split(strings.TrimSpace(string(got)), "\n") {
 		if line == "" {
 			continue
@@ -257,27 +251,6 @@ func (r *rig) messages() (said string, stuck bool) {
 		parts = append(parts, fmt.Sprintf("taken in: %.70q", line))
 	}
 	return strings.Join(parts, ", "), stuck
-}
-
-var syntheticTaskLaunch = regexp.MustCompile("^This is a fresh session and your context is empty\\. You hold T[0-9]+: read it with `hl task show T[0-9]+` and carry on with it\\.$")
-
-// duplicateDeliveries discounts only the synthetic task instruction repeated in fresh sessions.
-func duplicateDeliveries(got, launches string) []string {
-	times := map[string]int{}
-	for _, line := range strings.Split(strings.TrimSpace(launches), "\n") {
-		if syntheticTaskLaunch.MatchString(line) {
-			times[line]--
-		}
-	}
-	var duplicates []string
-	for _, line := range strings.Split(strings.TrimSpace(got), "\n") {
-		if line != "" {
-			if times[line]++; times[line] == 2 {
-				duplicates = append(duplicates, line)
-			}
-		}
-	}
-	return duplicates
 }
 
 // movedTo is the right outcome of a move to n: the agent's session is recorded on n and its CLI was started there.
@@ -403,7 +376,7 @@ func (r *rig) betweenDevices(n *cluster.Node) bool {
 		if r.startedUnder(n) > 0 {
 			return false
 		}
-		if closed != 0 {
+		if closed != 0 && r.live() == 0 {
 			return true
 		}
 	}
@@ -559,15 +532,16 @@ var rigRows = []rigRow{
 		if !r.betweenDevices(r.c.Runners[0]) {
 			return seen{"the move was not caught between the two sessions", false}
 		}
-		if _, err := r.c.Master.Call("chat.send", map[string]any{"agent": "typist", "body": "a word from a person while you move", "request_id": "rig-word"}); err != nil {
+		const marker = "rig-person-message-after-move"
+		if _, err := r.c.Master.Call("chat.send", map[string]any{"agent": "typist", "body": "a word from a person while you move\n" + marker, "request_id": "rig-word"}); err != nil {
 			return seen{"the message was refused: " + err.Error(), false}
 		}
 		got := r.movedTo(r.c.Runners[0], r.c.Master, "after task.move with a message waiting", id)
-		arrived := until(func() bool { return r.takenIn("a word from a person") >= 1 })
+		arrived := until(func() bool { _, ok := r.marker(marker); return ok })
 		time.Sleep(5 * time.Second) // a second arrival would show by now
-		n := r.takenIn("a word from a person")
-		got.what += fmt.Sprintf("; the person's message was taken in %d times", n)
-		got.pass = got.pass && arrived && n == 1
+		said, once := r.marker(marker)
+		got.what += "; " + said
+		got.pass = got.pass && arrived && once
 		return got
 	}},
 	// Known: the main computer keeps the status reading of the session it ran before the move, and resumes that conversation on the
