@@ -14,7 +14,7 @@ import { BarNames, machineWord } from '#src/tools/BarNames.tsx';
 import { ServerPicker } from '#src/tools/ServerPicker.tsx';
 import { WebSlot, webPage } from '#src/tools/webPages.tsx';
 import { useWebRemote } from '#src/tools/webSession.ts';
-import { useMachine } from '#src/tools/webMachine.ts';
+import { useMachine, useRecordedMachine } from '#src/tools/webMachine.ts';
 import { webAgents } from '#src/tools/webAgents.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { BrowserBar, type BarGo } from '#src/tools/BrowserBar.tsx';
@@ -63,7 +63,8 @@ export function WebTab({ tab, agent: shown, start = '', opened, running, onClear
   }, [opener, from, setFrom]);
   const agentMachine = useMachine(opener);
   const cluster = useCluster();
-  const machine = running ? null : agentMachine;
+  const recorded = useRecordedMachine(running?.node);
+  const machine = running ? (recorded ?? null) : agentMachine;
   const on = running
     ? { cluster, node: running.node, running }
     : machine
@@ -71,7 +72,11 @@ export function WebTab({ tab, agent: shown, start = '', opened, running, onClear
       : opener
         ? undefined
         : null;
-  const remote = useWebRemote(tab);
+  const otherSession = useWebRemote(tab);
+  // A recorded server loads in a session of its own even on this Mac, so its machine says whether it is another's.
+  const remote = running ? !!recorded : otherSession;
+  // This Mac's own browser reaches a recorded server only by localhost.
+  const browsable = !running || (recorded === null && ['127.0.0.1', '::1', '0.0.0.0', '::'].includes(running.address));
   // The address bar follows the page where it moves (a click in it, an agent's open), as a browser's does.
   const live = useWebTitles()[tab];
   const at = live?.url;
@@ -190,7 +195,7 @@ export function WebTab({ tab, agent: shown, start = '', opened, running, onClear
             narrow={{
               onShot: canShoot ? needAgent(() => void capture()) : undefined,
               onPick: canPick ? needAgent(() => void pick()) : undefined,
-              external: remote ? undefined : url,
+              external: remote || !browsable ? undefined : url,
             }}
           />
         )}
@@ -199,7 +204,7 @@ export function WebTab({ tab, agent: shown, start = '', opened, running, onClear
             <ExternalLink size={14} />
           </IconButton>
         )}
-        {url && !remote && (
+        {url && !remote && browsable && (
           <a
             href={url}
             target="_blank"
@@ -216,7 +221,15 @@ export function WebTab({ tab, agent: shown, start = '', opened, running, onClear
       {finding > 0 && url && <WebFind tab={tab} asked={finding} onClose={() => setFinding(0)} />}
       {url ? (
         <WebSlot tab={tab} url={url} on={on}>
-          {failed && <WebFailed failed={failed} machine={remote ? machine : null} loading={!!live?.loading} onLoad={(u) => page.load(u)} />}
+          {failed && (
+            <WebFailed
+              failed={failed}
+              machine={remote ? machine : null}
+              running={running}
+              loading={!!live?.loading}
+              onLoad={(u) => page.load(u)}
+            />
+          )}
         </WebSlot>
       ) : (
         <p className="m-auto text-sm text-muted">Type an address</p>

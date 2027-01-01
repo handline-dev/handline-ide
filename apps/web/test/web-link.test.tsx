@@ -49,6 +49,7 @@ vi.mock('#src/layout/TabDot.tsx', () => ({ dotOf: () => null }));
 vi.mock('@handline/app-react', async (original) => ({
   ...(await original<object>()),
   useStore: () => ({ subscribe: () => () => undefined, unreachable: false, conn: 'open' }),
+  useThisDevice: () => '',
 }));
 import { agentOf } from '#src/layout/screenLayout.ts';
 import { closedBy, initial, panes, reduce, reopen, type Action, type Node } from '#src/layout/tree.ts';

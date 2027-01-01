@@ -8,20 +8,23 @@ import { SameNetworkOnly } from '#src/tools/SameNetworkOnly.tsx';
 import { failWords, overHttp, parsed } from '#src/tools/webAddress.ts';
 import type { Failed } from '#src/tools/webTitles.ts';
 import type { Machine } from '#src/tools/webMachine.ts';
+import type { RecordedServer } from '#src/layout/webFrom.ts';
 
 export function WebFailed({
   failed,
   machine,
+  running,
   loading,
   onLoad,
 }: {
   failed: Failed;
   /** The machine the page came from, when it is not this Mac. */
   machine: Machine | null;
+  running?: RecordedServer;
   loading: boolean;
   onLoad: (url: string) => void;
 }) {
-  const sameNetworkOnly = useSameNetworkOnly(failed, machine);
+  const sameNetworkOnly = useSameNetworkOnly(failed, machine, running);
   const { title, why } = failWords(failed, machine);
   const http = overHttp(failed.url);
   const host = parsed(failed.url)?.host ?? failed.url;
@@ -61,7 +64,7 @@ export function WebFailed({
 }
 
 /** Whether the load failed because its machine is reached over the relay only, which no web page crosses, as the shell knows it. */
-function useSameNetworkOnly(failed: Failed, machine: Machine | null): boolean {
+function useSameNetworkOnly(failed: Failed, machine: Machine | null, running?: RecordedServer): boolean {
   const [refused, setRefused] = useState<Failed | null>(null);
   const cluster = machine?.cluster;
   const node = machine?.node;
@@ -69,10 +72,10 @@ function useSameNetworkOnly(failed: Failed, machine: Machine | null): boolean {
     if (cluster === undefined || node === undefined) return;
     let live = true;
     void shell()
-      ?.webRoute?.({ cluster, node })
+      ?.webRoute?.({ cluster, node, running })
       .then((r) => live && r.ok && r.sameNetworkOnly && setRefused(failed))
       .catch(() => undefined); // the general words stay
     return () => void (live = false);
-  }, [failed, cluster, node]);
+  }, [failed, cluster, node, running]);
   return refused === failed;
 }

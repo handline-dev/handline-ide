@@ -5,6 +5,7 @@ import { useStore } from '@handline/app-react';
 import { machineOf } from '@handline/app-core/shared';
 import { useCallback, useSyncExternalStore } from 'react';
 import { useCluster, useJoined } from '#src/connection/clusters.tsx';
+import { useMachines } from '#src/connection/PlaceWord.tsx';
 
 /** Where a tab's agent runs: the cluster's id, the machine's node id and name, the master's name, and what is down. */
 export type Machine = {
@@ -22,18 +23,36 @@ export type Machine = {
 
 export { machineOf };
 
-/** The machine of the agent a tab was opened from, in the cluster the tab reads; null for a tab no agent opened, and until the
- * agents and the machines are read. */
-export function useMachine(agent: string | null): Machine | null {
+/** What a Machine says of its cluster, whichever machine it is. */
+function useClusterFacts() {
   const cluster = useCluster();
   const several = useJoined().length > 0;
-  const agents = useAgents().data?.agents;
-  const nodes = useRead('node.status', {}).data?.nodes ?? [];
   const clusterName = useSettings().data?.values.cluster_name ?? '';
   const store = useStore();
   const subscribe = useCallback((cb: () => void) => store.subscribe(cb), [store]);
   const unreachable = useSyncExternalStore(subscribe, () => store.unreachable || store.conn === 'reconnecting');
+  return { cluster, clusterName: several ? clusterName : '', unreachable };
+}
+
+/** The machine of the agent a tab was opened from, in the cluster the tab reads; null for a tab no agent opened, and until the
+ * agents and the machines are read. */
+export function useMachine(agent: string | null): Machine | null {
+  const facts = useClusterFacts();
+  const agents = useAgents().data?.agents;
+  const nodes = useRead('node.status', {}).data?.nodes ?? [];
   const m = agent ? machineOf(agent, agents, nodes) : null;
-  if (!m) return null;
-  return { ...m, cluster, clusterName: several ? clusterName : '', unreachable };
+  return m ? { ...m, ...facts } : null;
+}
+
+/** A recorded server's machine when it is another than this Mac; null for this Mac's and for a tab with no recorded server;
+ * undefined until its machine is known. */
+export function useRecordedMachine(node: string | undefined): Machine | null | undefined {
+  const facts = useClusterFacts();
+  const nodes = useRead('node.status', {}).data?.nodes ?? [];
+  const machines = useMachines();
+  const at = nodes.find((n) => n.id === node);
+  if (!node || (at && machines.self(at.id))) return null;
+  if (!at) return undefined;
+  const master = nodes.find((n) => n.self)?.name ?? at.name;
+  return { ...facts, node: at.id, name: at.name.split('.')[0] ?? at.name, master: master.split('.')[0] ?? master, offline: !at.online };
 }

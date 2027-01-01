@@ -231,7 +231,7 @@ export function coreCall({
     case 'load.get':
       return loadReply(d.sessions, d.iso(), p);
     case 'running.list':
-      return runningList(d.sessions, d.sessions.keys().next().value ?? null, d.iso());
+      return runningList(d.sessions, [...d.sessions.keys()], d.iso());
     case 'running.stop':
       return runningStop(d.sessions, d.iso(), p.ids);
     case 'agents.list': {
