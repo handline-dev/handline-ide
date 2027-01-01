@@ -24,7 +24,6 @@ import {
   Ban,
   Clock,
   CloudOff,
-  Download,
   Gauge,
   Hourglass,
   KeyRound,
@@ -41,7 +40,7 @@ import { HeldLine } from '#src/chat/agent/HeldLine.tsx';
 import { ChangeAccount } from '#src/chat/agent/SwitchPick.tsx';
 import { useNeedsLogin } from '#src/chat/agent/HoldBar.tsx';
 import { SetGoingButton, useLimitContext } from '#src/chat/agent/SetGoing.tsx';
-import { InstallButton, Installing } from '#src/install/install.tsx';
+import { DeviceCliInstall } from '#src/chat/agent/DeviceCliInstall.tsx';
 import { vendorOf } from '#src/onboarding/vendors.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { useLost } from '#src/connection/lost.ts';
@@ -280,12 +279,7 @@ function Action({
     ) : action === 'connect' && login ? (
       <LoginActions need={login} connect agent={agent} />
     ) : action === 'install' && login ? (
-      <>
-        <InstallButton tool={login.vendor} variant="primary" icon={<Download />}>
-          Install
-        </InstallButton>
-        <Installing tool={login.vendor} />
-      </>
+      <DeviceCliInstall need={login} />
     ) : action === 'accounts' ? (
       <Button variant="primary" icon={<KeyRound />} onClick={() => openSettings({ section: 'accounts' })}>
         Accounts
