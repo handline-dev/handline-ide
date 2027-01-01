@@ -254,7 +254,7 @@ type Conn struct {
 	endOnce    sync.Once
 	queued     atomic.Int32
 	running    atomic.Int32 // calls running beside the loop (Waits, Read): the client waits on them while it sends nothing
-	buildNoted bool // a client_build that differs from Sha has been logged on this connection
+	buildNoted bool         // a client_build that differs from Sha has been logged on this connection
 	// helloClient and helloKey are what the last hello said: its client name, and whether it carried the founder key, another key or none
 	// (or came as a device). refusalNoted is the methods whose refusal was logged on this connection, once each.
 	helloClient, helloKey string

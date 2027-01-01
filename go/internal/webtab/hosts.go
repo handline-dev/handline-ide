@@ -91,48 +91,47 @@ func (t *Tabs) tellToLocked(conn *rpc.Conn, method string, params map[string]any
 		q = &queue{}
 		t.outbox[conn] = q
 	}
-	q.bodies = append(q.bodies, b)
+	q.items = append(q.items, notice{body: b})
 	if q.sending {
 		return
 	}
 	q.sending = true
-	q.sent = make(chan struct{})
 	go func() {
 		for {
 			t.mu.Lock()
-			if len(q.bodies) == 0 {
+			if len(q.items) == 0 {
 				q.sending = false
-				close(q.sent)
 				if t.outbox[conn] == q {
 					delete(t.outbox, conn)
 				}
 				t.mu.Unlock()
 				return
 			}
-			b := q.bodies[0]
-			q.bodies = q.bodies[1:]
+			item := q.items[0]
+			q.items = q.items[1:]
 			t.mu.Unlock()
-			conn.SendRaw(b)
+			if item.sent != nil {
+				close(item.sent)
+			} else {
+				conn.SendRaw(item.body)
+			}
 		}
 	}()
 }
 
-// noticesSent waits until the notices queued to conn so far are on the wire, for at most the answer wait, so a reply sent after
-// it reaches the app after them.
+// noticesSent waits for the notices queued to conn so a reply follows them.
 func (t *Tabs) noticesSent(conn *rpc.Conn) {
 	t.mu.Lock()
 	var sent chan struct{}
 	if q := t.outbox[conn]; q != nil && q.sending {
-		sent = q.sent
+		sent = make(chan struct{})
+		q.items = append(q.items, notice{sent: sent})
 	}
 	t.mu.Unlock()
 	if sent == nil {
 		return
 	}
-	select {
-	case <-sent:
-	case <-time.After(t.answerWait()):
-	}
+	<-sent
 }
 
 // tellTabLocked tells the app of tab id; a tab gone or away is told nothing; under mu.

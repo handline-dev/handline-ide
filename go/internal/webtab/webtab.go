@@ -99,9 +99,13 @@ type Tabs struct {
 
 // queue is what one app is yet to be told; one goroutine sends while any wait, so an app that does not read holds up no other.
 type queue struct {
-	bodies  [][]byte
+	items   []notice
 	sending bool
-	sent    chan struct{} // closed when the sender that was running has written every notice queued
+}
+
+type notice struct {
+	body []byte
+	sent chan struct{}
 }
 
 type waiting struct {
