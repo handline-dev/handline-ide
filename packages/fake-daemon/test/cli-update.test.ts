@@ -5,6 +5,33 @@ import { applySeeds } from '#src/seeds.ts';
 import { setup, until } from '#src/helpers.ts';
 import { MASTER_NODE } from '#src/lentnode.ts';
 
+test('missing tool seeds expose install states and clear the hold only on success', async () => {
+  for (const [seed, capable, state] of [
+    ['tool-missing', true, undefined],
+    ['tool-missing-unsupported', false, undefined],
+    ['tool-missing-waiting', true, 'running'],
+    ['tool-missing-failed', true, 'failed'],
+  ] as const) {
+    const { daemon, client } = setup();
+    applySeeds(daemon, seed);
+    await client.start();
+    const agent = async () => (await client.call('agents.list', {})).agents.find((item) => item.key === 'studio.notes')!;
+    assert.equal((await agent()).needs_login?.tool_missing, true);
+    const node = (await client.call('node.status', {})).nodes.find((item) => item.id === 'n-d-studio')!;
+    assert.equal(node.cli_installs?.claude === true, capable);
+    assert.equal((await client.call('device.cli_update', { device: 'd-studio', vendor: 'claude' })).action?.state, state);
+    if (seed === 'tool-missing') {
+      await client.call('device.install_cli', { device: 'd-studio', vendor: 'claude', request_id: 'failed-install' });
+      daemon.admin.cliUpdate.finish('n-d-studio', 'claude', { said: 'Install failed', command: '', output: '' });
+      assert.equal((await agent()).needs_login?.tool_missing, true);
+      await client.call('device.install_cli', { device: 'd-studio', vendor: 'claude', request_id: 'install' });
+      daemon.admin.cliUpdate.finish('n-d-studio', 'claude');
+      assert.equal((await agent()).needs_login, null);
+    }
+    client.close();
+  }
+});
+
 function lent(restartMs = 60_000) {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');

@@ -43,5 +43,31 @@ export const LOGIN_SEEDS: Record<string, (d: FakeDaemon) => void> = {
     const s = d.sessions.get(NO_ACCOUNT)!;
     s.state = 'idle';
     s.fx.view = { ...s.fx.view, needs_login: { machine: RUNNER_NODE, vendor: 'claude', accounts: [], tool_missing: true } };
+    // This fixture has a Claude account already logged in on Studio, so the hold ends after installation.
+    d.admin.cliUpdate.onInstalled = (node, vendor) => {
+      const need = s.fx.view?.needs_login;
+      if (node !== RUNNER_NODE || vendor !== 'claude') return;
+      if (!need?.tool_missing || need.machine !== node || need.vendor !== vendor) return;
+      s.fx.view = { ...s.fx.view, needs_login: null };
+      d.changeLater(() => {}, [NO_ACCOUNT]);
+    };
+  },
+  'tool-missing-unsupported': (d) => {
+    LOGIN_SEEDS['tool-missing']?.(d);
+    d.admin.lent.get('d-studio')!.row.cli_installs = {};
+  },
+  'tool-missing-waiting': (d) => {
+    LOGIN_SEEDS['tool-missing']?.(d);
+    d.admin.nodeUpdate.actions.begin('cli_update', `${RUNNER_NODE}:claude`, 'waiting');
+    d.admin.nodeUpdate.actions.count('cli_update', `${RUNNER_NODE}:claude`, { done: 0, of: 1 });
+  },
+  'tool-missing-failed': (d) => {
+    LOGIN_SEEDS['tool-missing-waiting']?.(d);
+    d.admin.nodeUpdate.actions.stage('cli_update', `${RUNNER_NODE}:claude`, 'installing');
+    d.admin.cliUpdate.finish(RUNNER_NODE, 'claude', {
+      said: 'The install command failed',
+      command: 'npm install -g @anthropic-ai/claude-code',
+      output: 'Install failed',
+    });
   },
 };

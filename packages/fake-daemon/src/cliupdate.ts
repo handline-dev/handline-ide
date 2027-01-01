@@ -31,6 +31,8 @@ export function busyOn(d: Places & { sessions: Map<string, Session> }, node: str
 
 export class FakeCliUpdate {
   private failures = new Map<number, CliFailure>();
+  private installs = new Set<number>();
+  onInstalled: (node: string, vendor: string) => void = () => {};
   private actions: FakeActions;
   private stepMs: () => number;
   private changed: (node: string, vendor: string, updated?: boolean) => void;
@@ -67,6 +69,7 @@ export class FakeCliUpdate {
     this.actions.end('cli_update', subject, { state: failure ? 'failed' : 'done', said: failure?.said ?? '' });
     if (failure) this.failures.set(row.id, failure);
     else this.actions.dismiss(row.id);
+    if (this.installs.delete(row.id) && !failure) this.onInstalled(node, vendor);
     this.changed(node, vendor, !failure);
   }
 
@@ -94,6 +97,7 @@ export class FakeCliUpdate {
     if (this.actions.running('cli_update', subject)) throw refused({ gate: 'state', reason: 'The update is under way already.' });
     this.actions.dismissFailedCliUpdates(subject);
     const row = this.actions.begin('cli_update', subject, 'waiting');
+    if (install) this.installs.add(row.id);
     this.changed(node, vendor);
     const later = (step: () => void) => {
       // A later update of the same subject has its own timers.
