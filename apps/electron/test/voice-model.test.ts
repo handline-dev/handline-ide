@@ -98,23 +98,37 @@ test('an archive that does not match its checksum is deleted, so the next try st
   assert.equal(fs.existsSync(partial), false);
 });
 
-test('a download that ends short fails; one that receives nothing for the stall time fails as stalled', async () => {
+test('a download that ends short fails; one that receives nothing for the stall time fails as stalled', async (t) => {
   const short = setup(async () => ({ status: 200, start: null, body: chunks(bytes.subarray(0, 30)) }));
   await short.vm.download();
   assert.deepEqual(short.vm.state(), { state: 'failed', message: `the download ended at 30 of ${bytes.length} bytes` });
 
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let waiting: () => void = () => {};
+  const bodyWaiting = new Promise<void>((resolve) => {
+    waiting = resolve;
+  });
   const stuck = setup(
     async (_from, signal) => ({
       status: 200,
       start: null,
       body: (async function* () {
         yield bytes.subarray(0, 8);
-        await new Promise((_r, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
+        await new Promise((_r, reject) => {
+          signal.addEventListener('abort', () => reject(new Error('aborted')));
+          waiting();
+        });
       })(),
     }),
     { stallMs: 20 },
   );
-  await stuck.vm.download();
+  const download = stuck.vm.download();
+  await bodyWaiting;
+  while (!fs.existsSync(stuck.partial) || fs.statSync(stuck.partial).size !== 8) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  t.mock.timers.tick(20);
+  await download;
   assert.deepEqual(stuck.vm.state(), { state: 'failed', message: 'the download stalled' });
   assert.equal(fs.statSync(stuck.partial).size, 8);
 });
