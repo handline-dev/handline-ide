@@ -122,7 +122,7 @@ export class FakePeople {
     const email = (typeof params.email === 'string' && params.email) || this.accountOf(person.key)?.email || '';
     const handle = usesSubmittedName ? this.joinHandle(name, email, current) : current;
     return () => {
-      Object.assign(person, { display_name: name, handle, look: person.look ?? { ...look }, invited_until: null });
+      Object.assign(person, { display_name: name, handle, look: person.look ?? { ...look }, invited_at: null, invited_until: null });
       delete person.invite_link;
       this.changed();
       return handle;

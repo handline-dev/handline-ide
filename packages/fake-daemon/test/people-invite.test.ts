@@ -325,7 +325,7 @@ for (const { kind, providerName, name, displayName, handle } of [
     const row = await readPerson();
     assert.equal(row?.join_state, 'joined');
     assert.equal(row.display_name, displayName);
-    assert.equal(row.invited_at, accepted.invited_at);
+    assert.equal(row.invited_at, null);
     assert.equal(row.invited_until, null);
     assert.deepEqual(row.look, { head: 'hood', top: 'teal', bottom: 'navy', kind: 'jacket' });
     assert.deepEqual(row.account, account);
