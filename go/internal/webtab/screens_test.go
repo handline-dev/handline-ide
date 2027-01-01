@@ -275,6 +275,28 @@ func TestALoginWaitDoesNotOutliveItsUseOfATab(t *testing.T) {
 	}
 }
 
+func TestOwnBrowserLoginEndsWhenAgentTakesTab(t *testing.T) {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "gp", "gp/ann")
+	ann := teamtest.Key(t, home, "gp/ann")
+	tabs := New()
+	hub := &screenpipe.Hub{WebTab: tabs.Tab, TabUse: tabs.TabUse}
+	tabs.Hooks = Hooks{Changed: hub.TabGone}
+	agent := func() *peer { return dialPeer(t, tabs, hubServer(d, hub, ann), "agent") }
+	a, app := agent(), dialPeer(t, tabs, hubServer(d, hub, ""), "founder")
+	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
+	waiting := needLogin(t, hub, ann, agent(), "sign in")
+	useTab(t, a, app, "t1", "first")
+	select {
+	case r := <-waiting:
+		if !strings.Contains(errText(r), "was closed") {
+			t.Fatalf("the old browser's wait: %v", r)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the old browser's wait is still open")
+	}
+}
+
 // A login wait made on a tab the agent left for another ends with the loss of that other: no tab is left for it.
 func TestALoginWaitOfALeftTabEndsWithTheNextTabsLoss(t *testing.T) {
 	var gen atomic.Uint64

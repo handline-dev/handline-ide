@@ -198,8 +198,7 @@ func (h *Hub) endNeedOf(k key, reason string) {
 	h.mu.Unlock()
 }
 
-// TabGone is an agent that lost a web tab: a login it waited for on a use of a tab that is over ends. The news may come late, so one it
-// waits for on its present use, or on its own browser, stays.
+// TabGone ends a login wait when the browser in use changed. Late news leaves a wait on the current browser alone.
 func (h *Hub) TabGone(agent string) {
 	if h == nil {
 		return
@@ -207,7 +206,7 @@ func (h *Hub) TabGone(agent string) {
 	k := key{agent, "browser"}
 	h.mu.Lock()
 	n := h.needs[k]
-	if n != nil && n.tab != 0 && n.tab != h.tabUse(agent) {
+	if n != nil && n.tab != h.tabUse(agent) {
 		endNeed(h, k, n, "closed")
 		h.announceNeedLocked(k, "", "")
 	}
@@ -292,7 +291,7 @@ func (h *Hub) needCall(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	n.what = what
 	n.calls++
-	n.held = n.held || len(h.heldLocked(k)) > 0
+	n.held = n.held || h.needHeldLocked(k, n)
 	if fresh {
 		h.announceNeedLocked(k, "login", what)
 	}
@@ -337,6 +336,14 @@ func (h *Hub) announceNeedLocked(k key, kind, what string) {
 	h.changed(k.agent)
 }
 
+func (h *Hub) needHeldLocked(k key, n *need) bool {
+	if k.source == "browser" && n.tab != 0 {
+		hd := h.holds[webTab(k.agent)]
+		return hd != nil && hd.tabUse == n.tab
+	}
+	return h.holds[k] != nil
+}
+
 // settleNeed is a hold of k that changed: the first one a login need sees marks that a person came, and the end of it ends the need.
 // A web tab's hold is the browser's.
 func (h *Hub) settleNeed(k key) {
@@ -349,7 +356,13 @@ func (h *Hub) settleNeed(k key) {
 		h.mu.Unlock()
 		return
 	}
-	if len(h.heldLocked(k)) > 0 {
+	if k.source == "browser" && n.tab != h.tabUse(k.agent) {
+		endNeed(h, k, n, "closed")
+		h.announceNeedLocked(k, "", "")
+		h.mu.Unlock()
+		return
+	}
+	if h.needHeldLocked(k, n) {
 		n.held = true
 		h.mu.Unlock()
 		return

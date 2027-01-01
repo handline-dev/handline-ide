@@ -145,6 +145,7 @@ func (d *Daemon) wireTerminals() {
 			return m.In, m.Out
 		},
 		Changed: func(agent string) {
+			d.screens.TabGone(agent)
 			go d.screens.Follow(agent)
 			if d.screens.Changed != nil {
 				d.screens.Changed(agent)

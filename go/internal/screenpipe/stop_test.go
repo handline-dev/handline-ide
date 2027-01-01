@@ -184,6 +184,63 @@ func TestALoginNeedEndsWithItsPageAndAStopNeedsAPage(t *testing.T) {
 	}
 }
 
+func TestLoginWaitEndsWhenOwnBrowserChangesToTab(t *testing.T) {
+	var tab atomic.Uint64
+	h := &Hub{TabUse: func(string) uint64 { return tab.Load() }}
+	h.init()
+	k := key{"a1", "browser"}
+	n := &need{done: make(chan struct{})}
+	h.needs[k] = n
+	tab.Store(1)
+	h.TabGone(k.agent)
+	if n.ended != "closed" || h.needs[k] != nil {
+		t.Fatal("the old browser's wait did not end")
+	}
+	next := &need{tab: 1, done: make(chan struct{})}
+	h.needs[k] = next
+	h.TabGone(k.agent)
+	if next.ended != "" {
+		t.Fatal("late news ended the current wait")
+	}
+	tab.Store(2)
+	h.settleNeed(k)
+	if next.ended != "closed" {
+		t.Fatal("a hold on another tab did not end the old wait")
+	}
+}
+
+func TestLoginWaitOnlySeesItsBrowsersHold(t *testing.T) {
+	h := &Hub{TabUse: func(string) uint64 { return 1 }}
+	h.init()
+	k := key{"a1", "browser"}
+	n := &need{tab: 1, done: make(chan struct{})}
+	h.needs[k] = n
+	h.holds[k] = &hold{}
+	h.settleNeed(k)
+	delete(h.holds, k)
+	h.settleNeed(k)
+	if n.held || n.ended != "" {
+		t.Fatal("the own browser's hold affected the tab's wait")
+	}
+	h.holds[webTab(k.agent)] = &hold{tabUse: 1}
+	h.settleNeed(k)
+	delete(h.holds, webTab(k.agent))
+	h.settleNeed(k)
+	if n.ended != "done" {
+		t.Fatal("the tab's hold did not complete its wait")
+	}
+	h.TabUse = func(string) uint64 { return 0 }
+	own := &need{done: make(chan struct{})}
+	h.needs[k] = own
+	h.holds[webTab(k.agent)] = &hold{tabUse: 1}
+	h.settleNeed(k)
+	delete(h.holds, webTab(k.agent))
+	h.settleNeed(k)
+	if own.held || own.ended != "" {
+		t.Fatal("the old tab's hold affected the own browser's wait")
+	}
+}
+
 // A call that hangs up after its need was replaced ends nothing: the need that took its place stays.
 func TestAHungUpCallLeavesTheNeedThatTookItsPlace(t *testing.T) {
 	h := &Hub{}
