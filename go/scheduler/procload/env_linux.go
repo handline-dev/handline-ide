@@ -1,12 +1,13 @@
 package procload
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
 )
 
-func readExecutables(rows []Raw) {
+func readExecutables(_ context.Context, rows []Raw) {
 	for index := range rows {
 		exe, _ := os.Readlink(fmt.Sprintf("/proc/%d/exe", rows[index].PID))
 		rows[index].Exe = strings.TrimSuffix(exe, " (deleted)")

@@ -145,6 +145,8 @@ type Tracker struct {
 	Self int
 	// Interval is how often Run samples; zero is Every. A test shortens it.
 	Interval time.Duration
+	// ReadTimeout bounds one sampling read; zero uses the fixed limit. Tests may shorten it.
+	ReadTimeout time.Duration
 	// App is the app bundle the daemon runs from, whose processes are Handline's own; "" finds it in this executable's path.
 	App  string
 	Home string
@@ -238,44 +240,19 @@ func (t *Tracker) descends(agent string, pid int) bool {
 
 // Sample measures every process once; now is epoch seconds.
 func (t *Tracker) Sample(now int64) error {
+	return t.sample(context.Background(), now)
+}
+
+func (t *Tracker) sample(ctx context.Context, now int64) error {
 	var done rolled
-	defer func() { t.write(done) }() // deferred before the locks, so it runs once both are let go
 	began := time.Now()
-	table := t.Table
-	if table == nil {
-		table = psTable
-	}
-	// Asked before the table, so a read a Relisten waits for has a table read after its request too.
-	read, woken := t.listenDue(now)
-	rows, err := table()
+	inputs, err := t.readInputs(ctx, now)
 	if err != nil {
-		if woken != nil {
-			close(woken)
-		}
 		return err
 	}
-	var listeners []Listener // read before the lock, like the table: lsof can take seconds
-	if read {
-		listeners = t.readListeners()
-	}
-	var panes map[string]int
-	if t.Panes != nil {
-		panes = t.Panes()
-	}
-	machine := t.Machine
-	if machine == nil {
-		machine = sysres.Read
-	}
-	m, merr := machine()
-	if merr != nil && t.Log != nil {
-		t.Log("procload: " + merr.Error())
-	}
-	m.Cores = runtime.NumCPU()
-	disk := t.Disk
-	if disk == nil {
-		disk = sysres.StatfsFree
-	}
-	m.DiskFree, m.DiskTotal, _ = disk(t.Home)
+	rows, listeners, panes := inputs.rows, inputs.listeners, inputs.panes
+	read, woken, m := inputs.read, inputs.woken, inputs.machine
+	defer func() { t.write(done) }() // only a sample that reached publication may write after it releases the locks
 
 	t.sampleMu.Lock()
 	defer t.sampleMu.Unlock()
@@ -661,8 +638,17 @@ func (r rolled) keep(db *sql.DB) error {
 
 // Run samples every Interval (Every unless set) until stop is closed.
 func (t *Tracker) Run(stop <-chan struct{}) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	sysres.Loop(stop, cmp.Or(t.Interval, Every), func(now int64) {
-		if err := t.Sample(now); err != nil && t.Log != nil {
+		if err := t.sample(ctx, now); err != nil && ctx.Err() == nil && t.Log != nil {
 			t.Log("procload: " + err.Error())
 		}
 	})

@@ -1,6 +1,7 @@
 package procload
 
 import (
+	"context"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -32,15 +33,17 @@ var started = time.Now()
 func readingTime() float64 { return time.Since(started).Seconds() + 1 }
 
 // psTable reads every process of this machine.
-func psTable() ([]Raw, error) {
+func psTable(ctx context.Context) ([]Raw, error) {
 	before := readingTime()
-	out, err := exec.Command("ps", "-axo", "pid=,ppid=,rss=,time=,lstart=,command=").Output()
+	cmd := exec.CommandContext(ctx, "ps", "-axo", "pid=,ppid=,rss=,time=,lstart=,command=")
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		return nil, err
 	}
 	listed := readingTime() // ps's own times, for a process whose rusage is refused
 	rows := parseTable(string(out), time.Local)
-	readExecutables(rows)
+	readExecutables(ctx, rows)
 	kept := rows[:0]
 	for _, r := range rows {
 		r.At, r.Listed = listed, before

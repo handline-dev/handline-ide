@@ -1,13 +1,14 @@
 package sysres
 
 import (
+	"context"
 	"os"
 	"strconv"
 	"strings"
 )
 
 // thisMachine reads RAM from /proc/meminfo (free is MemAvailable) and the load from /proc/loadavg.
-func thisMachine() (Machine, error) {
+func thisMachine(_ context.Context) (Machine, error) {
 	var m Machine
 	info, err := os.ReadFile("/proc/meminfo")
 	if err != nil {

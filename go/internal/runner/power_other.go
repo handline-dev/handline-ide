@@ -16,5 +16,9 @@ func bootID() string {
 // OnBattery is false: only a Mac's power source is read.
 func OnBattery() bool { return false }
 
+func batteryUntil(<-chan struct{}) bool { return false }
+
 // OnMeteredLink is "": only a Mac's network is read.
 func OnMeteredLink() string { return "" }
+
+func meteredUntil(<-chan struct{}) string { return "" }

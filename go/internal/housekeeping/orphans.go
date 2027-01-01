@@ -1,6 +1,8 @@
 package housekeeping
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -178,6 +180,8 @@ type Orphans struct {
 	List func() ([]Proc, error)
 	Cwd  func(pid int) string
 	Stop func(pid int) error
+	// Done closes when the daemon stops; process reads must not keep its tick alive after that.
+	Done <-chan struct{}
 
 	checked int64
 }
@@ -188,18 +192,20 @@ func (o *Orphans) Check(q db.Q, now int64) error {
 		return nil
 	}
 	o.checked = now
-	list, cwdOf, stop := o.List, o.Cwd, o.Stop
-	if list == nil {
-		list = psList
-	}
-	if cwdOf == nil {
-		cwdOf = lsofCwd
-	}
+	stop := o.Stop
 	if stop == nil {
 		stop = terminate
 	}
-	procs, err := list()
+	procs, err := orphanRead(o.Done, func(ctx context.Context) ([]Proc, error) {
+		if o.List != nil {
+			return o.List()
+		}
+		return psList(ctx)
+	})
 	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
 		return err
 	}
 	procs = slices.DeleteFunc(procs, func(p Proc) bool {
@@ -217,7 +223,16 @@ func (o *Orphans) Check(q db.Q, now int64) error {
 		return err
 	}
 	for _, p := range procs {
-		cwd, kind := cwdOf(p.PID), kindOf(p.Command)
+		cwd, err := orphanRead(o.Done, func(ctx context.Context) (string, error) {
+			if o.Cwd != nil {
+				return o.Cwd(p.PID), nil
+			}
+			return lsofCwd(ctx, p.PID), nil
+		})
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
+		kind := kindOf(p.Command)
 		job, err := o.JobOf(p.PID)
 		if cwd == "" || err != nil {
 			continue
@@ -228,6 +243,11 @@ func (o *Orphans) Check(q db.Q, now int64) error {
 		}
 		if !b.leftOver(u, now) {
 			continue
+		}
+		select {
+		case <-o.Done:
+			return nil
+		default:
 		}
 		if err := stop(p.PID); err != nil {
 			o.Log(fmt.Sprintf("orphans: %s %d could not be stopped: %v", kind, p.PID, err))
@@ -247,8 +267,10 @@ func (o *Orphans) Check(q db.Q, now int64) error {
 }
 
 // psList is every process: pid, ppid, elapsed time and command line.
-func psList() ([]Proc, error) {
-	out, err := exec.Command("ps", "-Ao", "pid=,ppid=,etime=,command=").Output()
+func psList(ctx context.Context) ([]Proc, error) {
+	cmd := exec.CommandContext(ctx, "ps", "-Ao", "pid=,ppid=,etime=,command=")
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		return nil, err
 	}
@@ -299,8 +321,10 @@ func parseEtime(s string) (time.Duration, bool) {
 }
 
 // lsofCwd is the working directory of a process, "" when it cannot be read.
-func lsofCwd(pid int) string {
-	out, err := exec.Command("lsof", "-a", "-d", "cwd", "-Fn", "-p", strconv.Itoa(pid)).Output()
+func lsofCwd(ctx context.Context, pid int) string {
+	cmd := exec.CommandContext(ctx, "lsof", "-a", "-d", "cwd", "-Fn", "-p", strconv.Itoa(pid))
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}

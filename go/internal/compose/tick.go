@@ -225,7 +225,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 	}}
 	if paths.IsLive(home) { // a test daemon on a copy of the board knows the folders, not the sessions at work in them
 		jobs := sessiontoken.New(home)
-		orphans := &housekeeping.Orphans{Home: home, Log: logLine,
+		orphans := &housekeeping.Orphans{Home: home, Log: logLine, Done: tc.Stop,
 			Running: func() ([]housekeeping.Running, error) { return runningSessions(home) },
 			JobOf:   func(pid int) (string, error) { return jobs.AgentOf(pid), jobs.SessionsReadable() }}
 		loop.Housekeeping = append(loop.Housekeeping, tick.NamedSweep{Name: "orphans", Run: orphans.Check},
@@ -785,8 +785,8 @@ type tickObserve struct {
 	u     *usage.Env
 	board *sql.DB // the board, whose connections hold the people's stores
 	home  string
-	now  func() time.Time
-	out  *loginMemo
+	now   func() time.Time
+	out   *loginMemo
 }
 
 // loginMemo keeps whether each account could not be used for LoginCheckCooldownS, as the usage poll spaces its own login checks: on macOS

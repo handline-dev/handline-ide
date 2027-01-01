@@ -11,10 +11,12 @@ import (
 )
 
 // readExecutables reads ps's executable paths without arguments, preserving spaces.
-func readExecutables(rows []Raw) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+func readExecutables(parent context.Context, rows []Raw) {
+	ctx, cancel := context.WithTimeout(parent, time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "ps", "-wwaxo", "pid=,comm=").Output()
+	cmd := exec.CommandContext(ctx, "ps", "-wwaxo", "pid=,comm=")
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		return
 	}

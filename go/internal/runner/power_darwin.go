@@ -20,20 +20,31 @@ func bootID() string {
 }
 
 // OnBattery is whether this Mac draws from its battery now (pmset -g ps).
-func OnBattery() bool {
-	out, err := exec.Command("pmset", "-g", "ps").Output()
-	return err == nil && strings.Contains(string(out), "'Battery Power'")
-}
+func OnBattery() bool { return batteryUntil(nil) }
 
-// probeLimit is how long a look at the network may take.
-const probeLimit = 5 * time.Second
+func batteryUntil(stop <-chan struct{}) bool {
+	return probeValue(stop, func(ctx context.Context) bool {
+		cmd := exec.CommandContext(ctx, "pmset", "-g", "ps")
+		cmd.WaitDelay = time.Second
+		out, err := cmd.Output()
+		return err == nil && strings.Contains(string(out), "'Battery Power'")
+	})
+}
 
 // OnMeteredLink is the mark on the Mac's main network (flaggedMetered): the system's expensive or constrained mark of its interface
 // (ifconfig -v), which is what Network.framework's path reports. "" when it carries none or could not be read.
-func OnMeteredLink() string {
-	ctx, cancel := context.WithTimeout(context.Background(), probeLimit)
-	defer cancel()
-	nwi, err := exec.CommandContext(ctx, "scutil", "--nwi").Output()
+func OnMeteredLink() string { return meteredUntil(nil) }
+
+func meteredUntil(stop <-chan struct{}) string {
+	return probeValue(stop, func(ctx context.Context) string {
+		return meteredRead(ctx)
+	})
+}
+
+func meteredRead(ctx context.Context) string {
+	cmd := exec.CommandContext(ctx, "scutil", "--nwi")
+	cmd.WaitDelay = time.Second
+	nwi, err := cmd.Output()
 	if err != nil {
 		return ""
 	}
@@ -41,7 +52,9 @@ func OnMeteredLink() string {
 	if name == "" {
 		return ""
 	}
-	out, err := exec.CommandContext(ctx, "ifconfig", "-v", name).Output()
+	cmd = exec.CommandContext(ctx, "ifconfig", "-v", name)
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}

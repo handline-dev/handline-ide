@@ -295,12 +295,7 @@ func Start(cfg Config) (*Runner, error) {
 	if cfg.Accounts == nil {
 		cfg.Accounts = func() []string { return loggedIn(cfg.AccountsHome) }
 	}
-	if cfg.Battery == nil {
-		cfg.Battery = OnBattery
-	}
-	if cfg.Metered == nil {
-		cfg.Metered = OnMeteredLink
-	}
+	defaultBattery, defaultMetered := defaultProbes(&cfg)
 	cfg.Waits.Beat = cmp.Or(cfg.Waits.Beat, hlclient.Quick)
 	cfg.Waits.DirectFirst = cmp.Or(cfg.Waits.DirectFirst, DirectFirst)
 	cfg.Waits.AskDirect = cmp.Or(cfg.Waits.AskDirect, AskDirectEvery)
@@ -316,7 +311,8 @@ func Start(cfg Config) (*Runner, error) {
 		sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
 		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}), seenAt: time.Now(),
 		refusedBuild: map[string]string{}, again: make(chan struct{}), left: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
-	r.metered.Store(cfg.Metered() != "") // before the first pull, which may run ahead of the first heartbeat
+	r.configureProbes(defaultBattery, defaultMetered)
+	r.metered.Store(r.cfg.Metered() != "") // before the first pull, which may run ahead of the first heartbeat
 	r.drops = drops.New(protected.RootFor(cfg.Home))
 	r.sweepDrops() // the windows of what is left from before this start are gone or ended
 	r.procs = &procload.Tracker{Home: cfg.Home, Interval: cfg.Waits.Sample, Panes: r.panes, Log: func(s string) { cfg.Log("runner: %s", s) }}

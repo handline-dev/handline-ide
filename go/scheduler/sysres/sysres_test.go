@@ -1,6 +1,7 @@
 package sysres
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"runtime"
@@ -27,7 +28,7 @@ func TestThisMachineReadsItsRAM(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("read on macOS and Linux only")
 	}
-	m, err := thisMachine()
+	m, err := thisMachine(context.Background())
 	if err != nil || m.RAMTotal <= 0 || m.RAMFree <= 0 || m.RAMUsed <= 0 || m.Load1 < 0 {
 		t.Fatalf("%+v %v", m, err)
 	}

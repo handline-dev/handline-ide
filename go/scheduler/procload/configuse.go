@@ -15,9 +15,16 @@ import (
 // ConfigInUse checks for a live process of this user with the named config
 // path. A process we cannot inspect may still need it.
 func ConfigInUse(env, dir string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "ps", "-wwaxo", "uid=,pid=,stat=,comm=").Output()
+	used, err := readSample(context.Background(), time.Second, func(ctx context.Context) (bool, error) {
+		return configInUse(ctx, env, dir), nil
+	})
+	return err != nil || used
+}
+
+func configInUse(ctx context.Context, env, dir string) bool {
+	cmd := exec.CommandContext(ctx, "ps", "-wwaxo", "uid=,pid=,stat=,comm=")
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		return true
 	}

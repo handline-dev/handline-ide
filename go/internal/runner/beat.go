@@ -252,7 +252,7 @@ func (r *Runner) beat() (map[string]any, map[string]session) {
 	b.Metered, b.LowData = mark != "", mark == MarkLowData
 	r.metered.Store(b.Metered)
 	b.Jobs = r.cfg.Jobs.JobAgents()
-	if m, err := sysres.Read(); err == nil {
+	if m, err := sysres.ReadUntil(r.stop); err == nil {
 		b.Load = LoadOf(m, r.procs)
 	}
 	r.mu.Lock()

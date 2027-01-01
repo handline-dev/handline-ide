@@ -40,10 +40,12 @@ var sessionRoots = map[string]bool{"claude": true, "codex": true}
 var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "fish": true, "dash": true, "ksh": true, "tcsh": true, "csh": true}
 
 // lsofListeners reads every listening TCP socket in one lsof call.
-func lsofListeners() ([]Listener, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+func lsofListeners(parent context.Context) ([]Listener, error) {
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pPtn").Output()
+	cmd := exec.CommandContext(ctx, "lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pPtn")
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	return lsofResult(out, err)
 }
 
@@ -311,20 +313,17 @@ func (t *Tracker) listenDue(now int64) (due bool, woken chan struct{}) {
 }
 
 // readListeners reads the sockets; nil when it failed, which keeps the last read.
-func (t *Tracker) readListeners() []Listener {
+func (t *Tracker) readListeners(ctx context.Context) ([]Listener, error) {
 	read := t.Listen
 	if read == nil {
-		read = lsofListeners
+		read = func() ([]Listener, error) { return lsofListeners(ctx) }
 	}
 	ls, err := read()
 	if err != nil {
-		if t.Log != nil {
-			t.Log("procload: listeners: " + err.Error())
-		}
-		return nil
+		return nil, err
 	}
 	if ls == nil {
 		ls = []Listener{}
 	}
-	return ls
+	return ls, nil
 }

@@ -57,6 +57,7 @@ export async function setup(context, { miniNames = ['Mini'], loggedOut = false, 
         return (await owner.rpc('node.status')).nodes.find((row) => row.id === id && row.device);
       });
       const node = await mini.node();
+      await until(`${name} is online after joining`, 10_000, async () => (await owner.rpc('node.status')).nodes.some((row) => row.id === node && row.online));
       for (const [earlier, previous] of joinedNodes) {
         if (node === previous || await device(earlier).node() !== previous) throw new Error(`${name} replaced ${earlier} instead of joining as another device`);
       }

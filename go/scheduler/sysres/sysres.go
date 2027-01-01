@@ -3,6 +3,7 @@
 package sysres
 
 import (
+	"context"
 	"runtime"
 	"syscall"
 	"time"
@@ -23,9 +24,43 @@ const PressureWarning = 2
 
 // Read measures this machine's RAM and load once; its cores are counted even when the rest cannot be read.
 func Read() (Machine, error) {
-	m, err := thisMachine()
-	m.Cores = runtime.NumCPU()
-	return m, err
+	return ReadContext(context.Background())
+}
+
+// ReadContext measures the machine with a cancellable process read.
+func ReadContext(ctx context.Context) (Machine, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	type result struct {
+		machine Machine
+		err     error
+	}
+	done := make(chan result, 1)
+	go func() {
+		m, err := thisMachine(ctx)
+		done <- result{m, err}
+	}()
+	select {
+	case got := <-done:
+		got.machine.Cores = runtime.NumCPU()
+		return got.machine, got.err
+	case <-ctx.Done():
+		return Machine{Cores: runtime.NumCPU()}, ctx.Err()
+	}
+}
+
+// ReadUntil stops waiting when the caller shuts down, even when an operating-system read cannot be killed yet.
+func ReadUntil(stop <-chan struct{}) (Machine, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ReadContext(ctx)
 }
 
 // Loop calls fn with the time now and then every every until stop is closed.
