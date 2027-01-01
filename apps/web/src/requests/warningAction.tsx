@@ -1,4 +1,4 @@
-// The one action a daemon warning asks for, the same on its toast and on its row in the bell: Sign in, Open device or Open chat.
+// The one action a daemon warning asks for, the same on its line beside the bell and on its row in it: Sign in, Open device or Open chat.
 import { LogIn, HardDrive, MessageSquare } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useCluster } from '#src/connection/clusters.tsx';
@@ -11,7 +11,7 @@ export type WarningAbout = { kind: string; account?: string | null; agent?: stri
 
 /** What a warning asks of the person; null for one that asks nothing (a notice). */
 export function useWarningAction(): (w: WarningAbout) => WarningAction | null {
-  // eslint-disable-next-line no-restricted-syntax -- a button's own click on a toast or a row that is not itself openable
+  // eslint-disable-next-line no-restricted-syntax -- a button's own click on the bar or a row that is not itself openable
   const openTab = useOpenTab();
   const cluster = useCluster();
   return (w) => {
@@ -35,16 +35,5 @@ export function useWarningAction(): (w: WarningAbout) => WarningAction | null {
         run: () => openTab(chatOf(agent), 'here'),
       };
     return null;
-  };
-}
-
-/** A warning from the daemon's for_you item id (`login:<account>`, `disk`, `delivery:<ref>`) and its title, which names the agent as <@key>. `machine`: a disk warning's node. */
-export function aboutOf(id: string, title: string, machine?: string): WarningAbout {
-  const [kind, rest] = id.split(/:(.*)/s);
-  return {
-    kind: kind ?? id,
-    account: kind === 'login' ? rest : null,
-    agent: /<@(?<key>[^>\s]+)>/.exec(title)?.groups?.key ?? null,
-    machine,
   };
 }

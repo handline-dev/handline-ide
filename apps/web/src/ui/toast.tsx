@@ -11,7 +11,7 @@ import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { useRefs } from '#src/ui/refs.tsx';
 
 /** Toasts: `toast('...')` from anywhere; one <ToastHost /> at the root draws them at the bottom center.
- * Each leaves by itself after `ms` (4s; null stays), by its X, by its `action`'s button, or by the function `toast` returns. */
+ * Only the latest shows, right above the status bar, over whatever is there. Each leaves by itself after `ms` (4s; null stays), by its X, by its `action`'s button, or by the function `toast` returns. */
 type Tone = 'info' | 'warning';
 type Action = { label: string; icon: ReactNode; run: () => void };
 type Entry = { id: number; message: ReactNode; tone: Tone; action?: Action; icon?: ReactNode };
@@ -96,10 +96,10 @@ export function ToastHost() {
     <div
       role="status"
       aria-live="polite"
-      className="@container pointer-events-none fixed inset-x-0 bottom-10 z-60 mx-auto flex max-w-xl flex-col items-center gap-2"
+      className="@container pointer-events-none fixed inset-x-0 bottom-9 z-60 mx-auto flex max-w-xl flex-col items-center"
     >
-      <AnimatePresence initial={false}>
-        {list.map((t) => {
+      <AnimatePresence initial={false} mode="popLayout">
+        {list.slice(-1).map((t) => {
           const failure = t.tone === 'warning' && typeof t.message === 'string';
           const showDetails = () => {
             dismiss(t.id);
@@ -118,7 +118,7 @@ export function ToastHost() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12 }}
               transition={spring}
-              className={`pointer-events-auto flex w-fit max-w-full gap-2 rounded-lg border border-border bg-bg p-3 text-sm text-fg shadow-popover ${failure ? 'items-start' : 'items-center'}`}
+              className={`pointer-events-auto flex w-fit max-w-full h-9 items-center gap-2 rounded-lg border border-border bg-bg px-3 text-sm text-fg shadow-popover`}
             >
               <span className="shrink-0 py-0.5">{t.icon ?? icons[t.tone]}</span>
               {/* One line: a failure says only what did not happen; its whole reason is behind Details. */}

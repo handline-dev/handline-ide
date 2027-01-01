@@ -1,7 +1,8 @@
-// The app's bottom bar: the status dot and this device (ClusterButton), the IDE | Town switch, Usage, keep-awake, Run · Pause · Off, the alerts' bell.
+// The app's bottom bar: the status dot and this device (ClusterButton), the IDE | Town switch, Usage, keep-awake, Run · Pause · Off, a new alert, the alerts' bell.
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Check, ChevronRight, Coffee, TriangleAlert, Unplug } from 'lucide-react';
 import { AlertsButton } from '#src/requests/AlertsButton.tsx';
+import { BarAlert } from '#src/requests/BarAlert.tsx';
 import { UpdateButton } from '#src/sidebar/UpdateButton.tsx';
 import { useRef, useState, type RefObject } from 'react';
 import type { KeepAwake } from '#src/settings/data/machine.ts';
@@ -86,8 +87,9 @@ export function StatusRow() {
         </>
       )}
       {/* On the fill their own colours are lost: they take the bar's. */}
-      <span className={lostFill ? 'flex items-center gap-3 [&_*]:!text-warning-fg' : 'contents'}>
+      <span className={lostFill ? 'flex min-w-0 items-center gap-3 [&_*]:!text-warning-fg' : 'contents'}>
         <UpdateButton bar={bar} />
+        <BarAlert />
         <AlertsButton bar={bar} />
       </span>
     </div>
