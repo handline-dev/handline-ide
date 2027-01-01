@@ -265,6 +265,7 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   first of the same list that can take it now and holds the workspace; else on the workspace's own machine, busy or not, when it
   is open to them. It never waits for a shared device to have room. A workspace that names no machine is on the main
   computer's own.
+- An idle session moves before its next unplaced task when the chosen device is shared, put first, or the workspace's own device with room.
 - **Where an agent is:** while its session is open, the device that session runs on, whatever device its task keeps
   (`tasks.device` says only where a start would go); the menus, a move's source and the task's Runs on read it. A task
   handed to another agent lets go of its device unless a person chose it: the new agent's session, else its pick, else the

@@ -174,7 +174,8 @@ func (p *Placer) taskPerson(agent, runAs string) (string, error) {
 }
 
 // Relocates reports whether an open session must move before its next task. A task with recorded work returns to its kept device;
-// one without a commit moves only for its initial placement, before it is in hand.
+// one without a commit moves only for its initial placement, before it is in hand, to a shared device, a first-choice device, or the
+// workspace's own device when it has room.
 func (p *Placer) Relocates(agent string) bool {
 	n, err := p.needWith(agent, withoutTerminal)
 	if err != nil || n.task == 0 || !team.HasTerminal(p.DB, n.agent) {

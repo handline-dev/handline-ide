@@ -103,7 +103,11 @@ func (s *session) took(origin, content string, launch bool) {
 	if start := strings.Index(content, handoffAsk); start >= 0 {
 		if path, _, found := strings.Cut(content[start+len(handoffAsk):], " now, while your prompt cache is warm"); found {
 			_ = os.MkdirAll(filepath.Dir(path), 0o700)
-			_ = os.WriteFile(path, []byte("nothing\n"), 0o600)
+			note := "nothing\n"
+			if has("write-note") {
+				note = "runner handoff marker"
+			}
+			_ = os.WriteFile(path, []byte(note), 0o600)
 		}
 	}
 	s.endTurn()

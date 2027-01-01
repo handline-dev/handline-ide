@@ -71,9 +71,9 @@ func (p *Placer) choose(n need) need {
 		return slices.MinFunc(some, rank), true
 	}
 	if c, ok := best(func(c candidate) bool { return c.startable(passes) }); ok {
-		n.machine, n.moves = c.node, c.step < stepOwn
+		n.machine, n.moves = c.node, c.step < stepOwn || c.ownHome && !c.full
 		// The workspace's own machine, taken at the last step for want of any other, is not kept: the task goes where the workspace goes.
-		n.placed = n.moves || c.node != n.home || len(list) > 1
+		n.placed = c.step < stepOwn || c.node != n.home || len(list) > 1
 		return n
 	}
 	if c, ok := best(func(c candidate) bool { return !c.blocked && !c.loggedOut }); ok {
