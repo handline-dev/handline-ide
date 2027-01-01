@@ -50,7 +50,7 @@ const bothTools = (d: FakeDaemon) => {
 };
 
 /** Each changes the auditor, or the accounts, for everyone, so `all` leaves them out. */
-export const SEAT_BY_NAME = ['both-tools', 'usage-tools', 'seat-no-account', 'seat-machine-off', 'seat-not-allowed'];
+export const SEAT_BY_NAME = ['both-tools', 'usage-tools', 'seat-no-account', 'seat-machine-off', 'seat-not-allowed', 'stopped-helper'];
 
 export const SEAT_SEEDS: Record<string, (d: FakeDaemon) => void> = {
   /** The auditor's prompt cache has lapsed (cache_expired): a send into its chat draws the cache-expired line above the message at once. */
@@ -151,5 +151,36 @@ export const SEAT_SEEDS: Record<string, (d: FakeDaemon) => void> = {
     });
     start(9470, 'Settings page spacing', 5);
     d.chat.seedItem('a5', { kind: 'tool', tool: 'Edit', text: 'src/settings/Section.tsx', at: ago(1) });
+  },
+  /** auditor-2 (a5) stopped answering, and had once before: its chat holds that record, and the daemon's stop stands now. */
+  'stopped-helper': (d) => {
+    SEAT_SEEDS['seats-busy'](d);
+    const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+    d.chat.seedItem('a5', { kind: 'tool', tool: 'Edit', text: 'src/settings/Section.tsx', at: ago(70) });
+    d.chat.seedItem('a5', {
+      at: ago(40),
+      kind: 'stopped',
+      stopped: {
+        kind: 'stuck',
+        title: 'Stopped answering',
+        since: ago(72),
+        ended_at: ago(40),
+        detail: 'no output for 20 minutes',
+      },
+    });
+    const s = d.sessions.get('a5')!;
+    // A long title: the row's words stay whole beside it.
+    d.tasks.find(9470).title =
+      'Settings page spacing: even out the gaps between sections, rows and their controls on every tab, in light and dark';
+    const since = ago(25);
+    const text = 'No output for 20 minutes';
+    s.state = 'stalled';
+    s.open = false;
+    s.stop = { kind: 'stuck', since };
+    s.fx.view = {
+      ...s.fx.view,
+      status: { state: 'blocked', reason: 'stalled', text: `Stopped answering: ${text}`, until: null, since, tasks: [] },
+      needs_you: { kind: 'stuck', since, title: 'Stopped answering', text, source: 'daemon', detail: 'no output for 20 minutes' },
+    };
   },
 };
