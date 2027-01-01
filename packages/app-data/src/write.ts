@@ -3,6 +3,7 @@
 import { useCallback, useRef } from 'react';
 import { useMutation, useMutationState, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useStore } from '@handline/app-react';
+import type { Store } from '@handline/app-core/shared';
 import type { AgentDetail, AgentView, CallParams, MethodName, Methods } from '@handline/client';
 import { provisionalId, replace } from '#src/cache.ts';
 import { useData } from '#src/data-context.ts';
@@ -30,9 +31,16 @@ interface Mine {
 }
 const FED = new Set<string>(Object.values(reads).flatMap((r) => ('feed' in r ? [r.resource] : [])));
 
+/** Who says a failure in place of the store. `inline`: the screen that pressed it says any failure itself. `sayRefused`: it says the
+ *  daemon's refusal only; a failure that may pass is still the store's, with its Try again. */
+export interface WriteOptions {
+  inline?: boolean;
+  sayRefused?: (e: unknown) => void;
+}
+
 /** A write; writes on one `target` (an agent, a task) run one after another. The mutation's `isPending`, `error` and `variables` give
- *  the pending mark and the reason. `inline`: the screen that pressed it says the refusal itself, so the store raises no toast for it. */
-export function useWrite<M extends WriteMethod>(method: M, target?: string, opts: { inline?: boolean } = {}) {
+ *  the pending mark and the reason. */
+export function useWrite<M extends WriteMethod>(method: M, target?: string, opts: WriteOptions = {}) {
   const store = useStore();
   const qc = useQueryClient();
   const { daemon } = useData();
@@ -84,6 +92,7 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string, opts
       if (!handled) restore(qc, mine?.snapshot ?? []);
       const side = olderCall(e, store.client.hello);
       if (side) tellOlder({ side, client: store.client, what: spec.label });
+      else if (opts.sayRefused && isRefused(e)) opts.sayRefused(e);
       // A press whose end already holds is a result the pressing screen says in its own place, not a failure.
       else if (!opts.inline && !isSettled(e) && !spec.asks?.(e, ctx(mine?.row))) {
         // A refusal says the same again, so Try again is for a failure that may pass (a lost reply, a busy daemon), or a write that
@@ -194,4 +203,18 @@ export function useAnswered<M extends WriteMethod>(method: M): { asked: CallPara
       at: m.state.submittedAt,
     }),
   });
+}
+
+/** Several rows' writes of one kind failed in a way that may pass (a busy daemon): the store's one notice for them all, and its Try again
+ *  sends every one of them again. The writes are `inline`; a refusal is the screen's to say, and an older build has its own notice. */
+export function tellFailedRows<F extends { why: unknown }>(
+  store: Store,
+  method: WriteMethod,
+  { failed, again }: { failed: F[]; again: (rows: F[]) => void },
+) {
+  const passing = failed.filter(({ why }) => !isRefused(why) && !olderCall(why, store.client.hello));
+  const first = passing[0];
+  if (!first) return;
+  const { label, noRetry } = writes[method];
+  store.reportError(label, first.why, noRetry ? undefined : () => again(passing));
 }

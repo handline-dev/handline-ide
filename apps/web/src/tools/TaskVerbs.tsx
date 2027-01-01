@@ -24,17 +24,18 @@ export function Verbs({
   state: string;
   later: TaskLater | null;
 }) {
-  const done = useWrite('task.done');
+  const said = { sayRefused: sayRefusal };
+  const done = useWrite('task.done', undefined, said);
   const reopen = useWrite('task.reopen');
-  const discard = useWrite('task.discard');
-  const draft = useWrite('task.draft');
+  const discard = useWrite('task.discard', undefined, said);
+  const draft = useWrite('task.draft', undefined, said);
   const lost = useLost();
   const asking = useDiscardAsking();
   const row = useRef<HTMLDivElement>(null);
   const discardTask = async () => {
     const more = row.current?.querySelector('button');
     const how = more && (await asking(more, isRequest ? [id] : []));
-    if (how) discard.mutate({ task: id, ...how }, { onError: sayRefusal });
+    if (how) discard.mutate({ task: id, ...how });
   };
   return (
     // Every verb in the one menu: the state is read at the title, the verbs are asked for here.
@@ -48,13 +49,13 @@ export function Verbs({
         }
       >
         {open && (
-          <MenuItem disabled={lost} icon={<Check size={14} />} onClick={() => done.mutate({ task: id }, { onError: sayRefusal })}>
+          <MenuItem disabled={lost} icon={<Check size={14} />} onClick={() => done.mutate({ task: id })}>
             Done
           </MenuItem>
         )}
         {later && <LaterMenu isOff={!!later.state} onPick={later.put} />}
         {state === 'queued' && (
-          <MenuItem disabled={lost} icon={<FilePen size={14} />} onClick={() => draft.mutate({ tasks: [id] }, { onError: sayRefusal })}>
+          <MenuItem disabled={lost} icon={<FilePen size={14} />} onClick={() => draft.mutate({ tasks: [id] })}>
             Back to draft
           </MenuItem>
         )}

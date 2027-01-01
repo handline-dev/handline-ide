@@ -1,6 +1,17 @@
 // What a right-click on a row of Requests offers, and what can be done to several picked rows at once: put off, give back, allow or deny.
 import { bulkNames, bulkOf, laterKey, pickGroup, pickRange, type Picked } from '@handline/app-core/requests';
-import { grantOf, useAnyUnread, useCardOnlyIds, useNameOf, usePending, useProposals, useWrite } from '@handline/app-data';
+import {
+  grantOf,
+  isRefused,
+  useAnyUnread,
+  useCardOnlyIds,
+  useNameOf,
+  usePending,
+  useProposals,
+  useWrite,
+  tellFailedRows,
+  type WriteMethod,
+} from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { Check, CheckCheck, Clock, MessageSquare, Trash2, Undo2, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
@@ -9,7 +20,7 @@ import { chatOf } from '#src/layout/kinds.tsx';
 import { useDiscardAsking } from '#src/requests/discardAsking.tsx';
 import { LATER_NOW, LaterItems, LaterMenu } from '#src/requests/LaterMenu.tsx';
 import { OpenItems } from '#src/layout/openable.tsx';
-import { useKept } from '@handline/app-react';
+import { useKept, useStore } from '@handline/app-react';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { ContextMenu, Menu, MenuItem, MenuSeparator, SubMenu } from '#src/ui/Menu.tsx';
@@ -126,35 +137,52 @@ const viewRow = (p: PendingRequest | undefined) => p as RequestsViewRow | undefi
 const myTurns = (rows: Picked[]): ReadonlySet<number> =>
   new Set(rows.flatMap((x) => (x.p?.task != null && viewRow(x.p)?.my_turn ? [x.p.task] : [])));
 
+// `all` says the failures, once for all the rows.
+const SAID_BY_ALL = { inline: true };
+
 /** The writes behind the menu: each runs on every row given and says in a toast when one fails. */
 export function useRowActions() {
-  const pop = useWrite('task.turn.pop');
-  const prefs = useWrite('prefs.set');
+  const pop = useWrite('task.turn.pop', undefined, SAID_BY_ALL);
+  const prefs = useWrite('prefs.set', undefined, SAID_BY_ALL);
+  const store = useStore();
+  type Row = { keys: string[]; run: () => Promise<unknown> };
   /** Says which rows failed: the picks keep them. */
-  const all = async (what: string, rows: { keys: string[]; run: () => Promise<unknown> }[]): Promise<string[]> => {
+  const all = async (method: WriteMethod, what: string, rows: Row[]): Promise<string[]> => {
     const settled = await Promise.allSettled(rows.map((r) => r.run()));
     const failed = rows.flatMap((r, i) => {
       const s = settled[i];
       return s?.status === 'rejected' ? [{ r, why: s.reason as unknown }] : [];
     });
-    if (failed.length === 1) sayRefusal(failed[0].why);
-    else if (failed.length) toast(`${failed.length} of ${rows.length} not ${what}`, { tone: 'warning' });
+    tellFailedRows(store, method, {
+      failed,
+      again: (rows) =>
+        void all(
+          method,
+          what,
+          rows.map((f) => f.r),
+        ),
+    });
+    const refused = failed.filter((f) => isRefused(f.why));
+    if (refused.length === 1) sayRefusal(refused[0].why);
+    else if (refused.length) toast(`${refused.length} of ${rows.length} not ${what}`, { tone: 'warning' });
     return failed.flatMap((f) => f.r.keys);
   };
   type On = { keys: string[]; task: number };
-  const decide = useWrite('proposal.decide');
-  const discard = useWrite('task.discard');
-  const seen = useWrite('task.seen');
+  const decide = useWrite('proposal.decide', undefined, SAID_BY_ALL);
+  const discard = useWrite('task.discard', undefined, SAID_BY_ALL);
+  const seen = useWrite('task.seen', undefined, SAID_BY_ALL);
   return {
     /** Each open request the person made is discarded. */
     discard: (on: { keys: string[]; task: number }[], how: { confirm_request_work?: true }) =>
       all(
+        'task.discard',
         'discarded',
         on.map((x) => ({ keys: x.keys, run: () => discard.mutateAsync({ task: x.task, ...how }) })),
       ),
     /** Each finished request is marked read: it leaves Done. */
     markRead: (on: { keys: string[]; task: number }[]) =>
       all(
+        'task.seen',
         'marked read',
         on.map((x) => ({ keys: x.keys, run: () => seen.mutateAsync({ task: x.task }) })),
       ),
@@ -162,6 +190,7 @@ export function useRowActions() {
     answer: async (on: { keys: string[]; proposal: number; p?: PendingRequest }[], decision: 'approve' | 'reject') => {
       const tally = newTally();
       const failed = await all(
+        'proposal.decide',
         decision === 'approve' ? 'allowed' : 'denied',
         on.map((x) => {
           const subject = viewRow(x.p)?.proposal?.subject;
@@ -184,12 +213,14 @@ export function useRowActions() {
     },
     giveBack: (on: On[]) =>
       all(
+        'task.turn.pop',
         'given back',
         on.map((x) => ({ keys: x.keys, run: () => pop.mutateAsync({ task: x.task, outcome: 'pass' }) })),
       ),
     /** Puts each off until that time; LATER_NOW brings it back. */
     later: (on: { keys: string[]; later: string }[], until: string) =>
       all(
+        'prefs.set',
         until === LATER_NOW ? 'brought back' : 'put off',
         on.map((x) => ({
           keys: x.keys,

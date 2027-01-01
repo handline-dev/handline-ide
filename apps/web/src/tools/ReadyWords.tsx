@@ -35,12 +35,12 @@ export function FreshEyes({ review }: { review: Review }) {
 
 /** A fix that took the automatic OK: it landed without the founder's look, and Reopen sends it back. */
 export function LandedUnseen({ t }: { t: TaskDetail }) {
-  const reopen = useWrite('task.reopen');
+  const reopen = useWrite('task.reopen', undefined, { sayRefused: sayRefusal });
   const lost = useLost();
   return (
     <span className="flex items-center justify-between gap-2 text-xs text-muted">
       Landed without your look
-      <Button busy={reopen.isPending} disabled={lost} onClick={() => reopen.mutate({ task: t.id }, { onError: sayRefusal })}>
+      <Button busy={reopen.isPending} disabled={lost} onClick={() => reopen.mutate({ task: t.id })}>
         Reopen
       </Button>
     </span>

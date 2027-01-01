@@ -37,11 +37,11 @@ export function DraftRun({
 
 /** Run drafts: one draft that waits on nothing starts at once; otherwise the Run window shows the order first. */
 export function useRun() {
-  const queue = useWrite('task.queue');
+  const queue = useWrite('task.queue', undefined, { sayRefused: sayRefusal });
   /** `story`: the drafts' parent, whose done lines the window shows. */
   const run = (drafts: Task[], open: Set<number>, story?: TaskDetail) => {
     if (runsAtOnce(drafts, open)) {
-      queue.mutate({ tasks: [drafts[0].id] }, { onError: sayRefusal });
+      queue.mutate({ tasks: [drafts[0].id] });
       return;
     }
     void openModal<boolean>((close) => <RunWindow drafts={drafts} open={open} story={story} close={close} />);
@@ -60,7 +60,7 @@ function RunWindow({
   story?: TaskDetail;
   close: (v?: boolean) => void;
 }) {
-  const queue = useWrite('task.queue');
+  const queue = useWrite('task.queue', undefined, { sayRefused: sayRefusal });
   const lost = useLost();
   // The window stays up while a draft is asked to change, so each row is read again as the daemon has it.
   const live = useTasks({ parent: story?.id ?? 0, all: true, limit: MOST_SUBTASKS }, { enabled: !!story }).data?.items;
@@ -74,14 +74,7 @@ function RunWindow({
       return next;
     });
   const waits = (d: Task) => Number(startsAfter(d, open).length > 0);
-  const go = () =>
-    queue.mutate(
-      { tasks: plan.runs.map((d) => d.id) },
-      {
-        onSuccess: () => close(true),
-        onError: sayRefusal,
-      },
-    );
+  const go = () => queue.mutate({ tasks: plan.runs.map((d) => d.id) }, { onSuccess: () => close(true) });
   return (
     <ModalFrame
       title={

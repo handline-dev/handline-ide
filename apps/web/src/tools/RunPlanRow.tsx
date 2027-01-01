@@ -67,15 +67,18 @@ export function DraftRow({ d, open, state }: { d: Task; open: Set<number>; state
 
 function AskChange({ d, close }: { d: Task; close: () => void }) {
   const nameOf = useNameOf();
-  const { ask, pending } = useAskChange();
+  const { ask, pending } = useAskChange({ sayRefused: sayRefusal });
   const [note, setNote, dropNote] = useKept(`change-note:${d.id}`, '');
   const send = (e: FormEvent) => {
     e.preventDefault();
     if (note.trim())
-      ask(d, note.trim()).then(() => {
-        dropNote();
-        close();
-      }, sayRefusal);
+      ask(d, note.trim()).then(
+        () => {
+          dropNote();
+          close();
+        },
+        () => {}, // said by the write; the note stays
+      );
   };
   return (
     <form className="flex items-center gap-2 pb-2 pl-14" onSubmit={send}>

@@ -142,15 +142,15 @@ export function CommentBox({
   // The line over the box takes its slot only while the holder wakes: an empty one would still cost the 8 px gap.
   const waking = useHoldLine(t.to ?? '')?.act === 'waking';
   const reach = useCommentReach(t, draft, to);
-  const done = useWrite('task.done');
-  const discard = useWrite('task.discard');
+  const done = useWrite('task.done', undefined, { sayRefused: sayRefusal });
+  const discard = useWrite('task.discard', undefined, { sayRefused: sayRefusal });
   const asking = useDiscardAsking();
   // Not gone on with, the box gets the command back.
   const discardTask = async () => {
     // At the box's send button, where its other questions stand (Give back, Send back).
     const send = boxEl?.querySelector<HTMLElement>('button[type=submit]');
     const how = send && (await asking(send, t.request === t.id ? [t.id] : []));
-    if (how) discard.mutate({ task: t.id, ...how }, { onError: sayRefusal });
+    if (how) discard.mutate({ task: t.id, ...how });
     else setDraft((d) => d || '/discard');
   };
   const change = (p: { owner?: string; priority?: 1 | 2 | 3; time_box?: string }) => edit.mutate({ task: t.id, ...p });
@@ -159,7 +159,7 @@ export function CommentBox({
       name: 'done',
       hint: 'Mark it done',
       icon: <Check size={14} />,
-      run: () => done.mutate({ task: t.id }, { onError: sayRefusal }),
+      run: () => done.mutate({ task: t.id }),
     },
     {
       name: 'assign',

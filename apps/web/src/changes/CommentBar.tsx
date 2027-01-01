@@ -30,8 +30,8 @@ export function useTaskSender(task: number): Sender | null {
   const t = useRead('task.get', { task }).data;
   const me = useMe();
   const drafts = useLineDrafts(taskPlace(task));
-  const add = useWrite('task.comment.add', String(task));
-  const reopen = useWrite('task.reopen');
+  const add = useWrite('task.comment.add', String(task), { sayRefused: failed('The comments did not go') });
+  const reopen = useWrite('task.reopen', undefined, { sayRefused: failed("Sent · couldn't reopen") });
   const busy = usePending('task.comment.add').some((p) => p.task === task);
   const name = useNameOf();
   const leave = useContext(LeaveTab);
@@ -42,13 +42,15 @@ export function useTaskSender(task: number): Sender | null {
     toBottom(task);
     try {
       await add.mutateAsync({ task, text: lineCommentsText(sent, { readWith }) });
-    } catch (e) {
-      return failed('The comments did not go')(e);
+    } catch {
+      return; // said by the write
     }
     drafts.markSent(sent);
     leave?.();
     if (route.via === 'reopen')
-      await reopen.mutateAsync({ task, note: lineCommentsSummary(sent, readWith) }).catch(failed("Sent · couldn't reopen"));
+      await reopen.mutateAsync({ task, note: lineCommentsSummary(sent, readWith) }).catch(() => {
+        // said by the write
+      });
   };
   const who = route.reader;
   return {
