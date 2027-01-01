@@ -285,12 +285,13 @@ func TestProbeSeesAMasterAnsweringAndNoneAfterItLeaves(t *testing.T) {
 
 // rawDevice is a device on the relay that speaks frames itself, as another version of Handline would.
 type rawDevice struct {
-	link *Link
-	got  chan []byte
+	link  *Link
+	got   chan []byte
+	peers chan Peer
 }
 
 func (d *rawDevice) Frame(_ string, p []byte)   { d.got <- append([]byte(nil), p...) }
-func (d *rawDevice) PeerUp(Peer)                {}
+func (d *rawDevice) PeerUp(p Peer)              { d.peers <- p }
 func (d *rawDevice) PeerDown(string)            {}
 func (d *rawDevice) Lost(string, time.Duration) {}
 func newRaw(t *testing.T, r *fakeRelay, device, role string) *rawDevice {
@@ -299,19 +300,13 @@ func newRaw(t *testing.T, r *fakeRelay, device, role string) *rawDevice {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &rawDevice{link: l, got: make(chan []byte, 8)}
+	d := &rawDevice{link: l, got: make(chan []byte, 8), peers: make(chan Peer, 8)}
+	for _, peer := range l.Peers {
+		d.PeerUp(peer)
+	}
 	l.Start(d)
 	t.Cleanup(func() { l.Close() })
 	return d
-}
-
-func waitFor(t *testing.T, ok func() bool) {
-	t.Helper()
-	for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal("timed out")
-		}
-	}
 }
 
 // A session mixes the ML-KEM secret into the handshake: with another secret at each end the handshake does not finish, so a session
@@ -359,7 +354,20 @@ func TestADeviceFromBeforeTheHybridIsTold(t *testing.T) {
 	r := newFakeRelay(t)
 	master(t, r, "m1", keypair(t))
 	old := newRaw(t, r, "old", "device")
-	waitFor(t, func() bool { return old.link.Send("m1", append(header(msgHello, 7), 1, 2, 3)) == nil })
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	ready := false
+	for !ready {
+		select {
+		case peer := <-old.peers:
+			ready = peer.Device == "m1"
+		case <-deadline.C:
+			t.Fatal("master did not connect")
+		}
+	}
+	if err := old.link.Send("m1", append(header(msgHello, 7), 1, 2, 3)); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case p := <-old.got:
 		if p[0] != msgOutdated || p[4] != 7 {
