@@ -54,6 +54,12 @@ func TestASuccessfulUpdateWaitsForTheTurnsHoldsStartsAndLeavesNothing(t *testing
 		}
 		return cliupdate.Result{Before: "1.0.0", After: "2.0.0"}, ""
 	}
+	var updated atomic.Int64
+	e.Updated = func(node, vendor string) {
+		if node == "r1" && vendor == "codex" && !released.Load() {
+			updated.Add(1)
+		}
+	}
 	row, err := e.Start("r1", "codex", "p1", "req-1")
 	if err != nil {
 		t.Fatal(err)
@@ -65,6 +71,9 @@ func TestASuccessfulUpdateWaitsForTheTurnsHoldsStartsAndLeavesNothing(t *testing
 	got, _ := actions.Get(e.DB, row.ID)
 	if got.State != actions.Done || got.DismissedAt == 0 || !released.Load() {
 		t.Fatalf("%+v released %v", got, released.Load())
+	}
+	if updated.Load() != 1 {
+		t.Fatalf("told of the success %d times while starts were held", updated.Load())
 	}
 	if _, found, _ := actions.Last(e.DB, actions.KindCLIUpdate, Subject("r1", "codex")); found {
 		t.Fatal("a success is still shown")

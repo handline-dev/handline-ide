@@ -177,11 +177,12 @@ type owedRestart struct {
 	Applying []string `json:"applying"`
 	// ColdByPolicy starts it as any cold wake does once its prompt cache has expired.
 	ColdByPolicy bool `json:"cold_by_policy"`
+	Quiet        bool `json:"quiet"`
 }
 
 func (m *Manager) oweRestart(agent string, r *owedRestart) {
 	must(db.AddEvent(m.Q, agent, RestartOwedKind, db.KV{K: "by", V: r.By}, db.KV{K: "fresh", V: r.Fresh}, db.KV{K: "cause", V: r.Cause},
-		db.KV{K: "applying", V: r.Applying}, db.KV{K: "cold_by_policy", V: r.ColdByPolicy}))
+		db.KV{K: "applying", V: r.Applying}, db.KV{K: "cold_by_policy", V: r.ColdByPolicy}, db.KV{K: "quiet", V: r.Quiet}))
 }
 
 // keepRestart is kept beside the session that is ending; nil keeps none.

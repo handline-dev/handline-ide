@@ -35,6 +35,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	wait := &tick.WaitFor{Decide: waitDecider{lc: lc}, Log: func(s string) { cfg.Log("%s", s) }}
 	apply := &tick.ApplySettings{Ports: settingsPorts{launcher: lc.Launch, env: lc.Env}}
 	modes := &tick.SessionMode{Ports: modePorts{lc: lc}}
+	updated := &tick.CLIRestarts{Ports: modePorts{lc: lc}}
 	subs := &subscriptions.Env{DB: lc.Env.DB, Home: cfg.Home, Asker: founderAsker{lc.Env}, Tasks: founderCloser{lc.Env, cfg.Home},
 		Plans: vendorPlans{home: cfg.Home, cli: cfg.CLI}, Now: cfg.Now, Log: cfg.Log}
 	p.plans = append(p.plans, subs)
@@ -95,6 +96,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 		{Name: "schedules", Run: func(q db.Q, now int64) error { return sched.Sweep(now) }},
 		{Name: "apply-settings", Run: func(q db.Q, now int64) error { return apply.Sweep(tk, now) }},
 		{Name: "session-mode", Run: func(q db.Q, now int64) error { return modes.Sweep(tk, now) }},
+		{Name: "cli-restarts", Run: func(q db.Q, now int64) error { return updated.Sweep(tk, now) }},
 		{Name: "heal", Run: healer.Sweep},
 		{Name: "repos", Run: func(q db.Q, _ int64) error { return RecheckRepos(q, cfg.Home, lc.Env, cfg.Log) }},
 		{Name: "proposal-held", Run: func(q db.Q, now int64) error {

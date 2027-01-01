@@ -29,6 +29,8 @@ type Env struct {
 	// Local runs the update on this machine; Remote asks node's runner to, and says why it could not.
 	Local  func(vendor string) cliupdate.Result
 	Remote func(node, vendor string) (cliupdate.Result, string)
+	// Updated is told of a success while new sessions are still held: the ones open on node run the old version.
+	Updated func(node, vendor string)
 	// Name is a machine's name as people read it.
 	Name func(node string) string
 	// Poll is how often the turns are looked at, TurnWait how long they are waited for.
@@ -96,6 +98,9 @@ func (e *Env) run(id int64, node, vendor string) {
 		res = r
 	}
 	if !res.Failed {
+		if e.Updated != nil {
+			e.Updated(node, vendor)
+		}
 		// A success leaves nothing to show.
 		if ended, err := actions.End(e.DB, id, actions.Done, "", e.now()); err == nil && ended {
 			_ = actions.Dismiss(e.DB, id, e.now())

@@ -643,6 +643,9 @@ type RestartOpts struct {
 	By           string
 	Applying     []string
 	Cause        string
+	// Quiet is a restart nobody asked for the agent to hear of: the resumed session is given no line about it, so it starts no turn, and
+	// it is refused while a wake would wait or move the agent, which starts one.
+	Quiet bool
 }
 
 // RestartAgent ends this agent's session and starts it again at once, in a new terminal: the close and the wake, nothing of its own.
@@ -676,7 +679,10 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	if why := m.restartHeld(agent); live && why != "" {
 		return false, why, nil
 	}
-	restart := &owedRestart{By: o.By, Fresh: o.Fresh, Cause: o.Cause, Applying: o.Applying, ColdByPolicy: o.ColdByPolicy}
+	if why := m.quietHeld(agent, row); live && o.Quiet && why != "" {
+		return false, why, nil
+	}
+	restart := &owedRestart{Quiet: o.Quiet, By: o.By, Fresh: o.Fresh, Cause: o.Cause, Applying: o.Applying, ColdByPolicy: o.ColdByPolicy}
 	ending := m.stillEnding(agent) // the close keeps the restart for when that session is gone, whatever the row says
 	if !live && !ending && row.Terminal.String != "" {
 		if why := m.closeDrawnForRestart(agent, st, restart); why != "" {
@@ -695,7 +701,7 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 		}
 	}
 	m.oweRestart(agent, restart)
-	ok, why, err := m.WakeAgent(agent, WakeOpts{Force: true, Warm: !o.Fresh, Cause: o.Cause, RestartedBy: o.By, Applying: o.Applying})
+	ok, why, err := m.WakeAgent(agent, WakeOpts{Force: true, Warm: !o.Fresh, Cause: o.Cause, RestartedBy: o.By, Quiet: o.Quiet, Applying: o.Applying})
 	if err != nil {
 		return false, "", err
 	}
@@ -728,6 +734,20 @@ func (m *Manager) closeDrawnForRestart(agent string, st SessionStatus, restart *
 		}
 		if why := m.closePane(agent, handle); why != "terminal closed" {
 			return why
+		}
+	}
+	return ""
+}
+
+// quietHeld is why the session the agent runs could not be resumed where it is: its workspace is at its cap, or its account cannot take
+// it. "" when it can.
+func (m *Manager) quietHeld(agent string, row *db.AgentState) string {
+	if w := m.Launch.WorkspaceWait(m.Q, agent); w != nil {
+		return m.Launch.DescribeWakeWait(w)
+	}
+	if own := row.Account.String; own != "" {
+		if v := m.Launch.CanChoose(agent, own); !v.OK {
+			return m.name(own) + " " + v.Why
 		}
 	}
 	return ""

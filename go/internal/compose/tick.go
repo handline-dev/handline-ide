@@ -695,7 +695,8 @@ func (l *tickLifecycle) CloseAgent(_ db.Q, agent string, st tick.Status) (bool, 
 	return ok, said
 }
 func (l *tickLifecycle) RestartAgent(_ db.Q, agent string, st tick.Status, by string, applying []string, cause string, fresh bool) (bool, string) {
-	ok, said, err := l.m.RestartAgent(agent, sessionOf(st), lifecycle.RestartOpts{Fresh: fresh, By: by, Applying: applying, Cause: cause})
+	ok, said, err := l.m.RestartAgent(agent, sessionOf(st), lifecycle.RestartOpts{Fresh: fresh, By: by, Applying: applying, Cause: cause,
+		Quiet: cause == tick.CauseCLIUpdated})
 	if err != nil {
 		return false, err.Error()
 	}

@@ -30,9 +30,10 @@ func (d *Daemon) cliUpdates() *cliupdates.Env {
 				d.cfg.Log("cli update: the placer cannot hold a vendor's new sessions: the update runs without that hold")
 				return func() {}
 			},
-			Busy:   d.busyAgents,
-			Local:  d.updateOwnCLI,
-			Remote: d.nodes.UpdateCLI,
+			Busy:    d.busyAgents,
+			Local:   d.updateOwnCLI,
+			Remote:  d.nodes.UpdateCLI,
+			Updated: d.oweCLIRestarts,
 		}
 		d.cliupdatesEnv = env
 	})
@@ -67,15 +68,36 @@ func (d *Daemon) busyAgents(node, vendor string) ([]string, error) {
 	}
 	var out []string
 	for _, agent := range working {
-		on := d.nodes.DeviceOf(agent)
-		if on == "" {
-			on = d.nodes.Self
-		}
-		if on == node && d.vendorOfAgent(agent) == vendor {
+		if d.runsOn(agent, node, vendor) {
 			out = append(out, agent)
 		}
 	}
 	return out, nil
+}
+
+// runsOn is whether agent runs vendor's CLI on node.
+func (d *Daemon) runsOn(agent, node, vendor string) bool {
+	on := d.nodes.DeviceOf(agent)
+	if on == "" {
+		on = d.nodes.Self
+	}
+	return on == node && d.vendorOfAgent(agent) == vendor
+}
+
+// oweCLIRestarts keeps, for each session of vendor open on node as its CLI was updated, that it is to be started again (the tick does).
+func (d *Daemon) oweCLIRestarts(node, vendor string) {
+	open, err := db.OpenSessions(d.db)
+	if err != nil {
+		d.cfg.Log("cli update: the open sessions could not be read, so none is restarted: %v", err)
+		return
+	}
+	for _, s := range open {
+		if d.runsOn(s.Agent, node, vendor) {
+			if err := db.OweCLIRestart(d.db, s.Agent, s.Terminal); err != nil {
+				d.cfg.Log("cli update: %s could not be kept for a restart: %v", s.Agent, err)
+			}
+		}
+	}
 }
 
 // reportOwnCLIs tells the updates the version of each CLI this machine starts, as a runner's heartbeat does for its own: a failed update on

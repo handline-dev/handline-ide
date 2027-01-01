@@ -315,6 +315,7 @@ type WakeOpts struct {
 	Person      bool
 	Cause       string
 	RestartedBy string
+	Quiet       bool // RestartOpts.Quiet
 	Applying    []string
 	MovedTo     string
 	Stopped     string // WakePromptIn.Stopped
@@ -569,6 +570,8 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 		by, _ := owed["by"].(string)
 		oc, _ := owed["cause"].(string)
 		cold, _ := owed["cold_by_policy"].(bool)
+		quiet, _ := owed["quiet"].(bool)
+		o.Quiet = o.Quiet || quiet
 		force, warm = true, !restartFresh && (!cold || !m.cacheExpiredAt(agent, row.ResumeSession.String, m.now()))
 		if restartedBy == "" {
 			restartedBy = by
@@ -639,7 +642,7 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	if cold && cause == "" {
 		cause = CacheExpiredCause
 	}
-	c := closed2{force, s.Warm, cause, restartedBy, at.to, at.move, cold, o.Stopped, o.Applying, started}
+	c := closed2{force, s.Warm, cause, restartedBy, at.to, at.move, cold, o.Stopped, o.Applying, started, o.Quiet}
 	return m.launchClosed(agent, row, wt, at.session, c)
 }
 
@@ -742,6 +745,7 @@ type closed2 struct {
 	stopped            string    // WakePromptIn.Stopped
 	applying           []string
 	started            *claimStart
+	quiet              bool
 }
 
 // moveWhy is WakePromptIn.MoveWhy: the reason of the move this wake made, "" for none or the usage limit.
@@ -923,7 +927,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 			m.recordUnlessKept(agent, session, "handoff with gaps")
 		}
 		restartNote := ""
-		if c.restartedBy != "" {
+		if c.restartedBy != "" && !c.quiet {
 			changed := ""
 			if m.WhatChanged != nil {
 				changed = m.WhatChanged(agent)
