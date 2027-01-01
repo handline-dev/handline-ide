@@ -14,11 +14,11 @@ test("a shell's refusal keeps its reason, and the account server's codes read in
   expect(failedLine('Not done', new TypeError('x is undefined'))).toBe('Not done: no answer from Handline');
 });
 
-test('an open invite copies the link people.list gives, and one the daemon says expired reads Expired with no link', () => {
+test('an open invite copies the link people.list gives, and one the daemon says expired or never made has no link', () => {
   const now = Date.parse('2026-12-19T00:00:00Z');
   const p = { invited_until: '2026-12-21T00:00:00Z', invite_link: 'https://handline.dev/join/t' } as Person;
   expect(inviteState(p, now)).toEqual({ link: 'https://handline.dev/join/t', left: 'Expires in 2 days' });
   expect(inviteState(p, Date.parse('2026-12-20T12:00:00Z')).left).toBe('Expires in 1 day');
   expect(inviteState({ ...p, join_state: 'expired' }, now)).toEqual({ link: null, left: 'Expired' });
-  expect(inviteState({ ...p, join_state: 'failed', invited_until: null }, now)).toEqual({ link: null, left: 'Expired' });
+  expect(inviteState({ ...p, join_state: 'failed', invited_until: null }, now)).toEqual({ link: null, left: 'Not made' });
 });

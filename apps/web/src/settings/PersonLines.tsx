@@ -1,6 +1,6 @@
 /* eslint-disable handline/copy -- the owner-approved Settings design's words */
 // Settings > People, the person rows: each person with their @handle, where they are now, role, devices and what waits between you, and the invite links still open.
-import { Check, Copy, Link2, X } from 'lucide-react';
+import { Check, Copy, Link2, RotateCw, X } from 'lucide-react';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { useCopy } from '#src/ui/copy.ts';
 import { PersonFace, YouBadge } from '#src/settings/PersonFace.tsx';
@@ -59,6 +59,8 @@ export function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: Retu
   const left = accepted ? 'Accepted the invite · joins when their app opens' : expiry;
   const { copied, copy } = useCopy();
   const cancel = useAction();
+  const renew = useAction();
+  const renewWord = p.join_state === 'expired' ? 'New link' : p.join_state === 'failed' ? 'Try again' : null;
   return (
     <li className={ROW}>
       <span className={NAME}>
@@ -72,7 +74,7 @@ export function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: Retu
           </span>
         )}
         <span className="shrink-0">{accepted ? p.display_name || p.account?.email || 'Invite' : 'Invite link'}</span>
-        {!accepted && p.invited_at && <span className={HANDLE}>{made(p.invited_at, now)}</span>}
+        {!accepted && p.join_state !== 'failed' && p.invited_at && <span className={HANDLE}>{made(p.invited_at, now)}</span>}
         <span className="truncate text-muted @2xl:hidden">{left}</span>
       </span>
       <span className={ROLE_COL}>{ROLE[p.role]}</span>
@@ -81,6 +83,11 @@ export function InviteLine({ p, owner, w }: { p: Person; owner: boolean; w: Retu
         {!accepted && link && (
           <Button size="sm" variant="ghost" icon={copied ? <Check /> : <Copy />} onClick={() => copy(link, 'Invite link')}>
             Copy
+          </Button>
+        )}
+        {owner && renewWord && (
+          <Button size="sm" variant="ghost" icon={<RotateCw />} busy={renew.busy} onClick={() => void renew.go(() => w.newLink(p.key))}>
+            {renewWord}
           </Button>
         )}
         {owner && (
