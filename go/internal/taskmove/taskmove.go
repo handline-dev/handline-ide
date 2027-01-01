@@ -260,8 +260,8 @@ func (m *Mover) run(id int64, in Request, plan Plan) {
 			m.fail(id, err)
 			return
 		}
-		if next.Agent != plan.Agent {
-			if err := m.rehold(id, next); err != nil { // the turn waited out gave the task to an agent that is moving
+		if nextKind, nextSubject := next.kind(); next.Agent != plan.Agent || nextKind != planKind(plan) || nextSubject != planSubject(plan) {
+			if err := m.rehold(id, next); err != nil { // the turn waited out gave the task to an agent that is moving, or took a task that is
 				_, _ = actions.End(m.DB, id, actions.Failed, err.Error(), m.now())
 				return
 			}
@@ -283,6 +283,9 @@ func (m *Mover) fail(id int64, err error) {
 	_, _ = actions.End(m.DB, id, actions.Failed, said(err), m.now())
 }
 
+func planKind(plan Plan) string    { kind, _ := plan.kind(); return kind }
+func planSubject(plan Plan) string { _, subject := plan.kind(); return subject }
+
 // rehold makes the new holder of a replanned move the agent its action is about, unless it is moving already. It holds the lock of Start,
 // so no move of that agent begins between the check and the facts that reserve it.
 func (m *Mover) rehold(id int64, next Plan) error {
@@ -291,6 +294,14 @@ func (m *Mover) rehold(id int64, next Plan) error {
 	kind, subject := next.kind()
 	if err := m.otherMove(m.DB, next.Agent, kind, subject); err != nil {
 		return err
+	}
+	if next.Move.Task != 0 {
+		// Another action already moves the task the turn took: it places the task, this one must not.
+		if other, found, err := actions.RunningFor(m.DB, actions.KindTaskMove, subject); err != nil {
+			return err
+		} else if found && other.ID != id {
+			return rpc.Refused("The task is moving already.", "state", "")
+		}
 	}
 	row, err := actions.Get(m.DB, id)
 	if err != nil {

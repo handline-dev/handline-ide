@@ -652,3 +652,37 @@ func TestCancelRowLeavesALaterMoveOfTheSameTaskAlone(t *testing.T) {
 		t.Fatalf("the later move was touched: %+v", got)
 	}
 }
+
+type takesTaskPorts struct{ replanPorts }
+
+func (p *takesTaskPorts) Prepare(in Request) (Plan, error) {
+	plan, err := p.replanPorts.Prepare(in)
+	plan.Move.Task = 0 // the agent's own move, asked while it held no task
+	if p.prepares.Load() > 1 {
+		plan.Move.Task = 1 // the turn waited out took a task
+	}
+	return plan, err
+}
+
+// An agent's waiting move that is planned again because its turn took a task is turned away when that task is moving already: two moves
+// never place one task.
+func TestAnAgentMoveThatTakesAMovingTaskFails(t *testing.T) {
+	q := openMoveBoard(t)
+	if _, _, err := actions.Begin(q, actions.KindTaskMove, "t1", "task-move", "wait", map[string]any{"agent": "a2", "holder": "a2", "person": "p1"}, 1); err != nil {
+		t.Fatal(err)
+	}
+	ports := &takesTaskPorts{replanPorts{testPorts: testPorts{entered: make(chan struct{}), finish: make(chan struct{})}}}
+	startPoll = time.Millisecond
+	m := &Mover{DB: q, Ports: ports}
+	row, err := m.Start(Request{Agent: "a1", Person: "p1", From: "old", To: "new", RequestID: "agent-move"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	if got, _ := actions.Get(q, row.ID); got.State != actions.Failed {
+		t.Fatalf("a move that took a moving task went on: %+v", got)
+	}
+	if ports.commits.Load() != 0 {
+		t.Fatal("the task was placed by both moves")
+	}
+}
