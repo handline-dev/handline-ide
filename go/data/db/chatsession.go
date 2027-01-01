@@ -3,11 +3,15 @@ package db
 import "database/sql"
 
 // RecordChatSession keeps a session identity across holder reconnects and daemon restarts.
-func RecordChatSession(q Q, agent, account, session string) error {
-	_, err := q.Exec("INSERT INTO events(ts, agent, account, kind, payload) SELECT ?, ?, ?, 'chat_session', json_object('session_id', ?, 'account', ?) "+
+func RecordChatSession(q Q, agent, account, session string, starts ...string) error {
+	start := ""
+	if len(starts) > 0 {
+		start = starts[0]
+	}
+	_, err := q.Exec("INSERT INTO events(ts, agent, account, kind, payload) SELECT ?, ?, ?, 'chat_session', json_object('session_id', ?, 'account', ?, 'launch', ?) "+
 		"WHERE NOT EXISTS (SELECT 1 FROM events WHERE id = (SELECT id FROM events WHERE agent = ? AND kind = 'chat_session' ORDER BY id DESC LIMIT 1) "+
-		"AND json_extract(payload, '$.session_id') = ? AND json_extract(payload, '$.account') = ?)",
-		Now(), agent, account, session, account, agent, session, account)
+		"AND json_extract(payload, '$.session_id') = ? AND json_extract(payload, '$.account') = ? AND COALESCE(json_extract(payload, '$.launch'), '') = ?)",
+		Now(), agent, account, session, account, start, agent, session, account, start)
 	return err
 }
 

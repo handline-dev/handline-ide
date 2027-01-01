@@ -1,6 +1,9 @@
 package db
 
-import "database/sql"
+import (
+	"database/sql"
+	"errors"
+)
 
 // EventMark is the latest board event before a host observation begins.
 func EventMark(q Q) (int64, error) {
@@ -14,6 +17,53 @@ func HookAfter(q Q, agent string, mark int64) (bool, error) {
 	var count int
 	err := q.QueryRow("SELECT COUNT(*) FROM events WHERE agent=? AND id>? AND kind IN ('SessionStart','SessionEnd','Stop','StopFailure','SubagentStart','SubagentStop','PostCompact','UserPromptSubmit','PermissionRequest','TeammateIdle','PostToolUse','PostToolUseFailure','PreToolUse','Notification','PermissionDenied','Interrupt')", agent, mark).Scan(&count)
 	return count != 0, err
+}
+
+// CurrentSession names the session and machine of the newest prepared launch.
+// tagged says the launch carries an identity; prepared says a launch was recorded.
+func CurrentSession(q Q, agent string) (session, node string, tagged, prepared bool, err error) {
+	var mark, at int64
+	var launch, resumes string
+	err = q.QueryRow("SELECT id, ts, COALESCE(json_extract(payload, '$.launch'), ''), COALESCE(json_extract(payload, '$.node'), ''), COALESCE(json_extract(payload, '$.resumes'), '') FROM events WHERE agent = ? AND kind = 'session_prepared' AND json_valid(payload) ORDER BY id DESC LIMIT 1", agent).Scan(&mark, &at, &launch, &node, &resumes)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = q.QueryRow("SELECT COALESCE(json_extract(payload, '$.session_id'), '') FROM events WHERE agent=? AND kind='SessionStart' AND json_valid(payload) AND COALESCE(json_extract(payload, '$.session_id'), '') != '' ORDER BY id DESC LIMIT 1", agent).Scan(&session)
+		if errors.Is(err, sql.ErrNoRows) {
+			err = nil
+		}
+		return session, "", false, false, err
+	}
+	if err != nil {
+		return "", "", false, false, err
+	}
+	prepared, tagged = true, launch != ""
+	rows, err := q.Query("SELECT ts, json_extract(payload, '$.session_id') FROM events WHERE agent=?1 AND json_valid(payload) AND COALESCE(json_extract(payload, '$.session_id'), '') != '' AND ((kind='SessionStart' AND ((?2 != '' AND json_extract(payload, '$.handline_launch') = ?2) OR (COALESCE(json_extract(payload, '$.handline_launch'), '') = '' AND id > ?3 AND ts >= ?4))) OR (kind='chat_session' AND ?2 != '' AND json_extract(payload, '$.launch') = ?2)) ORDER BY ts DESC, id DESC", agent, launch, mark, at)
+	if err != nil {
+		return "", node, tagged, prepared, err
+	}
+	defer rows.Close()
+	var newest int64
+	for rows.Next() {
+		var timestamp int64
+		var candidate string
+		if err := rows.Scan(&timestamp, &candidate); err != nil {
+			return "", node, tagged, prepared, err
+		}
+		if session == "" {
+			newest, session = timestamp, candidate
+		} else if timestamp != newest {
+			break
+		} else if candidate != session {
+			// Hooks in the same second may arrive out of order; neither id is proven current.
+			return "", node, tagged, prepared, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", node, tagged, prepared, err
+	}
+	if session == "" {
+		session = resumes
+	}
+	return session, node, tagged, prepared, nil
 }
 
 // LastPromptEvent is the newest UserPromptSubmit hook event recorded for agent, 0 when there is none.
@@ -46,16 +96,4 @@ func PromptsAfter(q Q, agent string, mark int64) ([]Prompt, error) {
 		out = append(out, p)
 	}
 	return out, rows.Err()
-}
-
-// LastHookSessionID is the session id the newest SessionStart hook event of agent named, "" when there is none. For a session on a
-// runner, whose own status and session files are not on this disk.
-func LastHookSessionID(q Q, agent string) (string, error) {
-	var id string
-	err := q.QueryRow("SELECT COALESCE(json_extract(payload, '$.session_id'), '') FROM events WHERE agent = ? AND kind = 'SessionStart' "+
-		"AND COALESCE(json_extract(payload, '$.session_id'), '') != '' ORDER BY id DESC LIMIT 1", agent).Scan(&id)
-	if err == sql.ErrNoRows {
-		return "", nil
-	}
-	return id, err
 }

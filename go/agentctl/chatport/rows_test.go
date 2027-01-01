@@ -60,7 +60,7 @@ func TestUsageIsRetriedBeforeAcknowledgement(t *testing.T) {
 
 func TestSessionIdentityIsStoredBeforeAcknowledgement(t *testing.T) {
 	attempts := 0
-	port := &Port{SaveSession: func(name, session string) error {
+	port := &Port{SaveSession: func(name, session, start string) error {
 		attempts++
 		if name != "agent" || session != "session" {
 			t.Fatalf("unexpected session %q %q", name, session)

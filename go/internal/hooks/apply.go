@@ -35,7 +35,7 @@ var answers = set("PostToolUse", "PostToolUseFailure")
 var endsWait = set("UserPromptSubmit", "Stop", "StopFailure", "SessionStart", "SessionEnd")
 
 // allowlist is, per event, the stdin fields worth keeping.
-var allowlist = []string{"session_id", "hook_event_name", "source", "reason", "cwd", "prompt_length", "transcript_path",
+var allowlist = []string{"session_id", "handline_launch", "hook_event_name", "source", "reason", "cwd", "prompt_length", "transcript_path",
 	"model", "trigger", "tool_name", "error", "error_details", "notification_type", "background_tasks", mayPass}
 
 // bgTasksKept is how many of a Stop's background_tasks are stored, and bgTaskFields what of each: never the command, which can hold a secret.
@@ -268,13 +268,16 @@ func apply(tx *sql.Tx, home, agent, event string, raw map[string]any, at int64, 
 	if err != nil {
 		return err
 	}
+	if sid, ok := raw["session_id"].(string); ok && sid != "" && event == "SessionStart" && raw["source"] == "startup" {
+		start, _ := raw["handline_launch"].(string)
+		if !late || start != "" {
+			if err := bindSessionStart(tx, agent, sid, start); err != nil {
+				return err
+			}
+		}
+	}
 	if late {
 		return nil // recorded, and nothing it would change is changed: a newer event has been applied
-	}
-	if sid, ok := raw["session_id"].(string); ok && sid != "" && event == "SessionStart" && raw["source"] == "startup" {
-		if err := bindSessionStart(tx, agent, sid); err != nil {
-			return err
-		}
 	}
 	if event == "PermissionRequest" {
 		// After its own row exists, so the id later compared against is this exact prompt's.
@@ -317,7 +320,10 @@ func noteStopBackground(tx *sql.Tx, agent string, tasks any, at int64) error {
 
 // bindSessionStart: a fresh session's SessionStart names it: the newest fresh start of this agent's that no session
 // has claimed, if one was written in the last ten minutes, is the one it came from.
-func bindSessionStart(tx *sql.Tx, agent, session string) error {
+func bindSessionStart(tx *sql.Tx, agent, session, start string) error {
+	if start != "" {
+		return db.BindLaunchSession(tx, agent, start, session)
+	}
 	var id int64
 	err := tx.QueryRow("SELECT id FROM session_starts WHERE agent = ? AND session_id IS NULL AND resumed = 0 AND ts >= ? "+
 		"ORDER BY id DESC LIMIT 1", agent, time.Now().Add(-10*time.Minute).Unix()).Scan(&id)

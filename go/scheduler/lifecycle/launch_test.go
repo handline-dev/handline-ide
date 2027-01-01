@@ -1774,6 +1774,36 @@ func TestAResumeKeepsThePromptPartsItHasAndAFreshLaunchTakesTheNewOnes(t *testin
 	}
 }
 
+func TestPreparedLaunchNamesItsEnvironmentAndRecord(t *testing.T) {
+	r := newLaunchRig(t)
+	last := ""
+	for _, extra := range [][]string{nil, {"--resume", "session"}} {
+		const force = false
+		if err := r.prepare("ann", extra, force, "", "main", "launch", ""); err != nil {
+			t.Fatal(err)
+		}
+		launch := ""
+		for _, item := range r.execd {
+			if value, ok := strings.CutPrefix(item, "HANDLINE_LAUNCH="); ok {
+				launch = value
+			}
+		}
+		if launch == "" || launch == last {
+			t.Fatalf("launch %q after %q", launch, last)
+		}
+		var recorded, node, resumes string
+		err := r.l.Q.QueryRow("SELECT json_extract(payload,'$.launch'), json_extract(payload,'$.node'), json_extract(payload,'$.resumes') FROM events WHERE agent='ann' AND kind='session_prepared' ORDER BY id DESC LIMIT 1").Scan(&recorded, &node, &resumes)
+		if err != nil || recorded != launch || node != "" || resumes != resumeID(extra) {
+			t.Fatalf("recorded=%q node=%q resumes=%q err=%v", recorded, node, resumes, err)
+		}
+		var count int
+		if err := r.l.Q.QueryRow("SELECT COUNT(*) FROM session_starts WHERE agent='ann' AND launch=?", launch).Scan(&count); err != nil || count != 1 {
+			t.Fatalf("start count=%d err=%v", count, err)
+		}
+		last = launch
+	}
+}
+
 // A launch in a terminal whose folder is no checkout of the agent's repository (a home folder) does not make that folder the agent's
 // work folder; one in a checkout of it does.
 func TestATerminalOutsideTheRepoIsNotRecordedAsTheWorkFolder(t *testing.T) {

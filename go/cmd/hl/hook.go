@@ -319,6 +319,10 @@ func record(c *hlclient.Client, agent, event string, raw map[string]any) map[str
 	if raw == nil {
 		raw = map[string]any{}
 	}
+	delete(raw, "handline_launch")
+	if launch := os.Getenv("HANDLINE_LAUNCH"); launch != "" {
+		raw["handline_launch"] = launch
+	}
 	rid, at := newRequestID(), time.Now().Unix()
 	quick := &hlclient.Client{Home: c.Home, Dial: hlclient.Dialer(c.Home, 2*time.Second), As: "hook", Deadline: 2 * time.Second}
 	res, err := quick.Call("hook.record", map[string]any{"agent": agent, "kind": event, "at": at, "data": raw, "request_id": rid})

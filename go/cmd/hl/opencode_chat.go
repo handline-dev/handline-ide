@@ -40,7 +40,7 @@ func opencodeChat(client *hlclient.Client, args []string) (int, bool) {
 		return 1, true
 	}
 	defer command.Close()
-	if err := opencode.BridgeCommand(os.Stdin, os.Stdout, command.Cmd, parsed.opts["--resume"]); err != nil {
+	if err := opencode.BridgeCommand(os.Stdin, os.Stdout, command.Cmd, parsed.opts["--resume"], os.Getenv("HANDLINE_LAUNCH")); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1, true
 	}

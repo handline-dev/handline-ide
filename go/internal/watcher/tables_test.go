@@ -61,7 +61,7 @@ func (c capDriver) Open(name string) (driver.Conn, error) {
 		"CREATE TEMP VIEW transcript_events AS SELECT 0 AS rowid, '' AS agent, 0 AS seq, 0 AS at, '' AS kind, NULL AS item, '' AS body WHERE 0",
 		"CREATE TEMP VIEW prompt_blocks AS SELECT 0 AS id, '' AS agent, '' AS kind, '' AS fingerprint, '' AS title, '' AS panel, '' AS detail, 1 AS answerable, 0 AS first_seen, 0 AS last_seen, NULL AS gone_at, NULL AS answered_at, NULL AS answer_ok, NULL AS answer_label, NULL AS answer_note, NULL AS answer_by WHERE 0",
 		"CREATE TEMP VIEW requests AS SELECT * FROM main.board_requests",
-		"CREATE TEMP VIEW session_starts AS SELECT 0 AS id, '' AS agent, 0 AS ts, NULL AS session_id, '' AS cause, 0 AS resumed, '' AS text, '' AS prompt, '' AS actor, '' AS changed, '' AS changed_lines WHERE 0",
+		"CREATE TEMP VIEW session_starts AS SELECT 0 AS id, '' AS agent, 0 AS ts, NULL AS session_id, '' AS cause, 0 AS resumed, '' AS text, '' AS prompt, '' AS actor, '' AS changed, '' AS changed_lines, '' AS launch WHERE 0",
 	} {
 		if _, err := cn.(driver.ExecerContext).ExecContext(context.Background(), view, nil); err != nil {
 			cn.Close()

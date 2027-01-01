@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -537,7 +538,7 @@ func setGitMaintenanceConfig(env map[string]string, key, value string) {
 
 // keepWhatItStartsWith keeps every session a launch starts: why, whether it resumes the old conversation (then its
 // id is the one after --resume), and what it is given. Bookkeeping never blocks a launch.
-func (l *Launcher) keepWhatItStartsWith(site *Site, agent string, extra []string, prompt, why, by, launched string) error {
+func (l *Launcher) keepWhatItStartsWith(site *Site, agent string, extra []string, prompt, why, by, launched string, launches ...string) error {
 	sid := resumeID(extra)
 	resumed := sid != ""
 	text, err := db.GetHandoff(l.Q, agent)
@@ -574,7 +575,8 @@ func (l *Launcher) keepWhatItStartsWith(site *Site, agent string, extra []string
 		b, _ := json.Marshal(lines)
 		changedLines = string(b)
 	}
-	if _, err := db.NoteSessionStart(l.Q, agent, why, resumed, sid, text, prompt, by, changed, changedLines); err != nil {
+	_, err = db.NoteSessionStart(l.Q, agent, why, resumed, sid, text, prompt, by, changed, changedLines, launches...)
+	if err != nil {
 		site.warn("hl launch: could not keep how %s was started: %v", agent, err)
 	}
 	return nil
@@ -675,10 +677,13 @@ func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool,
 			return nil, err
 		}
 	}
-	if err := l.keepWhatItStartsWith(site, agent, extra, prompt, why, by, rec); err != nil {
+	launch := rand.Text()
+	env["HANDLINE_LAUNCH"] = launch
+	err = l.keepWhatItStartsWith(site, agent, extra, prompt, why, by, rec, launch)
+	if err != nil {
 		return nil, err // only the waiting handoff's read fails a launch; the rest of the bookkeeping warns
 	}
-	if _, err := db.AddEvent(l.Q, agent, db.SessionPreparedKind, db.KV{K: "prompted", V: prompt != ""}); err != nil {
+	if _, err := db.AddEvent(l.Q, agent, db.SessionPreparedKind, db.KV{K: "prompted", V: prompt != ""}, db.KV{K: "launch", V: launch}, db.KV{K: "node", V: site.Node}, db.KV{K: "resumes", V: resumeID(extra)}); err != nil {
 		return nil, err
 	}
 	hold, err := l.chatHold(site, agent, prompt)

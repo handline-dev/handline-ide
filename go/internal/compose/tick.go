@@ -372,6 +372,9 @@ func (p *Parts) resumableSession(q db.Q, agent string, tu tickUsage) string {
 	if sid := tu.ReadForAgent(agent, acct).SessionID; sid != "" {
 		return sid
 	}
+	if _, _, identified, _, err := db.CurrentSession(q, agent); err != nil || identified {
+		return ""
+	}
 	if row, err := db.GetAgentState(q, agent); err == nil && row != nil {
 		return row.ResumeSession.String
 	}
@@ -461,27 +464,33 @@ func (t tickUsage) AccountReading(q db.Q, agent string) (tick.AccountReading, bo
 func (t tickUsage) Label(acct string) string { return t.u.NameOf(acct) }
 
 func (t tickUsage) ReadForAgent(agent, acct string) tick.Status {
-	st := statusOf(t.u.ReadForAgent(agent, acct))
+	reading := t.u.ReadForAgent(agent, acct)
+	runner, identified, sameMachine := lifecycle.FilterSessionReading(t.p.db, agent, reading)
+	st := statusOf(reading)
 	if acct == "" || t.p.LC == nil {
 		return st
 	}
-	t.fillFromSession(agent, acct, &st)
+	if !runner && sameMachine {
+		t.fillFromSessionWithIdentity(agent, acct, &st, identified)
+	}
 	return st
 }
 
 // fillFromSession completes a terminal agent's reading from its session file and transcript where the statusline gave none: the session
 // id, and the context the newest reply says the window holds.
 func (t tickUsage) fillFromSession(agent, acct string, st *tick.Status) {
+	const identified = false
+	t.fillFromSessionWithIdentity(agent, acct, st, identified)
+}
+
+func (t tickUsage) fillFromSessionWithIdentity(agent, acct string, st *tick.Status, identified bool) {
 	if st.SessionID == "" {
 		if rec, _, found := t.p.terminalSession(agent, t.p.LC.term.LocalTerminals()); found == sessionFound {
 			st.SessionID = rec.SessionID
 		}
 	}
-	if st.SessionID == "" {
+	if st.SessionID == "" && !identified {
 		st.SessionID, _ = db.LiveChatSession(t.p.db, agent)
-	}
-	if st.SessionID == "" {
-		st.SessionID = lifecycle.RunnerSessionID(t.p.db, agent)
 	}
 	if st.SessionID == "" || st.TrustedCtxUsed != nil {
 		return

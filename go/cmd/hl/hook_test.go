@@ -156,6 +156,32 @@ func TestAStopIsLetThroughAndRecorded(t *testing.T) {
 	}
 }
 
+func TestHookCarriesOnlyItsLaunchEnvironment(t *testing.T) {
+	for _, launch := range []string{"launch-id", ""} {
+		t.Run("launch-"+launch, func(t *testing.T) {
+			const codex = false
+			r := hookRig(t, codex)
+			calls := r.daemon(nil)
+			env := append(slices.Clone(asAgent), "HANDLINE_LAUNCH="+launch)
+			if _, errText, code := r.runIn(`{"session_id":"s","handline_launch":"vendor-value"}`, env, "hook", "SessionStart"); code != 0 {
+				t.Fatalf("exit %d: %s", code, errText)
+			}
+			for _, call := range calls() {
+				if call["method"] != "hook.record" {
+					continue
+				}
+				data := call["params"].(map[string]any)["data"].(map[string]any)
+				value, found := data["handline_launch"]
+				if launch == "" && found || launch != "" && value != launch {
+					t.Fatalf("data=%v", data)
+				}
+				return
+			}
+			t.Fatal("hook was not recorded")
+		})
+	}
+}
+
 // codex's Esc fires Interrupt: it is recorded as the Stop that ends a turn.
 func TestAnInterruptIsRecordedAsAStop(t *testing.T) {
 	r := hookRig(t, false)

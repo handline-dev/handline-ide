@@ -35,3 +35,16 @@ func TestChatSessionOwnershipAndReplay(t *testing.T) {
 		t.Fatalf("closed session %q, error %v", session, err)
 	}
 }
+
+func TestChatSessionResumeRecordsEachLaunchOnlyOnce(t *testing.T) {
+	q := open(t)
+	for _, launch := range []string{"one", "one", "two", "two"} {
+		if err := RecordChatSession(q, "agent", "account", "same-session", launch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var count int
+	if err := q.QueryRow("SELECT COUNT(*) FROM events WHERE agent='agent' AND kind='chat_session'").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("count %d, error %v", count, err)
+	}
+}

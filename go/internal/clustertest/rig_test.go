@@ -444,7 +444,7 @@ var rigRows = []rigRow{
 	}},
 	// Known: the main computer keeps the status reading of the session it ran before the move, and resumes that conversation on the
 	// other device, which does not have it: the Restart starts one that exits, then a fresh one.
-	{name: "22 Restart and Stop on the other device, the session up and ended", known: "failed [Restart, up + Restart, ended]", run: restartAndStop},
+	{name: "22 Restart and Stop on the other device, the session up and ended", run: restartAndStop},
 	// Known: the Stop finds the session marked closed by the move and only forgets what it would resume, so the start goes on.
 	{name: "22b Stop while the agent is starting on the other device", known: "Stop accepted, then 1 starts", run: stopWhileStarting},
 	{name: "1 and 8 task move, main to runner, session idle", run: func(r *rig) seen {

@@ -116,6 +116,7 @@ type Limit struct {
 type Event struct {
 	Kind      EventKind
 	SessionID string
+	Start     string
 	UUID      string
 	State     string
 	Subtype   string

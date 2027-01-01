@@ -171,8 +171,9 @@ func (u *UsageAdapter) MidTurn(q db.Q, agent string) []string {
 
 // StatusAdapter is the StatusPort: what the daemon knows of an agent's session, its id and context from its status file.
 type StatusAdapter struct {
-	Env *usage.Env
-	Q   db.Q
+	Env          *usage.Env
+	Q            db.Q
+	LocalSession func(string) string
 }
 
 var _ StatusPort = (*StatusAdapter)(nil)
@@ -180,12 +181,13 @@ var _ StatusPort = (*StatusAdapter)(nil)
 // ReadForAgent is the agent's session id and context use from its status file.
 func (s *StatusAdapter) ReadForAgent(agent, account string) SessionStatus {
 	st := s.Env.ReadForAgent(agent, account)
+	runner, identified, sameMachine := FilterSessionReading(s.Q, agent, st)
 	out := SessionStatus{SessionID: st.SessionID}
-	if out.SessionID == "" {
-		out.SessionID, _ = db.LiveChatSession(s.Q, agent)
+	if out.SessionID == "" && !runner && identified && sameMachine && s.LocalSession != nil {
+		out.SessionID = s.LocalSession(agent)
 	}
-	if out.SessionID == "" {
-		out.SessionID = RunnerSessionID(s.Q, agent)
+	if out.SessionID == "" && !runner && !identified && sameMachine {
+		out.SessionID, _ = db.LiveChatSession(s.Q, agent)
 	}
 	if st.CtxPct != nil {
 		out.CtxPct = *st.CtxPct
@@ -193,16 +195,25 @@ func (s *StatusAdapter) ReadForAgent(agent, account string) SessionStatus {
 	return out
 }
 
-// RunnerSessionID is the session id the newest SessionStart hook of an agent whose session runs on a runner named: the session's own
-// files are on that device, so this is what a restart here resumes. "" for an agent on this machine, or one whose hook has said none.
-func RunnerSessionID(q db.Q, agent string) string {
-	handle, err := db.Terminal(q, agent)
+// FilterSessionReading discards local session data when it cannot describe the current launch.
+func FilterSessionReading(q db.Q, agent string, st *usage.AccountStatus) (bool, bool, bool) {
+	handle, _ := db.Terminal(q, agent)
+	node, _, runner := term.OnRunner(handle)
+	session, launchNode, identified, prepared, err := db.CurrentSession(q, agent)
 	if err != nil {
-		return ""
+		identified = true
+		session = ""
 	}
-	if _, _, onRunner := term.OnRunner(handle); !onRunner {
-		return ""
+	sameMachine := err == nil && (!prepared || node == launchNode)
+	if !sameMachine {
+		session = ""
 	}
-	id, _ := db.LastHookSessionID(q, agent)
-	return id
+	if runner || !sameMachine || (identified && (session == "" || st.SessionID != session)) {
+		st.CtxPct, st.CtxUsed, st.CtxSize = nil, nil, 0
+		st.Transcript, st.ModelID = "", ""
+	}
+	if runner || identified || !sameMachine {
+		st.SessionID = session
+	}
+	return runner, identified, sameMachine
 }

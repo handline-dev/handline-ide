@@ -11,7 +11,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/storetest"
-	"github.com/handline/handline/go/scheduler/lifecycle"
 )
 
 func TestATerminalAgentIsDeliveredThroughThePeerInbox(t *testing.T) {
@@ -120,11 +119,5 @@ func TestASessionOnARunnerIsLiveWhenItsTerminalDrawsItAndItsFolderIsNotHere(t *t
 	}
 	if got, err := pl.Hooks.After(mark); err != nil || len(got) != 1 || got[0].Length != 7 || got[0].ID <= mark {
 		t.Fatalf("%v %v", got, err)
-	}
-	if _, err := d.Exec("INSERT INTO events(ts, agent, account, kind, payload) VALUES(2, 'term', 'acct', 'SessionStart', '{\"session_id\":\"abc\"}')"); err != nil {
-		t.Fatal(err)
-	}
-	if got := lifecycle.RunnerSessionID(d, "term"); got != "abc" {
-		t.Fatalf("session id %q", got)
 	}
 }

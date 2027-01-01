@@ -61,7 +61,7 @@ func (b *bridgeState) finish(request bridgeRequest, result map[string]any) error
 		if b.session == "" {
 			return fmt.Errorf("ACP session has no id")
 		}
-		if err := b.emit(map[string]any{"type": "init", "session": b.session}); err != nil {
+		if err := b.emit(map[string]any{"type": "init", "session": b.session, "launch": b.start}); err != nil {
 			return err
 		}
 		if err := b.emit(map[string]any{"type": "ready", "hl": "opencode-init"}); err != nil {

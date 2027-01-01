@@ -89,10 +89,10 @@ var movedTables = []movedTable{
 	{"transcript_cursors", "agent, holder, seq", "agent, holder, seq", "u.agent, u.holder, u.seq",
 		"SELECT '' AS agent, '' AS holder, 0 AS seq WHERE 0", ownerOfAgent, ""},
 	// A session start's id names it in a transcript row's item: the store keeps the board's id.
-	{"session_starts", "id, agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines",
-		"id, agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines",
-		"u.id, u.agent, u.ts, u.session_id, u.cause, u.resumed, u.text, u.prompt, u.actor, u.changed, u.changed_lines",
-		"SELECT 0 AS id, '' AS agent, 0 AS ts, NULL AS session_id, '' AS cause, 0 AS resumed, '' AS text, '' AS prompt, '' AS actor, '' AS changed, '' AS changed_lines WHERE 0", ownerOfAgent, ""},
+	{"session_starts", "id, agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines, launch",
+		"id, agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines, launch",
+		"u.id, u.agent, u.ts, u.session_id, u.cause, u.resumed, u.text, u.prompt, u.actor, u.changed, u.changed_lines, ''",
+		"SELECT 0 AS id, '' AS agent, 0 AS ts, NULL AS session_id, '' AS cause, 0 AS resumed, '' AS text, '' AS prompt, '' AS actor, '' AS changed, '' AS changed_lines, '' AS launch WHERE 0", ownerOfAgent, ""},
 	// A question's id names it in a chat message that answered it: the store keeps the board's id.
 	{"prompt_blocks", "id, agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen, gone_at, answered_at, answer_ok, answer_label, answer_note, answer_by",
 		"id, agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen, gone_at, answered_at, answer_ok, answer_label, answer_note, answer_by",

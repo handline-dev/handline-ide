@@ -114,6 +114,22 @@ func TestBridgeQueuesLaunchPromptAndReturnsUsage(t *testing.T) {
 	}
 }
 
+func TestBridgeInitCarriesItsLaunch(t *testing.T) {
+	for _, launch := range []string{"", "launch-id"} {
+		var input, output bytes.Buffer
+		bridge := &bridgeState{input: &input, output: &output, start: launch, pending: map[int]bridgeRequest{}, asks: map[string]permissionRequest{}}
+		bridge.mapper = newMapper(bridge.emit)
+		if err := bridge.finish(bridgeRequest{kind: "session"}, map[string]any{"sessionId": "session", "configOptions": []any{map[string]any{"id": "model", "currentValue": "local/model"}}}); err != nil {
+			t.Fatal(err)
+		}
+		line, _, _ := strings.Cut(output.String(), "\n")
+		event := (Driver{}).Read([]byte(line))
+		if event.SessionID != "session" || event.Start != launch {
+			t.Fatalf("event %+v", event)
+		}
+	}
+}
+
 func TestPermissionAnswerUsesOptionKind(t *testing.T) {
 	var input, output bytes.Buffer
 	bridge := &bridgeState{input: &input, output: &output, asks: map[string]permissionRequest{}}

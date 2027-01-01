@@ -36,7 +36,7 @@ type Port struct {
 	WriteHeld func(agent, op string, write func() error) error
 	// OnSession is told the session id the CLI runs under; OnTurnEnd that a turn ended. Either may be nil.
 	OnSession   func(agent, id string)
-	SaveSession func(agent, id string) error
+	SaveSession func(agent, id, start string) error
 	OnTurnEnd   func(agent string, failed bool)
 	// OnRows persists a whole record before the holder is acknowledged.
 	OnRows  func(agent, holder string, seq int64, rows []agent.Row) error
@@ -375,7 +375,7 @@ func (p *Port) rows(ctx context.Context, name string, chat agent.Chat, rec holde
 	for {
 		var err error
 		if hasSession {
-			err = p.SaveSession(name, event.SessionID)
+			err = p.SaveSession(name, event.SessionID, event.Start)
 		}
 		if err == nil && len(rows) > 0 {
 			err = p.OnRows(name, rec.ID, rec.Seq, rows)

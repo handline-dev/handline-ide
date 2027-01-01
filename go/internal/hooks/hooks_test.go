@@ -98,6 +98,30 @@ func TestOnlyAFreshSessionStartNamesTheLaunchItCameFrom(t *testing.T) {
 	}
 }
 
+func TestTaggedLateStartBindsOnlyItsOwnLaunch(t *testing.T) {
+	h := testRecorder(t)
+	now := time.Now().Unix()
+	if _, err := h.DB.Exec("INSERT INTO p_7031.session_starts (agent,ts,cause,resumed,text,prompt,launch) VALUES ('w',?,'wake',0,'','','old-launch'),('w',?,'wake',0,'','','new-launch')", now-1000, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(h.DB, h.Home, "w", "UserPromptSubmit", map[string]any{}, "latest", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(h.DB, h.Home, "w", "SessionStart", map[string]any{"source": "startup", "session_id": "old-session", "handline_launch": "old-launch"}, "old", now-5); err != nil {
+		t.Fatal(err)
+	}
+	var old, current sql.NullString
+	if err := h.DB.QueryRow("SELECT session_id FROM session_starts WHERE launch='old-launch'").Scan(&old); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.DB.QueryRow("SELECT session_id FROM session_starts WHERE launch='new-launch'").Scan(&current); err != nil {
+		t.Fatal(err)
+	}
+	if old.String != "old-session" || current.Valid {
+		t.Fatalf("old=%v new=%v", old, current)
+	}
+}
+
 func TestTheSpoolSetsABadLineAsideAndAppliesTheRest(t *testing.T) {
 	h := testRecorder(t)
 	now := time.Now().Unix()

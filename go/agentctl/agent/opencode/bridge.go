@@ -21,11 +21,15 @@ const (
 )
 
 // BridgeCommand runs a prepared ACP command under the holder protocol.
-func BridgeCommand(input io.Reader, output io.Writer, command *exec.Cmd, resume string) error {
-	return bridgeCommand(input, output, command, resume)
+func BridgeCommand(input io.Reader, output io.Writer, command *exec.Cmd, resume, start string) error {
+	return bridgeCommandWithStart(input, output, command, resume, start)
 }
 
 func bridgeCommand(input io.Reader, output io.Writer, cmd *exec.Cmd, resume string) error {
+	return bridgeCommandWithStart(input, output, cmd, resume, "")
+}
+
+func bridgeCommandWithStart(input io.Reader, output io.Writer, cmd *exec.Cmd, resume, start string) error {
 	cmd.Stderr = os.Stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	childIn, err := cmd.StdinPipe()
@@ -51,7 +55,7 @@ func bridgeCommand(input io.Reader, output io.Writer, cmd *exec.Cmd, resume stri
 			<-exited
 		}
 	}()
-	bridge := &bridgeState{input: childIn, output: output, resume: resume, pending: map[int]bridgeRequest{}, asks: map[string]permissionRequest{}}
+	bridge := &bridgeState{input: childIn, output: output, resume: resume, start: start, pending: map[int]bridgeRequest{}, asks: map[string]permissionRequest{}}
 	bridge.mapper = newMapper(bridge.emit)
 	if err := bridge.request("initialize", map[string]any{"protocolVersion": 1, "clientCapabilities": map[string]any{}}, bridgeRequest{kind: "initialize"}); err != nil {
 		return err
@@ -123,6 +127,7 @@ type bridgeState struct {
 	output      io.Writer
 	mapper      *mapper
 	resume      string
+	start       string
 	session     string
 	model       string
 	reportedUSD *float64

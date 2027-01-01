@@ -60,6 +60,7 @@ func (Driver) Read(frame []byte) agent.Event {
 	var message struct {
 		Type    string         `json:"type"`
 		Session string         `json:"session"`
+		Start   string         `json:"launch"`
 		UUID    string         `json:"uuid"`
 		State   string         `json:"state"`
 		Request string         `json:"request"`
@@ -73,7 +74,7 @@ func (Driver) Read(frame []byte) agent.Event {
 	}
 	switch message.Type {
 	case "init":
-		return agent.Event{Kind: agent.EventInit, SessionID: message.Session}
+		return agent.Event{Kind: agent.EventInit, SessionID: message.Session, Start: message.Start}
 	case "command":
 		return agent.Event{Kind: agent.EventCommand, UUID: message.UUID, State: message.State}
 	case "state":

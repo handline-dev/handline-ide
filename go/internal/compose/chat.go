@@ -65,12 +65,12 @@ func (p *Parts) chatPort(tell peerDelivery) *chatport.Port {
 				}
 				return errors.New("durable delivery settlement is not available")
 			},
-			SaveSession: func(a, session string) error {
+			SaveSession: func(a, session, start string) error {
 				account, err := team.CurrentAccount(p.db, a)
 				if err != nil {
 					return err
 				}
-				return db.RecordChatSession(p.db, a, account, session)
+				return db.RecordChatSession(p.db, a, account, session, start)
 			},
 			OnRows: func(a, holder string, seq int64, rows []agent.Row) error {
 				converted := make([]transcript.Row, len(rows))
