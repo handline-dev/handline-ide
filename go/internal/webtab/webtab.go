@@ -101,6 +101,7 @@ type Tabs struct {
 type queue struct {
 	bodies  [][]byte
 	sending bool
+	sent    chan struct{} // closed when the sender that was running has written every notice queued
 }
 
 type waiting struct {

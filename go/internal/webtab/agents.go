@@ -897,6 +897,7 @@ func (t *Tabs) cont(c *rpc.Conn, p map[string]any) (any, error) {
 		if err := t.Hooks.Continue(user, cur.endpoint, use); err != nil {
 			return nil, refusedState("the password fields typed into could not be emptied; the page is still yours: try again")
 		}
+		t.noticesSent(c) // the end of the hold reaches the app before this reply does
 	}
 	return map[string]any{"accepted": true, "said": "given back"}, nil
 }

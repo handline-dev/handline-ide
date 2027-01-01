@@ -96,11 +96,13 @@ func (t *Tabs) tellToLocked(conn *rpc.Conn, method string, params map[string]any
 		return
 	}
 	q.sending = true
+	q.sent = make(chan struct{})
 	go func() {
 		for {
 			t.mu.Lock()
 			if len(q.bodies) == 0 {
 				q.sending = false
+				close(q.sent)
 				if t.outbox[conn] == q {
 					delete(t.outbox, conn)
 				}
@@ -113,6 +115,24 @@ func (t *Tabs) tellToLocked(conn *rpc.Conn, method string, params map[string]any
 			conn.SendRaw(b)
 		}
 	}()
+}
+
+// noticesSent waits until the notices queued to conn so far are on the wire, for at most the answer wait, so a reply sent after
+// it reaches the app after them.
+func (t *Tabs) noticesSent(conn *rpc.Conn) {
+	t.mu.Lock()
+	var sent chan struct{}
+	if q := t.outbox[conn]; q != nil && q.sending {
+		sent = q.sent
+	}
+	t.mu.Unlock()
+	if sent == nil {
+		return
+	}
+	select {
+	case <-sent:
+	case <-time.After(t.answerWait()):
+	}
 }
 
 // tellTabLocked tells the app of tab id; a tab gone or away is told nothing; under mu.

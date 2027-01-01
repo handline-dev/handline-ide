@@ -24,6 +24,15 @@ type peer struct {
 	n       int
 	replies chan map[string]any
 	notices chan map[string]any
+	arrived chan string // "reply" or the method of a notice, in the order they came
+}
+
+// arrive records what came, dropping it when nobody reads the record.
+func (p *peer) arrive(what string) {
+	select {
+	case p.arrived <- what:
+	default:
+	}
 }
 
 func dialPeer(t *testing.T, tabs *Tabs, s *rpc.Server, key string) *peer {
@@ -35,7 +44,7 @@ func dialPeer(t *testing.T, tabs *Tabs, s *rpc.Server, key string) *peer {
 
 // peerOn is the connection cl, its replies and notices read apart, after a hello with params hello.
 func peerOn(t *testing.T, cl net.Conn, hello string) *peer {
-	p := &peer{t: t, cl: cl, replies: make(chan map[string]any, 8), notices: make(chan map[string]any, 32)}
+	p := &peer{t: t, cl: cl, replies: make(chan map[string]any, 8), notices: make(chan map[string]any, 32), arrived: make(chan string, 64)}
 	go func() {
 		rd := bufio.NewReader(cl)
 		for {
@@ -48,8 +57,10 @@ func peerOn(t *testing.T, cl net.Conn, hello string) *peer {
 				continue
 			}
 			if _, isReply := m["id"]; isReply {
+				p.arrive("reply")
 				p.replies <- m
 			} else {
+				p.arrive(fmt.Sprint(m["method"]))
 				p.notices <- m
 			}
 		}
