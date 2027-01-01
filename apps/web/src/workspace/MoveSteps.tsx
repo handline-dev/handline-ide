@@ -47,7 +47,7 @@ function countText(stage: Stage, c: Count | undefined, { over }: { over: boolean
   }
 }
 
-function Mark({ state }: { state: 'over' | 'now' | 'next' | 'failed' }) {
+export function Mark({ state }: { state: 'over' | 'now' | 'next' | 'failed' }) {
   const box = 'grid size-4 shrink-0 place-items-center';
   if (state === 'over') return <Check size={16} className="shrink-0 text-success" aria-label="Done" />;
   if (state === 'failed') return <CircleAlert size={16} className="shrink-0 text-danger" aria-label="Stopped" />;

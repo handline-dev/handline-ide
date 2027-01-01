@@ -5,6 +5,7 @@ export * from '#src/chat-events.ts';
 export * from '#src/last-read.ts';
 export * from '#src/step.ts';
 export * from '#src/errors.ts';
+export { unlessTooLate } from '#src/place-writes.ts';
 export * from '#src/provider.ts';
 export { useData, useFeed, useServes } from '#src/data-context.ts';
 export * from '#src/read.ts';

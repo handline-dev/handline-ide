@@ -1,12 +1,16 @@
 // Over the message box: the one bar for whatever stops or holds the agent (what it says is app-core's agentBarOf, shared with the phone).
 import { agentBarOf, type AgentBar as Bar, type BarAction, type BarContext } from '@handline/app-core/agents';
+import { activityOf } from '@handline/app-core/shared';
 import {
   useAgentDevice,
   useAgentDevicePick,
   useAgentPlace,
   useAgents,
+  moveConfirmOf,
+  unlessTooLate,
   usePending,
   useHelperStart,
+  useNameOf,
   useRead,
   useTask,
   useWrite,
@@ -30,7 +34,7 @@ import {
   RotateCw,
   X,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { HeldLine } from '#src/chat/agent/HeldLine.tsx';
 import { ChangeAccount } from '#src/chat/agent/SwitchPick.tsx';
 import { useNeedsLogin } from '#src/chat/agent/HoldBar.tsx';
@@ -40,6 +44,7 @@ import { vendorOf } from '#src/onboarding/vendors.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { useLost } from '#src/connection/lost.ts';
 import { Button, useAction } from '#src/ui/Button.tsx';
+import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { uuid } from '#src/ui/uuid.ts';
 import { Bar as BarFrame, BarWords } from '#src/ui/Bar.tsx';
@@ -54,6 +59,7 @@ const WAIT_MARK: Record<string, typeof Clock> = {
   seat_allowed: Ban,
   machine_silent: CloudOff,
   pending_move: ArrowRightLeft,
+  task_move_waiting: ArrowRightLeft,
   paused: Pause,
   login_on: KeyRound,
   device_offline: CloudOff,
@@ -111,6 +117,8 @@ export function useAgentBar(agent: string) {
       a,
       bar: null,
       at: null,
+      moveTo: null,
+      moveEdits: null,
       retryMove: null,
       startTask: undefined,
       dismissMove: () => undefined,
@@ -122,6 +130,8 @@ export function useAgentBar(agent: string) {
     a,
     bar: a === helper && !starting.start && a.needs_you?.source !== 'daemon' ? null : agentBarOf(a, { ...context, pausedTitle }),
     at,
+    moveTo: move?.kind === 'moving' ? move.to : null,
+    moveEdits: at?.runOn.edits ?? pick?.edits ?? null,
     retryMove: pick && { run: pick.retry, busy: pick.retrying },
     startTask: starting.task ?? own,
     dismissMove: () => dismissMove(a.move_failed?.at ?? ''),
@@ -136,7 +146,7 @@ export function AgentBar({ agent }: { agent: string }) {
 
 /** The bar for a state read once by the caller, so what sits beside it follows the same read. */
 export function BarView({ agent, state }: { agent: string; state: ReturnType<typeof useAgentBar> }) {
-  const { a, bar, at, retryMove, startTask, dismissMove, dismissTaskMove } = state;
+  const { a, bar, at, moveTo, moveEdits, retryMove, startTask, dismissMove, dismissTaskMove } = state;
   if (!a || !bar) return null;
   return (
     <div className="mb-2">
@@ -144,21 +154,26 @@ export function BarView({ agent, state }: { agent: string; state: ReturnType<typ
         tone={bar.tone}
         mark={<Mark bar={bar} />}
         buttons={
-          bar.actions.length > 0 &&
-          bar.actions.map((action) => (
-            <Action
-              key={action}
-              action={action}
-              kind={bar.kind}
-              agent={agent}
-              view={a}
-              task={bar.task}
-              at={at}
-              retryMove={retryMove}
-              startTask={startTask}
-              dismiss={{ move: dismissMove, taskMove: dismissTaskMove }}
-            />
-          ))
+          bar.step !== null && bar.actions.length === 0 ? (
+            <StepSegments step={bar.step} steps={bar.steps} />
+          ) : (
+            bar.actions.length > 0 &&
+            bar.actions.map((action) => (
+              <Action
+                key={action}
+                action={action}
+                kind={bar.kind}
+                agent={agent}
+                view={a}
+                task={bar.task}
+                at={at}
+                retryMove={retryMove}
+                startTask={startTask}
+                moveAsk={{ to: moveTo, edits: moveEdits }}
+                dismiss={{ move: dismissMove, taskMove: dismissTaskMove }}
+              />
+            ))
+          )
         }
       >
         {bar.tasks.length > 0 ? (
@@ -173,6 +188,17 @@ export function BarView({ agent, state }: { agent: string; state: ReturnType<typ
   );
 }
 
+/** Four small segments for the steps of a move: done, under way (paler), to come. */
+function StepSegments({ step, steps }: { step: number; steps: number }) {
+  return (
+    <span className="flex gap-0.5" role="progressbar" aria-valuemin={0} aria-valuemax={steps} aria-valuenow={step}>
+      {Array.from({ length: steps }, (_, i) => (
+        <span key={i} className={`h-1.5 w-3.5 rounded-full ${i > step ? 'bg-border' : i === step ? 'bg-accent/40' : 'bg-accent'}`} />
+      ))}
+    </span>
+  );
+}
+
 function Action({
   action,
   kind,
@@ -182,6 +208,7 @@ function Action({
   at,
   retryMove,
   startTask,
+  moveAsk,
   dismiss,
 }: {
   action: BarAction;
@@ -192,8 +219,12 @@ function Action({
   at: ReturnType<typeof useAgentBar>['at'];
   retryMove: ReturnType<typeof useAgentBar>['retryMove'];
   startTask: ReturnType<typeof useAgentBar>['startTask'];
+  moveAsk: { to: string | null; edits: string | null };
   dismiss: { move: () => void; taskMove: () => void };
 }) {
+  const nameOf = useNameOf();
+  const deviceMoveNow = useWrite('agent.device.move_now', agent);
+  const deviceMoveCancel = useWrite('agent.device.move_cancel', agent);
   const moveNow = useWrite('agent.move_now', agent);
   const moveCancel = useWrite('agent.move_cancel', agent);
   const resume = useWrite('daemon.resume');
@@ -206,6 +237,18 @@ function Action({
   const resumeAll = useAction();
   const login = view.needs_login;
   const none = { onClick: undefined };
+  // The bar moves on to its steps when the turn ends, and the question goes with the button it stands on.
+  const asking = useRef<AbortController | null>(null);
+  useEffect(() => () => asking.current?.abort(), []);
+  const askMoveNow = (anchor: HTMLElement) => {
+    asking.current = new AbortController();
+    void confirmAt(anchor, {
+      signal: asking.current.signal,
+      ...moveConfirmOf({ agent: nameOf(agent), device: moveAsk.to ?? '', turn: activityOf(view) === 'working', edits: moveAsk.edits }),
+      icon: <ArrowRightLeft />,
+      run: () => deviceMoveNow.mutateAsync({ agent, request_id: uuid() }).catch(unlessTooLate),
+    });
+  };
   const node: ReactNode =
     action === 'retry' ? (
       <SetGoingButton agent={agent} going={{ go: 'retry', account: null, room: null }} terminal={none} primary />
@@ -281,6 +324,24 @@ function Action({
         onClick={() => void resumeAll.go(() => resume.mutateAsync({}))}
       >
         Resume all
+      </Button>
+    ) : action === 'move_device_now' ? (
+      <Button
+        variant="primary"
+        icon={<ArrowRightLeft />}
+        busy={deviceMoveNow.isPending}
+        disabled={deviceMoveCancel.isPending || !moveAsk.to}
+        onClick={(e) => askMoveNow(e.currentTarget)}
+      >
+        Move now
+      </Button>
+    ) : action === 'cancel_device_move' ? (
+      <Button
+        busy={deviceMoveCancel.isPending}
+        disabled={deviceMoveNow.isPending}
+        onClick={() => deviceMoveCancel.mutate({ agent, request_id: uuid() })}
+      >
+        Cancel
       </Button>
     ) : action === 'cancel_move' ? (
       <Button busy={moveCancel.isPending} disabled={moveNow.isPending} onClick={() => moveCancel.mutate({ agent, request_id: uuid() })}>

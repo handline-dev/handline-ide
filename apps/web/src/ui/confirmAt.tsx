@@ -18,6 +18,8 @@ type Options = {
   danger?: boolean;
   /** The call the confirm makes: the popover stays, its button turning, until it ends; a refusal keeps it open. */
   run?: () => Promise<unknown>;
+  /** Closes the popover unanswered: what it asked about is gone. */
+  signal?: AbortSignal;
 };
 
 type Entry = Options & { id: number; anchor: HTMLElement; open: boolean; resolve: (ok: boolean) => void };
@@ -62,7 +64,13 @@ function ConfirmAt({ entry: e }: { entry: Entry }) {
   const [back] = useState(focusBack);
   useLayer({ on: e.open, close: dismiss, root });
   useEffect(() => {
-    if (!e.open || e.anchor.classList.contains('bg-selected')) return;
+    const gone = () => close(e.id, 'no');
+    e.signal?.addEventListener('abort', gone);
+    return () => e.signal?.removeEventListener('abort', gone);
+  }, [e.id, e.signal]);
+  useEffect(() => {
+    // A primary button keeps its own colour: the wash would pale it under its white word.
+    if (!e.open || e.anchor.classList.contains('bg-selected') || e.anchor.classList.contains('bg-accent')) return;
     e.anchor.classList.add('bg-selected');
     return () => e.anchor.classList.remove('bg-selected');
   }, [e.open, e.anchor]);
