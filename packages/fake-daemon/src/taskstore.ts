@@ -13,7 +13,8 @@ import { waitsOn } from '#src/agentwaits.ts';
 import { refs, type FakeAttachments } from '#src/attachments.ts';
 import { between, tempComment } from '#src/tempview.ts';
 import { lineFields } from '#src/tasklines.ts';
-import { FakeTaskMoves, moveFields } from '#src/taskmove.ts';
+import { moveFields } from '#src/taskmove.ts';
+import { FakeTaskMoves } from '#src/taskmovestore.ts';
 import { taskDevice } from '#src/agentnode.ts';
 
 export type { Row } from '#src/taskrow.ts';

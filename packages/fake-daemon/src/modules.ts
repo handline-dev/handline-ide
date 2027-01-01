@@ -42,8 +42,8 @@ import { accountsReply, view, type Session } from '#src/session.ts';
 import type { FakeTasks } from '#src/tasks.ts';
 import { taskCall } from '#src/taskcall.ts';
 import { withPictures } from '#src/taskpictures.ts';
-import { dismissMove, moveTask, seatPorts } from '#src/taskmove.ts';
-import { agentDeviceMove, agentPlaces } from '#src/agentdevice.ts';
+import { controlMove, dismissMove, moveTask, seatPorts } from '#src/taskmove.ts';
+import { agentDeviceMove, agentPlaces, controlAgentMove } from '#src/agentdevice.ts';
 import { taskPlaces } from '#src/taskplaces.ts';
 import type { FakeWork } from '#src/workroom.ts';
 import type { FakeWorkspaces } from '#src/workspaces.ts';
@@ -225,13 +225,16 @@ function moveModel({ d, method, p }: Call): null {
   return null;
 }
 
-/** agent.places and agent.device.move. */
-function agentDevice({ d, c, method, p }: Call): { value: unknown } | null {
-  if (method !== 'agent.places' && method !== 'agent.device.move') return null;
+/** agent.places and agent.device.move, move_now and move_cancel. */
+function agentDevice({ d, c, method, p, ok }: Call): { value: unknown } | null {
+  if (method !== 'agent.places' && !method.startsWith('agent.device.move')) return null;
   const callerNode = () => callerNodeOf(c.caller, (id) => d.admin.lent.get(id)?.node);
   const { admin, sessions, tasks, accounts } = d;
   const call = { tasks, admin, sessions, accounts, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) };
-  return { value: method === 'agent.places' ? agentPlaces(call) : agentDeviceMove(call) };
+  if (method === 'agent.places') return { value: agentPlaces(call) };
+  if (method === 'agent.device.move') return { value: agentDeviceMove(call, (s) => d.script.interruptTurn(s, d.actor(c))) };
+  controlAgentMove(call, method, c.role === 'owner');
+  return { value: ok(method === 'agent.device.move_now' ? 'Moving now.' : 'Cancelled.') };
 }
 
 /** The rest of the settings; an agent given a look is told of on its feed. */
@@ -407,7 +410,11 @@ function taskOf({ d, c, method, p }: { d: ModuleHost; c: Conn; method: string; p
     agent: c.role === ('agent' satisfies Role),
     script: d.script,
     callerNode,
-    move: () => moveTask({ tasks, admin, sessions, accounts: d.accounts, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) }),
+    move: () =>
+      moveTask({ tasks, admin, sessions, accounts: d.accounts, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) }, (s) =>
+        d.script.interruptTurn(s, d.actor(c)),
+      ),
+    control: () => controlMove(tasks, method, { p, caller: c.caller, owner: c.role === 'owner' }),
     places: () =>
       taskPlaces({ tasks, admin, sessions, accounts: d.accounts, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) }),
   });

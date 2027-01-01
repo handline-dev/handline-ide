@@ -25,6 +25,11 @@ export class FakeTasks extends TaskReviews {
   /** Stored rule text when it differs from the reply's text, for the section byte count. */
   readonly storedRuleText = new Map<number, string>();
 
+  constructor(...args: ConstructorParameters<typeof TaskReviews>) {
+    super(...args);
+    this.deviceMoves.touch = (task) => this.touch(task);
+  }
+
   /** The task methods this fake answers. */
   serves(method: string): boolean {
     return SERVED.has(method);
@@ -257,6 +262,8 @@ const SERVED = new Set([
   'task.pr',
   'task.places',
   'task.move',
+  'task.move_now',
+  'task.move_cancel',
   'task.new',
   'task.edit',
   'task.discard',

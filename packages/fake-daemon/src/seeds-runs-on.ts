@@ -50,7 +50,7 @@ function works(d: FakeDaemon, { id, agent, title, device, need, move, held, stat
     clock: { length_s: 7200, default: false, start: started, end: hoursAgo(-1.2), overdue_since: null, told: 0, left_s: null },
   });
   if (!move) return;
-  d.tasks.deviceMoves.begin(id, MINI, agent);
+  d.tasks.deviceMoves.begin(id, MINI, { cancellable: true, holder: agent });
   d.tasks.deviceMoves.stage(id, move.stage);
   if (move.failed) d.tasks.deviceMoves.end(id, { state: 'failed', said: move.failed });
 }
@@ -124,22 +124,25 @@ export const RUNS_ON_SEEDS: Record<string, (d: FakeDaemon) => void> = {
     works(d, { id: 9623, agent: 'studio.web', title: 'Badge colours in the sidebar', device: STUDIO, need });
     works(d, { id: 9624, agent: 'studio.review', title: 'Empty state on Requests', device: STUDIO, need });
     works(d, { id: 9625, agent: 'studio.notes', title: 'Release notes for the week', device: STUDIO, need });
-    works(d, { id: 9626, agent: 'studio.docs', title: 'Settings page spacing', device: MACBOOK, move: { stage: 'draining' } });
+    works(d, { id: 9626, agent: 'studio.docs', title: 'Settings page spacing', device: MACBOOK, move: { stage: 'wait' } });
     works(d, {
       id: 9627,
       agent: 'studio.usage',
       title: 'Dark mode on Usage',
       device: MACBOOK,
-      move: { stage: 'reading' },
+      move: { stage: 'copying' },
     });
     works(d, {
       id: 9628,
       agent: 'studio.search',
       title: 'Search in long chats',
       device: MACBOOK,
-      move: { stage: 'reading', failed: 'Handline restarted during the move' },
+      move: { stage: 'copying', failed: 'Handline restarted during the move' },
     });
     works(d, { id: 9630, agent: 'studio.billing', title: 'Totals on the invoice page', device: MINI, ...atLimit() });
     seedQueued(d);
+    works(d, { id: 9634, agent: 'studio.api', title: 'Sort the run list', device: MACBOOK, move: { stage: 'stopping' } });
+    works(d, { id: 9635, agent: 'studio.cli', title: 'Shorter help text', device: MACBOOK, move: { stage: 'handoff' } });
+    works(d, { id: 9636, agent: 'studio.qa', title: 'Check the sign-in page', device: MINI, move: { stage: 'starting' } });
   },
 };

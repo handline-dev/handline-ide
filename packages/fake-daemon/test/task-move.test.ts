@@ -4,20 +4,20 @@ import type { RpcError } from '@handline/client';
 import type { AgentRef } from '@handline/contract';
 import { applySeeds } from '#src/seeds.ts';
 import { second, setup, until } from '#src/helpers.ts';
-import { FakeTaskMoves } from '#src/taskmove.ts';
+import { FakeTaskMoves } from '#src/taskmovestore.ts';
 
 const TASK = 1684;
 
 test('a failed move belongs to its holder', () => {
   const moves = new FakeTaskMoves();
-  moves.begin(TASK, 'target', 'worker');
+  moves.begin(TASK, 'target', { holder: 'worker' });
   assert.ok(moves.visible(TASK, 'other'));
   moves.end(TASK, { state: 'failed', said: 'offline' });
   assert.ok(moves.visible(TASK, 'worker'));
   assert.equal(moves.visible(TASK, 'other'), undefined);
   assert.equal(moves.agentLast('other', TASK), undefined);
   assert.ok(moves.agentLast('worker', TASK));
-  moves.begin(TASK, 'target', 'worker');
+  moves.begin(TASK, 'target', { holder: 'worker' });
   moves.end(TASK, { state: 'done', said: '' });
   assert.equal(moves.visible(TASK, 'other')?.state, 'done');
 });
@@ -101,7 +101,7 @@ test('a move runs as one action and changes the machine only when it ends', asyn
   assert.equal(await agentOn(), to);
   assert.match(done.comments.at(-1)!.text, /^Moved from mac to .* Uncommitted edits came along from mac\.$/);
   await until(() => stages.includes('done'));
-  assert.deepEqual([...new Set(stages)], ['wait', 'draining', 'reading', 'done']);
+  assert.deepEqual([...new Set(stages)], ['copying', 'starting', 'done']);
   await client.call('action.dismiss', { action: first.action.id, request_id: 'd1' });
   assert.equal((await get()).last_action, undefined);
   client.close();

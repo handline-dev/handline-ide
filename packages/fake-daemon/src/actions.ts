@@ -1,4 +1,4 @@
-// The fake daemon's long actions as the daemon keeps them (the `actions` table): each is begun, may be staged, and ends done or failed
+// The fake daemon's long actions as the daemon keeps them (the `actions` table): each is begun, may be staged, and ends done, cancelled, or failed
 // with the whole reason; a list carries its subject's newest one that is not dismissed.
 import type { LastAction } from '@handline/contract';
 import { nextActionId } from '#src/actioncancel.ts';
@@ -25,6 +25,12 @@ export class FakeActions {
     return this.rows.find((r) => r.subject === subject && r.row.kind === kind && r.row.state === 'running')?.row;
   }
 
+  /** The action with this id, ended or not. */
+  byId(id: number): LastAction | undefined {
+    const row = this.rows.find((r) => r.row.id === id)?.row;
+    return row && { ...row };
+  }
+
   /** Records the stage a running action reached. */
   stage(kind: LastAction['kind'], subject: string, stage: string): void {
     const row = this.running(kind, subject);
@@ -41,7 +47,7 @@ export class FakeActions {
   }
 
   /** Ends the running action of `kind` for `subject`; false when none runs. */
-  end(kind: LastAction['kind'], subject: string, outcome: { state: 'done' | 'failed'; said: string }): boolean {
+  end(kind: LastAction['kind'], subject: string, outcome: { state: 'done' | 'failed' | 'cancelled'; said: string }): boolean {
     const row = this.running(kind, subject);
     if (!row) return false;
     row.state = outcome.state;

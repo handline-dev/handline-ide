@@ -2,8 +2,10 @@
 import type { LastAction, Methods } from '@handline/contract';
 import { badRequest, refused } from '#src/errors.ts';
 import { MASTER_NODE } from '#src/lentnode.ts';
-import { ownerOf, sharedPick, checkTarget, moveTask, type MoveCall } from '#src/taskmove.ts';
-import { loggedIn, unavailableReason } from '#src/taskwaiting.ts';
+import { ownerOf, sharedPick, moveTask, placeHeld, turnRunsOn, type MoveCall } from '#src/taskmove.ts';
+import { walkMove, type Walk } from '#src/taskmovewalk.ts';
+import type { Session } from '#src/session.ts';
+import { checkMoveTarget, loggedIn, pickable, unavailableReason } from '#src/taskwaiting.ts';
 import { placeNodes } from '#src/taskplaces.ts';
 import type { Row } from '#src/taskrow.ts';
 
@@ -56,24 +58,30 @@ export function agentPlaces(call: MoveCall): Methods['agent.places']['result'] {
   };
 }
 
-/** Where a pick takes the agent: Automatic leaves it where it is unless that device is offline. */
-function targetOf(call: MoveCall, to: string, current: string): string {
+/** Where a pick takes the agent: Automatic leaves it where it is unless that device is offline, then takes one that can start it. */
+function targetOf(call: MoveCall, to: string, { key, current }: { key: string; current: string }): string {
   if (to !== 'automatic') return to;
-  return offline(call, current) ? sharedPick(call) || MASTER_NODE : current;
+  if (!offline(call, current)) return current;
+  const picked = sharedPick(call, pickable(call, { agent: key, waiting: true }));
+  if (!picked) throw refused({ gate: 'device', reason: 'No device can take it now.' });
+  return picked;
 }
 
-export function agentDeviceMove(call: MoveCall): { accepted: boolean; action: LastAction } {
+export function agentDeviceMove(call: MoveCall, stopTurn: (s: Session) => void): { accepted: boolean; action: LastAction } {
   const { p, caller, tasks } = call;
   const agent = agentOf(call);
   const { key, session, task, person } = agent;
   const moves = tasks.deviceMoves;
-  const human = caller.kind === 'person' || caller.kind === 'device';
-  if (!human || caller.key !== person) throw refused({ gate: 'role', reason: 'Only the person this agent works for can pick its device.' });
+  mustBeTheirs(caller, person);
+  if (p.now !== undefined && typeof p.now !== 'boolean') throw badRequest('now is true or false', 'now');
   const to = String(p.to);
   if (!to.trim()) throw badRequest('to names the machine or automatic', 'to');
   const current = currentOf(call, agent);
   if (String(p.from) !== current) throw refused({ gate: 'state', reason: 'The agent moved already.' });
-  if (moves.agentLast(key, task?.id)?.state === 'running') throw refused({ gate: 'state', reason: 'the task is moving already' });
+  if (task) moves.refuseBusy(key, task.id);
+  else moves.refuseCrossed(moves.taskMoving(key) !== undefined);
+  const same = task ? moves.last(task.id)?.state === 'running' : moves.ownMoving(key);
+  if (same) throw refused({ gate: 'state', reason: 'the task is moving already' });
   const keep = () => {
     if (to === 'automatic') moves.picks.delete(key);
     else moves.picks.set(key, to);
@@ -87,11 +95,11 @@ export function agentDeviceMove(call: MoveCall): { accepted: boolean; action: La
     session.open = false;
     session.node = undefined;
     if (task) {
-      moves.begin(task.id, current, key);
+      moves.begin(task.id, current, { holder: key, by: person });
       moves.end(task.id, { state: 'done', said: '' });
       tasks.touch(task.id);
     } else {
-      moves.beginAgent(key, current);
+      moves.beginAgent(key, current, person);
       moves.endAgent(key, { state: 'done', said: '' });
     }
     call.agentChanged(session);
@@ -99,37 +107,63 @@ export function agentDeviceMove(call: MoveCall): { accepted: boolean; action: La
   }
   if (task) {
     // An agent holding a task moves that task: one task_move on it, and the pick follows when the move ends well.
-    const { action } = moveTask({ ...call, p: { task: task.id, from: current, to, request_id: p.request_id } });
-    moves.whenDone.set(task.id, keep);
-    const follow = () => {
-      const last = moves.last(task.id);
-      if (last?.id === action.id && last.state === 'done' && moves.whenDone.delete(task.id)) keep(); // it ended before the pick was kept
-      if (last?.id === action.id && last.state === 'running') return void setTimeout(follow, moves.stepMs).unref();
-      call.agentChanged(session);
-    };
-    follow();
+    const sent = { task: task.id, from: current, to, request_id: p.request_id, now: p.now };
+    const { action } = moveTask({ ...call, p: sent }, stopTurn, keep);
     return { accepted: true, action };
   }
-  const target = targetOf(call, to, current);
-  if (target !== current) checkTarget(call, target);
-  const action = moves.beginAgent(key, target);
-  const finish = () => {
+  const target = targetOf(call, to, { key, current });
+  // The daemon checks a pick as a start there: shared, up, a copy of the workspace, and a login.
+  if (target !== current || to !== 'automatic') checkMoveTarget(call, target, { agent: key, waiting: true });
+  moves.beginAgent(key, target, person);
+  if (target === current) {
     keep();
-    if (target !== current) session.node = target;
     moves.endAgent(key, { state: 'done', said: '' });
     call.agentChanged(session);
-  };
-  if (target === current) {
-    finish();
     return { accepted: true, action: moves.agentLast(key)! };
   }
-  setTimeout(() => {
-    const failed = moves.failNext;
-    moves.failNext = null;
-    if (!failed) return finish();
-    moves.endAgent(key, { state: 'failed', said: failed });
+  const end = (state: 'done' | 'failed', said: string) => {
+    moves.endAgent(key, { state, said });
     call.agentChanged(session);
-  }, moves.stepMs).unref();
-  call.agentChanged(session);
-  return { accepted: true, action };
+  };
+  const walk: Walk = {
+    pace: moves,
+    stage: (name) => {
+      moves.stageAgent(key, name);
+      call.agentChanged(session);
+    },
+    fail: (reason) => end('failed', reason),
+    done: (said) => {
+      moves.stageAgent(key, 'done');
+      end('done', said);
+    },
+    turnRuns: () => turnRunsOn(session),
+    stopTurn: () => stopTurn(session),
+    place: () => {
+      const placed = placeHeld(call, { agent: key, to: target, hadTask: false }); // a task it took during the turn moves with it
+      keep();
+      return placed;
+    },
+  };
+  moves.walkAgent(key, walkMove(walk, { now: p.now === true, waiting: false }), () => call.agentChanged(session));
+  return { accepted: true, action: moves.agentLast(key)! };
+}
+
+/** agent.device.move_now and agent.device.move_cancel: the agent's running move, whether its task's or its own. */
+export function controlAgentMove(call: MoveCall, method: string, owner: boolean): void {
+  const { key, task } = agentOf(call);
+  const { caller } = call;
+  if (caller.kind !== 'person' && caller.kind !== 'device') throw refused({ gate: 'role', reason: 'Only a person can move a task.' });
+  const who = { key: caller.key, owner };
+  const moves = call.tasks.deviceMoves;
+  const held = task && moves.last(task.id)?.state === 'running' ? task.id : moves.taskMoving(key);
+  if (method === 'agent.device.move_now') {
+    if (held === undefined) moves.moveNowAgent(key, who);
+    else moves.moveNow(held, who);
+  } else if (held === undefined) moves.cancelAgent(key, who);
+  else moves.cancel(held, who);
+}
+
+function mustBeTheirs({ kind, key }: MoveCall['caller'], person: string): void {
+  if ((kind !== 'person' && kind !== 'device') || key !== person)
+    throw refused({ gate: 'role', reason: 'Only the person this agent works for can pick its device.' });
 }

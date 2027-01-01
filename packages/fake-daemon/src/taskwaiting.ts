@@ -92,8 +92,6 @@ export function commitWaiting(call: MoveCall, id: number, plan: MovePlan) {
   if (!now.waiting || now.agent !== agent || now.waitingCurrent !== waitingCurrent)
     throw new Error('the waiting task changed while it was moving');
   checkMoveTarget(call, to, now);
-  tasks.deviceMoves.stage(id, 'done');
-  tasks.deviceMoves.end(id, { state: 'done', said: '' });
   if (waitingCurrent) return tasks.movedDevice(id, { device: to, runAs: undefined, note: '' });
   const helper = hireHelper(call, hiredFrom(sessions, agent) || agent, caller.key);
   const seat = sessions.get(helper)!;

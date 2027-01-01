@@ -38,10 +38,12 @@ type TaskCall = {
   /** task.move's answer. */
   move?: () => { action: unknown };
   places?: () => unknown;
+  /** task.move_now and task.move_cancel. */
+  control?: () => void;
 };
 
 /** Answers one task method, turning the store's refusals into the daemon's errors. */
-export function taskCall({ tasks, method, p, person, agent, script, callerNode, move, places }: TaskCall): unknown {
+export function taskCall({ tasks, method, p, person, agent, script, callerNode, move, places, control }: TaskCall): unknown {
   const ok = (said: string, extra?: Record<string, unknown>) => script.accepted(said, extra);
   tasks.by = person;
   const plain = Object.hasOwn(PLAIN, method) ? PLAIN[method] : undefined;
@@ -99,6 +101,10 @@ export function taskCall({ tasks, method, p, person, agent, script, callerNode, 
         return ok('The move has begun.', move?.());
       case 'task.places':
         return places?.();
+      case 'task.move_now':
+      case 'task.move_cancel':
+        control?.();
+        return ok(method === 'task.move_now' ? 'Moving now.' : 'Cancelled.');
       case 'task.new': {
         if (p.this_device !== undefined && typeof p.this_device !== 'boolean')
           throw invalidParams('this_device is true or false', 'this_device');
