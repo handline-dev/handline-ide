@@ -2129,7 +2129,7 @@
    "result": {"name": "result", "schema": {"type": "object", "properties": {"action": {"anyOf": [{"$ref": "#/components/schemas/LastAction"}, {"type": "null"}]}, "command": {"type": "string"}, "output": {"type": "string"}}, "required": ["action", "command", "output"]}},
    "x-role": "agent",
    "x-write": false,
-   "x-app-cache": false,
+   "x-app-cache": {"resource": "device.cli_update", "feed": "nodes"},
    "x-since": 1,
    "errors": [{"$ref": "#/components/errors/refused"}, {"$ref": "#/components/errors/not_found"}, {"$ref": "#/components/errors/bad_request"}],
    "x-gates": ["person"]

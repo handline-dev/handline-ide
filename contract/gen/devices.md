@@ -23,7 +23,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.update` | agent | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind, build, app | decided: update |
 | `device.update_cli` | agent | yes | `device`, `vendor`, `request_id` | `{accepted, action}` | `refused`, `not_found`, `bad_request` | person, state | decided: update tool |
 | `device.install_cli` | agent | yes | `device`, `vendor`, `request_id` | `{accepted, action}` | `refused`, `not_found`, `bad_request` | person, state | decided: install tool |
-| `device.cli_update` | agent |  | `device`, `vendor` | `{action, command, output}` | `refused`, `not_found`, `bad_request` | person | not cached |
+| `device.cli_update` | agent |  | `device`, `vendor` | `{action, command, output}` | `refused`, `not_found`, `bad_request` | person | `device.cli_update`, fed by nodes |
 | `app.state` | owner |  | `version`, `ready?`, `channel?`, `own?`, `update?` | `object` | `refused`, `bad_request` | app | not cached |
 | `device.share_asks` | owner |  | none | `{asks}` |  |  | `share_asks`, fed by device_asks |
 | `device.share_decide` | owner | yes | `device`, `approve`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: decide sharing |

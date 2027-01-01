@@ -326,11 +326,14 @@ describe('accounts, status, operations, devices, prompts', () => {
     expect(stale(['d', D, 'devices'])).toBe(true);
   });
   it('a machine changing reads the machines again, and the paired devices, whose connecting has no event', () => {
+    const cli = keyOf(D, 'device.cli_update', { device: 'node', vendor: 'claude' });
+    qc.setQueryData(cli, { action: null, command: '', output: '' });
     qc.setQueryData(['d', D, 'devices'], { devices: [] });
     qc.setQueryData(['d', D, 'nodes'], { nodes: [] });
     apply('nodes.changed', {}, { topic: 'nodes' });
     expect(stale(['d', D, 'devices'])).toBe(true);
     expect(stale(['d', D, 'nodes'])).toBe(true);
+    expect(stale(cli)).toBe(true);
   });
   it("an office change reads that office, its changes and proposal previews again, and no other workspace's office", () => {
     const proposals = qk.resource(D, 'proposal.list');

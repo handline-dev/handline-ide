@@ -836,7 +836,7 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
   "device.asks": {"resource": "device_asks", "feed": "device_asks"},
   "devices.list": {"resource": "devices", "feed": "devices"},
   "signin.status": {"resource": "signin", "feed": null},
-  "device.cli_update": false,
+  "device.cli_update": {"resource": "device.cli_update", "feed": "nodes"},
   "app.state": false,
   "device.share_asks": {"resource": "share_asks", "feed": "device_asks"},
   "node.status": {"resource": "nodes", "feed": "nodes"},

@@ -173,6 +173,7 @@ const rules: Record<string, Rule> = {
   // A device that connects or goes has no event of its own: the paired devices are read again with the machines.
   'nodes.changed': ({ qc, d }) => {
     reread(qc, { queryKey: qk.resource(d, 'node.status') });
+    reread(qc, { queryKey: qk.resource(d, 'device.cli_update') });
     reread(qc, { queryKey: qk.resource(d, 'devices.list') });
     reread(qc, { queryKey: qk.resource(d, 'data.status') });
     reread(qc, { queryKey: qk.resource(d, 'task.places') });

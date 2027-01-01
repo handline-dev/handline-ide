@@ -36,8 +36,6 @@ export const NOT_QUERIES = [
   'node.transcript',
   'node.tokens',
   'node.macos_ask',
-  // The state of a CLI update on a device: no screen draws it yet.
-  'device.cli_update',
   // The Mac app's report of its own version and ready update, from its main process.
   'app.state',
   'node.heartbeat',
