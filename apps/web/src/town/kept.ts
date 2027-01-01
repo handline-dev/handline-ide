@@ -63,6 +63,6 @@ export function keptRoom({
   for (const p of people)
     if (placeOf(p) !== 'away' && !placed.has(p)) places.push({ person: p, x: kept.entry[0], z: kept.entry[1] - sq(1), how: 'door' });
   const { fixed, pieces, w, d, wallH, entry } = kept;
-  const room: Room = { w, d, wallH, people, blocks: put.blocks, places, entry, made: { fixed, pieces, flip: false } };
+  const room: Room = { w, d, wallH, people, blocks: put.blocks, places, seats, entry, made: { fixed, pieces, flip: false } };
   return kept.flip ? mirrored(room) : room;
 }

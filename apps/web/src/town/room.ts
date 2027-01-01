@@ -4,7 +4,7 @@ import type { Activity } from '@handline/app-core/shared';
 import * as F from '#src/town/furniture.ts';
 import type { House, Person } from '#src/town/model.ts';
 import * as D from '#src/town/desks.ts';
-import { makingOf, type Context, type Making, type Recorder } from '#src/town/pieces.ts';
+import { makingOf, type Context, type Making, type Recorder, type Seat } from '#src/town/pieces.ts';
 import type { Facing } from '#src/town/poses.ts';
 import type { Light } from '#src/town/nightLight.ts';
 import { placeOf } from '#src/town/steady.ts';
@@ -98,6 +98,8 @@ export type Room = {
   people: Person[];
   blocks: Block[];
   places: Place[];
+  /** The seats of its sofas, where one resting may sit; none in the HQ, whose people stay each on their own. */
+  seats?: Seat[];
   entry: [number, number];
   /** The HQ's spot before the empty sofa, where the next agent pinned would sit. */
   join?: [number, number];
@@ -245,7 +247,8 @@ export function roomOf({
   // The two rooms share the column's depth half and half, the rest room more only when its sofas need it.
   const rest = Math.max(sofas, toEdge((d - FRONT) / 2));
   const places: Place[] = [];
-  const ctx: Context = { people, dark, places, decisions: house.turn };
+  const seats: Seat[] = [];
+  const ctx: Context = { people, dark, places, decisions: house.turn, seats };
   // The HQ is not arranged by hand: its people sit where this room puts them, so it keeps no pieces.
   const { blocks, put } = pen(ctx, { record: !hq });
   // The HQ's people, whatever they are doing, each on a sofa of its own, halfway down a floor the rest room makes deeper; elsewhere a desk
@@ -286,7 +289,18 @@ export function roomOf({
   const box = [...shell({ w, d, door, col }), ...rightRooms({ col, w, d, rest })];
   const all = [...box, ...blocks];
   const made = hq ? undefined : makingOf(put, box);
-  return { w, d, wallH: WALL_H, people, blocks: all, places, entry: [door + DOOR_W / 2, d - SQUARE / 2], join, made };
+  return {
+    w,
+    d,
+    wallH: WALL_H,
+    people,
+    blocks: all,
+    places,
+    ...(!hq && { seats }),
+    entry: [door + DOOR_W / 2, d - SQUARE / 2],
+    join,
+    made,
+  };
 }
 
 /** The HQ's people round coffee tables, four sofas to a table and one sitter to a sofa, `cols` tables to a row `down` from the back, dealt round the

@@ -117,6 +117,7 @@ export function mirrored(room: Room): Room {
     places: room.places.map((p) => ({ ...p, x: x(p.x), ...(p.facing && { facing: TURNED[p.facing] }) })),
     entry: [x(room.entry[0]), room.entry[1]],
     join: room.join && [x(room.join[0]), room.join[1]],
+    seats: room.seats?.map((s) => ({ ...s, x: x(s.x), ...(s.facing && { facing: TURNED[s.facing] }) })),
     made: room.made && { ...room.made, flip: !room.made.flip },
   };
 }

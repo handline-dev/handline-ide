@@ -4,7 +4,7 @@
 import * as F from '#src/town/furniture.ts';
 import * as G from '#src/town/furnish.ts';
 import * as D from '#src/town/desks.ts';
-import { makingOf, type Context } from '#src/town/pieces.ts';
+import { makingOf, type Context, type Seat } from '#src/town/pieces.ts';
 import { layoutOf, mirrored, type Colours, type Layout, type Section } from '#src/town/layout.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { groupsOf, type Group } from '#src/town/byGroup.ts';
@@ -144,7 +144,8 @@ export function planOf({
   // Left of middle in an even hall, so the founder's desk never stands against a doorway beside it.
   const door = onSquare(hall + (hallW - SQUARE) / 2) - DOOR_W / 2;
   const places: Place[] = [];
-  const ctx: Context = { people, dark, places, decisions: house.turn };
+  const seats: Seat[] = [];
+  const ctx: Context = { people, dark, places, decisions: house.turn, seats };
   const { blocks, put } = pen(ctx, { record: true });
 
   const slot = (room: number, j: number) => {
@@ -209,7 +210,17 @@ export function planOf({
 
   const box = shell(w, d, door);
   const made = makingOf(put, box);
-  const room: Room = { w, d, wallH: WALL_H, people, blocks: [...box, ...blocks], places, entry: [door + DOOR_W / 2, d - SQUARE / 2], made };
+  const room: Room = {
+    w,
+    d,
+    wallH: WALL_H,
+    people,
+    blocks: [...box, ...blocks],
+    places,
+    seats,
+    entry: [door + DOOR_W / 2, d - SQUARE / 2],
+    made,
+  };
   return layout.flip ? mirrored(room) : room;
 }
 

@@ -4,7 +4,7 @@
 import * as F from '#src/town/furniture.ts';
 import * as G from '#src/town/furnish.ts';
 import * as D from '#src/town/desks.ts';
-import { makingOf, type Context } from '#src/town/pieces.ts';
+import { makingOf, type Context, type Seat } from '#src/town/pieces.ts';
 import { layoutOf, type Colours, type Layout } from '#src/town/layout.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { CORRIDOR, desks, DOORWAY, HALL, PITCH, shell, SIDE, TILE, wall } from '#src/town/plan.ts';
@@ -212,7 +212,8 @@ export function planWide({
   const floor = rows === 1 ? pitch : (rows - 1) * pitch + deep;
   const d = floor + FRONT;
   const places: Place[] = [];
-  const ctx: Context = { people, dark, places, decisions: house.turn };
+  const seats: Seat[] = [];
+  const ctx: Context = { people, dark, places, decisions: house.turn, seats };
   const { blocks, put } = pen(ctx, { record: true });
   let door = 0;
   let hallTop = 0;
@@ -289,7 +290,7 @@ export function planWide({
   const box = shell(w, d, door);
   const made = makingOf(put, box);
   const entry: [number, number] = [door + DOOR_W / 2, d - SQUARE / 2];
-  return { w, d, wallH: WALL_H, people, blocks: [...box, ...blocks], places, entry, made, ...(signs.length ? { signs } : {}) };
+  return { w, d, wallH: WALL_H, people, blocks: [...box, ...blocks], places, seats, entry, made, ...(signs.length ? { signs } : {}) };
 }
 
 /** What stands in a room of `kind` at x, its top at z, w wide; `k`, which of its kind it is. A team room's desks come after (desks).
