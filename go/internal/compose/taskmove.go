@@ -177,6 +177,11 @@ func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func() error) (func(), err
 			if err != nil {
 				return false, err.Error()
 			}
+			if ok {
+				if err := p.p.LC.Manager.RecordClosedConversation(agent); err != nil {
+					return false, err.Error()
+				}
+			}
 			return ok, said
 		},
 	}
