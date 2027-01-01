@@ -1,6 +1,17 @@
 // Over the message box: the one bar for whatever stops or holds the agent. What it says and which one shows is app-core's agentBarOf, the Mac's too.
 import { useNavigation } from '@react-navigation/native';
-import { AlertCircle, ArrowRightLeft, Ban, Clock, KeyRound, Pause, PowerOff, type LucideIcon } from 'lucide-react-native';
+import {
+  AlertCircle,
+  ArrowRightLeft,
+  Ban,
+  Clock,
+  KeyRound,
+  Pause,
+  PowerOff,
+  RefreshCw,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { agentBarOf, type AgentBar as Said, type BarAction, type BarContext } from '@handline/app-core/agents';
@@ -49,6 +60,7 @@ const WAIT_MARK: Record<string, LucideIcon> = {
   task_move_waiting: ArrowRightLeft,
   pending_move: ArrowRightLeft,
   paused: Pause,
+  tool_old: TriangleAlert,
 };
 
 /** How a task's move stands, why it did not move or start, and which limit holds the agent, are read whole. */
@@ -63,6 +75,7 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
   const starting = useHelperStart(helper);
   const a = listed ?? helper;
   const accounts = useAccounts().data?.accounts;
+  const devices = useRead('devices.list', {}).data?.devices;
   const ws = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === a?.workspace);
   const device = useAgentDevice(agent);
   const [dismissed, setDismissed] = useState('');
@@ -73,6 +86,7 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
   // A waiting task's send says itself where it starts.
   const sending = at?.place.state?.kind === 'starting' || at?.place.state?.kind === 'unstarted';
   const context: BarContext = {
+    toolUpdateAllowed: !!devices?.find((item) => item.id === a?.tool_update?.device)?.may?.includes('update'),
     account: (name) => accountLabel(accounts, name),
     tool: toolName,
     loginExpired: !!a && loginExpired(a, accounts),
@@ -105,7 +119,10 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
   const moved = context.deviceMove ?? at?.place.state;
   return {
     a,
-    bar: a === helper && !starting.start && a.needs_you?.source !== 'daemon' ? null : agentBarOf(a, { ...context, pausedTitle }),
+    bar:
+      a === helper && !starting.start && !a.tool_update && a.needs_you?.source !== 'daemon'
+        ? null
+        : agentBarOf(a, { ...context, pausedTitle }),
     at,
     pick,
     startTask: starting.task ?? own,
@@ -175,10 +192,24 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
   const moveCancel = useWrite('agent.move_cancel', agent);
   const resume = useWrite('daemon.resume');
   const sendNow = useWrite('task.send_now');
+  const updateTool = useWrite('device.update_cli');
+  const devices = useRead('devices.list', {}).data?.devices;
   const unstalling = usePending('agent.unstall').some((w) => w.agent === agent);
   const { a, at, pick, startTask, dismiss, dismissTaskMove } = state;
   const login = a?.needs_login;
   if (!a) return null;
+  if (action === 'update_tool' && a.tool_update && devices?.find((item) => item.id === a.tool_update?.device)?.may?.includes('update')) {
+    const update = a.tool_update;
+    return (
+      <Pill
+        primary
+        icon={RefreshCw}
+        label="Update"
+        busy={updateTool.isPending}
+        onPress={() => updateTool.mutate({ device: update.device, vendor: update.vendor, request_id: uuid() })}
+      />
+    );
+  }
   if (action === 'retry') return <Pill primary label="Restart" busy={unstalling} onPress={() => void unstall().catch(() => undefined)} />;
   if ((action === 'login' || action === 'connect') && login)
     return <Pill primary label={login.accounts.length ? 'Log in' : 'Add account'} onPress={() => nav.navigate('Login', { need: login })} />;
