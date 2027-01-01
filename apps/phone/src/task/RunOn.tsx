@@ -1,9 +1,20 @@
 // The sheet that picks the device a task or an agent runs on: a press on a row picks it, and the button below moves the work there.
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
-import { ArrowLeftRight, Check, CloudOff, KeyRound, Users, type LucideIcon } from 'lucide-react-native';
+import { ArrowRightLeft, Check, CloudOff, KeyRound, Users, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { pickable, startsOver, useAgentDevicePick, useRead, useTask, useTaskPlace, type RunOn as Choices } from '@handline/app-data';
+import { activityOf } from '@handline/app-core/shared';
+import {
+  moveConfirmOf,
+  pickable,
+  startsOver,
+  useAgentDevicePick,
+  useNameOf,
+  useRead,
+  useTask,
+  useTaskPlace,
+  type RunOn as Choices,
+} from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
@@ -12,6 +23,10 @@ import { Txt } from '#src/ui/Txt.tsx';
 /** Whether there is anywhere to move the task to, from the device it is on. */
 export const hasChoices = (runOn: Choices, node: string): boolean =>
   pickable([...runOn.shared, ...runOn.own]).some((c) => c.to !== node && c.to !== 'automatic');
+
+const CHANGE = 'Change device';
+// eslint-disable-next-line handline/copy -- the agreed words
+const STAYS = 'A device you pick stays until you change it.';
 
 type Menu = {
   choices: Choices['shared'];
@@ -23,6 +38,9 @@ type Menu = {
   started: boolean;
   /** The button takes the work over, and the sheet opens on a device that would take it. */
   takeOver: boolean;
+  label: string;
+  /** What a move does, under the list. */
+  moved: string;
   edits: string | null;
   moving: boolean;
   moves: (to: string) => boolean;
@@ -38,11 +56,19 @@ export function RunOn({ route }: StaticScreenProps<{ task: number } | { agent: s
 function TaskRunOn({ task: id }: { task: number }) {
   const task = useTask(id).data;
   const at = useTaskPlace(task);
+  const nameOf = useNameOf();
+  const holder = task?.acting ?? task?.to ?? '';
+  const agent = useRead('agents.list', {}).data?.agents.find((a) => a.key === holder);
+  const turn = !!agent && activityOf(agent) === 'working';
+  const lost = at?.place.held?.kind === 'offline';
   const menu = at && {
     ...at.runOn,
+    move: lost ? at.runOn.move : at.runOn.moveNow,
+    label: lost ? CHANGE : 'Move now',
+    moved: moveConfirmOf({ agent: nameOf(holder), device: '', turn, edits: at.runOn.edits }).message,
     choices: [...at.runOn.shared, ...at.runOn.own],
     device: at.place.device,
-    lost: at.place.held?.kind === 'offline',
+    lost,
     started: true,
     takeOver: at.place.line?.action === 'take_over',
   };
@@ -61,17 +87,19 @@ function AgentRunOn({ agent }: { agent: string }) {
     // A task it holds and has not begun is placed when it starts, so Automatic may mean another device than this one.
     started: !!row?.task && pick.choices.shared.some((c) => c.to === 'automatic' && c.leastBusy === pick.device),
     takeOver: pick.lost && pick.editsMayStay,
+    label: pick.lost && pick.editsMayStay ? CHANGE : 'Move',
+    moved: [STAYS, pick.edits].filter(Boolean).join(' '),
   };
   return <PickSheet menu={menu} over={!!agents && !row} />;
 }
 
 /** What follows from picking `to`: nothing to say of Automatic while no work has begun. */
-function footOf({ device, lost, started, edits, moves }: Menu, to: string): string | null {
+function footOf({ device, lost, started, edits, moved: does, moves }: Menu, to: string): string | null {
   const moved = moves(to);
   if (moved && lost && edits && device) return startsOver(device);
   // eslint-disable-next-line handline/copy -- the agreed words
   if (to === 'automatic') return started && !moved && device ? `Stays on ${device}.` : null;
-  return ['A device you pick stays until you change it.', moved && edits].filter(Boolean).join(' ');
+  return moved ? does : STAYS;
 }
 
 function PickSheet({ menu, over }: { menu: Menu | null; over: boolean }) {
@@ -92,7 +120,7 @@ function PickSheet({ menu, over }: { menu: Menu | null; over: boolean }) {
     foot: menu && picked && footOf(menu, picked.to),
     longest: checkable.map((c) => (menu && footOf(menu, c.to)) ?? '').reduce((a, b) => (b.length > a.length ? b : a), ' '),
     keeps: !!picked && !moves && !picked.current,
-    label: menu?.takeOver ? 'Change device' : 'Move',
+    label: menu?.label ?? '',
     off: !picked || !!menu?.moving || (picked.current && !moves),
   };
   // As it was at the press, while the sheet closes.
@@ -122,7 +150,7 @@ function PickSheet({ menu, over }: { menu: Menu | null; over: boolean }) {
         <Button
           tone="primary"
           label={shown.keeps ? 'Done' : shown.label}
-          icon={shown.keeps ? undefined : ArrowLeftRight}
+          icon={shown.keeps ? undefined : ArrowRightLeft}
           disabled={shown.off}
           onPress={go}
         />

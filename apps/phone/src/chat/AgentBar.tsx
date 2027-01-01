@@ -2,11 +2,12 @@
 import { useNavigation } from '@react-navigation/native';
 import { AlertCircle, ArrowRightLeft, Ban, Clock, KeyRound, Pause, PowerOff, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { agentBarOf, type AgentBar as Said, type BarAction, type BarContext } from '@handline/app-core/agents';
 import { clockOrDay, loginExpired } from '@handline/app-core/shared';
 import { accountLabel } from '@handline/app-core/usage';
 import {
+  moveConfirmOf,
   toolName,
   useAccounts,
   useAgentDevice,
@@ -14,6 +15,7 @@ import {
   useAgentPlace,
   useAgents,
   useHelperStart,
+  useNameOf,
   usePending,
   useRead,
   useStartNow,
@@ -27,7 +29,7 @@ import { StartNow } from '#src/task/StartOn.tsx';
 import { TakeOverPill } from '#src/task/TakeOver.tsx';
 import { Bar } from '#src/ui/Bar.tsx';
 import { Pill } from '#src/ui/Pill.tsx';
-import { SIDE } from '#src/ui/theme.ts';
+import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 import { useRunsOver } from '#src/ui/useRunsOver.ts';
 
@@ -44,12 +46,13 @@ const WAIT_MARK: Record<string, LucideIcon> = {
   device_offline: HOLD_MARK.offline,
   login_on: KeyRound,
   task_move_failed: ArrowRightLeft,
+  task_move_waiting: ArrowRightLeft,
   pending_move: ArrowRightLeft,
   paused: Pause,
 };
 
-/** Why a task did not move or start, and which limit holds the agent, are read whole. */
-const WHOLE = new Set(['task_move_failed', 'start_failed_on', 'limit']);
+/** How a task's move stands, why it did not move or start, and which limit holds the agent, are read whole. */
+const WHOLE = new Set(['task_moving', 'task_move_waiting', 'task_move_failed', 'start_failed_on', 'limit']);
 
 /** The bar to show for `agent`; null when nothing stops or holds it. `moves` false: without a task's move or a missing login, which the
  *  chat may have dismissed. */
@@ -148,7 +151,20 @@ export function BarView({ agent, state }: { agent: string; state: BarState }) {
           </Txt>
         </View>
       )}
+      {bar.step !== null && <Segments step={bar.step} of={bar.steps} />}
     </Bar>
+  );
+}
+
+/** How far a device move has got; the words beside it say the step. */
+function Segments({ step, of }: { step: number; of: number }) {
+  const theme = useTheme();
+  return (
+    <View style={s.segments}>
+      {Array.from({ length: of }, (_, i) => (
+        <View key={i} style={[s.segment, { backgroundColor: i > step ? theme.line : theme.accent }, i === step && s.now]} />
+      ))}
+    </View>
   );
 }
 
@@ -189,6 +205,10 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
         onPress={() => moveCancel.mutate({ agent, request_id: uuid() })}
       />
     );
+  // The same move as the bar's words: the task's own says it first when another device began it.
+  const move = pick?.deviceMove ?? at?.place.state;
+  if (action === 'move_device_now' && pick && move?.kind === 'moving') return <MoveDeviceNow agent={agent} to={move.to} pick={pick} />;
+  if (action === 'cancel_device_move' && pick) return <CancelDeviceMove agent={agent} pick={pick} />;
   if (action === 'take_over' && at && a.task) return <TakeOverPill task={a.task.id} place={at.place} runOn={at.runOn} />;
   if (action === 'try_move' && pick) return <Pill primary label="Try again" busy={pick.retrying} onPress={pick.retry} />;
   if (action === 'dismiss_task_move') return <Pill label="Dismiss" onPress={dismissTaskMove} />;
@@ -206,7 +226,41 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
   return null;
 }
 
+type Pick = NonNullable<BarState['pick']>;
+
+/** Asks first: it stops the turn the move waits for. */
+function MoveDeviceNow({ agent, to, pick }: { agent: string; to: string; pick: Pick }) {
+  const now = useWrite('agent.device.move_now', agent);
+  const cancelling = usePending('agent.device.move_cancel').some((w) => w.agent === agent);
+  const name = useNameOf()(agent);
+  const ask = () => {
+    const { title, message, confirmText } = moveConfirmOf({ agent: name, device: to, turn: true, edits: pick.edits });
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: confirmText, isPreferred: true, onPress: () => now.mutate({ agent, request_id: uuid() }) },
+    ]);
+  };
+  // Until the daemon answered the pick there is no move to speed up.
+  return <Pill primary label="Move now" busy={now.isPending} disabled={cancelling || pick.retrying} onPress={ask} />;
+}
+
+function CancelDeviceMove({ agent, pick }: { agent: string; pick: Pick }) {
+  const cancel = useWrite('agent.device.move_cancel', agent);
+  const moving = usePending('agent.device.move_now').some((w) => w.agent === agent);
+  return (
+    <Pill
+      label="Cancel"
+      busy={cancel.isPending}
+      disabled={moving || pick.retrying}
+      onPress={() => cancel.mutate({ agent, request_id: uuid() })}
+    />
+  );
+}
+
 const s = StyleSheet.create({
+  segments: { flexDirection: 'row', gap: 2 },
+  segment: { width: 14, height: 6, borderRadius: 3 },
+  now: { opacity: 0.4 },
   bar: { marginHorizontal: SIDE, marginBottom: 8 },
   fill: { flex: 1 },
 });

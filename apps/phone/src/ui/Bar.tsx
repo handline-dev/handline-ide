@@ -40,5 +40,5 @@ const s = StyleSheet.create({
   },
   wrap: { flexWrap: 'wrap', paddingVertical: 10 },
   buttons: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  below: { width: '100%', justifyContent: 'flex-end' },
+  below: { width: '100%', flexWrap: 'wrap', justifyContent: 'flex-end' },
 });
