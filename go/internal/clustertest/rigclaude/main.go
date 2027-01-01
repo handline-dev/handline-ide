@@ -145,7 +145,11 @@ var taskRE = regexp.MustCompile(`T[0-9]+`)
 func main() {
 	args := os.Args[1:]
 	if len(args) > 0 && args[0] == "--version" {
-		fmt.Println("2.1.0 (Claude Code)")
+		version, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), "cli-version"))
+		if err != nil {
+			version = []byte("2.1.0")
+		}
+		fmt.Println(strings.TrimSpace(string(version)) + " (Claude Code)")
 		return
 	}
 	if agent == "" || logDir == "" {

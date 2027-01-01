@@ -382,6 +382,7 @@ func (r *rig) state() (state string) {
 }
 
 var rigRows = []rigRow{
+	{name: "3 old CLI updated on the runner, a waiting agent", run: cliUpdateRow},
 	{name: "9 closed, its conversation still worth resuming, sent to the other device", run: func(r *rig) seen {
 		t := r.t
 		master, runnerNode := joined.NodeIDOf(r.c.Master.Home), joined.NodeIDOf(r.c.Runners[0].Home)
