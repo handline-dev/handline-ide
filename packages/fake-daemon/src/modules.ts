@@ -1,7 +1,7 @@
 // Which area of the fake daemon answers a method: the first module that owns it. A new method goes in its area's file and, if it is a new
 // area, in the list here; daemon.ts is not touched.
 import { callerNodeOf } from '#src/callernode.ts';
-import { dayReport, requestsView } from '#src/requestsview.ts';
+import { dayReport, markEndedRequestsSeen, requestsView } from '#src/requestsview.ts';
 import { reportNumbers } from '#src/reportnumbers.ts';
 import type { Actor, Outlook, Role, TaskDetail, Topic } from '@handline/contract';
 import { outlookOf, statsOf } from '#src/usage.ts';
@@ -374,7 +374,14 @@ const AREAS: Area[] = [
   },
   settingOrLook,
   ({ d, method, p }) => (d.schedules.owns(method) ? { value: d.schedules.call(method, p) } : null),
-  ({ d, c, method, p }) => (method === 'requests.view' ? { value: requestsView(d, p, viewerOf(c)) } : null),
+  ({ d, c, method, p, ok }) => {
+    if (method === 'requests.view') return { value: requestsView(d, p, viewerOf(c)) };
+    if (method === 'requests.seen_all') {
+      markEndedRequestsSeen(d, p, viewerOf(c));
+      return { value: ok('ended requests are marked seen') };
+    }
+    return null;
+  },
   ({ d, method }) => (method === 'report.day' ? { value: dayReport(d) } : null),
   ({ d, method, p }) => (method === 'report.numbers' ? { value: reportNumbers(d, p) } : null),
   ({ d, method, p, ok }) => (d.requests.owns(method) ? { value: d.requests.call(method, p, ok) } : null),
@@ -408,6 +415,7 @@ function taskOf({ d, c, method, p }: { d: ModuleHost; c: Conn; method: string; p
     p,
     person: c.caller.name,
     identity: c.caller.key,
+    viewer: viewerOf(c),
     agent: c.role === ('agent' satisfies Role),
     script: d.script,
     callerNode,

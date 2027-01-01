@@ -8,7 +8,7 @@ import { prOf } from '#src/taskpr.ts';
 import { turnFrom } from '#src/turnfrom.ts';
 import { TaskFailure, type FakeTasks } from '#src/tasks.ts';
 
-type Call = { tasks: FakeTasks; p: Record<string, unknown>; person: string; identity: string; agent: boolean };
+type Call = { tasks: FakeTasks; p: Record<string, unknown>; person: string; identity: string; viewer: string; agent: boolean };
 function approved({ tasks, p, identity, person }: Call): string {
   const said = tasks.ok(p, FOUNDER);
   const row = tasks.find(p.task);
@@ -19,7 +19,7 @@ function approved({ tasks, p, identity, person }: Call): string {
 }
 /** Methods that change the store and answer with a fixed line. */
 const PLAIN: Record<string, [said: string, run: (c: Call) => void]> = {
-  'task.seen': ['Marked seen.', ({ tasks, p }) => tasks.seen(p)],
+  'task.seen': ['Marked seen.', ({ tasks, p, viewer }) => tasks.seen(p, viewer)],
   'task.edit': [
     'Task changed.',
     ({ tasks, p, agent, identity }) => {
@@ -57,6 +57,7 @@ type TaskCall = {
   p: Record<string, unknown>;
   person: string;
   identity: string;
+  viewer: string;
   agent: boolean;
   script: { accepted(said: string, extra?: Record<string, unknown>): unknown };
   /** The node id of the machine the caller gives work from; refuses a caller whose machine runs no work. */
@@ -68,14 +69,45 @@ type TaskCall = {
   control?: () => void;
 };
 
+function listTasks(tasks: FakeTasks, p: Record<string, unknown>, agent: boolean) {
+  const list = tasks.list(p);
+  // The texts a turn's ask replaced are in task.get only.
+  const lean = list.items.map((t) => ({ ...t, turns: t.turns?.map(({ earlier: _, ...x }) => x) }));
+  return { ...list, items: agent ? lean.map((t) => ({ ...t, unread: 0, first_unread: null })) : lean };
+}
+
+function accessList(tasks: FakeTasks, p: Record<string, unknown>) {
+  if (typeof p.agent !== 'string' || !p.agent) throw invalidParams("agent is an agent's key", 'agent');
+  if (!tasks.isAgent(p.agent)) throw new Failure('not_found', `no agent ${p.agent}`, { what: 'agent' });
+  return { rules: tasks.allowRules.get(p.agent) ?? [] };
+}
+
+function getTask(tasks: FakeTasks, p: Record<string, unknown>, agent: boolean) {
+  const task = tasks.get(p, { agent });
+  return agent ? { ...task, unread: 0, first_unread: null } : task;
+}
+
 /** Answers one task method, turning the store's refusals into the daemon's errors. */
-export function taskCall({ tasks, method, p, person, identity, agent, script, callerNode, move, places, control }: TaskCall): unknown {
+export function taskCall({
+  tasks,
+  method,
+  p,
+  person,
+  identity,
+  viewer,
+  agent,
+  script,
+  callerNode,
+  move,
+  places,
+  control,
+}: TaskCall): unknown {
   const ok = (said: string, extra?: Record<string, unknown>) => script.accepted(said, extra);
   tasks.by = person;
   const plain = Object.hasOwn(PLAIN, method) ? PLAIN[method] : undefined;
   try {
     if (plain) {
-      plain[1]({ tasks, p, person, identity, agent });
+      plain[1]({ tasks, p, person, identity, viewer, agent });
       return ok(plain[0]);
     }
     switch (method) {
@@ -89,16 +121,10 @@ export function taskCall({ tasks, method, p, person, identity, agent, script, ca
         return fileOf(p, tasks);
       case 'task.pr':
         return prOf(p, tasks);
-      case 'tasks.list': {
-        const list = tasks.list(p);
-        // The texts a turn's ask replaced are in task.get only.
-        const lean = list.items.map((t) => ({ ...t, turns: t.turns?.map(({ earlier: _, ...x }) => x) }));
-        return { ...list, items: agent ? lean.map((t) => ({ ...t, unread: 0, first_unread: null })) : lean };
-      }
-      case 'task.get': {
-        const t = tasks.get(p, { agent });
-        return agent ? { ...t, unread: 0, first_unread: null } : t;
-      }
+      case 'tasks.list':
+        return listTasks(tasks, p, agent);
+      case 'task.get':
+        return getTask(tasks, p, agent);
       case 'settled.get':
         return { settled: false, settled_since: null }; // an agent is always busy in the fake, so a held notice waits for its slot
       case 'lessons.list':
@@ -108,9 +134,7 @@ export function taskCall({ tasks, method, p, person, identity, agent, script, ca
         if (!tasks.removeLesson(Number(p.id))) throw new Failure('not_found', `no lesson ${String(p.id)}`, { what: 'lesson' });
         return ok(`Lesson ${String(p.id)} removed`);
       case 'access.list':
-        if (typeof p.agent !== 'string' || !p.agent) throw invalidParams("agent is an agent's key", 'agent');
-        if (!tasks.isAgent(p.agent)) throw new Failure('not_found', `no agent ${p.agent}`, { what: 'agent' });
-        return { rules: tasks.allowRules.get(p.agent) ?? [] };
+        return accessList(tasks, p);
       case 'access.rule_remove': {
         if (typeof p.agent !== 'string' || typeof p.rule !== 'string') throw invalidParams('agent and rule are strings', 'rule');
         const left = (tasks.allowRules.get(p.agent) ?? []).filter((r) => r.rule !== p.rule);
@@ -146,7 +170,7 @@ export function taskCall({ tasks, method, p, person, identity, agent, script, ca
         // An agent records the founder's OK only from their comment, which the fake does not serve.
         if (agent)
           throw new TaskFailure('refused', "Approve is the founder's: an agent records it only from their comment (--comment <id>)");
-        return ok(approved({ tasks, p, identity, person, agent }));
+        return ok(approved({ tasks, p, identity, person, viewer, agent }));
       case 'task.redo': {
         const { said, comment } = tasks.redo(p, person);
         if (!agent) tasks.commentWriters.set(`${String(p.task)}:${comment}`, { identity, name: person });

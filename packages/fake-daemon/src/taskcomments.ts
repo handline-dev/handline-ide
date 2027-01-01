@@ -111,7 +111,7 @@ export class TaskComments extends TaskStore {
   }
 
   /** task.seen: the marker moves forward to `upto`, by default the task's newest comment, and never back; a task with no comments is marked too. */
-  seen(p: Record<string, unknown>): void {
+  seen(p: Record<string, unknown>, viewer = FOUNDER): void {
     const t = this.find(p.task);
     const newest = (t.comments ?? []).reduce((n, m) => Math.max(n, m.id), 0);
     const upto = typeof p.upto === 'number' ? p.upto : newest;
@@ -119,7 +119,7 @@ export class TaskComments extends TaskStore {
       this.seenUpto.set(t.id, upto);
       this.emit(this.view(t));
     }
-    this.host.requests.markSeen(t.id);
+    this.host.requests.markSeen(t.id, viewer);
   }
 
   /** warning.dismiss: the warning leaves requests.view and the dismissal is kept; false when there is no warning by that id. A

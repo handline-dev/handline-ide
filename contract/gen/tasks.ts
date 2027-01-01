@@ -1295,6 +1295,11 @@ export interface TasksMethods {
   upto?: number;
   request_id: RequestId;
 }; result: Accepted };
+  "requests.seen_all": { params: {
+  /** Only requests whose last agent belongs to this workspace; absent means every workspace. */
+  workspace?: string;
+  request_id: RequestId;
+}; result: Accepted };
   "settled.get": { params: { [key: string]: unknown }; result: {
     /** No agent works or is about to, held for two minutes. */
     settled: boolean;
@@ -1588,6 +1593,7 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
   "task.begin": { role: "agent", callers: null, write: true, since: 1 },
   "task.start": { role: "agent", callers: null, write: true, since: 1 },
   "task.seen": { role: "member", callers: null, write: true, since: 1 },
+  "requests.seen_all": { role: "member", callers: ["member", "owner"], write: true, since: 1 },
   "settled.get": { role: "member", callers: null, write: false, since: 1 },
   "requests.view": { role: "member", callers: null, write: false, since: 1 },
   "task.comment.add": { role: "agent", callers: null, write: true, since: 1 },
@@ -1634,7 +1640,7 @@ export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history"
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.pop" | "task.done" | "task.reopen" | "task.progress" | "task.begin" | "task.start" | "task.seen" | "task.comment.add" | "task.comment.edit" | "task.comment.delete" | "task.send_now" | "task.queue" | "task.draft" | "task.merge" | "task.release" | "task.request" | "task.wait" | "task.discard" | "task.move" | "task.move_now" | "task.move_cancel" | "task.edit" | "task.ok" | "task.redo" | "lesson.add" | "lesson.merge" | "lesson.remove"]: { kind: WriteKind; label: string } | false } = {
+export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.pop" | "task.done" | "task.reopen" | "task.progress" | "task.begin" | "task.start" | "task.seen" | "requests.seen_all" | "task.comment.add" | "task.comment.edit" | "task.comment.delete" | "task.send_now" | "task.queue" | "task.draft" | "task.merge" | "task.release" | "task.request" | "task.wait" | "task.discard" | "task.move" | "task.move_now" | "task.move_cancel" | "task.edit" | "task.ok" | "task.redo" | "lesson.add" | "lesson.merge" | "lesson.remove"]: { kind: WriteKind; label: string } | false } = {
   "task.new": {"kind": "authored", "label": "new task"},
   "task.handoff": false,
   "task.turn.pop": {"kind": "decided", "label": "give back"},
@@ -1644,6 +1650,7 @@ export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.
   "task.begin": false,
   "task.start": false,
   "task.seen": {"kind": "authored", "label": "mark seen"},
+  "requests.seen_all": {"kind": "authored", "label": "mark all read"},
   "task.comment.add": {"kind": "authored", "label": "add comment"},
   "task.comment.edit": {"kind": "authored", "label": "edit comment"},
   "task.comment.delete": {"kind": "authored", "label": "delete comment"},

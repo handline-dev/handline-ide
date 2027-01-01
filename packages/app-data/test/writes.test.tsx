@@ -71,6 +71,39 @@ describe('every authored write: the change is on screen before the daemon answer
 });
 
 describe('writes', () => {
+  it('marks only ended requests in the chosen workspace, and all when unscoped', async () => {
+    const stub = stubClient(() => new Promise(() => {}));
+    const w = probe(() => ({ scoped: useWrite('requests.seen_all', 'scoped'), all: useWrite('requests.seen_all', 'all') }));
+    const { qc } = await mount(openStore(stub), w.node);
+    const key = qk.resource(D, 'requests.view');
+    qc.setQueryData(qk.agents(D), {
+      agents: [
+        { key: 'a', workspace: 'w1' },
+        { key: 'b', workspace: 'w2' },
+      ],
+    });
+    qc.setQueryData(key, {
+      ended: [
+        { task: 7, by: 'a' },
+        { task: 8, by: 'b' },
+        { task: 9, by: 'unknown' },
+      ],
+      counts: { new: 4 },
+    });
+    act(() => w.get().scoped.mutate({ workspace: 'w1' }));
+    await until(() => stub.count('requests.seen_all') === 1, 'the scoped call');
+    expect(qc.getQueryData(key)).toEqual({
+      ended: [
+        { task: 8, by: 'b' },
+        { task: 9, by: 'unknown' },
+      ],
+      counts: { new: 3 },
+    });
+    act(() => w.get().all.mutate({}));
+    await until(() => stub.count('requests.seen_all') === 2, 'the unscoped call');
+    expect(qc.getQueryData(key)).toEqual({ ended: [], counts: { new: 1 } });
+  });
+
   it('a look set shows at once on the agent and its seat, with its kind of top and its skin', async () => {
     const wait = deferred();
     const stub = stubClient(() => wait.promise);

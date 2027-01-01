@@ -109,9 +109,15 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>, person: 
     workspace: (root) => workspaceOf(d, { agent: null } as Pending, root),
   });
   const going = new Set(working.map((r) => r.task));
-  const { ended, unseen } = endedRequests(d, tasks, going);
+  const { ended, unseen } = endedRequests(d, tasks, { going, person });
   // a decided task is new when its result is unseen: the fake keeps that per request
-  const fresh = new Set(d.requests.unseen().flatMap((r) => (going.has(r.task) ? [] : [r.task])));
+  const multiplePeople = d.people.list().people.filter((p) => !p.removed && p.invited_until === null).length > 1;
+  const fresh = new Set(
+    d.requests.unseen(person).flatMap((r) => {
+      const root = tasks.find((t) => t.id === r.task);
+      return going.has(r.task) || (multiplePeople && root?.requested_by !== person) ? [] : [r.task];
+    }),
+  );
   const news = new Set([...tasks.filter((t) => t.decided && fresh.has(t.id)).map((t) => t.id), ...unseen]).size;
   // an ended request not yet seen is only in ended; its decision comes back once seen
   const page = d.tasks.list({ decided_since: new Date(0).toISOString(), order: 'decided', limit: (limit as number) + unseen.size }) as {
@@ -172,12 +178,14 @@ function everyTask(d: ModuleHost): Task[] {
 
 /** The ended requests the person has not opened, newest end first, and which of them are new: a request whose result is unseen once all
  * its work ended. Beside those the fake lists its newest finished tasks nobody decided on. */
-function endedRequests(d: ModuleHost, tasks: Task[], going: Set<number>) {
+function endedRequests(d: ModuleHost, tasks: Task[], { going, person }: { going: Set<number>; person: string }) {
   const closed = tasks.filter((t) => (t.state === 'done' || t.state === 'discarded') && !going.has(t.id));
-  const unseen = new Set(d.requests.unseen().flatMap((r) => (closed.some((t) => t.id === r.task) ? [r.task] : [])));
-  const seen = new Set(d.requests.rows.flatMap((r) => (r.seen ? [r.task] : [])));
-  const sample = closed.filter((t) => !t.decided && !seen.has(t.id) && !unseen.has(t.id)).slice(-3);
-  const ended = [...closed.filter((t) => unseen.has(t.id)), ...sample]
+  const multiplePeople = d.people.list().people.filter((p) => !p.removed && p.invited_until === null).length > 1;
+  const visible = closed.filter((t) => !multiplePeople || t.requested_by === person);
+  const unseen = new Set(d.requests.unseen(person).flatMap((r) => (visible.some((t) => t.id === r.task) ? [r.task] : [])));
+  const seen = d.requests.seenTasks(person);
+  const sample = visible.filter((t) => !t.decided && !seen.has(t.id) && !unseen.has(t.id)).slice(-3);
+  const ended = [...visible.filter((t) => unseen.has(t.id)), ...sample]
     .map((t) => {
       // a request ends with the last of its work
       const last = closed.filter((x) => x.request === t.id).reduce((a, b) => ((b.done ?? '') > (a.done ?? '') ? b : a), t);
@@ -193,6 +201,21 @@ function endedRequests(d: ModuleHost, tasks: Task[], going: Set<number>) {
     })
     .sort((a, b) => b.at.localeCompare(a.at));
   return { ended, unseen };
+}
+
+/** Marks exactly the ended rows shown to this person, optionally in the workspace of their last agent. */
+export function markEndedRequestsSeen(d: ModuleHost, p: Record<string, unknown>, person: string): void {
+  if (p.workspace !== undefined && (typeof p.workspace !== 'string' || !/^w[1-9]\d*$/.test(p.workspace)))
+    throw invalidParams('workspace is a workspace key', 'workspace');
+  const view = requestsView(d, {}, person) as { ended: { task: number; by: string }[] };
+  const tasks = view.ended.filter((row) => {
+    if (p.workspace === undefined) return true;
+    return d.sessions.has(row.by) && identOf(row.by, hiredFrom(d.sessions, row.by)).workspace === p.workspace;
+  });
+  d.requests.markAllSeen(
+    tasks.map((row) => row.task),
+    person,
+  );
 }
 
 /** RequestsViewRow.workspace: the key of the workspace of the first known of the row's task's owner, the agent that asks and the

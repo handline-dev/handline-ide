@@ -3,9 +3,59 @@ package reads
 import (
 	"cmp"
 	"slices"
+	"time"
 
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/sqltext"
 )
+
+// UnseenEnded is the person's Done section with each end time captured; a repeat end in the same second shares the old marker.
+func (e *Env) UnseenEnded(person, workspace string) (map[int64]int64, error) {
+	view := e.For(person).oneAnswer()
+	board, err := view.loadBoard()
+	if err != nil {
+		return nil, err
+	}
+	ended, err := view.endedRequests(time.Now().Unix(), board)
+	if err != nil {
+		return nil, err
+	}
+	spaces := map[string]string{}
+	marks := map[int64]int64{}
+	for _, request := range ended {
+		if !request.unseen {
+			continue
+		}
+		if workspace != "" {
+			where, err := view.seenAgentSpace(request.by, spaces)
+			if err != nil {
+				return nil, err
+			}
+			if where != workspace {
+				continue
+			}
+		}
+		marks[request.root] = request.at
+	}
+	return marks, nil
+}
+
+func (e *Env) seenAgentSpace(agent string, spaces map[string]string) (string, error) {
+	if where, found := spaces[agent]; found {
+		return where, nil
+	}
+	id, err := team.WorkspaceOfAgent(e.DB, agent)
+	if err != nil {
+		return "", err
+	}
+	where := ""
+	if id != 0 {
+		where = actor.Key(actor.Workspace, id)
+	}
+	spaces[agent] = where
+	return where, nil
+}
 
 // An ended request is a request of the founder's (a task that is its own request: a message of theirs made it, or they opened it) whose whole tree has ended: the
 // root and the tasks that serve it. A root done with "handed to X" is open until that task ends. Its end is the last end in the tree.

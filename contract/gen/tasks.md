@@ -21,6 +21,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.begin` | agent | yes | `title`, `body?`, `message`, `priority?`, `expects?`, `why?`, `request_id` | `Accepted & {task}` | `refused` |  | not from the app |
 | `task.start` | agent | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found` |  | not from the app |
 | `task.seen` | member | yes | `task`, `upto?`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | authored: mark seen |
+| `requests.seen_all` | member (only member, owner) | yes | `workspace?`, `request_id` | `Accepted` | `bad_request` |  | authored: mark all read |
 | `settled.get` | member |  | none | `{settled, settled_since}` |  |  | not cached |
 | `requests.view` | member |  | `decided_limit?` | `RequestsView & ReadCursor` |  |  | `requests-view`, fed by for_you |
 | `task.comment.add` | agent | yes | `task`, `text`, `now?`, `reply?`, `revises?`, `turn?`, `done?`, `owner?`, `later?`, `from?`, `page?`, `files?`, `request_id` | `Accepted & {comment}` | `refused`, `not_found`, `bad_request` |  | authored: add comment |
@@ -111,6 +112,10 @@ Pick up a task as the caller's current one.
 ### `task.seen`
 
 Record that the founder has a task in front of them: its comments up to a number, and its result when it has ended. What it moves: the founder's read marker for the task (a named cursor, task_seen:<person>:<task>), which only goes forward. Task.unread and Task.first_unread count the comments above it. It never reads away something that is waiting for an answer (a question to the founder, a decision, a permission request): those end only by answering. A task with no marker counts from a floor set once when the daemon first ran this version, so comments from before it do not show as new. On a task that has ended it also marks the result seen, so it is no longer new in requests.view, whatever upto says; a task reopened and ended again is unseen again. A client calls it when the task page opens, and again when a new comment arrives while the page is open and in view. It sends the tasks feed event, so every device updates.
+
+### `requests.seen_all`
+
+Mark the person's ended requests seen. Marks the caller's currently ended requests as seen, as in requests.view Done. A workspace limits the action to requests whose last agent is in that workspace. Requests that end later remain unseen; questions and decisions waiting for an answer are not changed.
 
 ### `settled.get`
 

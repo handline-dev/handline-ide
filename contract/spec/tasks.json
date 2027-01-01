@@ -5258,6 +5258,31 @@
    "description": "What it moves: the founder's read marker for the task (a named cursor, task_seen:<person>:<task>), which only goes forward. Task.unread and Task.first_unread count the comments above it. It never reads away something that is waiting for an answer (a question to the founder, a decision, a permission request): those end only by answering. A task with no marker counts from a floor set once when the daemon first ran this version, so comments from before it do not show as new. On a task that has ended it also marks the result seen, so it is no longer new in requests.view, whatever upto says; a task reopened and ended again is unseen again. A client calls it when the task page opens, and again when a new comment arrives while the page is open and in view. It sends the tasks feed event, so every device updates."
   },
   {
+   "name": "requests.seen_all",
+   "summary": "Mark the person's ended requests seen.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": false,
+     "schema": {"type": "string", "description": "Only requests whose last agent belongs to this workspace; absent means every workspace."}
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {"$ref": "#/components/schemas/RequestId"}
+    }
+   ],
+   "result": {"name": "result", "schema": {"$ref": "#/components/schemas/Accepted"}},
+   "x-role": "member",
+   "x-callers": ["member", "owner"],
+   "x-write": true,
+   "x-app-write": {"kind": "authored", "label": "mark all read"},
+   "x-since": 1,
+   "errors": [{"$ref": "#/components/errors/bad_request"}],
+   "description": "Marks the caller's currently ended requests as seen, as in requests.view Done. A workspace limits the action to requests whose last agent is in that workspace. Requests that end later remain unseen; questions and decisions waiting for an answer are not changed."
+  },
+  {
    "name": "settled.get",
    "summary": "Whether every agent of the daemon has stopped, for a device that gathers its notices to show them then.",
    "paramStructure": "by-name",

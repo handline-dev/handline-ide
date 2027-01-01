@@ -832,6 +832,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	stream.Register(s, d.hub)
 	s.DeclareCapabilities(func() map[string]any { return map[string]any{"patches": true} })
 	reads.Register(s, d.readsEnv())
+	s.Register("requests.seen_all", rpc.Method{Handler: d.seenEndedRequests})
 	leases.Register(s, d.leases)
 	runs.Register(s, d.runs, d.leases.View)
 	schedules.Register(s, d.cfg.Home)
