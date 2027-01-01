@@ -77,8 +77,8 @@ func (r *Runner) chatRead(p map[string]any, notify func(string, map[string]any) 
 	if id == "" || sock == "" {
 		return nil, rpc.BadRequestError("stream and holder name a holder here", "holder", rpc.InvalidParams)
 	}
-	rd, err := holder.Attach(context.Background(), sock, from)
-	if err != nil { // a holder from before Attach tells its instance with its records only
+	rd, legacy, err := holder.Connect(context.Background(), sock, from)
+	if err != nil { // nothing is proven of the holder: it is still read, and not said to be from before Attach
 		rd, err = holder.Open(context.Background(), sock, from)
 	}
 	if err != nil {
@@ -120,7 +120,7 @@ func (r *Runner) chatRead(p map[string]any, notify func(string, map[string]any) 
 	}()
 	b, _ := os.ReadFile(holder.PidFile(sock))
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(b))) // which holder this is: a new one at the name starts its records over
-	return map[string]any{"accepted": true, "pid": pid, "instance": instance}, nil
+	return map[string]any{"accepted": true, "pid": pid, "instance": instance, "legacy": legacy}, nil
 }
 
 func (r *Runner) chatAck(p map[string]any) (any, error) {

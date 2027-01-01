@@ -3,6 +3,7 @@ package chatrelay
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 
 	"github.com/handline/handline/go/agentctl/holder"
@@ -123,5 +124,68 @@ func TestAnotherInstanceEndsTheReader(t *testing.T) {
 	f.mu.Unlock()
 	if rec, err := rd.Next(); err == nil {
 		t.Fatalf("given %+v of another instance", rec)
+	}
+}
+
+// shaped is a runner whose stream reply is reply.
+type shaped struct {
+	*fakeRunners
+	reply map[string]any
+}
+
+func (s *shaped) Stream(node, method string, p map[string]any, on func(map[string]any), ended func()) (map[string]any, string, func(), error) {
+	reply, id, stop, err := s.fakeRunners.Stream(node, method, p, on, ended)
+	if reply != nil {
+		maps.Copy(reply, s.reply)
+	}
+	return reply, id, stop, err
+}
+
+// The relay calls its runner's holder one from before Attach only on the runner's word, or from a runner that says no instance at
+// all, and names the runner either way it is attached to.
+func TestOnlyTheRunnersWordMakesARelayedHolderLegacy(t *testing.T) {
+	for name, c := range map[string]struct {
+		reply          map[string]any
+		ok, legacy     bool
+		instance, away string
+	}{
+		"a runner from before instances": {reply: map[string]any{}, ok: true, legacy: true},
+		"proven by its runner":           {reply: map[string]any{"instance": "", "legacy": true}, ok: true, legacy: true},
+		"current":                        {reply: map[string]any{"instance": "one", "legacy": false}, ok: true, instance: "one"},
+		"an empty instance alone":        {reply: map[string]any{"instance": ""}},
+		"not legacy and no instance":     {reply: map[string]any{"instance": "", "legacy": false}},
+		"the runner away":                {reply: map[string]any{}, away: "away"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, m, sock := relayed(t)
+			m.mu.Lock()
+			m.Runners = &shaped{fakeRunners: f, reply: c.reply}
+			m.mu.Unlock()
+			if c.away != "" {
+				f.drop()
+			}
+			rd, legacy, err := holder.Connect(context.Background(), sock, 0)
+			if !c.ok {
+				if err == nil || legacy || rd != nil {
+					t.Fatalf("connected %+v legacy %v: %v", rd, legacy, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rd.Close()
+			if legacy != c.legacy || rd.Instance() != c.instance || rd.Node() != "n1" {
+				t.Fatalf("legacy %v, instance %q, node %q", legacy, rd.Instance(), rd.Node())
+			}
+			if rec, err := rd.Next(); err != nil || rec.Seq != 1 {
+				t.Fatalf("read %+v %v", rec, err)
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if len(f.froms) != 1 { // what was proven is of the connection read, not of a second one
+				t.Fatalf("%d streams", len(f.froms))
+			}
+		})
 	}
 }

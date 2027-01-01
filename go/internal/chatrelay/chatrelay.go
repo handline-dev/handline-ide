@@ -310,7 +310,8 @@ const (
 
 // read serves the holder's records after from to c, reading them from the runner, until c or the relay ends. A new reader takes the
 // place of the one before. A link that ends is read again from the last record c was given. With attach, c is told the holder's
-// instance before any record, or ends when the runner cannot say it now.
+// instance before any record, or an empty one for a holder the runner knows to be from before Attach, or ends when the runner cannot
+// say it now.
 func (r *relay) read(c net.Conn, br *bufio.Reader, from int64, attach bool) {
 	r.mu.Lock()
 	if r.reader != nil {
@@ -353,16 +354,21 @@ func (r *relay) read(c net.Conn, br *bufio.Reader, from int64, attach bool) {
 		reply, id, stop, err := r.m.Runners.Stream(r.node, "runner.chat.read", map[string]any{"holder": r.name, "from": q.last(sent)}, on,
 			func() { endOnce.Do(func() { close(ended) }) })
 		if err == nil {
-			instance, _ := reply["instance"].(string)
+			said, told := reply["instance"]
+			instance, _ := said.(string)
+			legacy := !told || reply["legacy"] == true // a runner from before instances, or its proof of an old holder
 			got := asInt(reply["pid"])
-			if !q.is(instance) || pid != 0 && got != pid || attach && instance == "" {
+			if !q.is(instance) || pid != 0 && got != pid || attach && instance == "" && !legacy {
 				stop()
 				return // c ends, as a holder's reader does when its holder goes
 			}
 			pid = got
 			if attach {
 				attach = false
-				if _, err := c.Write(holder.Hello(instance)); err != nil {
+				if legacy {
+					instance = ""
+				}
+				if _, err := c.Write(holder.Hello(instance, r.node)); err != nil {
 					stop()
 					return
 				}

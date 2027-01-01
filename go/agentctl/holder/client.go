@@ -15,6 +15,7 @@ type Reader struct {
 	c        net.Conn
 	br       *bufio.Reader
 	instance string
+	node     string
 }
 
 // Open connects to the holder at socket and asks for the records after seq from.
@@ -49,6 +50,9 @@ func (r *Reader) Next() (Record, error) {
 
 // Instance identifies the holder that produced records read on this connection.
 func (r *Reader) Instance() string { return r.instance }
+
+// Node is the device the holder runs on, as a relay said when it was attached to; "" for a holder on this device.
+func (r *Reader) Node() string { return r.node }
 
 // Ack lets the holder drop every record up to seq.
 func (r *Reader) Ack(seq int64) error { return send(r.c, Request{Ack: seq}) }

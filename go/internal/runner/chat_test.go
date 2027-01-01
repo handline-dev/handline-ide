@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/holder"
+	"github.com/handline/handline/go/agentctl/holder/holdertest"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -196,5 +197,33 @@ func TestABoundChatLineIsForItsInstance(t *testing.T) {
 	defer rd.Close()
 	if rec, err := rd.Next(); err != nil || string(rec.Line) != `{"n":1}` {
 		t.Fatalf("the new holder got %s %v", rec.Line, err)
+	}
+}
+
+// A stream of a holder says it is from before Attach only when that is proven; one that did not answer Attach is still read.
+func TestAChatStreamSaysLegacyOnlyWhenProven(t *testing.T) {
+	for kind, want := range map[string]bool{holdertest.Old: true, holdertest.Partial: false} {
+		t.Run(kind, func(t *testing.T) {
+			home, err := os.MkdirTemp("", "rc")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.RemoveAll(home) })
+			sock := paths.ChatSocket(home, "bob")
+			if err := os.MkdirAll(filepath.Dir(sock), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			holdertest.Start(t, sock, kind)
+			r := &Runner{cfg: Config{Home: home, Log: func(string, ...any) {}}}
+			t.Cleanup(r.chatDetachAll)
+			got, err := r.chatRead(map[string]any{"stream": "s1", "holder": filepath.Base(sock)},
+				func(string, map[string]any) bool { return true })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reply := got.(map[string]any); reply["legacy"] != want || reply["instance"] != "" {
+				t.Fatalf("reply %v", reply)
+			}
+		})
 	}
 }

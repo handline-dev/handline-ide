@@ -48,6 +48,7 @@ type Record struct {
 	Holder string          `json:"holder,omitempty"`
 	Lost   int64           `json:"lost,omitempty"`
 	Code   int             `json:"code,omitempty"`
+	Node   string          `json:"node,omitempty"` // on a relay's answer to Attach only: see Hello
 }
 
 // Request is the first line a client sends: Read (from the record after this seq, then acks on the same connection), Write (one
@@ -226,21 +227,27 @@ func (h *holder) keep(line []byte) {
 // PidFile names the holder's process beside its socket, so a socket a killed holder left is known as dead.
 func PidFile(socket string) string { return socket + ".pid" }
 
+// pidOf is the process the pid file beside socket names; 0 when it names none.
+func pidOf(socket string) int {
+	b, err := os.ReadFile(PidFile(socket))
+	if err != nil {
+		return 0
+	}
+	pid, err := strconv.Atoi(string(b))
+	if err != nil || pid <= 0 {
+		return 0
+	}
+	return pid
+}
+
 // Alive is whether a holder serves at socket: its socket is there and the process its pid file names runs.
 func Alive(socket string) bool {
 	fi, err := os.Stat(socket)
 	if err != nil || fi.Mode()&os.ModeSocket == 0 {
 		return false
 	}
-	b, err := os.ReadFile(PidFile(socket))
-	if err != nil {
-		return false
-	}
-	pid, err := strconv.Atoi(string(b))
-	if err != nil || pid <= 0 {
-		return false
-	}
-	return syscall.Kill(pid, 0) == nil
+	pid := pidOf(socket)
+	return pid != 0 && syscall.Kill(pid, 0) == nil
 }
 
 // add keeps r under the next seq and wakes the reader; the caller holds mu.
@@ -305,7 +312,7 @@ func (h *holder) client(c net.Conn) {
 	case req.Identify:
 		h.answer(c, nil)
 	case req.Attach != nil:
-		if _, err := c.Write(Hello(h.id)); err != nil {
+		if _, err := c.Write(Hello(h.id, "")); err != nil {
 			c.Close()
 			return
 		}

@@ -82,6 +82,7 @@ var layer = map[string]int{
 	"agentctl/connectproxy":           0,
 	"agentctl/delivery":               0,
 	"agentctl/holder":                 0,
+	"agentctl/holder/holdertest":      0,
 	"agentctl/internal/oneline":       0,
 	"agentctl/peerinbox":              0,
 	"agentctl/peerport":               0,
