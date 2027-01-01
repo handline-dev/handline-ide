@@ -119,17 +119,12 @@ func (t *Tick) sayOnce(key, why string) {
 
 // QueuedOrIdle writes QUEUED when an agent with no open session has something that has not reached it, IDLE otherwise - and returns which.
 // Shared by every writer of a due wake_at: QUEUED is waiting to start, which an open session never is.
-func QueuedOrIdle(q db.Q, agent, when string) (string, error) {
+func QueuedOrIdle(q db.Q, agent, when string, expected *db.AgentState) (string, error) {
 	n, err := db.UnreachedCount(q, agent)
 	if err != nil {
 		return "", err
 	}
-	row, err := db.GetAgentState(q, agent)
-	if err != nil {
-		return "", err
-	}
-	_, open := row.Session()
-	return sessionstate.WakeDue(q, agent, when, open, n > 0)
+	return sessionstate.WakeDue(q, agent, when, expected, n > 0)
 }
 
 // confirmedReading is the reading, unless the running process is on another account: the column names where a move sent the agent, the

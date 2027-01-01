@@ -116,8 +116,10 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		WakeAgent: func(q db.Q, agent string) (bool, string, error) {
 			return lc.Manager.WakeAgent(agent, lifecycle.WakeOpts{})
 		},
-		QueuedOrIdle: func(q db.Q, agent, why string) (string, error) { return tick.QueuedOrIdle(q, agent, why) },
-		RefreshView:  func(_ db.Q, agent string) { view.RefreshOne(agent) },
+		QueuedOrIdle: func(q db.Q, agent, why string, expected *db.AgentState) (string, error) {
+			return tick.QueuedOrIdle(q, agent, why, expected)
+		},
+		RefreshView: func(_ db.Q, agent string) { view.RefreshOne(agent) },
 		LiftLogin: logins.lift(func(q db.Q, agent, acct string) bool {
 			to, _ := lc.Launch.Place(agent, map[string]string{acct: "is logged out"}, lifecycle.ForTheDaemon)
 			return to != ""

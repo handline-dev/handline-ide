@@ -278,7 +278,7 @@ func (v *Mover) moveIdle(agent, dest, model, by string, row *db.AgentState) (boo
 func (v *Mover) wakeFromLimit(agent string, row *db.AgentState) {
 	m := v.M
 	if verdict.ParkReason(row.ParkReason.String) == verdict.ParkWall && row.WakeAt.Int64 > m.now() {
-		check(sessionstate.MoveEndsWait(m.Q, agent, row.State, states.MovingMark, m.now()))
+		check(sessionstate.MoveEndsWait(m.Q, agent, states.MovingMark, m.now()))
 	}
 }
 

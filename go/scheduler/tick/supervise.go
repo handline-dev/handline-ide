@@ -146,11 +146,12 @@ func (t *Tick) wakeDue(a *agentTurn) bool {
 		}
 		return false
 	}
-	// The prompt has been sent by now, so the agent may already have answered it: only write QUEUED if nothing has claimed it since.
-	if fresh := must(db.GetAgentState(q, agent)); fresh != nil && fresh.State != state {
+	// The prompt may already have been answered: the session writer compares the wake it is clearing inside its transaction.
+	newState := must(QueuedOrIdle(q, agent, "wake_at reached", row))
+	if newState == "" {
+		t.reread(a)
 		return false
 	}
-	newState := must(QueuedOrIdle(q, agent, "wake_at reached"))
 	whyWord := "nothing queued"
 	if newState == states.Queued {
 		whyWord = "window rolled over"
@@ -313,7 +314,7 @@ func (t *Tick) idleUpkeep(a *agentTurn) {
 
 // unparkRecovered un-parks a usage park - PARKED only, and only when the handoff that put it there named a usage trigger - the moment
 // that same reading, evaluated the way the park itself was, no longer fires. Never on an assumed or unknown account: a guess is not
-// evidence enough to wake this agent into. False when the agent moved off its account, which ends the turn.
+// evidence enough to wake this agent into. False when the turn must end because the agent moved or its state changed.
 func (t *Tick) unparkRecovered(a *agentTurn) bool {
 	q, agent, st := t.Q, a.agent, a.st
 	if a.wokeNow || a.row.Closed() || a.state != states.Parked || a.reading == nil || a.reading.Source == "assumed" ||
@@ -334,7 +335,11 @@ func (t *Tick) unparkRecovered(a *agentTurn) bool {
 		}
 	}
 	if movable && !verdict.Fired {
-		newState := must(QueuedOrIdle(q, agent, "usage recovered"))
+		newState := must(QueuedOrIdle(q, agent, "usage recovered", a.row))
+		if newState == "" {
+			t.reread(a)
+			return false
+		}
 		a.act("%s: %s -> %s (usage recovered)", agent, a.state, newState)
 		t.logf("  %s: %s -> %s (usage recovered)", agent, a.state, newState)
 		t.reread(a)

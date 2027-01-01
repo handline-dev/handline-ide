@@ -40,7 +40,7 @@ type ReconcilerPorts struct {
 	ResumeHandoff    func(q db.Q, h db.HandoffRow) error                                            // finishes a handoff from the step it reached
 	WaitingFor       func(q db.Q, agent string) (bool, error)                                       // whether anything waits to be told to the agent
 	WakeAgent        func(q db.Q, agent string) (bool, string, error)                               // wakes the agent: whether it started, and what was said
-	QueuedOrIdle     func(q db.Q, agent, why string) (string, error)                                // sets the agent queued or idle: the state it chose
+	QueuedOrIdle     func(q db.Q, agent, why string, expected *db.AgentState) (string, error)       // sets the agent queued or idle if the wake is unchanged
 	RefreshView      func(q db.Q, agent string)                                                     // rewrites the agent's view
 	LiftLogin        func(q db.Q, agent string, row *db.AgentState, actions *[]string)              // releases an agent stalled with its account once the account's stall ends
 	StillDrawn       func(handle string) bool                                                       // whether the session is still on screen, asked without waiting
@@ -243,9 +243,12 @@ func (r *Reconciler) Reconcile() ([]string, error) {
 			}
 			actions = append(actions, agent+": woken at reconciliation")
 		}
-		next, err := r.Ports.QueuedOrIdle(r.Q, agent, "woke from "+row.State+" at reconciliation")
+		next, err := r.Ports.QueuedOrIdle(r.Q, agent, "woke from "+row.State+" at reconciliation", row)
 		if err != nil {
 			return actions, err
+		}
+		if next == "" {
+			continue
 		}
 		actions = append(actions, fmt.Sprintf("%s: %s -> %s (wake_at was %s)", agent, row.State, next, intOrNone(row.WakeAt.Int64, row.WakeAt.Valid)))
 	}
@@ -434,6 +437,10 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 		}
 
 		switch {
+		case alive && !closed && row.State == states.Queued:
+			if err := sessionstate.Up(r.Q, agent); err != nil {
+				return err
+			}
 		case alive && closed:
 			// It came back without us - a human relaunched it, or a resume landed that we never recorded. Believing our own note would
 			// close it a second time on top of a live session.

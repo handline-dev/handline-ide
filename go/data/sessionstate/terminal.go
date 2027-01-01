@@ -1,27 +1,36 @@
 package sessionstate
 
 import (
-	"database/sql"
-	"errors"
-
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/rowstate"
 )
 
 // Terminal records where an agent lives, its terminal ("" for none) and worktree; a new agent is IDLE.
 func Terminal(q db.Q, agent, terminal, worktree string) error {
-	_, err := q.Exec("INSERT INTO agent_state(agent, state, updated, terminal, worktree) VALUES(?,?,?,?,?) ON CONFLICT(agent) DO UPDATE SET terminal=excluded.terminal, worktree=excluded.worktree, updated=excluded.updated",
-		agent, rowstate.Idle, db.Now(), db.NullStr(terminal), db.NullStr(worktree))
-	if err != nil || terminal == "" {
-		return err
-	}
-	return db.RecordTerminal(q, terminal, agent)
+	return atomically(q, func(q db.Q) error {
+		ok, err := allowed(q, agent, terminalRecorded)
+		if err != nil || !ok {
+			return err
+		}
+		_, err = q.Exec("INSERT INTO agent_state(agent, state, updated, terminal, worktree) VALUES(?,?,?,?,?) ON CONFLICT(agent) DO UPDATE SET terminal=excluded.terminal, worktree=excluded.worktree, updated=excluded.updated",
+			agent, rowstate.Idle, db.Now(), db.NullStr(terminal), db.NullStr(worktree))
+		if err != nil || terminal == "" {
+			return err
+		}
+		return db.RecordTerminal(q, terminal, agent)
+	})
 }
 
 // TerminalMoved renames agent's recorded terminal to handle; an agent with no row stays without one.
 func TerminalMoved(q db.Q, agent, handle string) error {
-	_, err := q.Exec("UPDATE agent_state SET terminal = NULLIF(?, '') WHERE agent = ?", handle, agent)
-	return err
+	return atomically(q, func(q db.Q) error {
+		ok, err := allowed(q, agent, terminalMoved)
+		if err != nil || !ok {
+			return err
+		}
+		_, err = q.Exec("UPDATE agent_state SET terminal = NULLIF(?, '') WHERE agent = ?", handle, agent)
+		return err
+	})
 }
 
 // Dropped is a session taken off its machine: its terminal goes, and so does the turn it was in.
@@ -30,15 +39,25 @@ func Dropped(q db.Q, agent, detail string) error {
 		if err := TerminalMoved(q, agent, ""); err != nil {
 			return err
 		}
-		return endRunning(q, agent, detail)
+		return endRunning(q, agent, detail, sessionDropped)
 	})
 }
 
 // endRunning turns a RUNNING row IDLE, for a turn whose session is gone; any other row is left as it is.
-func endRunning(q db.Q, agent, detail string) error {
-	_, err := q.Exec("UPDATE agent_state SET state = ?, wake_at = NULL, park_reason = NULL, detail = ?, updated = ? WHERE agent = ? AND state = ?",
-		rowstate.Idle, db.NullStr(detail), db.Now(), agent, rowstate.Running)
-	return err
+func endRunning(q db.Q, agent, detail string, e event) error {
+	row, err := db.GetAgentState(q, agent)
+	if err != nil || row == nil {
+		return err
+	}
+	result := decide(e, row)
+	if result.refusal != "" {
+		refuse(agent, result.refusal)
+		return nil
+	}
+	if result.state == "" {
+		return nil
+	}
+	return write(q, agent, result.state, 0, "", detail)
 }
 
 // Ended records that the session was closed, resume being how to get it back ("" for a new conversation). A turn it was in ends with
@@ -48,7 +67,7 @@ func Ended(q db.Q, agent, resume, detail string) error {
 		if _, err := q.Exec("UPDATE agent_state SET closed_at = ?, resume_session = ?, updated = ? WHERE agent = ?", db.Now(), db.NullStr(resume), db.Now(), agent); err != nil {
 			return err
 		}
-		return endRunning(q, agent, detail)
+		return endRunning(q, agent, detail, sessionEnded)
 	})
 }
 
@@ -58,7 +77,7 @@ func MachineGone(q db.Q, agent, detail string) error {
 		if err := Ended(q, agent, "", detail); err != nil {
 			return err
 		}
-		return idle(q, agent, detail)
+		return change(q, agent, machineGone, 0, "", detail)
 	})
 }
 
@@ -66,19 +85,28 @@ func MachineGone(q db.Q, agent, detail string) error {
 // was recorded after the close. An agent that is not closed is left as it is.
 func Up(q db.Q, agent string) error {
 	return atomically(q, func(q db.Q) error {
-		var closed sql.NullInt64
-		err := q.QueryRow("SELECT closed_at FROM agent_state WHERE agent = ?", agent).Scan(&closed)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && closed.Int64 == 0 {
+		row, err := db.GetAgentState(q, agent)
+		if err != nil || row == nil {
+			return err
+		}
+		result := decide(sessionUp, row)
+		if result.refusal != "" {
+			refuse(agent, result.refusal)
 			return nil
 		}
-		if err != nil {
-			return err
+		if result.state != "" {
+			if err := write(q, agent, result.state, 0, "", row.Detail.String); err != nil {
+				return err
+			}
+		}
+		if !row.Closed() {
+			return nil
 		}
 		told, ok, err := db.CursorUpdated(q, "notify:"+agent)
 		if err != nil {
 			return err
 		}
-		if !ok || told <= closed.Int64 {
+		if !ok || told <= row.ClosedAt.Int64 {
 			if err := db.ForgetTold(q, agent); err != nil {
 				return err
 			}

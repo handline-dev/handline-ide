@@ -22,6 +22,18 @@ type Cause struct {
 // one stop event for the chat, and (once the tries reach verdict.MaxTries, or at once for a kind a person ends) puts the agent in STALLED.
 // Only Started ends it. It returns the record as it stands and whether this call is the one that put the agent in STALLED.
 func Failed(q db.Q, agent string, c Cause) (row *db.AgentState, raised bool, err error) {
+	err = atomically(q, func(q db.Q) error {
+		var inner error
+		row, raised, inner = failed(q, agent, c)
+		return inner
+	})
+	return row, raised, err
+}
+
+func failed(q db.Q, agent string, c Cause) (row *db.AgentState, raised bool, err error) {
+	if ok, err := allowed(q, agent, stopFailed); err != nil || !ok {
+		return nil, false, err
+	}
 	prev, err := db.GetAgentState(q, agent)
 	if err != nil {
 		return nil, false, err
@@ -93,12 +105,34 @@ func raiseStall(q db.Q, agent string, c Cause, tries int64) error {
 			detail += ": " + c.Why
 		}
 	}
-	return write(q, agent, rowstate.Stalled, 0, "", detail)
+	return change(q, agent, stopRaised, 0, "", detail)
 }
 
 // Started ends the agent's stop record, its tries too: a start has been proven. Only the bound session's SessionStart, UserPromptSubmit
 // and Stop hooks and the reconciler seeing a live session call it. A STALLED row goes back to IDLE. It reports whether there was a stop.
-func Started(q db.Q, agent string) (bool, error) {
+func Started(q db.Q, agent string) (ended bool, err error) {
+	return StartedAt(q, agent, 0)
+}
+
+// StartedAt ignores a hook from before the last close, leaving the stop for the current session.
+func StartedAt(q db.Q, agent string, at int64) (ended bool, err error) {
+	err = atomically(q, func(q db.Q) error {
+		row, readErr := db.GetAgentState(q, agent)
+		if readErr != nil {
+			return readErr
+		}
+		if result := decideAt(stopEnded, row, at); result.refusal != "" {
+			refuse(agent, result.refusal)
+			return nil
+		}
+		var inner error
+		ended, inner = started(q, agent)
+		return inner
+	})
+	return ended, err
+}
+
+func started(q db.Q, agent string) (bool, error) {
 	row, err := db.GetAgentState(q, agent)
 	if err != nil || row == nil || !row.StopKind.Valid {
 		return false, err
@@ -106,7 +140,12 @@ func Started(q db.Q, agent string) (bool, error) {
 	const clear = "UPDATE agent_state SET stop_kind = NULL, stop_since = NULL, stop_tries = 0, stop_retry_at = NULL, stop_facts = NULL, updated = ?"
 	const clearOnly = clear + " WHERE agent = ?"
 	const clearAndIdle = clear + ", state = 'IDLE', wake_at = NULL, detail = 'a session is running; the stop is over', park_reason = NULL WHERE agent = ?"
-	if row.State == rowstate.Stalled {
+	result := decide(stopEnded, row)
+	if result.refusal != "" {
+		refuse(agent, result.refusal)
+		return false, nil
+	}
+	if result.state == rowstate.Idle {
 		_, err = q.Exec(clearAndIdle, db.Now(), agent)
 	} else {
 		_, err = q.Exec(clearOnly, db.Now(), agent)
@@ -123,9 +162,11 @@ func Started(q db.Q, agent string) (bool, error) {
 // Retry puts a stopped agent back in the queue with detail as its word and its next try due now. The stop record stays: only a start that
 // took ends it (Started), and a try that fails adds to it.
 func Retry(q db.Q, agent, detail string) error {
-	if err := write(q, agent, rowstate.Queued, 0, "", detail); err != nil {
+	return atomically(q, func(q db.Q) error {
+		if err := change(q, agent, retryRequested, 0, "", detail); err != nil {
+			return err
+		}
+		_, err := q.Exec("UPDATE agent_state SET stop_retry_at = ? WHERE agent = ? AND stop_kind IS NOT NULL", db.Now(), agent)
 		return err
-	}
-	_, err := q.Exec("UPDATE agent_state SET stop_retry_at = ? WHERE agent = ? AND stop_kind IS NOT NULL", db.Now(), agent)
-	return err
+	})
 }

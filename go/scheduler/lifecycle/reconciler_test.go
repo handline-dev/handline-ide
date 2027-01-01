@@ -141,7 +141,7 @@ func TestReconcileWakesDueClosedAgentsAndKeepsAFailedWakeDue(t *testing.T) {
 	r.Ports.Agents = func() []string { return []string{"a", "b", "new"} }
 	r.Ports.WaitingFor = func(db.Q, string) (bool, error) { return true, nil }
 	r.Ports.WakeAgent = func(db.Q, string) (bool, string, error) { woke++; return wakeOK, "no room", nil }
-	r.Ports.QueuedOrIdle = func(q db.Q, a, why string) (string, error) {
+	r.Ports.QueuedOrIdle = func(q db.Q, a, why string, _ *db.AgentState) (string, error) {
 		return states.Idle, sessiontest.Set(q, a, states.Idle, 0, why)
 	}
 	for _, a := range []string{"a", "b"} {
@@ -304,7 +304,7 @@ func TestOnlyAnAgentsOwnFailureStallsItAndTheDaemonsPropagates(t *testing.T) {
 	_ = sessionstate.Terminal(r.Q, "w", "t", "/wt")
 	sessiontest.Close(r.Q, "w", "s")
 	r.Ports.WaitingFor = func(db.Q, string) (bool, error) { return true, nil }
-	r.Ports.QueuedOrIdle = func(db.Q, string, string) (string, error) { return states.Idle, nil }
+	r.Ports.QueuedOrIdle = func(db.Q, string, string, *db.AgentState) (string, error) { return states.Idle, nil }
 	r.Ports.WakeAgent = func(db.Q, string) (bool, string, error) { return false, "", &ConfigError{errors.New("bad yaml")} }
 	acts, err := r.Reconcile()
 	if err != nil || !strings.Contains(strings.Join(acts, "|"), "w: could not wake at reconciliation: bad yaml") {

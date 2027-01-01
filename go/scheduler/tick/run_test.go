@@ -149,7 +149,7 @@ func TestSuperviseLeavesStalledAndUnevaluatedAlone(t *testing.T) {
 
 func TestQueuedOrIdle(t *testing.T) {
 	q := openDB(t)
-	if got, err := QueuedOrIdle(q, "a", "woke"); err != nil || got != states.Idle {
+	if got, err := QueuedOrIdle(q, "a", "woke", nil); err != nil || got != states.Idle {
 		t.Fatalf("%q %v", got, err)
 	}
 	row, _ := db.GetAgentState(q, "a")
@@ -167,7 +167,11 @@ func TestQueuedOrIdleWithASessionOpen(t *testing.T) {
 	if _, err := db.AddRequest(q, db.NewRequest{Requester: "b", Target: "a", Body: "look"}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := QueuedOrIdle(q, "a", "wake_at reached"); err != nil || got != states.Idle {
+	row, err := db.GetAgentState(q, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := QueuedOrIdle(q, "a", "wake_at reached", row); err != nil || got != states.Idle {
 		t.Fatalf("%q %v", got, err)
 	}
 }

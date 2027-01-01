@@ -155,7 +155,9 @@ func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err err
 	started := false
 	defer func() { // a panic on the way leaves it waiting too; a stall or a session that came up late stands
 		if now := must(db.GetAgentState(m.Q, agent)); !started && now.State != states.Stalled && now.State != states.Running {
-			check(sessionstate.SwitchFailed(m.Q, row))
+			if !must(sessionstate.SwitchFailed(m.Q, row, now)) {
+				return
+			}
 			if derived { // the wait is read again from what holds it
 				check(db.ClearSwitch(m.Q, agent))
 			} else {

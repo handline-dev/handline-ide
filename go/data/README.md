@@ -13,4 +13,34 @@ The daemon's records and the team's files: its own Go module, `github.com/handli
 | `agenthost` | What the daemon tells agentctl about a Handline home |
 | `homeinit` | Sets a Handline home up: its folders, shared settings and hooks, Handline's own skills, an agent's sandbox and permission entries |
 
+An agent's session uses the stored row word and its terminal and closed mark. A queued row is Starting even when its terminal has been
+opened: the session is only proven when it is seen. A stop record adds Retrying to the row; a machine going away is an event, not a
+stored state. The transition rules in `sessionstate` also cover the less common events and their refusals.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Closed: registered
+  Closed --> Starting: work or retry
+  Starting --> OpenIdle: session seen
+  Starting --> Retrying: start failed
+  Retrying --> Starting: retry due
+  Retrying --> OpenIdle: session seen
+  Retrying --> Stopped: repeated failure
+  Starting --> Stopped: stop needs a person
+  OpenIdle --> Working: prompt taken
+  Working --> OpenIdle: turn ended
+  OpenIdle --> Closing: handoff begins
+  Working --> Closing: handoff begins
+  Closing --> ClosingRetry: handoff times out
+  Closing --> Parked: handoff recorded
+  Parked --> Starting: wake due with work
+  Stopped --> Starting: retry
+  OpenIdle --> Closed: machine gone
+  Working --> Closed: machine gone
+```
+
+Closed and OpenIdle use `IDLE`, distinguished by the session fact. Starting uses `QUEUED`, Working `RUNNING`, Closing `HANDOFF`,
+ClosingRetry `DEGRADED`, Parked `PARKED`, and Stopped `STALLED`. An ended session can retain Closing, ClosingRetry, Parked or Stopped;
+the session end sequence decides what follows.
+
 Test it alone: `cd go/data && GOWORK=off go test ./...`, which `tools/test-go.sh ./data/...` runs too.

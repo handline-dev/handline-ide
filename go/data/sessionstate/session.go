@@ -25,6 +25,24 @@ func write(q db.Q, agent, state string, wakeAt int64, reason, detail string) err
 
 func idle(q db.Q, agent, detail string) error { return write(q, agent, rowstate.Idle, 0, "", detail) }
 
+func change(q db.Q, agent string, e event, wakeAt int64, reason, detail string) error {
+	return atomically(q, func(q db.Q) error {
+		row, err := db.GetAgentState(q, agent)
+		if err != nil {
+			return err
+		}
+		result := decide(e, row)
+		if result.refusal != "" {
+			refuse(agent, result.refusal)
+			return nil
+		}
+		if result.state == "" {
+			return nil
+		}
+		return write(q, agent, result.state, wakeAt, reason, detail)
+	})
+}
+
 // atomically runs f in one transaction: q's own when it is one, else a new one.
 func atomically(q db.Q, f func(db.Q) error) error {
 	database, ok := q.(*sql.DB)
