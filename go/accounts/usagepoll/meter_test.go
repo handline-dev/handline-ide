@@ -95,6 +95,43 @@ func TestTheProcessGetsNoAccountSettings(t *testing.T) {
 	}
 }
 
+func TestMeterFindsClaudeAfterPathChanges(t *testing.T) {
+	meter, _ := meterWith(t, &fakeCLI{}, nil)
+	meter.Claude = ""
+	t.Setenv("PATH", t.TempDir())
+	launch, cleanup, err := meter.launch("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanup()
+	if launch.Path != "" {
+		t.Fatalf("unexpected path %q", launch.Path)
+	}
+	folder := t.TempDir()
+	binary := filepath.Join(folder, "claude")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", folder)
+	launch, cleanup, err = meter.launch("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanup()
+	if launch.Path != binary {
+		t.Fatalf("path %q, want %q", launch.Path, binary)
+	}
+	meter.Claude = "/fixed/claude"
+	launch, cleanup, err = meter.launch("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanup()
+	if launch.Path != meter.Claude {
+		t.Fatalf("explicit path changed to %q", launch.Path)
+	}
+}
+
 func TestNoFigureIsNoReading(t *testing.T) {
 	for name, resp := range map[string]map[string]any{
 		"unavailable": {"rate_limits_available": false, "rate_limits": nil},

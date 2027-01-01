@@ -174,6 +174,7 @@ var specMethods = []SpecMethod{
 	{Name: "node.copy.stores", Role: "member", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{}, Result: ""},
 	{Name: "node.work.mirror", Role: "member", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{{Name: "handoff_tasks", Type: "[]any", Required: false}, {Name: "ref", Type: "string", Required: false}, {Name: "have", Type: "[]any", Required: false}, {Name: "offset", Type: "json.Number", Required: false}}, Result: ""},
 	{Name: "node.build.read", Role: "member", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{{Name: "name", Type: "string", Required: true}, {Name: "offset", Type: "json.Number", Required: true}}, Result: ""},
+	{Name: "daemon.login_path", Role: "owner", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{{Name: "path", Type: "string", Required: true}}, Result: ""},
 	{Name: "node.promote", Role: "owner", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{}, Result: ""},
 	{Name: "node.handover", Role: "member", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{{Name: "confirms", Type: "bool", Required: false}}, Result: ""},
 	{Name: "node.took_over", Role: "member", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{}, Result: ""},

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -71,7 +72,11 @@ func (m *Meter) launch(acct string) (l claudecli.Launch, cleanup func(), err err
 	if err != nil {
 		return l, nil, err
 	}
-	return claudecli.Launch{Path: m.Claude, Cwd: cwd, ConfigDir: dir, Args: []string{"--setting-sources", "project"}, Env: m.Env},
+	claude := m.Claude
+	if claude == "" {
+		claude, _ = exec.LookPath("claude")
+	}
+	return claudecli.Launch{Path: claude, Cwd: cwd, ConfigDir: dir, Args: []string{"--setting-sources", "project"}, Env: m.Env},
 		func() { os.RemoveAll(cwd) }, nil
 }
 

@@ -44,6 +44,7 @@ import (
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/internal/inputhold"
+	"github.com/handline/handline/go/internal/loginpath"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/office"
 	"github.com/handline/handline/go/internal/pausewrites"
@@ -769,6 +770,9 @@ func (d *Daemon) readsEnv() reads.Env {
 // newServer is a connection server on one transport, with the methods this daemon serves.
 func (d *Daemon) newServer(transport string) *rpc.Server {
 	s := rpc.NewServer(d.cfg.Auth, version.Sha, store.LatestVersion(), transport, d.cfg.Log)
+	if transport == "local" {
+		s.Register("daemon.login_path", rpc.Method{Handler: loginpath.Handler(func() { d.lookAgain(); d.statusChanged() })})
+	}
 	if transport == "local" && testAccountFault != nil {
 		testAccountFault(s, d.cfg.Home)
 		testLoginFolder(s, d.db)

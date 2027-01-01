@@ -48,13 +48,17 @@ func (r *Runner) cliChange(p map[string]any, install bool) (any, error) {
 	if !res.Failed {
 		// The new version may offer models its logins' lists did not: read them again now, not at the next round, so an agent that waited
 		// for the model starts.
-		team.FetchModelLists(r.cfg.AccountsHome, loggedIn(r.cfg.AccountsHome), r.stop, r.cfg.Log)
-		r.hasKept.Lock()
-		r.hasKept.at = time.Time{}
-		r.hasKept.Unlock()
-		r.beatSoon()
+		r.refreshCLIs()
 	}
 	return map[string]any{"before": res.Before, "after": res.After, "failed": res.Failed, "reason": res.Reason, "command": res.Command, "output": res.Output}, nil
+}
+
+func (r *Runner) refreshCLIs() {
+	r.hasKept.Lock()
+	r.hasKept.at = time.Time{}
+	r.hasKept.Unlock()
+	r.beatSoon()
+	team.FetchModelLists(r.cfg.AccountsHome, loggedIn(r.cfg.AccountsHome), r.stop, r.cfg.Log)
 }
 
 // cliVersions is the version of each vendor's CLI this machine starts, by vendor: the main computer ends a failed update of a CLI that a

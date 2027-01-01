@@ -49,6 +49,7 @@ import (
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/internal/jobadopt"
+	"github.com/handline/handline/go/internal/loginpath"
 	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/internal/transcript"
@@ -348,6 +349,7 @@ func Start(cfg Config) (*Runner, error) {
 	r.local = rpc.NewServer(cfg.Auth, cfg.Sha, 0, "local", cfg.Log)
 	r.local.Register("work.committed", rpc.Method{Role: "agent", Handler: r.committed})
 	r.local.Register("node.promote", rpc.Method{Waits: true, Handler: r.promote})
+	r.local.Register("daemon.login_path", rpc.Method{Handler: loginpath.Handler(r.refreshCLIs)})
 	r.local.Register("session.adopt", rpc.Method{Handler: jobadopt.Handler(cfg.Jobs)}) // the job's processes are this machine's
 	if testAccountFault != nil {
 		testAccountFault(r.local, cfg.AccountsHome)

@@ -694,6 +694,11 @@ export interface DevicesMethods {
     /** Up to 512 KiB of the file from offset; empty past its end. */
     data: string;
   } };
+  "daemon.login_path": { params: {
+  path: string;
+}; result: {
+    changed: boolean;
+  } };
   "node.promote": { params: { [key: string]: unknown }; result: {
     /** The master number this machine takes. */
     number: number;
@@ -819,6 +824,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "node.copy.stores": { role: "member", callers: null, write: false, since: 1 },
   "node.work.mirror": { role: "member", callers: null, write: false, since: 1 },
   "node.build.read": { role: "member", callers: null, write: false, since: 1 },
+  "daemon.login_path": { role: "owner", callers: null, write: false, since: 1 },
   "node.promote": { role: "owner", callers: null, write: false, since: 1 },
   "node.handover": { role: "member", callers: null, write: false, since: 1 },
   "node.took_over": { role: "member", callers: null, write: false, since: 1 },
@@ -831,7 +837,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "device.cli_update" | "app.state" | "device.share_asks" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.took_over" | "node.handover_failed" | "node.launch" | "node.agent_files" | "node.agent_upload" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "device.cli_update" | "app.state" | "device.share_asks" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "daemon.login_path" | "node.promote" | "node.handover" | "node.took_over" | "node.handover_failed" | "node.launch" | "node.agent_files" | "node.agent_upload" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "device.ask_wait": false,
   "device.asks": {"resource": "device_asks", "feed": "device_asks"},
   "devices.list": {"resource": "devices", "feed": "devices"},
@@ -851,6 +857,7 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
   "node.copy.stores": false,
   "node.work.mirror": false,
   "node.build.read": false,
+  "daemon.login_path": false,
   "node.promote": false,
   "node.handover": false,
   "node.took_over": false,

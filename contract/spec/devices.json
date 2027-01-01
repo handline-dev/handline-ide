@@ -3689,6 +3689,21 @@
    "x-app-cache": false
   },
   {
+   "name": "daemon.login_path",
+   "summary": "Apply the local login shell PATH.",
+   "paramStructure": "by-name",
+   "params": [
+    {"name": "path", "required": true, "schema": {"type": "string"}}
+   ],
+   "result": {"name": "result", "schema": {"type": "object", "properties": {"changed": {"type": "boolean"}}, "required": ["changed"]}},
+   "x-role": "owner",
+   "x-write": false,
+   "x-since": 1,
+   "errors": [{"$ref": "#/components/errors/bad_request"}],
+   "description": "Updates executable discovery on this device through its local socket.",
+   "x-app-cache": false
+  },
+  {
    "name": "node.promote",
    "summary": "Make this machine the master: \"Make this Mac the master\".",
    "paramStructure": "by-name",

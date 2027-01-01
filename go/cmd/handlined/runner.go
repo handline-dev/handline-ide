@@ -5,7 +5,6 @@ import (
 	"context"
 	"log"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
@@ -88,9 +87,6 @@ func accountsHome() string {
 
 // runnerMeter reads the usage of home's accounts: a Claude one's by running claude, a Codex one's from its own files with none.
 func runnerMeter(home, claude string) runner.Meter {
-	if claude == "" {
-		claude, _ = exec.LookPath("claude") // the one its agents run: a runner is not started with -claude
-	}
 	return &usagepoll.Meter{Home: home, Claude: claude}
 }
 

@@ -38,6 +38,8 @@ export const NOT_QUERIES = [
   'node.macos_ask',
   // The Mac app's report of its own version and ready update, from its main process.
   'app.state',
+  // The app applies the login shell path to its own daemon.
+  'daemon.login_path',
   'node.heartbeat',
   'node.handover',
   'node.took_over',

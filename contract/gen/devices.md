@@ -44,6 +44,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.copy.stores` | member |  | none | `{stores}` |  | node | not cached |
 | `node.work.mirror` | member |  | `handoff_tasks?`, `ref?`, `have?`, `offset?` | `{closed, folders, refs, sha, size, data}` | `refused` | node, owner, off, relay, cellular | not cached |
 | `node.build.read` | member |  | `name`, `offset` | `{data}` | `refused`, `bad_request` | node, build | not cached |
+| `daemon.login_path` | owner |  | `path` | `{changed}` | `bad_request` |  | not cached |
 | `node.promote` | owner |  | none | `{number, handed_over}` | `refused` | board, door, copy | not cached |
 | `node.handover` | member |  | `confirms?` | `{number, share_approvals}` | `refused` | node, copy, door, device | not cached |
 | `node.took_over` | member |  | none | `object` | `refused` | node | not cached |
@@ -209,6 +210,10 @@ A shared machine reads the commits of open tasks the main computer keeps, to mir
 ### `node.build.read`
 
 A runner reads a piece of a file of the master's own build. Only on a runner's link (gate `node`). The files are the handlined this master runs and the hl beside it, as opened at its start; gate `build` when it serves none (one was not found beside it).
+
+### `daemon.login_path`
+
+Apply the local login shell PATH. Updates executable discovery on this device through its local socket.
 
 ### `node.promote`
 

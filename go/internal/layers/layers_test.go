@@ -94,6 +94,7 @@ var layer = map[string]int{
 	"boardcopy":              0,
 	"claudetrust":            0,
 	"cliupdate":              0,
+	"loginpath":              0,
 	"cliupdates":             4,
 	"contracttest":           0,
 	"data/config":            0,
