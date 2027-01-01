@@ -225,7 +225,7 @@ var Defs = []Def{
 	// Devices: a machine's node row
 	{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, Default: int64(config.DefaultCPULimit), Allowed: placement.CPULimits, store: storeNode},
 	{Key: "cellular_limit", Label: "Limit on cellular data", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
-	{Key: OwnTasksKey, Label: "Start my tasks here", Group: "Devices", Scopes: mac, Kind: Choice, Choices: OwnTasksChoices, Default: config.OwnTasksWhenFull, store: storeNode},
+	{Key: OwnTasksKey, Label: "Start my tasks here", Group: "Devices", Scopes: mac, Kind: Choice, Choices: OwnTasksChoices, Default: config.OwnTasksTogether, store: storeNode},
 	// Sharing: a machine shared
 	{Key: ShareKey, Label: "Share", Group: "Sharing", Scopes: mac, Kind: Choice, Choices: ShareChoices, store: storeNode},
 	// Account: one account's row
@@ -253,7 +253,7 @@ const AccountSplitKey = "account_split"
 const OwnTasksKey = "own_tasks"
 
 // OwnTasksChoices are its values.
-var OwnTasksChoices = []string{config.OwnTasksFirst, config.OwnTasksWhenFull, config.OwnTasksPicked}
+var OwnTasksChoices = []string{config.OwnTasksStandby, config.OwnTasksTogether, config.OwnTasksSolo}
 
 // ShareKey is whether a machine takes other people's work (a new task started there), kept on its node row and set by its own person; with no value of its own it is ShareOff on every machine.
 const ShareKey = "share"
@@ -372,7 +372,7 @@ func (d Def) bad(v any) string {
 		}
 	case OwnTasksKey:
 		if s, _ := v.(string); !slices.Contains(d.Choices, s) {
-			return "own_tasks is " + orList(d.Choices) + "; reset it for the default, " + config.OwnTasksWhenFull
+			return "own_tasks is " + orList(d.Choices) + "; reset it for the default, " + config.OwnTasksTogether
 		}
 	case ShareKey:
 		if s, _ := v.(string); !slices.Contains(d.Choices, s) {

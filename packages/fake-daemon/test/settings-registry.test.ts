@@ -5,6 +5,57 @@ import { setup } from '#src/helpers.ts';
 import type { SettingKey } from '@handline/contract';
 import { newSession } from '#src/session.ts';
 import { TOOL_MODELS } from '#src/toolmodels.ts';
+import { FakeNodeLimits } from '#src/nodelimits.ts';
+
+test('solo moves between devices of the same person', () => {
+  const people: Record<string, string> = { one: 'a', two: 'a', three: 'b' };
+  const limits = new FakeNodeLimits(
+    (node) => node,
+    (device) => people[device],
+  );
+  limits.set('one', 'own_tasks', 'solo');
+  limits.set('three', 'own_tasks', 'solo');
+  limits.set('two', 'own_tasks', 'solo');
+  assert.equal(limits.ownOf('one'), 'together');
+  assert.equal(limits.ownOf('two'), 'solo');
+  assert.equal(limits.ownOf('three'), 'solo');
+});
+
+test('own tasks preview is a read and refuses old choices', async () => {
+  const { client } = setup();
+  await client.start();
+  const before = await client.call('settings.list', { device: '' });
+  const preview = await client.call('node.own_tasks_preview', { node: 'm-fake', value: 'standby' });
+  assert.ok(Array.isArray(preview.moves));
+  assert.deepEqual(await client.call('settings.list', { device: '' }), before);
+  await assert.rejects(client.call('node.own_tasks_preview', { node: 'm-fake', value: 'picked' as 'standby' }));
+  client.close();
+});
+
+test('own tasks preview keeps a busy eligible session and moves one off standby', async () => {
+  for (const shared of [false, true]) {
+    const { client, daemon } = setup();
+    for (const session of daemon.sessions.values()) session.open = false;
+    const agent = daemon.sessions.get('handline.architect')!; // local-ref-ok
+    agent.open = true;
+    agent.node = 'm-fake';
+    if (shared) {
+      daemon.admin.lend({ id: 'off', name: 'Offline', kind: 'mac', connected: false });
+      daemon.admin.lend({ id: 'other', name: 'Other', kind: 'mac' });
+      daemon.admin.shares.set({ key: 'share', node: 'n-other' }, 'team', 'p1');
+      daemon.accounts.add({ name: 'shared-login', machines: ['n-other'] });
+    }
+    await client.start();
+    const preview = async (value: 'solo' | 'together' | 'standby') =>
+      (await client.call('node.own_tasks_preview', { node: 'm-fake', value })).moves;
+    assert.deepEqual(await preview('solo'), []);
+    daemon.admin.limits.set('d-master', 'cpu_limit_pct', 25);
+    assert.deepEqual(await preview('solo'), []);
+    if (!shared) assert.deepEqual(await preview('together'), []);
+    assert.deepEqual(await preview('standby'), [{ agent: 'handline.architect', to: shared ? 'n-other' : null }]); // local-ref-ok
+    client.close();
+  }
+});
 
 test('settings.list answers each scope as the live daemon does: its rows, the cluster value as an agent default, its own value', async () => {
   const { client } = setup();
@@ -29,7 +80,7 @@ test('settings.list answers each scope as the live daemon does: its rows, the cl
     [
       ['cpu_limit_pct', 90, 90],
       ['cellular_limit', true, true],
-      ['own_tasks', 'when_full', 'when_full'],
+      ['own_tasks', 'together', 'together'],
       ['share', 'off', 'off'],
     ],
   );

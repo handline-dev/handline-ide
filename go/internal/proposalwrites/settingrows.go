@@ -84,8 +84,8 @@ func (e *Env) nodeWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) 
 	case settingsreg.OwnTasksKey:
 		choice, _ := value.(string) // nil: "", the default
 		set.OwnTasks = &choice
-		said = node + " takes its person's tasks " + map[string]string{"": "after shared devices, the default", config.OwnTasksFirst: "before shared devices",
-			config.OwnTasksWhenFull: "after shared devices", config.OwnTasksPicked: "only when picked"}[choice]
+		said = node + " takes its person's tasks " + map[string]string{"": "after shared devices, the default", config.OwnTasksTogether: "after shared devices",
+			config.OwnTasksStandby: "only when picked", config.OwnTasksSolo: "only on this device"}[choice]
 	case settingsreg.ShareKey:
 		share, _ := value.(string) // nil: "", its person's default
 		set.Share = &share

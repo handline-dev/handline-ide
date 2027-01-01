@@ -172,6 +172,16 @@ export type Status = {
   since: Timestamp | null;
   /** The tasks it waits on, for reason task; for reason paused or load on an agent, the queued tasks the hold keeps from it, oldest first; empty otherwise. */
   tasks: number[];
+  /** A standby device that could start the waiting work if its setting changed. */
+  standby?: {
+    /** The standby node id. */
+    device: string;
+    others: "none" | "busy" | "offline";
+    /** The other node id when there is exactly one, otherwise null. */
+    other: string | null;
+    /** The task being placed. */
+    task: number;
+  };
 };
 
 export type Event = {
@@ -2035,7 +2045,7 @@ export const STATE_WORDS = ["running", "idle", "queued", "starting", "parked", "
 
 /** x-status: the state and reason every agent and task carries; open sets for a client, which shows `text` for a word it does not know. */
 export const STATUS_STATES = ["preparing", "starting", "running", "waiting", "stopped", "idle", "off", "done"] as const;
-export const STATUS_REASONS = ["work", "restart", "retry", "launch", "turn", "watch", "handoff", "background", "you", "later", "opener", "task", "owner", "clock", "move", "load", "devices_busy", "devices_picked", "devices_closed", "paused", "wall", "full", "stalled", "none", "done", "discarded"] as const;
+export const STATUS_REASONS = ["work", "restart", "retry", "launch", "turn", "watch", "handoff", "background", "you", "later", "opener", "task", "owner", "clock", "move", "load", "devices_busy", "devices_standby", "devices_closed", "paused", "wall", "full", "stalled", "none", "done", "discarded"] as const;
 
 /** x-task-state-groups: the states a tasks.list state filter names; any other word names only itself. */
 export const TASK_STATE_GROUPS: Record<string, readonly string[]> = {"open": ["queued", "doing"], "closed": ["done", "discarded"]};

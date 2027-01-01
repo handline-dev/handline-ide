@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"slices"
 	"sync"
 
@@ -16,7 +15,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -59,21 +57,22 @@ type Placer struct {
 
 // need is what an agent's session needs: its machine, its workspace (key) and its vendor's CLI.
 type need struct {
-	agent     string // its key
-	helper    bool   // a prospective helper does not own the agent's existing reservation
-	machine   string
-	workspace string
-	cli       string
-	anyLogin  bool        // which accounts are logged in there holds nothing (HeldByMachine)
-	task      int64       // the open task its session is for, 0 for none
-	assigner  string      // who gave that task, while it has no machine of its own (taskAt)
-	placed    bool        // its machine was picked for its task, and is kept when its session is asked for
-	moves     bool        // the pick also takes an open session there (Relocates)
-	wait      hold.Reason // why no device can take its task, whichever machine is named
-	home      string      // the machine of its workspace's checkout, the one machine that holds a copy for now (holdsCopy)
-	wsName    string      // its workspace's name, for the words of a hold
-	wsID      int64       // its workspace's id, 0 for none
-	gone      string      // the folder it works in when this machine no longer has it (FolderGone)
+	agent                   string // its key
+	helper                  bool   // a prospective helper does not own the agent's existing reservation
+	machine                 string
+	workspace               string
+	cli                     string
+	anyLogin                bool        // which accounts are logged in there holds nothing (HeldByMachine)
+	task                    int64       // the open task its session is for, 0 for none
+	assigner                string      // who gave that task, while it has no machine of its own (taskAt)
+	policyNode, policyValue string      // hypothetical setting used by the move preview
+	placed                  bool        // its machine was picked for its task, and is kept when its session is asked for
+	moves                   bool        // the pick also takes an open session there (Relocates)
+	wait                    hold.Reason // why no device can take its task, whichever machine is named
+	home                    string      // the machine of its workspace's checkout, the one machine that holds a copy for now (holdsCopy)
+	wsName                  string      // its workspace's name, for the words of a hold
+	wsID                    int64       // its workspace's id, 0 for none
+	gone                    string      // the folder it works in when this machine no longer has it (FolderGone)
 }
 
 // Where is the runner agent's session opens on, "" for this machine (term.Machines.Where), or held: why it opens nowhere now, as its
@@ -424,45 +423,17 @@ const (
 
 // needWith is needOf, with a session's terminal counted (withTerminal) or not (withoutTerminal, a start without it).
 func (p *Placer) needWith(agent string, fresh startKind) (need, error) {
-	n := need{machine: p.Reg.Self, cli: team.DefaultVendor}
-	key, err := paths.AgentKeyIn(p.DB, agent)
-	if err != nil || key == "" {
+	n, found, err := p.baseNeed(agent)
+	if err != nil || !found {
 		return n, err
-	}
-	n.agent = key
-	_, id, ok := actor.Parse(key)
-	if !ok {
-		return n, fmt.Errorf("%s is not an agent's key", key)
-	}
-	var ws sql.NullInt64
-	var machine, wsName, vendor sql.NullString
-	of, err := paths.KnowsAs(p.DB, key) // a temp runs its agent's vendor, unless it has its own (team.Roster)
-	if err != nil {
-		return n, err
-	}
-	_, ofID, ok := actor.Parse(of)
-	if !ok {
-		return n, fmt.Errorf("%s is not an agent's key", of)
-	}
-	err = p.DB.QueryRowContext(context.Background(), string("SELECT a.workspace, w.machine, w.name, COALESCE(CASE WHEN "+team.TempSQL("a")+" THEN a.vendor END, s.vendor) FROM agents a LEFT JOIN workspaces w ON w.id = a.workspace "+
-		"LEFT JOIN agents s ON s.id = ? WHERE a.id = ?"), ofID, id).Scan(&ws, &machine, &wsName, &vendor)
-	if errors.Is(err, sql.ErrNoRows) {
-		return n, nil
-	}
-	if err != nil {
-		return n, err
-	}
-	if ws.Valid {
-		n.workspace, n.wsID = actor.Key(actor.Workspace, ws.Int64), ws.Int64
-	}
-	if machine.String != "" {
-		n.machine = machine.String
-	}
-	n.home, n.wsName = n.machine, wsName.String
-	if vendor.String != "" {
-		n.cli = vendor.String
 	}
 	return p.taskMachine(n, fresh)
+}
+
+func (p *Placer) readNeedWorkspace(ofID, id int64) (ws sql.NullInt64, machine, name, vendor sql.NullString, err error) {
+	err = p.DB.QueryRowContext(context.Background(), string("SELECT a.workspace, w.machine, w.name, COALESCE(CASE WHEN "+team.TempSQL("a")+" THEN a.vendor END, s.vendor) FROM agents a LEFT JOIN workspaces w ON w.id = a.workspace "+
+		"LEFT JOIN agents s ON s.id = ? WHERE a.id = ?"), ofID, id).Scan(&ws, &machine, &name, &vendor)
+	return
 }
 
 func (p *Placer) log(format string, a ...any) {

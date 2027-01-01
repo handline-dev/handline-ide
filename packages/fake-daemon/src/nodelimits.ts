@@ -10,10 +10,12 @@ export class FakeNodeLimits {
   private cellularOff = new Set<string>();
   private own = new Map<string, OwnTasks>();
   private device: (node: string) => string | undefined;
+  private person: (device: string) => string | undefined;
 
   /** device answers the device lending node. */
-  constructor(device: (node: string) => string | undefined) {
+  constructor(device: (node: string) => string | undefined, person: (device: string) => string | undefined) {
     this.device = device;
+    this.person = person;
   }
 
   cpuOf = (device: string): number => this.cpu.get(device) ?? SETTINGS.cpu_limit_pct.default;
@@ -32,7 +34,10 @@ export class FakeNodeLimits {
       if (value !== null && !choices.includes(value))
         throw badRequest(`own_tasks is one of ${choices.join(', ')}; reset it for the default, ${SETTINGS.own_tasks.default}`, 'value');
       if (value === null) this.own.delete(device);
-      else this.own.set(device, value as OwnTasks);
+      else {
+        if (value === 'solo') this.clearSolo(device);
+        this.own.set(device, value as OwnTasks);
+      }
       return;
     }
     const cpus: readonly number[] = SETTINGS.cpu_limit_pct.choices;
@@ -40,6 +45,13 @@ export class FakeNodeLimits {
       throw badRequest(`cpu_limit_pct is one of ${cpus.join(', ')}; reset it for the default, ${SETTINGS.cpu_limit_pct.default}`, 'value');
     if (value === null) this.cpu.delete(device);
     else this.cpu.set(device, value as number);
+  }
+
+  private clearSolo(device: string): void {
+    const person = this.person(device);
+    for (const [other, choice] of this.own) {
+      if (person && other !== device && choice === 'solo' && this.person(other) === person) this.own.delete(other);
+    }
   }
 
   /** settings.list's own_tasks row of node. */

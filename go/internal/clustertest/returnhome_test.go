@@ -60,6 +60,33 @@ func TestIdleAgentReturnsHomeAndResumesItsNewConversation(t *testing.T) {
 	t.Logf("runner session %s -> fresh home session %s; home starts=%d runner starts=%d", runnerSession, homeSession, r.startedUnder(r.c.Master), r.startedUnder(runner))
 }
 
+func TestStandbyClosesIdleSessionAndHoldsTheNextTask(t *testing.T) {
+	r := newRig(t)
+	if _, err := r.c.Master.Call("chat.send", map[string]any{"agent": "typist", "body": "begin here", "request_id": "standby-first"}); err != nil {
+		t.Fatal(err)
+	}
+	if !until(func() bool { return r.live() == 1 && r.state() == "IDLE" && r.takenIn("begin here") == 1 }) {
+		t.Fatal("initial session did not become idle")
+	}
+	if _, err := r.q.Exec("UPDATE nodes SET own_tasks = 'standby'"); err != nil {
+		t.Fatal(err)
+	}
+	r.flag("write-note")
+	if _, err := r.c.Master.Call("task.new", map[string]any{"owner": "typist", "title": "held work", "body": "must stay waiting", "time_box": "30m", "request_id": "standby-next"}); err != nil {
+		t.Fatal(err)
+	}
+	if !until(func() bool {
+		var reason string
+		_ = r.q.QueryRow("SELECT COALESCE(json_extract(view, '$.status.reason'), '') FROM agent_view WHERE agent = 'a91'").Scan(&reason)
+		return r.live() == 0 && reason == "devices_standby"
+	}) {
+		t.Fatalf("session did not close into standby: live=%d state=%s delivered=%d", r.live(), r.state(), r.takenIn("must stay waiting"))
+	}
+	if got := r.takenIn("must stay waiting"); got != 0 {
+		t.Fatalf("held task was delivered to standby session %d times", got)
+	}
+}
+
 func assertHomeWake(t *testing.T, r *rig, master, homeSession string) {
 	t.Helper()
 	before := r.startedUnder(r.c.Master)

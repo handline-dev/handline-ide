@@ -2,7 +2,11 @@
 // words a client shows as they are.
 package status
 
-import "time"
+import (
+	"time"
+
+	"github.com/handline/handline/go/kit/hold"
+)
 
 // The states.
 const (
@@ -35,22 +39,22 @@ const (
 	Move       = "move"
 	Load       = "load"
 	// Why a task with no device of its own yet waits for one.
-	DevicesBusy   = "devices_busy"
-	DevicesPicked = "devices_picked"
-	DevicesClosed = "devices_closed"
-	Paused     = "paused"
-	Wall       = "wall"
-	Full       = "full"
-	Stalled    = "stalled"
-	None       = "none"
-	Discarded  = "discarded"
+	DevicesBusy    = "devices_busy"
+	DevicesStandby = "devices_standby"
+	DevicesClosed  = "devices_closed"
+	Paused         = "paused"
+	Wall           = "wall"
+	Full           = "full"
+	Stalled        = "stalled"
+	None           = "none"
+	Discarded      = "discarded"
 )
 
 // States and Reasons are every word, for the test that holds them to the contract.
 var (
 	States  = []string{Preparing, Starting, Running, Waiting, Stopped, Idle, Off, Done}
 	Reasons = []string{Work, Restart, Retry, Launch, Turn, Watch, Handoff, Background, You, Later, Opener, Task, Owner, Clock, Move, Load,
-		DevicesBusy, DevicesPicked, DevicesClosed,
+		DevicesBusy, DevicesStandby, DevicesClosed,
 		Paused, Wall, Full, Stalled, None, Done, Discarded}
 )
 
@@ -59,6 +63,7 @@ type Status struct {
 	State, Reason, Text string
 	Until, Since        int64
 	Tasks               []int64
+	Standby             *hold.Standby
 }
 
 // Map is the wire's Status.
@@ -67,7 +72,11 @@ func (s Status) Map() map[string]any {
 	if tasks == nil {
 		tasks = []int64{}
 	}
-	return map[string]any{"state": s.State, "reason": s.Reason, "text": s.Text, "until": stamp(s.Until), "since": stamp(s.Since), "tasks": tasks}
+	result := map[string]any{"state": s.State, "reason": s.Reason, "text": s.Text, "until": stamp(s.Until), "since": stamp(s.Since), "tasks": tasks}
+	if s.Standby != nil {
+		result["standby"] = s.Standby
+	}
+	return result
 }
 
 func stamp(epoch int64) any {

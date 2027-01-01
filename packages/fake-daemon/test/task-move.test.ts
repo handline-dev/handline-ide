@@ -279,7 +279,7 @@ test('an unstarted standing agent task without a device can be sent', async () =
   session.hasTerminal = false;
   session.open = false;
   Object.assign(daemon.tasks.find(TASK), { state: 'queued', device: undefined, blockers: [] });
-  for (const reason of ['devices_busy', 'devices_picked', 'devices_closed'] as const) {
+  for (const reason of ['devices_busy', 'devices_standby', 'devices_closed'] as const) {
     session.fx = {
       ...session.fx,
       view: { ...session.fx.view, status: { state: 'waiting', reason, text: 'Waiting', since: null, until: null, tasks: [] } },

@@ -287,8 +287,7 @@ function held(ids: number[], title: string | null): Pick<AgentBar, 'reason' | 't
 
 /** Why no device starts a task by itself, by the daemon's reason. */
 const NO_DEVICE: Partial<Record<NonNullable<AgentView['status']>['reason'], string>> = {
-  // eslint-disable-next-line handline/copy -- the agreed words
-  devices_picked: 'no device starts your tasks by itself',
+  devices_standby: 'no other device to work',
   devices_closed: 'no device is open to you',
 };
 

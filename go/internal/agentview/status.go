@@ -43,17 +43,21 @@ func (e *Env) status(holdsOf func(string, *db.AgentState) hold.List, wait *Limit
 	// ends by itself): a machine back online lets the latter go at once.
 	held := func(why hold.List) status.Status {
 		first := why.First()
+		withStandby := func(s status.Status) status.Status {
+			s.Standby = first.Standby
+			return s
+		}
 		switch {
-		case first.Kind == hold.DevicesPicked, first.Kind == hold.DevicesClosed, first.Kind == hold.DevicesBusy:
+		case first.Kind == hold.DevicesStandby, first.Kind == hold.DevicesClosed, first.Kind == hold.DevicesBusy:
 			s := at(status.Waiting, string(first.Kind), first.Text())
 			s.Tasks = e.loadHeldTasks(agent, includeInitialClaim)
-			return s
+			return withStandby(s)
 		case first.HoldsAll():
-			return at(status.Waiting, status.Paused, first.Text())
+			return withStandby(at(status.Waiting, status.Paused, first.Text()))
 		case !first.IsPause():
 			s := at(status.Waiting, status.Load, first.Text())
 			s.Tasks = e.loadHeldTasks(agent, movedClaimsOnly)
-			return s
+			return withStandby(s)
 		}
 		s := at(status.Waiting, status.Paused, first.Text())
 		s.Until = first.Until

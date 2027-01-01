@@ -10,11 +10,14 @@ import (
 
 func TestIdleSessionReturnsToItsWorkspaceDeviceOnlyWithRoom(t *testing.T) {
 	for _, test := range []struct {
-		name                                                                     string
-		homeBusy, runnerBusy, forced, first, kept, picked, noTask, onHome, moves bool
+		name                                                                                          string
+		homeBusy, runnerBusy, forced, first, standby, allStandby, kept, picked, noTask, onHome, moves bool
 	}{
 		{name: "home has room", moves: true},
-		{name: "home is first", first: true, moves: true},
+		{name: "home is solo", first: true, moves: true},
+		{name: "runner is standby", standby: true, moves: true},
+		{name: "all devices on standby", standby: true, allStandby: true, moves: true},
+		{name: "picked runner is standby", standby: true, picked: true},
 		{name: "home is full", homeBusy: true},
 		{name: "both full and forced", homeBusy: true, runnerBusy: true, forced: true},
 		{name: "task keeps runner", kept: true},
@@ -29,7 +32,13 @@ func TestIdleSessionReturnsToItsWorkspaceDeviceOnlyWithRoom(t *testing.T) {
 			storetest.Exec(t, p.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'work', 'a1', 'p1', 1)")
 			storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, current_task, terminal, node) VALUES('a1', 'IDLE', 1, 1, 'pane', 'r1')")
 			if test.first {
-				storetest.Exec(t, p.DB, "UPDATE nodes SET own_tasks = 'first' WHERE id = 'm0'")
+				storetest.Exec(t, p.DB, "UPDATE nodes SET own_tasks = 'solo' WHERE id = 'm0'")
+			}
+			if test.standby {
+				storetest.Exec(t, p.DB, "UPDATE nodes SET own_tasks = 'standby' WHERE id = 'r1'")
+			}
+			if test.allStandby {
+				storetest.Exec(t, p.DB, "UPDATE nodes SET own_tasks = 'standby' WHERE id = 'm0'")
 			}
 			if test.homeBusy {
 				working(t, p, "m0")

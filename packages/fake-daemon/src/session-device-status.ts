@@ -12,6 +12,6 @@ export interface TaskCounter {
 export function deviceStatus(session: Session, tasks: TaskCounter) {
   const status = session.fx.view?.status;
   const current = session.fx.task;
-  if (!status || !current || !['devices_busy', 'devices_picked', 'devices_closed'].includes(status.reason)) return {};
+  if (!status || !current || !['devices_busy', 'devices_standby', 'devices_closed'].includes(status.reason)) return {};
   return { status: { ...status, tasks: tasks.deviceHeldTasks(session.fx.name, current.id, status.tasks) } };
 }

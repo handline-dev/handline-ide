@@ -34,6 +34,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.status` | agent |  | none | `{master, nodes, cluster, newest}` |  |  | `nodes`, fed by nodes |
 | `node.sessions.stop` | member | yes | `node`, `agents`, `request_id` | `{taken}` | `refused` | person | decided: take back |
 | `node.unshared_preview` | member |  | `node`, `share` | `{sessions}` |  | person | not cached |
+| `node.own_tasks_preview` | member |  | `node`, `value` | `{moves}` |  | person | not cached |
 | `node.forward` | member |  | `agent`, `method`, `params?`, `client?`, `cwd?` | `object` | `refused` | node, not_on_node, method | not cached |
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.macos_ask` | member |  | `row` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
@@ -170,6 +171,10 @@ Take back sessions a machine no longer shares with their person. Only the person
 ### `node.unshared_preview`
 
 The sessions on a machine that a Share not yet written would leave running for people it no longer allows. What Narrowing the Share of node to share would leave running: the sessions on it, the master's own machine too, whose person that Share does not allow, read by the rule node.status unshared_sessions uses. It changes nothing: the app shows it before writing the setting, and calls node.sessions.stop with the agents when the person chooses to stop them. Only the person whose machine it is, or the owner, calls it.
+
+### `node.own_tasks_preview`
+
+Sessions whose devices differ from their person's placement after an own_tasks change. Reads the person's sessions against the proposed placement choice without writing it. A picked agent is omitted; to is null when no device can start its work. Only the machine's person or an owner may call it.
 
 ### `node.forward`
 

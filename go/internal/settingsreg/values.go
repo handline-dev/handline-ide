@@ -469,7 +469,7 @@ func (a *at) nodeValue(it *Item) error {
 			it.Value = pct.Int64
 		}
 	case OwnTasksKey:
-		it.Value = cmp.Or(ownTasks.String, config.OwnTasksWhenFull)
+		it.Value = cmp.Or(ownTasks.String, config.OwnTasksTogether)
 	case ShareKey:
 		it.Default = ShareOff
 		it.Value = it.Default

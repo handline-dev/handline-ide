@@ -240,8 +240,8 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 	if r := setCPU("50"); r["result"] == nil || row("n-box")["cpu_limit_pct"] != float64(50) {
 		t.Fatalf("cpu_limit_pct 50: %v %v", r, row("n-box"))
 	}
-	if r := c.ask(`{"jsonrpc":"2.0","id":8,"method":"setting.set","params":{"key":"own_tasks","device":"n-box","value":"picked","request_id":"own-1"}}`); r["result"] == nil || row("n-box")["own_tasks"] != "picked" {
-		t.Fatalf("own_tasks picked: %v %v", r, row("n-box"))
+	if r := c.ask(`{"jsonrpc":"2.0","id":8,"method":"setting.set","params":{"key":"own_tasks","device":"n-box","value":"standby","request_id":"own-1"}}`); r["result"] == nil || row("n-box")["own_tasks"] != "standby" {
+		t.Fatalf("own_tasks standby: %v %v", r, row("n-box"))
 	}
 	if r := setCPU("60"); r["error"] == nil {
 		t.Fatalf("a limit of 60%% was taken: %v", r)

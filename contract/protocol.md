@@ -94,7 +94,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 - [agents](gen/agents.md): 45 methods
 - [chat](gen/chat.md): 21 methods
 - [chats](gen/chats.md): 4 methods
-- [devices](gen/devices.md): 49 methods
+- [devices](gen/devices.md): 50 methods
 - [office](gen/office.md): 7 methods
 - [repos](gen/repos.md): 17 methods
 - [screen](gen/screen.md): 10 methods
@@ -264,7 +264,7 @@ Every agent (AgentView.status) and every task (Task.status) carries one status: 
 | `move` | An account move is settling. |
 | `load` | The agent's machine is busy, at its CPU limit (the machine's cpu_limit_pct) or, on a Mac, under memory pressure as macOS reports it, while an agent on it is mid-turn: the daemon opens no new session for the agent until that passes, by itself; text names the machine and which of the two. A turn delivered to a session already open is not held. agent.force_start lets it past for its next start. A message the person sends (the founder's or a paired device's) is never held by it: its agent wakes at once, and load_limit_passed is recorded as an event of the agent within 10 s of the send. A message held by the load is not a stuck delivery: no heal step or stuck card is made for it. |
 | `devices_busy` | A task with no device of its own yet, and every device that would take it is busy, as load says it. It starts by itself on the first with room; a person's force start or message passes the limit, as for load. The tasks field names its waiting tasks, oldest first. |
-| `devices_picked` | A task with no device of its own yet, and every device of its person's takes their tasks only when picked (own_tasks) while none is shared with them. It waits until a device is picked for it. The tasks field names its waiting tasks, oldest first. |
+| `devices_standby` | A task with no device of its own waits because its person's devices are on standby and no other device is available. The tasks field names its waiting tasks, oldest first. |
 | `devices_closed` | A task with no device of its own yet, and no device is open to the person it runs for: none is theirs and none is shared with them. The tasks field names its waiting tasks, oldest first. |
 | `paused` | Paused (daemon.pause): the daemon starts none of an agent's work and none of its own; a turn already running goes to its end. A turn a person starts (a message a person sends, a person's own start or wake) and a restart are never held. A message an agent or the daemon sends waits too, unless its agent is mid-turn. Clocks keep running: a task's timeout and a gate's watch go on while paused, and only the turns they would start wait. It goes on at daemon.resume, or by itself at the pause's until; until is that time, null when there is none. agent.force_start does not pass it. A task is held the same way, mid-turn too, unless the founder sent it. When the pause is what keeps queued tasks from their agent, the agent's status is waiting, reason paused, with those tasks in tasks, oldest first, whether its session is up or not: task.send_now lets one of them go while the pause stays, daemon.resume lets everything go. |
 | `wall` | The account it would run on is at a usage limit; until is when the window rolls over, null when not known. |

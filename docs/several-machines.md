@@ -248,24 +248,24 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   (below), and else it is placed when its session is first
   asked for, for the person the session runs for (who took the task over, else the agent's owner), on the first device
   of one list that can start it:
-  1. their own devices that are not shared and that they put first (`own_tasks` `first`);
-  2. the devices shared with them (`Share.Allows`);
-  3. their other devices that are not shared (`when_full`, the default), the workspace's own first.
+  1. the devices shared with them (`Share.Allows`);
+  2. their own devices on `together` (the default), the workspace's own first.
 
-  Another person's device that is not shared is never on the list, the workspace's machine included, and neither is a
-  device that is not shared and set to `picked`. A shared device's `own_tasks` counts for nothing. Within a step, one
+  A person's `solo` device replaces the list with that device alone; only one device per person can be `solo`.
+  Another person's device that is not shared is never on the list, nor is an unshared own device on `standby`.
+  Within a step, one
   holding the workspace goes first, then the least busy; a device can start it while it is online, has the CLI and their
   account's login, holds the workspace or can get a copy, and is not busy. When none can, the task waits and
   keeps no device, and the first that can takes it: `devices_busy` when one is stopped only by being busy (a person's
-  message or force start passes it), `devices_picked` when their devices take tasks only when picked,
+  message or force start passes it), `devices_standby` when their devices are on standby,
   `devices_closed` when no device is open to them, else the reason of the first on the list, naming it (a login there
   clears "no login there": the start gate reads the reported logins each time). The workspace's own machine, taken at the
-  third step when the list holds no other, is not kept on the task, so the task goes where the workspace goes. An agent with no
-  task and no pick starts where its last conversation ran, while that device can take it and is open to its person; else on the
+  last step when the list holds no other, is not kept on the task, so the task goes where the workspace goes. An agent with no
+  task and no pick starts where its last conversation ran, while that device is on the list and can take it; else on the
   first of the same list that can take it now and holds the workspace; else on the workspace's own machine, busy or not, when it
   is open to them. It never waits for a shared device to have room. A workspace that names no machine is on the main
   computer's own.
-- An idle session moves before its next unplaced task when the chosen device is shared, put first, or the workspace's own device with room.
+- An idle session moves before its next unplaced task when the chosen device is shared or the workspace's own device with room, or its current device is no longer on the list.
 - **Where an agent is:** while its session is open, the device that session runs on, whatever device its task keeps
   (`tasks.device` says only where a start would go); the menus, a move's source and the task's Runs on read it. A task
   handed to another agent lets go of its device unless a person chose it: the new agent's session, else its pick, else the

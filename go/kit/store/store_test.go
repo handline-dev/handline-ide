@@ -652,6 +652,23 @@ func undo(t *testing.T, p string, step int, statements ...sqltext.SQL) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	var policyApplied bool
+	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM schema_version WHERE version = 292)").Scan(&policyApplied); err != nil {
+		t.Fatal(err)
+	}
+	if step <= 292 && policyApplied {
+		for _, statement := range []sqltext.SQL{
+			"DROP INDEX nodes_one_solo_per_person",
+			"ALTER TABLE nodes ADD COLUMN old_own_tasks TEXT CHECK (old_own_tasks IS NULL OR old_own_tasks IN ('first', 'when_full', 'picked'))",
+			"UPDATE nodes SET old_own_tasks = CASE own_tasks WHEN 'standby' THEN 'picked' WHEN 'together' THEN 'when_full' END",
+			"ALTER TABLE nodes DROP COLUMN own_tasks",
+			"ALTER TABLE nodes RENAME COLUMN old_own_tasks TO own_tasks",
+		} {
+			if _, err := db.Exec(string(statement)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	if step <= 291 {
 		if _, err := db.Exec("DROP TABLE IF EXISTS github_connections"); err != nil {
 			t.Fatal(err)

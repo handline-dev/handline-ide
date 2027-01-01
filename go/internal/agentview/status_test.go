@@ -496,12 +496,27 @@ func TestDeviceHoldsNameUnstartedCurrentTask(t *testing.T) {
 	if err := db.SetCurrentTask(r.env.Q, "worker", 1, current); err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []hold.Kind{hold.DevicesBusy, hold.DevicesPicked, hold.DevicesClosed} {
+	for _, kind := range []hold.Kind{hold.DevicesBusy, hold.DevicesStandby, hold.DevicesClosed} {
 		r.load = func(string) hold.List { return hold.List{{Kind: kind}} }
 		r.env.RefreshOne("worker")
 		status := r.stored(t, "worker")["status"].(map[string]any)
 		if status["reason"] != string(kind) || !reflect.DeepEqual(status["tasks"], []any{float64(1)}) {
 			t.Fatalf("%s: %v", kind, status)
 		}
+	}
+}
+
+func TestStandbyDetailsReachAgentStatus(t *testing.T) {
+	r := newRig(t, "worker")
+	r.state(t, "worker", states.Queued, "")
+	other := "runner"
+	r.load = func(string) hold.List {
+		return hold.List{{Kind: hold.DeviceOffline, Cause: "offline", Standby: &hold.Standby{Device: "home", Others: "offline", Other: &other, Task: 7}}}
+	}
+	r.env.RefreshOne("worker")
+	status := r.stored(t, "worker")["status"].(map[string]any)
+	want := map[string]any{"device": "home", "others": "offline", "other": "runner", "task": float64(7)}
+	if !reflect.DeepEqual(status["standby"], want) {
+		t.Fatalf("standby: %v", status)
 	}
 }

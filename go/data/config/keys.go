@@ -35,11 +35,10 @@ const (
 	// DefaultCPULimit is the CPU limit of a machine its person set none for (cpu_limit_pct), in percent of the whole machine.
 	DefaultCPULimit = 90
 
-	// Where a device that is not shared comes for its own person's tasks (own_tasks): before the shared devices, after them (the
-	// default), or only when its person picks it.
-	OwnTasksFirst    = "first"
-	OwnTasksWhenFull = "when_full"
-	OwnTasksPicked   = "picked"
+	// Where a device comes for its person's tasks: standby, together by default, or solo.
+	OwnTasksStandby  = "standby"
+	OwnTasksTogether = "together"
+	OwnTasksSolo     = "solo"
 )
 
 const off = false

@@ -26,16 +26,21 @@ func TestATaskGoesDownItsPersonsListOfDevices(t *testing.T) {
 		kept               string // the task's device after
 	}{
 		{"a shared device goes before the person's own on the default", "", "", shared, free, false, "r1", "r1"},
-		{"own put first goes before a shared one", config.OwnTasksFirst, "", shared, free, false, "m0", "m0"},
+		{"solo goes before a shared one", config.OwnTasksSolo, "", shared, free, false, "m0", ""},
 		{"shared busy: own on the default", "", "", shared, busy, false, "m0", "m0"},
 		{"shared offline: own on the default", "", "", shared, offline, false, "m0", "m0"},
-		{"own put first is busy: the shared one", config.OwnTasksFirst, "", shared, free, true, "r1", "r1"},
-		{"own only when picked: never by itself", config.OwnTasksPicked, "", shared, busy, false, string(hold.DevicesBusy), ""},
-		{"a shared device's choice counts for nothing", "", config.OwnTasksPicked, shared, free, false, "r1", "r1"},
+		{"solo busy: waits", config.OwnTasksSolo, "", shared, free, true, string(hold.CPULimit), ""},
+		{"standby never runs by itself", config.OwnTasksStandby, "", shared, busy, false, string(hold.DevicesBusy), ""},
+		{"a shared device's choice counts for nothing", "", config.OwnTasksStandby, shared, free, false, "r1", "r1"},
+		{"other own solo overrides home", "", config.OwnTasksSolo, own, free, false, "r1", "r1"},
+		{"home standby uses other own together", config.OwnTasksStandby, config.OwnTasksTogether, own, free, false, "r1", "r1"},
+		{"other own standby uses home together", config.OwnTasksTogether, config.OwnTasksStandby, own, free, false, "m0", ""},
+		{"both together prefer the workspace", config.OwnTasksTogether, config.OwnTasksTogether, own, free, false, "m0", "m0"},
+		{"standby without another device waits", config.OwnTasksStandby, "", teammates, free, false, string(hold.DevicesStandby), ""},
 		{"none shared: the workspace's own machine, not kept", "", "", teammates, free, false, "m0", ""},
 		{"none shared, the workspace's busy: another of theirs", "", "", own, free, true, "r1", "r1"},
 		{"a teammate's unshared device is never taken", "", "", teammates, free, true, string(hold.DevicesBusy), ""},
-		{"all only when picked", config.OwnTasksPicked, config.OwnTasksPicked, own, free, false, string(hold.DevicesPicked), ""},
+		{"all standby", config.OwnTasksStandby, config.OwnTasksStandby, own, free, false, string(hold.DevicesStandby), ""},
 		{"own offline and own busy", "", "", own, offline, true, string(hold.DevicesBusy), ""},
 	} {
 		t.Run(at.name, func(t *testing.T) {
@@ -81,6 +86,106 @@ func TestATaskGoesDownItsPersonsListOfDevices(t *testing.T) {
 				t.Errorf("kept %q %v, want %q", kept, err, at.kept)
 			}
 		})
+	}
+}
+
+func TestStandbyHoldNamesOnlyADeviceThatCouldStart(t *testing.T) {
+	for _, test := range []struct {
+		name, other, wantOthers string
+		standbyBusy             bool
+	}{
+		{"no other", "none", "none", false},
+		{"other busy", "busy", "busy", false},
+		{"other offline", "offline", "offline", false},
+		{"standby busy", "none", "", true},
+		{"standby and other busy", "busy", "", true},
+		{"standby busy and other offline", "offline", "", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			p, here, hear := rig(t)
+			p.Copies = copied{}
+			storetest.Exec(t, p.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'work', 'a1', 'p1', 1)")
+			storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES('a1', 'IDLE', 1, 1)")
+			storetest.Exec(t, p.DB, "UPDATE nodes SET own_tasks = 'standby' WHERE id = 'm0'")
+			p.Reg.ShareOf = func(node string) (nodes.Share, error) {
+				if node == "m0" {
+					return nodes.Share{Mode: config.ShareOff, Person: "p1"}, nil
+				}
+				if test.other == "none" {
+					return nodes.Share{Mode: config.ShareOff, Person: "p2"}, nil
+				}
+				return nodes.Share{Mode: config.ShareTeam, Person: "p2"}, nil
+			}
+			working(t, p, "")
+			if test.standbyBusy {
+				working(t, p, "m0")
+				here.CPU = 95
+			}
+			if test.other == "busy" {
+				hear("r1", heard{cpu: 95})
+				storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, node) VALUES('a8', 'RUNNING', 1, 'r1')")
+			}
+			if test.other == "offline" {
+				unheard(p)
+			}
+			_, why := p.Where("bob")
+			if test.wantOthers == "" {
+				if why.Standby != nil {
+					t.Fatalf("unavailable standby offered: %+v", why.Standby)
+				}
+				return
+			}
+			if why.Standby == nil || why.Standby.Device != "m0" || why.Standby.Others != test.wantOthers || why.Standby.Task != 1 {
+				t.Fatalf("standby hold: %+v", why)
+			}
+			if test.other == "none" && why.Standby.Other != nil || test.other != "none" && (why.Standby.Other == nil || *why.Standby.Other != "r1") {
+				t.Fatalf("other device: %+v", why.Standby)
+			}
+		})
+	}
+}
+
+func TestStandbyDetailsDoNotOfferAnUnusableDevice(t *testing.T) {
+	standby := []candidate{{node: "home", online: true}}
+	for _, test := range []struct {
+		name string
+		list []candidate
+		want string
+	}{
+		{"busy and offline", []candidate{{node: "one", online: true, full: true}, {node: "two", blocked: true}}, "busy"},
+		{"missing tool", []candidate{{node: "one", online: true, blocked: true}}, ""},
+		{"missing login", []candidate{{node: "one", online: true, loggedOut: true}}, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := standbyHold(test.list, standby, 9)
+			if test.want == "" {
+				if got != nil {
+					t.Fatalf("unexpected standby: %+v", got)
+				}
+			} else if got == nil || got.Others != test.want || got.Other != nil {
+				t.Fatalf("standby: %+v", got)
+			}
+		})
+	}
+}
+
+func TestExplicitDeviceStartsOnStandby(t *testing.T) {
+	for _, picked := range []bool{false, true} {
+		p, _, _ := rig(t)
+		p.Reg.ShareOf = func(node string) (nodes.Share, error) {
+			return nodes.Share{Mode: config.ShareOff, Person: "p1"}, nil
+		}
+		storetest.Exec(t, p.DB, "UPDATE nodes SET own_tasks = 'standby' WHERE id = 'm0'")
+		storetest.Exec(t, p.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'work', 'a1', 'p1', 1)")
+		storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES('a1', 'IDLE', 1, 1)")
+		if picked {
+			storetest.Exec(t, p.DB, "UPDATE agents SET device_pick = 'm0' WHERE id = 1")
+		} else {
+			storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'm0' WHERE id = 1")
+		}
+		if node, why := p.Where("bob"); node != "" || !why.None() {
+			t.Fatalf("picked=%v: device=%s hold=%+v", picked, node, why)
+		}
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/data/states/statestest"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/hold"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -325,11 +326,18 @@ func TestMigratedPendingCloseStillBlocksASecondSession(t *testing.T) {
 			if err := m.Q.QueryRow("PRAGMA database_list").Scan(&seq, &name, &path); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := m.Q.Exec("DROP TABLE session_ends"); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := m.Q.Exec("ALTER TABLE agent_heard DROP COLUMN own_us"); err != nil {
-				t.Fatal(err)
+			for _, statement := range []sqltext.SQL{
+				"DROP INDEX nodes_one_solo_per_person",
+				"ALTER TABLE nodes ADD COLUMN old_own_tasks TEXT CHECK (old_own_tasks IS NULL OR old_own_tasks IN ('first', 'when_full', 'picked'))",
+				"UPDATE nodes SET old_own_tasks = CASE own_tasks WHEN 'standby' THEN 'picked' WHEN 'together' THEN 'when_full' END",
+				"ALTER TABLE nodes DROP COLUMN own_tasks",
+				"ALTER TABLE nodes RENAME COLUMN old_own_tasks TO own_tasks",
+				"ALTER TABLE agent_heard DROP COLUMN own_us",
+				"DROP TABLE session_ends",
+			} {
+				if _, err := m.Q.Exec(string(statement)); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if _, err := m.Q.Exec("DROP TABLE github_connections"); err != nil {
 				t.Fatal(err)

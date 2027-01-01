@@ -199,7 +199,7 @@ test('a task no device starts says why, with Start now for the task the daemon n
     return [bar?.tone, bar?.subject, bar?.reason, bar?.actions, bar?.task, bar?.tasks];
   };
   assert.deepEqual(said('devices_busy'), ['wait', 'Every device is busy', null, ['start_on'], 9, []]);
-  assert.deepEqual(said('devices_picked'), ['wait', 'Waiting to start', 'no device starts your tasks by itself', ['start_on'], 9, []]);
+  assert.deepEqual(said('devices_standby'), ['wait', 'Waiting to start', 'no other device to work', ['start_on'], 9, []]);
   assert.deepEqual(said('devices_closed'), ['wait', 'Waiting to start', 'no device is open to you', [], 9, []]);
 });
 

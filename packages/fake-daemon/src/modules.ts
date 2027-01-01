@@ -56,6 +56,7 @@ import { accountActions } from '#src/accountaction.ts';
 import { FakeGithub } from '#src/github.ts';
 import { holdPlaced } from '#src/heldon.ts';
 import { unsharedOf } from '#src/unshared.ts';
+import { ownTasksPreviewCall } from '#src/own-tasks-preview.ts';
 import { shareAsks } from '#src/shareasks.ts';
 import { closeScreen, HOLDING, holdScreen, markScreen } from '#src/screencalls.ts';
 
@@ -295,6 +296,7 @@ const AREAS: Area[] = [
   (call) => shareAsks(call, tellHeld),
   stopSessions,
   unsharedPreview,
+  ownTasksPreviewCall,
   rowSetting,
   fieldOrConfig,
   moveModel,

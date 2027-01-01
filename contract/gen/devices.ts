@@ -137,8 +137,8 @@ export type Node = {
   device?: string | null;
   /** The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. A machine its person set no limit for reads 90, the default; null only from an older daemon. */
   cpu_limit_pct?: (25 | 50 | 75 | 90) | null;
-  /** Where the device comes for its own person's tasks while it is not shared (the own_tasks setting): before the shared devices, after them (the default), or only when picked. Kept while the device is shared, where it counts for nothing. Absent from an older daemon. */
-  own_tasks?: "first" | "when_full" | "picked";
+  /** Where the device comes for its person's tasks: standby, together (the default), or solo. Absent from an older daemon. */
+  own_tasks?: "standby" | "together" | "solo";
   /** Its link to the main computer is the relay now: the board's copy, the commits of tasks and live screens do not cross it, whatever its settings. false for the master's own row and while offline. */
   relayed?: boolean;
   /** The mark on its network now, by the system's own word: cellular (a phone's hotspot or tether) or low_data (Low Data Mode, on a network not marked cellular); null for neither, while offline, and for the master's own row, which nothing limits. */
@@ -540,6 +540,15 @@ export interface DevicesMethods {
       since: Timestamp;
     }[];
   } };
+  "node.own_tasks_preview": { params: {
+  node: NodeRef;
+  value: "standby" | "together" | "solo";
+}; result: {
+    moves: {
+      agent: AgentRef;
+      to: NodeRef | null;
+    }[];
+  } };
   "node.forward": { params: {
   /** The agent whose session made the call, as the runner proved it. */
   agent: string;
@@ -814,6 +823,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "node.status": { role: "agent", callers: null, write: false, since: 1 },
   "node.sessions.stop": { role: "member", callers: null, write: true, since: 1 },
   "node.unshared_preview": { role: "member", callers: null, write: false, since: 1 },
+  "node.own_tasks_preview": { role: "member", callers: null, write: false, since: 1 },
   "node.forward": { role: "member", callers: null, write: false, since: 1 },
   "node.turn": { role: "member", callers: null, write: false, since: 1 },
   "node.macos_ask": { role: "member", callers: null, write: false, since: 1 },
@@ -837,7 +847,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "device.cli_update" | "app.state" | "device.share_asks" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "daemon.login_path" | "node.promote" | "node.handover" | "node.took_over" | "node.handover_failed" | "node.launch" | "node.agent_files" | "node.agent_upload" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "device.cli_update" | "app.state" | "device.share_asks" | "node.status" | "node.unshared_preview" | "node.own_tasks_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "daemon.login_path" | "node.promote" | "node.handover" | "node.took_over" | "node.handover_failed" | "node.launch" | "node.agent_files" | "node.agent_upload" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "device.ask_wait": false,
   "device.asks": {"resource": "device_asks", "feed": "device_asks"},
   "devices.list": {"resource": "devices", "feed": "devices"},
@@ -847,6 +857,7 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
   "device.share_asks": {"resource": "share_asks", "feed": "device_asks"},
   "node.status": {"resource": "nodes", "feed": "nodes"},
   "node.unshared_preview": false,
+  "node.own_tasks_preview": false,
   "node.forward": false,
   "node.turn": false,
   "node.macos_ask": false,

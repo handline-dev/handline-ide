@@ -58,7 +58,7 @@ export const SETTINGS = {
   "tint": { label: "Tint", group: "Workspace", scopes: ["workspace"], kind: "int", min: 0, max: 5, default: null, effect: "none" },
   "cpu_limit_pct": { label: "CPU limit", group: "Devices", scopes: ["device"], kind: "int", choices: [25,50,75,90], min: 0, default: 90, effect: "none" },
   "cellular_limit": { label: "Limit on cellular data", group: "Devices", scopes: ["device"], kind: "bool", default: true, effect: "none" },
-  "own_tasks": { label: "Start my tasks here", group: "Devices", scopes: ["device"], kind: "choice", choices: ["first","when_full","picked"], default: "when_full", effect: "none" },
+  "own_tasks": { label: "Start my tasks here", group: "Devices", scopes: ["device"], kind: "choice", choices: ["standby","together","solo"], default: "together", effect: "none" },
   "share": { label: "Share", group: "Sharing", scopes: ["device"], kind: "choice", choices: ["off","team"], default: null, effect: "none" },
   "label": { label: "Alias", group: "Account", scopes: ["account"], kind: "text", default: "", effect: "none" },
   "recover": { label: "Usage recovery", group: "Account", scopes: ["account"], kind: "bool", default: true, effect: "none" },

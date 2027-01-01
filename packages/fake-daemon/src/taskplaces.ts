@@ -15,7 +15,10 @@ function standing(call: MoveCall, task: Row) {
     const canMove = call.tasks.deviceMoves.last(task.id)?.state !== 'running';
     const status = call.sessions.get(task.acting ?? task.to)?.fx.view?.status;
     const deviceReason =
-      waitingCurrent && !call.tasks.deviceOn(task) && status && ['devices_busy', 'devices_picked', 'devices_closed'].includes(status.reason)
+      waitingCurrent &&
+      !call.tasks.deviceOn(task) &&
+      status &&
+      ['devices_busy', 'devices_standby', 'devices_closed'].includes(status.reason)
         ? status.text
         : null;
     const why = deviceReason ?? held?.text ?? task.hold_reason ?? 'Waiting for its agent or a helper';

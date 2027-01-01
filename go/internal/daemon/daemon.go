@@ -823,6 +823,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	s.Register("device.share_asks", rpc.Method{Handler: d.shareAsks, Read: true})
 	s.Register("device.share_decide", rpc.Method{Handler: d.decideShare})
 	s.Register("node.unshared_preview", rpc.Method{Handler: d.unsharedPreview, Read: true})
+	s.Register("node.own_tasks_preview", rpc.Method{Handler: d.ownTasksPreview, Read: true})
 	chatsEnv := d.chatsEnv()
 	for _, name := range chats.Methods {
 		s.Register(name, rpc.Method{Handler: chatsEnv.Handler(name), Read: true})

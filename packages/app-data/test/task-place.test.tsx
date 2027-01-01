@@ -102,7 +102,7 @@ it("tells a task no device starts as its agent's own to start", async () => {
   const c = stubClient((m) => {
     if (m === 'node.status') return { nodes: [node('mini', 'Mac mini')] };
     if (m === 'people.list') return { people: [] };
-    if (m === 'agents.list') return { agents: [{ key: 'a1', name: 'lead', status: { reason: 'devices_picked', tasks: [9] } }], cursor: 1 };
+    if (m === 'agents.list') return { agents: [{ key: 'a1', name: 'lead', status: { reason: 'devices_standby', tasks: [9] } }], cursor: 1 };
     if (m === 'task.places')
       return {
         can_move: true,

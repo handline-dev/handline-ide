@@ -144,7 +144,10 @@ export class FakeAdmin {
   /** A device by its name, for the event of a rename. */
   deviceNamed = (name: string): Record<string, unknown> => ({ ...this.devices.find((d) => d.name === name) });
   /** Each machine's CPU and cellular limits, by device id, the master's own ('d-master') included. */
-  readonly limits = new FakeNodeLimits((node) => this.deviceOfNode(node));
+  readonly limits = new FakeNodeLimits(
+    (node) => this.deviceOfNode(node),
+    (device) => (device === 'd-master' ? OWNER : (this.devices.find((item) => item.id === device)?.person ?? undefined)),
+  );
   /** The device lending node ('', local or m-fake the master's own), undefined for no machine. */
   private deviceOfNode = (node: string): string | undefined =>
     ['', 'local', 'm-fake'].includes(node) ? 'd-master' : [...this.lent].find(([, n]) => n.node === node)?.[0];

@@ -258,15 +258,33 @@ func (s DeviceStore) SetNode(id, person string, n devices.NodeSet) (bool, error)
 			cpu = *n.CPULimit
 		}
 	}
-	r, err := s.DB.ExecContext(context.Background(), `UPDATE nodes SET cellular_limit = COALESCE(?, cellular_limit), cpu_limit_pct = CASE WHEN ? THEN ? ELSE cpu_limit_pct END,
+	ctx := context.Background()
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if own == "solo" {
+		_, err = tx.ExecContext(ctx, `UPDATE nodes SET own_tasks = NULL WHERE own_tasks = 'solo' AND device != ?
+			AND device IN (SELECT id FROM devices WHERE person = ?)
+			AND EXISTS (SELECT 1 FROM nodes WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?))`, id, person, id, person)
+		if err != nil {
+			return false, err
+		}
+	}
+	r, err := tx.ExecContext(ctx, `UPDATE nodes SET cellular_limit = COALESCE(?, cellular_limit), cpu_limit_pct = CASE WHEN ? THEN ? ELSE cpu_limit_pct END,
 		share = CASE WHEN ? THEN ? ELSE share END,
+		person = CASE WHEN ? = 'solo' AND person IS NULL THEN (SELECT id FROM people WHERE 'p' || id = ?) ELSE person END,
 		own_tasks = CASE WHEN ? THEN ? ELSE own_tasks END
-		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, n.CellularLimit, cpuSet, cpu, shareSet, share, ownSet, own, id, person)
+		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, n.CellularLimit, cpuSet, cpu, shareSet, share, own, person, ownSet, own, id, person)
 	if err != nil {
 		return false, err
 	}
 	k, err := r.RowsAffected()
-	return k > 0, err
+	if err != nil {
+		return false, err
+	}
+	return k > 0, tx.Commit()
 }
 
 // Rename gives device id name; devices.ErrNameTaken when another device has it, as letters go regardless of case. false when there is no

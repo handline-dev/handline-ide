@@ -33,8 +33,8 @@ const (
 	CPULimit Kind = "cpu_limit"
 	// DevicesBusy: every device that would take the task is busy, as CPULimit says it; a person's force start passes this one.
 	DevicesBusy Kind = "devices_busy"
-	// DevicesPicked: every device of the person's takes their tasks only when picked, and none is shared with them.
-	DevicesPicked Kind = "devices_picked"
+	// DevicesStandby: no other device can take the person's tasks.
+	DevicesStandby Kind = "devices_standby"
 	// DevicesClosed: no device is open to the person the task runs for.
 	DevicesClosed Kind = "devices_closed"
 	// UsageWall: the account its wake would land on is at a usage window (Account, Until, when the window rolls over).
@@ -58,7 +58,8 @@ const (
 
 // Reason is one condition that holds. The zero Reason is none.
 type Reason struct {
-	Kind Kind
+	Kind    Kind
+	Standby *Standby
 	// Device is the node id of the device at fault, Name its name; Cause is what is wrong with it as a clause to follow its name
 	// ("it is offline"), or the whole words when the kind has no device.
 	Device, Name, Cause string
@@ -75,6 +76,14 @@ type Reason struct {
 	Since int64
 	// Blockers are the tasks a BlockedBy waits on.
 	Blockers []int64
+}
+
+// Standby identifies a device that could take the work if its setting changed.
+type Standby struct {
+	Device string  `json:"device"`
+	Others string  `json:"others"`
+	Other  *string `json:"other"`
+	Task   int64   `json:"task"`
 }
 
 type VersionDirection string
@@ -128,7 +137,7 @@ func (r Reason) Starts() bool { return !r.None() && r.Kind != BlockedBy }
 // OnMachine is whether r is a condition of the device the session would open on: it is moving, offline, unfit, or has no login or no account to start on.
 func (r Reason) OnMachine() bool {
 	switch r.Kind {
-	case WorkspaceMoving, DeviceOffline, DeviceUnfit, ToolMissing, NotLoggedIn, NoAccount, DevicesPicked, DevicesClosed:
+	case WorkspaceMoving, DeviceOffline, DeviceUnfit, ToolMissing, NotLoggedIn, NoAccount, DevicesStandby, DevicesClosed:
 		return true
 	}
 	return false

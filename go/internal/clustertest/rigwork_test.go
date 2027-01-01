@@ -205,7 +205,7 @@ func (r *rig) checkTerminalMessages() string {
 func waitingTaskCommit(r *rig, keepOpen bool) seen {
 	master := joined.NodeIDOf(r.c.Master.Home)
 	runner := joined.NodeIDOf(r.c.Runners[0].Home)
-	if _, err := r.c.Master.Call("setting.set", map[string]any{"key": "own_tasks", "device": runner, "value": "picked", "request_id": "rig-wait-own-tasks"}); err != nil {
+	if _, err := r.c.Master.Call("setting.set", map[string]any{"key": "own_tasks", "device": runner, "value": "standby", "request_id": "rig-wait-own-tasks"}); err != nil {
 		return seen{"could not set runner placement: " + err.Error(), false}
 	}
 	id := r.newTask(r.t, master)

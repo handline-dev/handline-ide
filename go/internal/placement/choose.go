@@ -12,14 +12,12 @@ import (
 	"github.com/handline/handline/go/kit/hold"
 )
 
-// Where a task with no kept device starts: one ordered list of devices for the person its session runs for (need.assigner). Their own
-// devices that are not shared and that they put first, then the devices shared with them, then their other devices that are not shared,
-// but those they take only when they pick them. Another person's device that is not shared is never on the list.
+// Where a task with no kept device starts: the person's solo device, or shared devices followed by their own together devices.
+// Another person's unshared device and their own unshared standby devices are not on the list.
 
 // The steps of the list, in order.
 const (
-	stepOwnFirst = iota + 1
-	stepShared
+	stepShared = iota + 1
 	stepOwn
 )
 
@@ -31,6 +29,7 @@ type candidate struct {
 	cpu                               float64
 	holds, online                     bool
 	blocked, loggedOut, full, ownHome bool
+	solo                              bool
 }
 
 func (c candidate) startable(passes bool) bool {
@@ -61,7 +60,7 @@ func (p *Placer) choose(n need) need {
 	if p.Reg.ShareOf == nil || n.assigner == "" {
 		return n
 	}
-	list, onlyPicked := p.candidates(n)
+	list, standbyDevices := p.candidates(n)
 	passes := p.passes(n.agent)
 	best := func(of func(candidate) bool) (candidate, bool) {
 		some := slices.DeleteFunc(slices.Clone(list), func(c candidate) bool { return !of(c) })
@@ -76,16 +75,25 @@ func (p *Placer) choose(n need) need {
 		n.placed = c.step < stepOwn || c.node != n.home || len(list) > 1
 		return n
 	}
+	standby := standbyHold(list, standbyDevices, n.task)
 	if c, ok := best(func(c candidate) bool { return !c.blocked && !c.loggedOut }); ok {
-		n.machine, n.wait = c.node, hold.Reason{Kind: hold.DevicesBusy, Cause: "every device is busy"}
+		if c.solo {
+			n.machine = c.node
+			return n
+		}
+		n.machine, n.wait = c.node, hold.Reason{Kind: hold.DevicesBusy, Cause: "every device is busy", Standby: standby}
 		return n
 	}
 	if c, ok := best(func(candidate) bool { return true }); ok {
 		n.machine = c.node
+		if standby != nil && standby.Others == "offline" {
+			n.wait = p.Reg.Takes(c.node)
+			n.wait.Standby = standby
+		}
 		return n
 	}
-	if onlyPicked {
-		n.wait = hold.Reason{Kind: hold.DevicesPicked, Cause: "no device starts your tasks by itself"}
+	if len(standbyDevices) != 0 {
+		n.wait = hold.Reason{Kind: hold.DevicesStandby, Cause: "no other device to work", Standby: standby}
 	} else {
 		n.wait = hold.Reason{Kind: hold.DevicesClosed, Cause: "no device is open to you"}
 	}
@@ -114,13 +122,19 @@ func (p *Placer) freeSharedFor(n need, accepts func(string) bool, ignoreLoad boo
 }
 
 // candidates is the devices on the list for n's person, and whether one of theirs is left off it for being taken only when picked.
-func (p *Placer) candidates(n need) (list []candidate, onlyPicked bool) {
+func (p *Placer) candidates(n need) (list, standby []candidate) {
 	machines, err := team.NodesByJoin(p.DB)
 	if err != nil {
 		p.log("placement: the devices could not be read: %v", err)
 	}
 	machines = append(machines, p.Reg.Self)
 	slices.Sort(machines)
+	for _, node := range slices.Compact(slices.Clone(machines)) {
+		share, err := p.Reg.ShareOf(node)
+		if err == nil && share.Person == n.assigner && p.ownTasksFor(n, node) == config.OwnTasksSolo {
+			return []candidate{p.look(n, candidate{node: node, step: stepOwn, solo: true})}, nil
+		}
+	}
 	for _, node := range slices.Compact(machines) {
 		share, err := p.Reg.ShareOf(node)
 		if err != nil {
@@ -132,19 +146,40 @@ func (p *Placer) candidates(n need) (list []candidate, onlyPicked bool) {
 			if share.Person != n.assigner {
 				continue
 			}
-			switch p.ownTasks(node) {
-			case config.OwnTasksPicked:
-				onlyPicked = true
+			switch p.ownTasksFor(n, node) {
+			case config.OwnTasksStandby:
+				standby = append(standby, p.look(n, candidate{node: node, step: stepOwn}))
 				continue
-			case config.OwnTasksFirst:
-				c.step = stepOwnFirst
 			default:
 				c.step = stepOwn
 			}
 		}
 		list = append(list, p.look(n, c))
 	}
-	return list, onlyPicked
+	return list, standby
+}
+
+func standbyHold(list, standby []candidate, task int64) *hold.Standby {
+	standby = slices.DeleteFunc(slices.Clone(standby), func(c candidate) bool { return !c.startable(false) })
+	if len(standby) == 0 {
+		return nil
+	}
+	others := "none"
+	for _, c := range list {
+		if c.online && (c.blocked || c.loggedOut) {
+			return nil
+		}
+		if c.online {
+			others = "busy"
+		} else if others == "none" {
+			others = "offline"
+		}
+	}
+	var other *string
+	if len(list) == 1 {
+		other = &list[0].node
+	}
+	return &hold.Standby{Device: slices.MinFunc(standby, rank).node, Others: others, Other: other, Task: task}
 }
 
 // look is c with what stops it taking n now, and its load.
@@ -195,5 +230,16 @@ func (p *Placer) ownTasks(node string) string {
 	if err != nil {
 		p.log("placement: when %s takes its person's tasks could not be read: %v", node, err)
 	}
-	return cmp.Or(choice.String, config.OwnTasksWhenFull)
+	return cmp.Or(choice.String, config.OwnTasksTogether)
+}
+
+func (p *Placer) ownTasksFor(n need, node string) string {
+	if n.policyNode == node {
+		return n.policyValue
+	}
+	choice := p.ownTasks(node)
+	if n.policyNode != "" && n.policyValue == config.OwnTasksSolo && choice == config.OwnTasksSolo {
+		return config.OwnTasksTogether
+	}
+	return choice
 }

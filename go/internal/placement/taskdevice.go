@@ -197,8 +197,27 @@ func (p *Placer) Relocates(agent string) bool {
 		return err == nil && task != nil && task.Device.String != "" && task.Device.String != at
 	}
 	inHand, err := db.InHand(p.DB, n.agent, n.task)
-	if err != nil || inHand || !n.moves {
+	if err != nil || inHand {
 		return false
+	}
+	if !n.moves {
+		if n.assigner == "" {
+			return false
+		}
+		list, _ := p.candidates(n)
+		allowed := false
+		for _, candidate := range list {
+			if candidate.node == at {
+				allowed = true
+				break
+			}
+		}
+		if allowed {
+			return false
+		}
+		if !n.wait.None() {
+			return true
+		}
 	}
 	return n.machine != at
 }

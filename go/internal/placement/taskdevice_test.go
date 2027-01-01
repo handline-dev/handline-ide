@@ -182,7 +182,7 @@ func TestHelperRoomCountsTheOriginalAgentsReservation(t *testing.T) {
 	hear(true)
 	p.Copies = copied{}
 	storetest.Exec(t, p.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'waiting', 'a1', 'p1', 1)")
-	storetest.Exec(t, p.DB, "UPDATE nodes SET own_tasks='first', cpu_limit_pct=25 WHERE id='m0'")
+	storetest.Exec(t, p.DB, "UPDATE nodes SET own_tasks='together', cpu_limit_pct=25 WHERE id='m0'")
 	p.reserved = map[string]int{"m0": 1}
 	p.picked = map[string]string{"a1": "m0"}
 	if node, why, _, err := p.RoomForTask("bob", 2); err != nil || why != "" || node != "r1" {

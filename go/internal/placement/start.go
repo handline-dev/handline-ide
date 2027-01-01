@@ -89,13 +89,13 @@ func (p *Placer) idleMachine(n need) (need, error) {
 	chosen := p.idle[n.agent]
 	p.mu.Unlock()
 	passes := p.passes(n.agent)
+	list, _ := p.candidates(n)
 	for _, node := range []string{last, chosen} {
-		if node != "" && p.openTo(node, person) && p.look(n, candidate{node: node, step: stepShared}).startable(passes) {
+		if node != "" && slices.ContainsFunc(list, func(c candidate) bool { return c.node == node && c.startable(passes) }) {
 			n.machine = node
 			return n, nil
 		}
 	}
-	list, _ := p.candidates(n)
 	list = slices.DeleteFunc(list, func(c candidate) bool { return !c.holds || !c.startable(passes) })
 	switch {
 	case len(list) > 0:

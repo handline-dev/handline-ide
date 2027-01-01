@@ -133,7 +133,7 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 		row := map[string]any{"id": id, "person": who, "name": name.String, "joined_at": ts(joined), "last_seen": last,
 			"master_number": master, "master": id == self, "self": id == self, "online": id == self, "on": true, "blockers": []any{},
 			"workspaces": held[id], "device": nil, "cpu_limit_pct": cmp.Or(cpuLimit.Int64, config.DefaultCPULimit), "cellular_limit": cellular,
-			"own_tasks": cmp.Or(ownTasks.String, config.OwnTasksWhenFull), "door": nil}
+			"own_tasks": cmp.Or(ownTasks.String, config.OwnTasksTogether), "door": nil}
 		var f NodeFacts
 		if e.Node != nil {
 			f = e.Node(id)
