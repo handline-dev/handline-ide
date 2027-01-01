@@ -204,6 +204,13 @@ func guard(by, author string, mid int64, owner bool) error {
 	return refusal(fmt.Sprintf("comment %d is %s's: only its author or an owner edits or deletes it", mid, author))
 }
 
+func personWordsRefusal(by, author string) string {
+	if actor.IsPerson(author) && by != author {
+		return fmt.Sprintf("this is %s's own message and stays as they wrote it: add a comment instead", author)
+	}
+	return ""
+}
+
 // keepOwners keeps comment mid, which an owner's call just added on task tid, as theirs where no agent writes: after the commit, so a
 // record never names a comment that is not there. A task closed meanwhile has its records forgotten again, as its close would have.
 // The role is the caller's as the connection proved it: the founder key, or a paired device of a person whose role is owner.
@@ -364,6 +371,9 @@ func commentEdit(home string, tell Teller) func(*rpc.Conn, map[string]any) (any,
 			}
 			if err := guard(c.Caller.Actor(), author, mid, c.Caller.Role == "owner"); err != nil {
 				return nil, err
+			}
+			if why := personWordsRefusal(c.Caller.Actor(), author); why != "" {
+				return nil, refusal(why)
 			}
 			if body, err = c.MentionsOn(tid, body); err != nil {
 				return nil, err
