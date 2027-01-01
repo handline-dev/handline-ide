@@ -24,7 +24,6 @@ import (
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/internal/taskmove"
 	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 )
@@ -49,6 +48,10 @@ type Controls interface {
 	Close(c Call, agent string, fresh bool) (ok bool, said string, err error)
 	// Restart ends the agent's session and starts it again, fresh in a new conversation; a working agent is refused unless force.
 	Restart(c Call, agent string, fresh, force bool) (ok bool, said string, err error)
+	// SessionPresent reports whether the stopped agent still has a session; unknown must not be taken for none.
+	SessionPresent(agent string) (present, known bool)
+	// RestartStopped restarts only the stopped session that was observed by the call.
+	RestartStopped(c Call, agent string, expected *db.AgentState) (ok bool, said string, err error)
 	// Compact asks for the handoff a full context runs: note, record, a fresh session. It answers before any of it.
 	Compact(c Call, agent string) (ok bool, said string, err error)
 }
@@ -358,39 +361,6 @@ func (e *Env) switchNow(c *rpc.Conn, params map[string]any) (any, error) {
 	account, _ := params["account"].(string)
 	return e.run(c, "agent.switch_now", params, func(call Call, agent string) (map[string]any, error) {
 		return done(e.SwitchNow(call, agent, account))
-	})
-}
-
-// unstall is agent.unstall: a stalled agent goes to queued (Unstall); one that is not is refused with the action's own words. When the
-// daemon then owes it a session, the call answers once that start has begun, or is refused with why it failed; the stall stays cleared.
-func (e *Env) unstall(c *rpc.Conn, params map[string]any) (any, error) {
-	return e.run(c, "agent.unstall", params, func(_ Call, agent string) (map[string]any, error) {
-		before, err := e.lastEventID()
-		if err != nil {
-			return nil, err
-		}
-		h := lock.TakeTerminal(e.Home, agent)
-		if h == nil {
-			return nil, rpc.Refused(addr.Ref(agent)+": "+TypingElsewhere, "terminal_lock", "")
-		}
-		since := e.now().Unix()
-		cleared, said, err := e.Unstall(agent)
-		h.Release()
-		if err != nil || !cleared || e.StartOwed == nil || !e.StartOwed(agent) {
-			return done(err == nil && cleared, said, err)
-		}
-		var failed func() string
-		if e.StartFailed != nil {
-			failed = func() string { return e.StartFailed(agent, since) }
-		}
-		started, why, err := e.startOutcome(c, agent, before, failed)
-		switch {
-		case started:
-			return done(true, said+"; it has started", nil)
-		case why == "" || err != nil:
-			return done(true, said+"; its start has not begun yet", nil)
-		}
-		return done(false, said+", but it did not start - "+why, nil)
 	})
 }
 

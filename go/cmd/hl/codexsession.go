@@ -15,7 +15,7 @@ import (
 )
 
 // codexStatus is the status a codex hook event leaves its session in; the other events leave it as it is.
-var codexStatus = map[string]string{"SessionStart": "idle", "UserPromptSubmit": "busy", "Stop": "idle"}
+var codexStatus = map[string]string{"SessionStart": "idle", "UserPromptSubmit": "busy", "Stop": "idle", "StopFailure": "idle"}
 
 // codexSession keeps the record of the codex session this hook runs under, in the shape Claude Code keeps its own, which the daemon
 // reads to know the session runs: <CODEX_HOME>/handline-sessions/<codex pid>.json. Nothing when no codex runs this hook.

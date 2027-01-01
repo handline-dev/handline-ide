@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -34,6 +35,14 @@ func termTickRig(t *testing.T) (*Parts, *fakeTerminals, string) {
 		t.Fatal(err)
 	}
 	ft.live["%1"] = true
+	// Give the pane its own readable process tree before a session file exists.
+	// The session records below use the test process separately; this worktree is not shared.
+	pane := exec.Command("sleep", "3600")
+	if err := pane.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pane.Process.Kill(); _ = pane.Wait() })
+	ft.panePid = map[string]int{"%1": pane.Process.Pid}
 	// A session the test runs as has the test's own pid, which never exits: an end waited out in real time costs a minute a test.
 	p.LC.Manager.Sleep = func(time.Duration) {}
 	return p, ft, wt
@@ -71,11 +80,14 @@ func TestTheTickReadsATerminalAgentsSessionFromItsSessionFile(t *testing.T) {
 	if !host.SessionIdle(bob) {
 		t.Fatal("idle")
 	}
+	panePID := ft.panePid["%1"]
 	delete(ft.live, "%1")
+	delete(ft.panePid, "%1")
 	if host.SessionAlive(bob) {
 		t.Fatal("a file whose pane is not listed is a stranger's")
 	}
 	ft.live["%1"] = true
+	ft.panePid["%1"] = panePID
 	writeSession(t, p, "a2", 1<<30, `{"cwd":"`+wt+`","sessionId":"s1","status":"idle"}`)
 	os.Remove(filepath.Join(teamtest.AccountDir(t, p.home, "a2"), ".claude", "sessions", strconv.Itoa(os.Getpid())+".json"))
 	if host.SessionAlive(bob) {

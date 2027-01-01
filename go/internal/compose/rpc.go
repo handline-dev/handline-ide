@@ -275,6 +275,41 @@ func (c controls) Restart(call sessionrpc.Call, agent string, fresh, force bool)
 	return ok, said, err
 }
 
+func (c controls) RestartStopped(call sessionrpc.Call, agent string, expected *db.AgentState) (bool, string, error) {
+	st := c.stoppedStatus(agent, c.status(agent))
+	ok, said, err := c.lc.Manager.RestartAgent(agent, st, lifecycle.RestartOpts{Person: call.Person, By: call.By, Cause: "restart", ExpectedStop: expected})
+	if !ok && err == nil {
+		said = restartRefusal(c.lc.Manager.Q, said)
+	}
+	return ok, said, err
+}
+
+func (c controls) stoppedStatus(agent string, st lifecycle.SessionStatus) lifecycle.SessionStatus {
+	if rec, _, found := c.p.terminalSession(agent, c.lc.term.LocalTerminals()); found == sessionFound && rec.SessionID != "" {
+		st.SessionID = rec.SessionID
+	}
+	return st
+}
+
+func (c controls) SessionPresent(agent string) (bool, bool) {
+	if c.lc.Manager.TermRun == nil {
+		return false, false
+	}
+	pid, status := c.lc.Manager.TermRun.Session(agent)
+	if status == "" {
+		return false, true
+	}
+	if pid == 0 && status == "unknown" {
+		row, err := db.GetAgentState(c.lc.Manager.Q, agent)
+		if err != nil || row == nil {
+			return false, false
+		}
+		_, _, remote := term.OnRunner(row.Terminal.String)
+		return remote, remote
+	}
+	return true, true
+}
+
 // restartRefusal is a refused restart's reason as one plain line: a machine that cannot be reached is "<name> is offline".
 func restartRefusal(q db.Q, said string) string {
 	if !strings.Contains(said, "is not linked to this main computer") {

@@ -66,10 +66,21 @@ func (m *Manager) wallBusy(agent string) bool {
 }
 
 func (m *Manager) termSession(agent string) (int, string) {
+	pid, status, _ := m.termSessionDetail(agent)
+	return pid, status
+}
+
+func (m *Manager) termSessionDetail(agent string) (int, string, string) {
 	if m.TermRun == nil {
-		return 0, ""
+		return 0, "", "session reader is unavailable"
 	}
-	return m.TermRun.Session(agent)
+	if detail, ok := m.TermRun.(interface {
+		SessionWithReason(string) (int, string, string)
+	}); ok {
+		return detail.SessionWithReason(agent)
+	}
+	pid, status := m.TermRun.Session(agent)
+	return pid, status, "session reader reported none"
 }
 
 func (m *Manager) tellSession(agent, op, text string) error {
@@ -104,13 +115,14 @@ func (m *Manager) endSession(agent, resume string, st SessionStatus, restart *ow
 		}
 		return false, "its last session is still running past its closed terminal" + follows
 	}
-	pid, status := m.termSession(agent)
+	pid, status, reason := m.termSessionDetail(agent)
 	handle := must(db.Terminal(m.Q, agent))
 	_, _, onRunner := term.OnRunner(handle)
 	switch {
 	case handle == "" || !m.Term.Available():
 		return false, "no terminal to close"
 	case status == "":
+		m.noteNoSession(agent, reason)
 		return false, "no session process; nothing to close"
 	case pid == 0 && !onRunner:
 		return fail("its session file cannot be read, so the end could not be proved; not closing", 0)
@@ -160,6 +172,12 @@ func (m *Manager) endSession(agent, resume string, st SessionStatus, restart *ow
 	m.recordClosed(agent, resume, st)
 	clearOrphan(m, agent)
 	return true, addr.Ref(agent) + ": session ended, terminal closed"
+}
+
+func (m *Manager) noteNoSession(agent, reason string) {
+	if m.Log != nil {
+		m.Log("  %s: no session process: %s", agent, reason)
+	}
 }
 
 func orphanKey(agent string) string { return "close_pending:" + agent }

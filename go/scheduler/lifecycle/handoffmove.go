@@ -618,7 +618,8 @@ const ClearNotice = "handline: your context is full (%s), so this session will b
 // is cut off by the close, so it is owed: the agent is told once and the close comes when the work ends or its time is up.
 func (v *Mover) reclaim(agent, kind string) (bool, string) {
 	m := v.M
-	if !m.sessionAlive(agent) {
+	if _, status, reason := m.termSessionDetail(agent); status == "" {
+		m.noteNoSession(agent, reason)
 		return false, "no session process; nothing to close"
 	}
 	running := v.E.BackgroundWork(m.Q, agent).Lines

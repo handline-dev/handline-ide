@@ -411,6 +411,23 @@ func LastEvent(q Q, agent, kind string) (id int64, payload map[string]any, ok bo
 	return id, payload, true, nil
 }
 
+// LatestEventAt is the timestamp and payload of the latest event by event time, breaking ties by id.
+func LatestEventAt(q Q, agent, kind string) (at int64, payload map[string]any, ok bool, err error) {
+	var text sql.NullString
+	err = q.QueryRow("SELECT ts, payload FROM events WHERE agent = ? AND kind = ? ORDER BY ts DESC, id DESC LIMIT 1", agent, kind).Scan(&at, &text)
+	if err == sql.ErrNoRows {
+		return 0, nil, false, nil
+	}
+	if err != nil {
+		return 0, nil, false, err
+	}
+	payload = map[string]any{}
+	if text.Valid {
+		_ = json.Unmarshal([]byte(text.String), &payload)
+	}
+	return at, payload, true, nil
+}
+
 // MidTurnOn is whether an agent's open session on node is mid-turn; self also counts the sessions placed on no machine, which run on
 // this one.
 func MidTurnOn(q Q, node string, self bool) (bool, error) {

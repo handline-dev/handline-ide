@@ -33,7 +33,8 @@ type controls struct {
 	said  string
 	hold  chan struct{} // when set, Start waits until it is closed
 	// entered, when set, is told each Start as it begins.
-	entered chan struct{}
+	entered        chan struct{}
+	present, known bool
 }
 
 func (c *controls) rec(name string, args ...any) (bool, string, error) {
@@ -58,6 +59,10 @@ func (c *controls) Close(_ Call, a string, f bool) (bool, string, error) { retur
 func (c *controls) Restart(_ Call, a string, f, g bool) (bool, string, error) {
 	return c.rec("restart", a, f, g)
 }
+func (c *controls) RestartStopped(_ Call, a string, _ *db.AgentState) (bool, string, error) {
+	return c.rec("restart-stopped", a)
+}
+func (c *controls) SessionPresent(string) (bool, bool) { return c.present, c.known }
 func (c *controls) Compact(cl Call, a string) (bool, string, error) {
 	return c.rec("compact", a, cl.By)
 }

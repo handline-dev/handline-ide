@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -61,6 +62,27 @@ func TestACloseNeedsALiveSessionAndEndsItsTerminalWithIt(t *testing.T) {
 	}
 	if ok, why, _ := m.CloseAgent("none", SessionStatus{SessionID: "sess-1"}, CloseOpts{}); ok || why != "no terminal to close" {
 		t.Fatalf("%v %q", ok, why)
+	}
+}
+
+type noSessionWithReason struct{ *fakeTermRun }
+
+func (noSessionWithReason) SessionWithReason(string) (int, string, string) {
+	return 0, "", "no matching record and no vendor CLI in the pane"
+}
+
+func TestACloseLogsWhyTheSessionWasNotFound(t *testing.T) {
+	m, _, tm := newManager(t)
+	run := sessionUp(m, tm)
+	m.TermRun = noSessionWithReason{run}
+	if err := sessionstate.Terminal(m.Q, "a", "t1", "/wt"); err != nil {
+		t.Fatal(err)
+	}
+	var logs []string
+	m.Log = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	ok, said, err := m.CloseAgent("a", SessionStatus{SessionID: "session"}, CloseOpts{})
+	if err != nil || ok || !strings.Contains(said, "no session process") || !strings.Contains(strings.Join(logs, "\n"), "no matching record and no vendor CLI") {
+		t.Fatalf("ok=%v said=%q err=%v logs=%v", ok, said, err, logs)
 	}
 }
 
@@ -489,6 +511,95 @@ func TestRestartAgentRefusesAWorkingAgentAndRestartsAnIdleOneInANewTerminal(t *t
 	}
 	if row, _ := db.GetAgentState(m.Q, "a"); row.Closed() {
 		t.Fatalf("%+v", row)
+	}
+}
+
+func TestRestartFromAStopKeepsTheConversationAndRefusesAChangedStop(t *testing.T) {
+	for _, changed := range []bool{false, true} {
+		m, d, tm := newManager(t)
+		tm.launchOK = true
+		d.waitingMsg, d.tookPrompt = "Restarted.", true
+		_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+		sessionUp(m, tm)
+		if err := statestest.Stalled(m.Q, "a", "stuck", "stopped", nil); err != nil {
+			t.Fatal(err)
+		}
+		expected, err := db.GetAgentState(m.Q, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if changed {
+			if err := sessionstate.Terminal(m.Q, "a", "t2", "/wt"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sp := m.Spawn.(*fakeSpawn)
+		sp.ok = true
+		ok, said, err := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{By: "boss", Person: true, ExpectedStop: expected})
+		if changed {
+			if err != nil || ok || !strings.Contains(said, "stopped session changed") || tm.closedPane {
+				t.Fatalf("changed: %v %q %v", ok, said, err)
+			}
+			continue
+		}
+		if err != nil || !ok || !tm.closedPane || len(sp.cmds) != 1 || !strings.HasSuffix(sp.cmds[0], "--resume sess-1") {
+			t.Fatalf("restart: %v %q %v, closed=%v starts=%v", ok, said, err, tm.closedPane, sp.cmds)
+		}
+	}
+}
+
+func TestRestartFromAStopEndsASessionDespiteAStaleClosedMark(t *testing.T) {
+	m, d, tm := newManager(t)
+	tm.launchOK = true
+	d.waitingMsg, d.tookPrompt = "Restarted.", true
+	if err := sessionstate.Terminal(m.Q, "a", "t1", "/wt"); err != nil {
+		t.Fatal(err)
+	}
+	sessionUp(m, tm)
+	if err := sessiontest.Close(m.Q, "a", "sess-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := statestest.Stalled(m.Q, "a", "stuck", "stopped", nil); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := db.GetAgentState(m.Q, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp := m.Spawn.(*fakeSpawn)
+	sp.ok = true
+	if ok, said, err := m.RestartAgent("a", SessionStatus{}, RestartOpts{By: "boss", Person: true, ExpectedStop: expected}); err != nil || ok || !strings.Contains(said, "no session id") || tm.closedPane {
+		t.Fatalf("missing conversation: %v %q %v, closed=%v", ok, said, err, tm.closedPane)
+	}
+	ok, said, err := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{By: "boss", Person: true, ExpectedStop: expected})
+	if err != nil || !ok || !tm.closedPane || len(sp.cmds) != 1 || !strings.HasSuffix(sp.cmds[0], "--resume sess-1") {
+		t.Fatalf("restart: %v %q %v, closed=%v starts=%v", ok, said, err, tm.closedPane, sp.cmds)
+	}
+}
+
+func TestRestartFromAStopKeepsTheRunnerConversationDespiteAStaleClosedMark(t *testing.T) {
+	m, _, tm := newManager(t)
+	if err := sessionstate.Terminal(m.Q, "a", "box:%1", "/wt"); err != nil {
+		t.Fatal(err)
+	}
+	run := sessionUp(m, tm)
+	run.pid = 0
+	if err := sessiontest.Close(m.Q, "a", "old-session"); err != nil {
+		t.Fatal(err)
+	}
+	if err := statestest.Stalled(m.Q, "a", "stuck", "stopped", nil); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := db.GetAgentState(m.Q, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why := m.closeDrawnForRestart("a", SessionStatus{SessionID: "current-session"}, nil, expected); why != "" {
+		t.Fatal(why)
+	}
+	row, err := db.GetAgentState(m.Q, "a")
+	if err != nil || row.ResumeSession.String != "current-session" || !tm.closedPane {
+		t.Fatalf("row=%+v err=%v closed=%v", row, err, tm.closedPane)
 	}
 }
 

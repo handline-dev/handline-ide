@@ -7,10 +7,14 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	_ "github.com/handline/handline/go/agentctl/agent/vendors"
+	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/scheduler/lifecycle"
 )
 
 // Two agents in one worktree on one account: each finds only the session running in its own pane, never the other's, however much newer
@@ -75,6 +79,7 @@ func TestACodexSessionIsFoundByTheRecordItsHooksKeep(t *testing.T) {
 	p, home := rig(t)
 	ft := newFakeTerminals()
 	ft.live = map[string]bool{"%1": true}
+	ft.panePid = map[string]int{"%1": os.Getpid()}
 	p.LC = &Lifecycle{term: ft.term()}
 	agent := teamtest.Key(t, home, "alice")
 	acct := teamtest.Account(t, home, "cx")
@@ -92,7 +97,7 @@ func TestACodexSessionIsFoundByTheRecordItsHooksKeep(t *testing.T) {
 	}
 	put := func(folder string, pid int) {
 		dir := filepath.Join(config, folder)
-		rec := fmt.Sprintf(`{"sessionId":"codex-session","cwd":%q,"status":"busy","updatedAt":1}`, wt)
+		rec := fmt.Sprintf(`{"sessionId":"codex-session","cwd":%q,"status":"busy","updatedAt":1000}`, wt)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -115,5 +120,83 @@ func TestACodexSessionIsFoundByTheRecordItsHooksKeep(t *testing.T) {
 	put("handline-sessions", os.Getpid())
 	if rec, got, found := p.terminalSession(agent, nil); found != sessionFound || rec.SessionID != "codex-session" || rec.Status != "busy" || got != acct {
 		t.Fatalf("the codex session: %+v on %q (%v)", rec, got, found)
+	}
+	if st := (controls{p: p, lc: p.LC}).stoppedStatus(agent, lifecycle.SessionStatus{}); st.SessionID != "codex-session" {
+		t.Fatalf("stale status did not use the live session: %+v", st)
+	}
+	if _, err := db.AddEventAt(p.db, 1, agent, "StopFailure", db.KV{K: "session_id", V: "codex-session"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _, _ := p.terminalSession(agent, nil); rec.Status != "busy" {
+		t.Fatalf("same second: %+v", rec)
+	}
+	if _, err := db.AddEventAt(p.db, 2, agent, "StopFailure", db.KV{K: "session_id", V: "another-session"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _, _ := p.terminalSession(agent, nil); rec.Status != "busy" {
+		t.Fatalf("another session: %+v", rec)
+	}
+	if _, err := db.AddEventAt(p.db, 3, agent, "StopFailure", db.KV{K: "session_id", V: "codex-session"}, db.KV{K: "may_pass", V: true}); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _, _ := p.terminalSession(agent, nil); rec.Status != "busy" {
+		t.Fatalf("retryable failure: %+v", rec)
+	}
+	if _, err := db.AddEventAt(p.db, 3, agent, "StopFailure", db.KV{K: "session_id", V: "codex-session"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _, _ := p.terminalSession(agent, nil); rec.Status != "idle" {
+		t.Fatalf("failed turn: %+v", rec)
+	}
+	if _, err := db.AddEventAt(p.db, 2, agent, "StopFailure", db.KV{K: "session_id", V: "another-session"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _, _ := p.terminalSession(agent, nil); rec.Status != "idle" {
+		t.Fatalf("late older failure: %+v", rec)
+	}
+	file := filepath.Join(config, "handline-sessions", fmt.Sprintf("%d.json", os.Getpid()))
+	newPrompt := fmt.Sprintf(`{"sessionId":"codex-session","cwd":%q,"status":"busy","updatedAt":3001}`, wt)
+	if err := os.WriteFile(file, []byte(newPrompt), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _, _ := p.terminalSession(agent, nil); rec.Status != "busy" {
+		t.Fatalf("new prompt: %+v", rec)
+	}
+}
+
+func TestClaudeSessionStatusIsNotChangedByAFailedTurnEvent(t *testing.T) {
+	p, home := rig(t)
+	ft := newFakeTerminals()
+	ft.live = map[string]bool{"%1": true}
+	p.LC = &Lifecycle{term: ft.term()}
+	agent := teamtest.Key(t, home, "alice")
+	acct := teamtest.Account(t, home, "claude-test")
+	config, err := team.AccountConfigDir(home, acct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worktree := t.TempDir()
+	if _, err := p.db.Exec("INSERT INTO agent_state(agent,state,updated,worktree,account,terminal) VALUES(?,'IDLE',1,?,?,'%1')", agent, worktree, acct); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(config, "sessions")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	record := fmt.Sprintf(`{"sessionId":"session","cwd":%q,"status":"busy","updatedAt":1000}`, worktree)
+	if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.json", os.Getpid())), []byte(record), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddEventAt(p.db, 2, agent, "StopFailure", db.KV{K: "session_id", V: "session"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _, found := p.terminalSession(agent, nil); found != sessionFound || rec.Status != "busy" {
+		t.Fatalf("record=%+v found=%v", rec, found)
+	}
+	p.turns = &turns.Tracker{}
+	p.turns.Hook(agent, "UserPromptSubmit", map[string]any{}, 1)
+	p.turns.Hook(agent, "StopFailure", map[string]any{"error": "authentication_failed"}, 2)
+	if got := p.agentState(agent); got != verdict.Idle {
+		t.Fatalf("failed Claude turn reads as %v", got)
 	}
 }

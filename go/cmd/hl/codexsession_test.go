@@ -56,6 +56,15 @@ func TestACodexSessionsHooksKeepItsRecord(t *testing.T) {
 	if rec := read(); rec["status"] != "idle" || rec["sessionId"] != "s1" || rec["updatedAt"] != 3000.0 {
 		t.Fatalf("after a stop: %v", rec)
 	}
+	if err := keepCodexSession(dir, pid, "UserPromptSubmit", nil, time.UnixMilli(4000)); err != nil {
+		t.Fatal(err)
+	}
+	if err := keepCodexSession(dir, pid, "StopFailure", nil, time.UnixMilli(5000)); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got["status"] != "idle" || got["updatedAt"] != 5000.0 {
+		t.Fatalf("failed turn: %+v", got)
+	}
 	if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(left) != 0 {
 		t.Fatalf("half-written files left: %v", left)
 	}

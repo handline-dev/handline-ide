@@ -105,6 +105,9 @@ func (Account) FailedTurn(transcript string) (agent.FailedTurn, bool) {
 			}
 			turn, hit = agent.FailedTurn{TurnID: rec.Payload.TurnID, At: at, Why: e.Message}, true
 			turn.Error, turn.MayPass = errorName(e.Info)
+			if turn.Error == "server_error" && strings.Contains(e.Message, unreadableAuth) {
+				turn.Error, turn.MayPass = "authentication_failed", false
+			}
 		}
 		return true
 	})

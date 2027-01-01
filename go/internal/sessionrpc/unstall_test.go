@@ -1,12 +1,69 @@
 package sessionrpc
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/addr"
 )
+
+func TestUnstallOfAStoppedSessionRestartsItAndReportsARefusal(t *testing.T) {
+	for _, kind := range []string{"stuck", "handoff", "model"} {
+		for _, ok := range []bool{true, false} {
+			r, c := unstallRig(t)
+			if _, err := r.e.DB.Exec("UPDATE agent_state SET stop_kind = ?, stop_since = 10 WHERE agent = ?", kind, r.ann); err != nil {
+				t.Fatal(err)
+			}
+			r.ctl.present, r.ctl.known = true, true
+			r.ctl.ok, r.ctl.said = ok, "restart result"
+			message := c.call("agent.unstall", map[string]any{"agent": "ann", "request_id": rid("stopped")})
+			if len(r.ctl.calls) != 1 || !strings.HasPrefix(r.ctl.calls[0], "restart-stopped ") {
+				t.Fatalf("calls %v", r.ctl.calls)
+			}
+			row, err := db.GetAgentState(r.e.DB, r.ann)
+			if err != nil || row.State != "STALLED" {
+				t.Fatalf("row=%+v err=%v", row, err)
+			}
+			if ok {
+				if result(t, message)["said"] != "restart result" {
+					t.Fatalf("result %v", message)
+				}
+			} else if refused(message) != "state" || !strings.Contains(message["error"].(map[string]any)["message"].(string), "restart result") {
+				t.Fatalf("refusal %v", message)
+			}
+		}
+	}
+}
+
+func TestUnstallOfAStoppedSessionWithNoProcessKeepsTheRetry(t *testing.T) {
+	for _, kind := range []string{"stuck", "handoff", "model"} {
+		r, c := unstallRig(t)
+		if _, err := r.e.DB.Exec("UPDATE agent_state SET stop_kind = ? WHERE agent = ?", kind, r.ann); err != nil {
+			t.Fatal(err)
+		}
+		r.ctl.known = true
+		r.e.StartOwed = func(string) bool { return false }
+		result(t, c.call("agent.unstall", map[string]any{"agent": "ann", "request_id": rid("no-session")}))
+		row, err := db.GetAgentState(r.e.DB, r.ann)
+		if err != nil || row.State != "QUEUED" || len(r.ctl.calls) != 0 {
+			t.Fatalf("row=%+v calls=%v err=%v", row, r.ctl.calls, err)
+		}
+	}
+}
+
+func TestUnstallDoesNotClearAnUnreadableSession(t *testing.T) {
+	r, c := unstallRig(t)
+	if _, err := r.e.DB.Exec("UPDATE agent_state SET stop_kind = 'stuck' WHERE agent = ?", r.ann); err != nil {
+		t.Fatal(err)
+	}
+	message := c.call("agent.unstall", map[string]any{"agent": "ann", "request_id": rid("unknown-session")})
+	row, err := db.GetAgentState(r.e.DB, r.ann)
+	if refused(message) != "state" || err != nil || row.State != "STALLED" {
+		t.Fatalf("message=%v row=%+v err=%v", message, row, err)
+	}
+}
 
 // unstallRig is a stalled ann the daemon owes a session once cleared.
 func unstallRig(t *testing.T) (*rig, *conn) {

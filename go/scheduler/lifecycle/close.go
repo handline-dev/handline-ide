@@ -67,8 +67,15 @@ type CloseOpts struct {
 	// StopSubagents ends a session whose own subagents run past its turn, and them with it: a person's restart.
 	StopSubagents bool
 	// Person is a close a person asked for: a screen that shows neither a turn nor a dialog (it cannot be read) does not hold it.
-	Person  bool
-	restart *owedRestart // the restart this close is for, nil for none
+	Person       bool
+	restart      *owedRestart // the restart this close is for, nil for none
+	expectedStop *db.AgentState
+}
+
+func sameStoppedSession(row, expected *db.AgentState) bool {
+	return row != nil && expected != nil && row.State == states.Stalled && row.StopKind == expected.StopKind &&
+		row.StopSince == expected.StopSince && row.Terminal == expected.Terminal && row.ClosedAt == expected.ClosedAt &&
+		row.Worktree == expected.Worktree && row.Account == expected.Account
 }
 
 func (m *Manager) cacheExpiredAt(agent, session string, now int64) bool {
@@ -650,6 +657,8 @@ type RestartOpts struct {
 	// Quiet is a restart nobody asked for the agent to hear of: the resumed session is given no line about it, so it starts no turn, and
 	// it is refused while a wake would wait or move the agent, which starts one.
 	Quiet bool
+	// ExpectedStop confines a restart from a stopped-agent card to the session that card named.
+	ExpectedStop *db.AgentState
 }
 
 // RestartAgent ends this agent's session and starts it again at once, in a new terminal: the close and the wake, nothing of its own.
@@ -670,6 +679,9 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	if row == nil {
 		return false, "it has never been started", nil
 	}
+	if o.ExpectedStop != nil && !sameStoppedSession(row, o.ExpectedStop) {
+		return false, "the stopped session changed; try again", nil
+	}
 	if m.leaveGoneSession(agent, st, goneOpts{ClearTask: true}) { // its machine cannot be asked to end it: this is where it starts again
 		row = must(db.GetAgentState(m.Q, agent))
 	}
@@ -689,12 +701,12 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	restart := &owedRestart{Quiet: o.Quiet, By: o.By, Fresh: o.Fresh, Cause: o.Cause, Applying: o.Applying, ColdByPolicy: o.ColdByPolicy}
 	ending := m.stillEnding(agent) // the close keeps the restart for when that session is gone, whatever the row says
 	if !live && !ending && row.Terminal.String != "" {
-		if why := m.closeDrawnForRestart(agent, st, restart); why != "" {
+		if why := m.closeDrawnForRestart(agent, st, restart, o.ExpectedStop); why != "" {
 			return false, why, nil
 		}
 	}
 	if live || o.Fresh || ending {
-		c := CloseOpts{Force: o.Force, StopSubagents: o.Person, Person: o.Person, Discard: o.Fresh, restart: restart}
+		c := CloseOpts{Force: o.Force, StopSubagents: o.Person, Person: o.Person, Discard: o.Fresh, restart: restart, expectedStop: o.ExpectedStop}
 		if o.Fresh && !ending {
 			ok, said, err = m.CloseFresh(agent, st, c)
 		} else {
@@ -719,7 +731,7 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	return true, addr.Ref(agent) + ": restarted" + how, nil
 }
 
-func (m *Manager) closeDrawnForRestart(agent string, st SessionStatus, restart *owedRestart) string {
+func (m *Manager) closeDrawnForRestart(agent string, st SessionStatus, restart *owedRestart, expectedStop *db.AgentState) string {
 	release, mine := m.Typing.TakeTerminal(agent)
 	if !mine {
 		return TypingElsewhere + "; not restarting"
@@ -729,16 +741,36 @@ func (m *Manager) closeDrawnForRestart(agent string, st SessionStatus, restart *
 	if row == nil || !row.Closed() {
 		return "its session changed; not restarting"
 	}
-	if handle := row.Terminal.String; handle != "" && m.Delivery.SessionStillDrawn(handle) {
-		if _, _, onRunner := term.OnRunner(handle); !onRunner {
-			if ok, why := m.endSession(agent, row.ResumeSession.String, st, restart); !ok {
-				return why
-			}
-			return ""
+	if expectedStop != nil && !sameStoppedSession(row, expectedStop) {
+		return "the stopped session changed; try again"
+	}
+	handle := row.Terminal.String
+	if handle == "" || !m.Delivery.SessionStillDrawn(handle) && (expectedStop == nil || !m.sessionAlive(agent)) {
+		return ""
+	}
+	if expectedStop != nil {
+		if st.SessionID == "" {
+			return "no session id on record; not closing"
 		}
-		if why := m.closePane(agent, handle); why != "terminal closed" {
+		if why, _ := m.endHeld(agent, CloseOpts{Person: true, StopSubagents: true}); why != "" {
 			return why
 		}
+		if !sameStoppedSession(must(db.GetAgentState(m.Q, agent)), expectedStop) {
+			return "the stopped session changed; try again"
+		}
+	}
+	if _, _, onRunner := term.OnRunner(handle); !onRunner || expectedStop != nil {
+		resume := row.ResumeSession.String
+		if expectedStop != nil {
+			resume = st.SessionID
+		}
+		if ok, why := m.endSession(agent, resume, st, restart); !ok {
+			return why
+		}
+		return ""
+	}
+	if why := m.closePane(agent, handle); why != "terminal closed" {
+		return why
 	}
 	return ""
 }
@@ -819,6 +851,9 @@ func (m *Manager) RestartHung(agent string, st SessionStatus, fresh bool, by, ca
 
 func (m *Manager) closeAgent(agent string, st SessionStatus, o CloseOpts) (bool, string, CloseCause) {
 	row := must(db.GetAgentState(m.Q, agent))
+	if o.expectedStop != nil && !sameStoppedSession(row, o.expectedStop) {
+		return false, "the stopped session changed; try again", CloseFailed
+	}
 	midTurn := m.agentState(agent).Busy()
 	if handoff := row != nil && row.State == states.Handoff; handoff || midTurn && !o.Force {
 		// ShouldClose refuses these, and every path that closes on a schedule goes through it - but a human's key does not, and a turn
@@ -854,6 +889,9 @@ func (m *Manager) closeAgent(agent string, st SessionStatus, o CloseOpts) (bool,
 		}
 	}
 	why, cause := m.endHeld(agent, o) // asked last, as a turn can start while the record is taken
+	if why == "" && o.expectedStop != nil && !sameStoppedSession(must(db.GetAgentState(m.Q, agent)), o.expectedStop) {
+		why = "the stopped session changed; try again"
+	}
 	ok := false
 	if why == "" {
 		ok, why = m.endSession(agent, ifTrue(!o.Discard, st.SessionID), st, o.restart)

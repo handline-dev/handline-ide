@@ -9,6 +9,8 @@ import (
 	"github.com/handline/handline/go/agentctl/agent"
 )
 
+const unreadableAuth = "failed to deserialize CLI auth"
+
 // WebLoginArgv is the device login: it prints a page and a one-time code to type there, and ends when the person has.
 func (Account) WebLoginArgv() ([]string, bool) {
 	return []string{"codex", "login", "--device-auth"}, true
@@ -32,7 +34,7 @@ func (a Account) CredentialPresent(configDir string) (present, known bool) {
 	switch {
 	case code == 0:
 		return true, true
-	case strings.Contains(out, "Not logged in"), strings.Contains(out, "failed to deserialize CLI auth"):
+	case strings.Contains(out, "Not logged in"), strings.Contains(out, unreadableAuth):
 		return false, true
 	}
 	return false, false

@@ -134,3 +134,15 @@ func TestAFailedTurnIsNamedByItsError(t *testing.T) {
 		}
 	}
 }
+
+func TestAnUnreadableLoginEndsTheTurnAsAnAuthenticationFailure(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "turn.jsonl")
+	line := `{"type":"event_msg","payload":{"type":"task_complete","turn_id":"t1","completed_at":5,"error":{"message":"failed to deserialize CLI auth from file: EOF while parsing a value at line 1 column 0","codex_error_info":"other"}}}`
+	if err := os.WriteFile(p, []byte(line+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := (Account{}).FailedTurn(p)
+	if !ok || got.Error != "authentication_failed" || got.MayPass {
+		t.Fatalf("%v %+v", ok, got)
+	}
+}

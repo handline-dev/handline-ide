@@ -81,58 +81,30 @@ func (p *Parts) terminalSessions() map[string]int {
 // spends, whatever its row says). live is this machine's terminals at least (a runner's session is never looked up here), nil when it
 // could not say.
 func (p *Parts) terminalSession(agent string, live map[string]bool) (sessionRec, string, lookup) {
+	rec, account, found, _ := p.terminalSessionDetail(agent, live)
+	return rec, account, found
+}
+
+func (p *Parts) terminalSessionDetail(agent string, live map[string]bool) (sessionRec, string, lookup, string) {
 	row, err := db.GetAgentState(p.db, agent)
 	if err != nil {
-		row = nil
+		return sessionRec{}, "", sessionUnknown, "agent row could not be read"
 	}
-	return p.sessionOfRow(agent, row, live, p.worktreeShared)
+	rec, account, found, reason := p.sessionOfRowDetail(agent, row, live, p.worktreeShared)
+	if found == sessionFound && rec.Status == "busy" && rec.SessionID != "" && rec.UpdatedAt > 0 && team.AccountVendor(p.home, account) == "codex" {
+		at, payload, ok, err := db.LatestEventAt(p.db, agent, "StopFailure")
+		if err == nil && ok && payload["may_pass"] != true && at > rec.UpdatedAt/1000 && payload["session_id"] == rec.SessionID {
+			rec.Status = "idle"
+		}
+	}
+	return rec, account, found, reason
 }
 
 // sessionOfRow is terminalSession given the agent's row (nil when it has none or cannot be read) and whether another agent's row records
 // a worktree as its own too.
 func (p *Parts) sessionOfRow(agent string, row *db.AgentState, live map[string]bool, shared func(agent, wt string) bool) (sessionRec, string, lookup) {
-	if row != nil {
-		if _, _, onRunner := term.OnRunner(row.Terminal.String); onRunner {
-			// Its session file and process are on the runner, not here: unknown, never none, so nothing ends or relaunches it on a
-			// fact this machine does not have.
-			return sessionRec{}, "", sessionUnknown
-		}
-	}
-	if row == nil || row.Terminal.String == "" || (live != nil && !live[row.Terminal.String]) {
-		return sessionRec{}, "", sessionNone
-	}
-	wt := worktreepaths.WorktreePath(row.Worktree.String)
-	if wt == "" {
-		return sessionRec{}, "", sessionNone
-	}
-	accts := paths.ListAccounts(p.home)
-	if row.Account.String != "" { // the recorded account first: a session found there is the expected one
-		accts = append([]string{row.Account.String}, accts...)
-	}
-	result := sessionNone
-	var mine func(pid int) bool
-	if shared(agent, wt) {
-		// Another agent works here too: a session counts only when it is told to be this agent's own.
-		var known bool
-		if mine, known = p.inPane(row.Terminal.String); !known {
-			return sessionRec{}, "", sessionUnknown
-		}
-	}
-	for _, acct := range accts {
-		dirs, err := recordDirs(p.home, acct)
-		if err != nil && len(dirs) > 0 { // an account with no config directory at all holds no session
-			result = sessionUnknown // a directory that cannot be named may hold the session
-		}
-		for _, records := range dirs {
-			switch rec, found := sessionIn(records, wt, mine); found {
-			case sessionFound:
-				return rec, acct, sessionFound
-			case sessionUnknown:
-				result = sessionUnknown
-			}
-		}
-	}
-	return sessionRec{}, "", result
+	rec, account, found, _ := p.sessionOfRowDetail(agent, row, live, shared)
+	return rec, account, found
 }
 
 // recordDirs is the session record folders of acct's config directories, one that a later login links to the one before listed once.
@@ -309,15 +281,22 @@ type termRun struct{ p *Parts }
 var _ lifecycle.TermSessions = termRun{}
 
 func (t termRun) Session(agent string) (int, string) {
-	switch rec, _, found := t.p.terminalSession(agent, t.p.LC.term.LocalTerminals()); {
+	pid, status, _ := t.SessionWithReason(agent)
+	return pid, status
+}
+
+// SessionWithReason retains the lookup's own reason for a close that found no session.
+func (t termRun) SessionWithReason(agent string) (int, string, string) {
+	rec, _, found, reason := t.p.terminalSessionDetail(agent, t.p.LC.term.LocalTerminals())
+	switch {
 	case found == sessionNone:
-		return 0, ""
+		return 0, "", reason
 	case found == sessionUnknown:
-		return 0, "unknown"
+		return 0, "unknown", reason
 	case rec.Status == "":
-		return rec.Pid, "unknown"
+		return rec.Pid, "unknown", reason
 	default:
-		return rec.Pid, rec.Status
+		return rec.Pid, rec.Status, reason
 	}
 }
 
