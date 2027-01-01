@@ -6,7 +6,7 @@ import type { Fail } from '@handline/app-core/shared';
 import { isLoopbackUrl, type WebTabNotice } from '@handline/client';
 import type { WebSocket } from 'ws';
 import { fromWindow, type Sender } from '#src/bridge.ts';
-import { followPerson, type Outside } from '#src/web-hold.ts';
+import { followPerson, TabHolds, type Outside } from '#src/web-hold.ts';
 import { personIn } from '#src/web-act-focus.ts';
 import { carried } from '#src/web-own.ts';
 import { Remakes, type Go } from '#src/web-remake.ts';
@@ -35,13 +35,7 @@ export class WebTabs {
   private heard = new Map<string, string>();
   /** The tabs whose page the window makes anew: the daemon keeps the tab, its agent and its hold while it has no page. */
   private remaking = new Remakes();
-  /** The tabs the person holds: told to the daemon once, until they go elsewhere in the app or the agent leaves the tab. */
-  private holds = new Set<string>();
-  /** Of those, the ones held by a press here, not a watch's take. */
-  private mine = new Set<string>();
-  private ending = new Set<string>();
-  /** The held tabs with a password field the person typed into: their page navigating ends the hold, the form gone with it. */
-  private typed = new Set<string>();
+  private holds: TabHolds;
   /** The view each agent's ask for a page named (webtab_open view): the tab that answers it is laid out so. */
   private asked = new Map<string, NonNullable<Extract<WebTabNotice, { kind: 'webtab_open' }>['view']>>();
   private serving = false;
@@ -55,6 +49,11 @@ export class WebTabs {
   constructor(origin: string, d: WebTabsDeps) {
     this.origin = origin;
     this.d = d;
+    this.holds = new TabHolds({
+      call: (method, tab) => d.call(method, { tab, request_id: rid() }),
+      forward: (n) => d.forward(n),
+      driven: (tab) => this.users.has(tab),
+    });
     this.watches = new TabWatches({
       send: (tab, f) => d.call('webtab.frame', { tab, ...f, request_id: rid() }),
       scale: (page) => d.scale(page as TabPage),
@@ -68,9 +67,7 @@ export class WebTabs {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
     this.serving = true;
     this.serve();
-    // A window loaded anew knows no hold: the ones that last are told again.
-    for (const tab of this.holds) this.d.forward({ kind: 'webtab_held', tab });
-    for (const tab of this.typed) this.d.forward({ kind: 'webtab_password', tab });
+    this.holds.retell();
     return { ok: true };
   }
 
@@ -109,12 +106,9 @@ export class WebTabs {
   forget(): void {
     const driven = [...this.users.keys()];
     for (const [tab, { agent }] of this.users) this.heard.set(tab, agent);
-    for (const tab of this.holds) this.d.forward({ kind: 'webtab_resumed', tab });
+    this.holds.clear();
     this.users.clear();
     this.remaking.clear();
-    this.holds.clear();
-    this.mine.clear();
-    this.typed.clear();
     this.watches.clear();
     for (const tab of driven) void this.rotate(tab); // the agent's endpoint ends with the daemon's word that it has the tab
   }
@@ -122,7 +116,7 @@ export class WebTabs {
   /** Whether the tab's input comes from elsewhere: an agent drives it and the person here has not taken it with a press here (a
    * watch's take is a person on another device). */
   elsewhere(tab: string): boolean {
-    return this.users.has(tab) && !this.mine.has(tab);
+    return this.users.has(tab) && !this.holds.byPress(tab);
   }
 
   /** The agent driving the tab and the node it runs on, as the daemon said. */
@@ -146,7 +140,7 @@ export class WebTabs {
    * holds elsewhere goes back to its agent, its typed password fields emptied by the daemon. A refusal is told to the window, and the
    * hold stays until the next press outside. A watch's hold is the watch's to end. */
   outside(page: { id: number } | null): void {
-    for (const tab of this.mine) if (this.tabs.get(tab)?.page.id !== page?.id) void this.giveBack(tab);
+    this.holds.leave((tab) => this.tabs.get(tab)?.page.id === page?.id);
   }
 
   /** The person composes letters in the page: theirs as a key in it is. */
@@ -161,19 +155,6 @@ export class WebTabs {
     this.used();
   }
 
-  private async giveBack(tab: string): Promise<void> {
-    if (this.ending.has(tab)) return;
-    this.ending.add(tab);
-    try {
-      await this.d.call('webtab.continue', { tab, request_id: rid() });
-      this.unhold(tab);
-    } catch (err) {
-      this.d.forward({ kind: 'webtab_resume_failed', tab, message: err instanceof Error ? err.message : String(err) });
-    } finally {
-      this.ending.delete(tab);
-    }
-  }
-
   /** A daemon notice: the driving agent is kept (a change serves the page anew), and every notice goes on to the window. */
   notice(n: WebTabNotice): void {
     if (n.kind === 'webtab_dial') return void this.dialBack(n.tab, n.dial);
@@ -185,11 +166,7 @@ export class WebTabs {
     if (n.kind === 'webtab_close') this.endRemake(n.tab);
     if (n.kind === 'webtab_watch' || n.kind === 'webtab_input') return void this.watches.ask(n, this.tabs.get(n.tab)?.page);
     if (n.kind === 'webtab_holder') this.d.view?.(n.tab, n.name && n.view ? n.view : null, 'hold');
-    if (n.kind === 'webtab_holder' && !n.name) this.unhold(n.tab);
-    if (n.kind === 'webtab_holder' && n.name && this.users.has(n.tab) && !this.holds.has(n.tab)) {
-      this.holds.add(n.tab); // taken in a watch: paused here as by the person's own click
-      void this.rotate(n.tab);
-    }
+    if (n.kind === 'webtab_holder' && this.holds.holder(n.tab, n.name)) void this.rotate(n.tab);
     if (n.kind === 'webtab_user') {
       this.heard.delete(n.tab);
       const was = this.users.get(n.tab)?.agent ?? null;
@@ -197,7 +174,7 @@ export class WebTabs {
       else this.users.delete(n.tab);
       if (!n.agent) this.endRemake(n.tab);
       if (was !== n.agent) {
-        this.unhold(n.tab);
+        this.holds.agentChanged(n.tab);
         void this.rotate(n.tab);
       }
     }
@@ -352,7 +329,7 @@ export class WebTabs {
   private follow(tab: string, page: TabPage): Pick<Held, 'off' | 'composed'> {
     const tell = () => this.tell(tab);
     const navigated = () => {
-      if (this.typed.has(tab)) void this.giveBack(tab);
+      this.holds.navigated(tab);
       tell();
     };
     const gone = () => {
@@ -367,7 +344,7 @@ export class WebTabs {
       acting: (p) => this.d.endpoints.acting(p),
       remote: (p) => this.watches.remote(p),
       driven: (t) => this.users.has(t),
-      isHeld: (t) => this.holds.has(t),
+      isHeld: (t) => this.holds.told(t),
       pressed: (p, by) => {
         if (!this.watches.remote(p)) {
           personIn(p, by);
@@ -378,18 +355,10 @@ export class WebTabs {
         this.outside(p);
       },
       held: (t) => {
-        this.holds.add(t);
-        this.mine.add(t);
-        this.d.forward({ kind: 'webtab_held', tab: t });
-        // not told: the person's next press or key tells it
-        void this.d.call('webtab.held', { tab: t, request_id: rid() }).catch(() => this.unhold(t));
+        this.holds.press(t);
         void this.rotate(t); // the agent's connection to the page ends: nothing of it runs while the person has it
       },
-      typed: (t) => {
-        if (!this.mine.has(t) || this.typed.has(t)) return;
-        this.typed.add(t);
-        this.d.forward({ kind: 'webtab_password', tab: t });
-      },
+      typed: (t) => this.holds.typedPassword(t),
     });
     const off = () => {
       person.off();
@@ -445,13 +414,6 @@ export class WebTabs {
       );
   }
 
-  /** The hold ends, by any road: the window stops treating the tab as held. */
-  private unhold(tab: string): void {
-    this.mine.delete(tab);
-    this.typed.delete(tab);
-    if (this.holds.delete(tab)) this.d.forward({ kind: 'webtab_resumed', tab });
-  }
-
   /** `closed`: the person closed the tab, which its agent is told. A page being made anew goes alone, its tab kept. */
   private drop(tab: string, { closed }: { closed: boolean } = { closed: false }): void {
     const h = this.tabs.get(tab);
@@ -473,7 +435,7 @@ export class WebTabs {
   /** The daemon is told the tab is gone. */
   private dropped(tab: string, { closed }: { closed: boolean } = { closed: false }): void {
     this.users.delete(tab);
-    this.unhold(tab);
+    this.holds.end(tab);
     void this.d.call('webtab.drop', { tab, request_id: rid(), ...(closed ? { closed } : {}) }).catch(() => undefined);
   }
 }

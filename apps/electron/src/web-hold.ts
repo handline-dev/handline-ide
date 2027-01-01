@@ -1,6 +1,7 @@
 // The person's press or key on a page an agent drives holds it (webtab.held), so every other device shows them on it, until they press
 // elsewhere in the app or leave it; a key in a password field marks it for the hold's end to empty, and ends the hold when the page
 // navigates too. The agent's input is told apart by the endpoint's mark (web-endpoint.ts acting), held until the page fires its event.
+import type { ShellWebTabNotice } from '@handline/app-core/shared';
 
 /** Puts the focused field in the page's record of password fields a person typed into, which the hold's end empties (the daemon's
  * emptyTyped, go/internal/browser/cast.go, reads the same record); true when the focus is a password field. */
@@ -104,4 +105,144 @@ export function followFocus(win: FocusWindow, tell: (said: { focused: boolean })
   win.on('focus', () => tell({ focused: true }));
   win.on('blur', () => tell({ focused: false }));
   return () => tell({ focused: win.isFocused() });
+}
+
+export interface HoldsDeps {
+  /** Tells the daemon of tab's hold: webtab.held, or webtab.continue, which answers once the typed password fields are emptied. */
+  call(method: 'webtab.held' | 'webtab.continue', tab: string): Promise<unknown>;
+  forward(notice: ShellWebTabNotice): void;
+  /** Whether an agent drives the tab now. */
+  driven(tab: string): boolean;
+}
+
+/** The tabs the person holds, here or from a watch: what ends each hold, and what the app window is told of it. */
+export class TabHolds {
+  private holds = new Set<string>();
+  /** Of those, the ones held by a press here, not a watch's take. */
+  private mine = new Set<string>();
+  /** The tabs being given back, each with the newer pause made meanwhile, which the give-back leaves: a press here, one the person has
+   * left again (given back next), or a watch's take. */
+  private ending = new Map<string, 'press' | 'left' | 'take' | null>();
+  /** The held tabs with a password field the person typed into: their page navigating ends the hold, the form gone with it. */
+  private typed = new Set<string>();
+  private d: HoldsDeps;
+  constructor(d: HoldsDeps) {
+    this.d = d;
+  }
+
+  /** Held, by a press here or a watch's take. */
+  has(tab: string): boolean {
+    return this.holds.has(tab);
+  }
+
+  /** Held by a press here. */
+  byPress(tab: string): boolean {
+    return this.mine.has(tab);
+  }
+
+  /** Whether a press on the tab has nothing to tell the daemon. Of a hold being given back only a press made meanwhile counts. */
+  told(tab: string): boolean {
+    return this.holds.has(tab) && (!this.ending.has(tab) || this.ending.get(tab) === 'press');
+  }
+
+  /** The person pressed or typed in the tab an agent drives. */
+  press(tab: string): void {
+    if (this.ending.has(tab)) {
+      this.ending.set(tab, 'press');
+      this.typed.delete(tab); // emptied by the give-back: typing there marks it again
+    }
+    this.holds.add(tab);
+    this.mine.add(tab);
+    this.d.forward({ kind: 'webtab_held', tab });
+    // not told: the person's next press or key tells it
+    void this.d.call('webtab.held', tab).catch(() => {
+      if (this.ending.has(tab)) this.ending.set(tab, null);
+      this.end(tab);
+    });
+  }
+
+  typedPassword(tab: string): void {
+    if (!this.mine.has(tab) || this.typed.has(tab)) return;
+    this.typed.add(tab);
+    this.d.forward({ kind: 'webtab_password', tab });
+  }
+
+  navigated(tab: string): void {
+    if (this.typed.has(tab)) void this.giveBack(tab);
+  }
+
+  /** Every tab a press here holds goes back to its agent, but the one `kept` answers true for. */
+  leave(kept: (tab: string) => boolean): void {
+    for (const tab of this.mine) if (!kept(tab)) void this.giveBack(tab);
+  }
+
+  /** The daemon's word of who holds the tab, null for nobody: true when this pauses it. */
+  holder(tab: string, name: string | null | undefined): boolean {
+    if (!name) {
+      this.end(tab);
+      return false;
+    }
+    // Not over a press here: a holder named after it may be the daemon's word of that press.
+    if (this.ending.get(tab) === null) this.ending.set(tab, 'take');
+    if (!this.d.driven(tab) || this.holds.has(tab)) return false;
+    this.holds.add(tab); // taken in a watch: paused here as by the person's own click
+    return true;
+  }
+
+  /** The agent driving the tab changed: its hold ends, and a newer pause was of the agent that left. */
+  agentChanged(tab: string): void {
+    if (this.ending.has(tab)) this.ending.set(tab, null);
+    this.end(tab);
+  }
+
+  /** The hold ends, by any road: the window stops treating the tab as held. */
+  end(tab: string): void {
+    this.mine.delete(tab);
+    this.typed.delete(tab);
+    if (this.holds.delete(tab)) this.d.forward({ kind: 'webtab_resumed', tab });
+  }
+
+  /** A window loaded anew knows no hold: the ones that last are told again. */
+  retell(): void {
+    for (const tab of this.holds) this.d.forward({ kind: 'webtab_held', tab });
+    for (const tab of this.typed) this.d.forward({ kind: 'webtab_password', tab });
+  }
+
+  /** The daemon is gone, and every hold with it. */
+  clear(): void {
+    for (const tab of [...this.holds]) this.end(tab);
+  }
+
+  private async giveBack(tab: string): Promise<void> {
+    if (this.ending.has(tab)) {
+      if (this.ending.get(tab) === 'press') this.ending.set(tab, 'left');
+      return;
+    }
+    this.ending.set(tab, null);
+    try {
+      await this.d.call('webtab.continue', tab);
+      const newer = this.ending.get(tab);
+      this.ending.delete(tab);
+      // The daemon takes the calls in order: this one ends the hold the press made.
+      if (newer === 'left') return this.giveBack(tab);
+      this.givenBack(tab, newer);
+    } catch (err) {
+      this.ending.delete(tab);
+      this.d.forward({ kind: 'webtab_resume_failed', tab, message: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  private givenBack(tab: string, newer?: 'press' | 'take' | null): void {
+    if (!newer) return this.end(tab);
+    if (newer === 'take') {
+      this.mine.delete(tab); // the watch's to end now
+      this.typed.delete(tab);
+      return;
+    }
+    // Said again: a press that came after the daemon let go was followed by its word of that.
+    if (!this.d.driven(tab)) return;
+    this.holds.add(tab);
+    this.mine.add(tab);
+    this.d.forward({ kind: 'webtab_held', tab });
+  }
 }
