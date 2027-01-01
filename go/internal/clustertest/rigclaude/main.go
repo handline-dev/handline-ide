@@ -169,7 +169,8 @@ func main() {
 	if agent == "" || logDir == "" {
 		os.Exit(1)
 	}
-	terminalLines()
+	restore := terminalLines()
+	defer restore()
 	holdTurn = has("hold-turn")
 	_ = os.MkdirAll(logDir, 0o755)
 	appendLine("pids", fmt.Sprint(os.Getpid())) // what the rig counts the live CLIs by: a killed one writes nothing on its way out
@@ -178,10 +179,11 @@ func main() {
 	defer end()
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGHUP)
-	go func() { <-sig; end(); os.Exit(143) }()
+	go func() { <-sig; end(); restore(); os.Exit(143) }()
 	if has("dies") {
 		fmt.Fprintln(os.Stderr, "rigclaude: dying at start, as asked")
 		end()
+		restore()
 		os.Exit(1)
 	}
 	conv := filepath.Join(config, "conversations")
@@ -200,6 +202,7 @@ func main() {
 		if _, err := os.Stat(filepath.Join(conv, id)); err != nil {
 			fmt.Fprintln(os.Stderr, "No conversation found with session ID: "+id)
 			end()
+			restore()
 			os.Exit(1)
 		}
 	} else {
