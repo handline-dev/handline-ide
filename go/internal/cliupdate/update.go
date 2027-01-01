@@ -53,7 +53,7 @@ func Update(ctx context.Context, tool agent.Tool, bin, home string, run Run) Res
 	r.Command = strings.Join(argv, " ")
 	ctx, cancel := context.WithTimeout(ctx, Limit)
 	defer cancel()
-	out, err := run(ctx, argv)
+	out, err := run(ctx, source.Run(argv))
 	r.Output = Clean(out)
 	r.After = version(ctx, bin, run)
 	switch {

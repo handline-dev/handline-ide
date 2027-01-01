@@ -5,6 +5,7 @@ package cliupdate
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -83,9 +84,12 @@ func (s Source) Argv(tool agent.Tool) []string {
 	case Npm:
 		npm := filepath.Join(s.Prefix, "bin", "npm")
 		if _, err := os.Stat(npm); err != nil {
-			return nil
+			// a global folder a person set with npm's prefix setting holds the tool and not npm: the one on PATH installs into it
+			if npm, err = exec.LookPath("npm"); err != nil {
+				return nil
+			}
 		}
-		return []string{npm, "install", "-g", tool.NpmPackage + "@latest"}
+		return []string{npm, "install", "-g", "--prefix", s.Prefix, tool.NpmPackage + "@latest"}
 	case Own:
 		if len(tool.Update) == 0 {
 			return nil
@@ -93,4 +97,13 @@ func (s Source) Argv(tool agent.Tool) []string {
 		return append([]string{s.Binary}, tool.Update...)
 	}
 	return nil
+}
+
+// Run is argv as it is run: npm starts with #!/usr/bin/env node, so the folder of the npm chosen goes first on PATH for the run and it finds
+// its own node. Argv is what a person runs by hand, where their shell has a PATH.
+func (s Source) Run(argv []string) []string {
+	if s.Way != Npm || len(argv) == 0 {
+		return argv
+	}
+	return append([]string{"/usr/bin/env", "PATH=" + filepath.Dir(argv[0]) + string(os.PathListSeparator) + os.Getenv("PATH")}, argv...)
 }

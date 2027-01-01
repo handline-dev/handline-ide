@@ -94,9 +94,40 @@ func TestAnNpmGlobalInstallIsUpdatedByTheNpmOfItsOwnPrefix(t *testing.T) {
 	}
 	write(t, filepath.Join(prefix, "bin", "npm"), "#!/bin/sh\necho 2.5.0 > "+real+".version\n")
 	r := Update(context.Background(), tool, link, "/nowhere", nil)
-	if r.Failed || r.After != "2.5.0" || !strings.HasSuffix(r.Command, "/bin/npm install -g @x/cli@latest") {
+	if r.Failed || r.After != "2.5.0" || !strings.HasSuffix(r.Command, " install -g --prefix "+resolvedPrefix(prefix)+" @x/cli@latest") || !strings.HasPrefix(r.Command, resolvedPrefix(prefix)+"/bin/npm ") {
 		t.Fatalf("%+v", r)
 	}
+}
+
+// A person who set npm's global folder has the tool there and npm elsewhere: the npm on PATH installs into that folder, with its own folder
+// first on PATH so it finds its node.
+func TestAnNpmGlobalFolderWithNoNpmInItIsUpdatedByTheNpmOnPath(t *testing.T) {
+	prefix, elsewhere := t.TempDir(), t.TempDir()
+	real := filepath.Join(prefix, "lib", "node_modules", "@x", "cli", "bin", "xcli.js")
+	standIn(t, real, "", "", 0)
+	if err := os.MkdirAll(filepath.Join(prefix, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(prefix, "bin", "xcli")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	// the stand-in npm writes the version only when it was told the folder and its own folder leads PATH
+	write(t, filepath.Join(elsewhere, "npm"), "#!/bin/sh\ncase \"$PATH\" in \""+elsewhere+":\"*) ;; *) exit 1;; esac\n[ \"$3\" = --prefix ] && echo 2.5.0 > "+real+".version\n")
+	t.Setenv("PATH", elsewhere+string(os.PathListSeparator)+os.Getenv("PATH"))
+	r := Update(context.Background(), tool, link, "/nowhere", nil)
+	if r.Failed || r.After != "2.5.0" || r.Command != filepath.Join(elsewhere, "npm")+" install -g --prefix "+resolvedPrefix(prefix)+" @x/cli@latest" {
+		t.Fatalf("%+v", r)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if r := Update(context.Background(), tool, link, "/nowhere", nil); !r.Failed || r.Command != "" {
+		t.Fatalf("no npm at all: %+v", r)
+	}
+}
+
+func resolvedPrefix(prefix string) string {
+	resolved, _ := filepath.EvalSymlinks(prefix)
+	return resolved
 }
 
 func TestAWayItDoesNotKnowIsNotUpdatedFromHere(t *testing.T) {
