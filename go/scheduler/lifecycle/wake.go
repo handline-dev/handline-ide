@@ -1155,8 +1155,9 @@ func (m *Manager) launchInPane(agent, handle, wt, cmd string, started func() boo
 	}
 	if handle != "" {
 		m.Spawn.Trust(agent, wt)
+		preparedBefore := must(db.LatestPrepared(m.Q, agent))
 		// Relaunch asks started right after the line is typed.
-		return m.Term.Relaunch(handle, cmd, func() bool { check(NoteLaunch(m.Q, m.OnLaunch, agent)); return started() })
+		return m.Term.Relaunch(handle, cmd, func() bool { check(NoteLaunch(m.Q, m.OnLaunch, agent, preparedBefore)); return started() })
 	}
 	ok, why, err := m.Spawn.StartIn(agent, wt, cmd)
 	check(err)

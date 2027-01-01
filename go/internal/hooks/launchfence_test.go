@@ -189,17 +189,15 @@ func TestTheBoardReadsTheCurrentLaunchesTranscript(t *testing.T) {
 				if _, err := h.DB.Exec("INSERT INTO events(ts,agent,kind,payload) VALUES(?,'w','session_prepared',?)", at+1, string(payload)); err != nil {
 					t.Fatal(err)
 				}
-				hook("UserPromptSubmit", "new", now, "two", at+2)
-				wantPath, wantLaunch := now, "new"
+				wantPath, wantLaunch := now, prepared
+				hook("SessionStart", wantLaunch, now, "", at+2)
+				hook("UserPromptSubmit", wantLaunch, now, "two", at+2)
 				hook("Stop", "old", before, "one", at+1)
-				if prepared == "" { // the newest hook names the session, as before launches had identities
-					wantPath, wantLaunch = before, "old"
-				}
 				reader[wantPath] = agent.FailedTurn{TurnID: "two", At: at + 5, Error: "rate_limit"}
 				writeTranscript(t, wantPath, "failed")
 				scan(t, h)
 				scan(t, h)
-				if n := count(t, h.DB, "SELECT COUNT(*) FROM events WHERE kind='StopFailure' AND json_extract(payload,'$.handline_launch')=?", wantLaunch); n != 1 {
+				if n := count(t, h.DB, "SELECT COUNT(*) FROM events WHERE kind='StopFailure' AND COALESCE(json_extract(payload,'$.handline_launch'),'')=?", wantLaunch); n != 1 {
 					t.Fatalf("%d failures with launch %s, want 1", n, wantLaunch)
 				}
 				if n := count(t, h.DB, "SELECT COUNT(*) FROM events WHERE kind='StopFailure'"); n != 1 {

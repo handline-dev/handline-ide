@@ -3,6 +3,7 @@ package supervisor
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -18,7 +19,9 @@ import (
 // queued, on the stuck list: there is no count and no giving up.
 
 const (
-	LandingWaitS = 90
+	LandingWaitS      = 90
+	transcriptShows   = true
+	transcriptMissing = false
 	// tailBytes is the end of a transcript where a landing is, seconds after the send.
 	tailBytes = 4 << 20
 )
@@ -184,6 +187,38 @@ func (e *Env) oweAgain(q db.Q, agent string, rid int64) {
 	}
 }
 
+// finishLanding commits only the typing that was inspected; a concurrent echo or retype belongs to the next sweep.
+func (e *Env) finishLanding(agent string, observed *db.Request, shown, gone bool, now int64) (bool, error) {
+	tx, err := e.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	current, err := db.GetRequest(tx, observed.ID)
+	if err != nil {
+		return false, err
+	}
+	if current == nil || current.State != "queued" || current.LandedAt.Valid || current.TypedAt != observed.TypedAt || current.TypedSess != observed.TypedSess {
+		return false, nil
+	}
+	if shown {
+		if err := db.MarkSeenLanded(tx, observed.ID); err != nil {
+			return false, err
+		}
+		_, err = db.AddEvent(tx, agent, "landed", db.KV{K: "request_id", V: observed.ID}, db.KV{K: "after_s", V: now - observed.TypedAt.Int64})
+	} else {
+		e.oweAgain(tx, agent, observed.ID)
+		_, err = db.AddEvent(tx, agent, "retyped", db.KV{K: "request_id", V: observed.ID}, db.KV{K: "gone", V: gone})
+	}
+	if err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (e *Env) accountOf(q db.Q, agent string) string { return must(team.CurrentAccount(q, agent)) }
 
 // landingSessions are the sessions whose transcripts may show row: the one it was typed into and the live one; when neither is known
@@ -240,16 +275,17 @@ func (e *Env) LandingSweep(q db.Q, agent string) (err error) {
 			}
 		}
 		if shown {
-			check(db.MarkSeenLanded(q, r.ID))
-			must(db.AddEvent(q, agent, "landed", db.KV{K: "request_id", V: r.ID}, db.KV{K: "after_s", V: now - r.TypedAt.Int64}))
-			e.log("  %s: request %d is in its transcript", agent, r.ID)
+			if must(e.finishLanding(agent, r, transcriptShows, gone, now)) {
+				e.log("  %s: request %d is in its transcript", agent, r.ID)
+			}
 			continue
 		}
 		if !expired {
 			continue
 		}
-		e.oweAgain(q, agent, r.ID)
-		must(db.AddEvent(q, agent, "retyped", db.KV{K: "request_id", V: r.ID}, db.KV{K: "gone", V: gone}))
+		if !must(e.finishLanding(agent, r, transcriptMissing, gone, now)) {
+			continue
+		}
 		ended := ""
 		if gone {
 			ended = " (its session ended)"

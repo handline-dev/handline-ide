@@ -82,6 +82,43 @@ type fakeHost struct {
 	missing string // why there is no host
 }
 
+type preparingHost struct {
+	*fakeHost
+	q   db.Q
+	err error
+}
+
+func (h *preparingHost) OpenTerminal(cmd, cwd, title, agent string) (string, string) {
+	_, h.err = db.AddEvent(h.q, agent, "session_prepared", db.KV{K: "launch", V: "new"})
+	return h.fakeHost.OpenTerminal(cmd, cwd, title, agent)
+}
+
+func TestLaunchRecordsPreparationBeforeOpeningTheTerminal(t *testing.T) {
+	for _, spawn := range []bool{false, true} {
+		t.Run(map[bool]string{false: "existing worktree", true: "new worktree"}[spawn], func(t *testing.T) {
+			s, host, repo := spawnRig(t)
+			before, err := db.AddEvent(s.Q, "a", "session_prepared", db.KV{K: "launch", V: "old"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			racing := &preparingHost{fakeHost: host, q: s.Q}
+			s.Host = racing
+			if spawn {
+				_, _, err = s.SpawnWith("a", repo, SpawnOpts{})
+			} else {
+				_, _, err = s.StartIn("a", repo, "launch")
+			}
+			if err != nil || racing.err != nil {
+				t.Fatalf("start=%v prepare=%v", err, racing.err)
+			}
+			var got int64
+			if err := s.Q.QueryRow("SELECT json_extract(payload,'$.prepared_before') FROM events WHERE agent='a' AND kind='launching' ORDER BY id DESC LIMIT 1").Scan(&got); err != nil || got != before {
+				t.Fatalf("prepared_before=%d want=%d err=%v", got, before, err)
+			}
+		})
+	}
+}
+
 func (h *fakeHost) Available() bool { return h.missing == "" }
 func (h *fakeHost) Missing() string { return h.missing }
 func (h *fakeHost) OpenTerminal(cmd, cwd, title, agent string) (string, string) {

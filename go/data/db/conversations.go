@@ -27,7 +27,7 @@ func ConversationsBegan(q Q, node, self string) (map[string]ConversationStart, e
 		if err != nil {
 			return nil, err
 		}
-		session, launchedNode, tagged, _, err := currentSession(q, agent, matchingHooksOnly)
+		session, launchedNode, _, tagged, _, err := currentSession(q, agent, matchingHooksOnly, resumeTarget)
 		if err != nil {
 			return nil, err
 		}

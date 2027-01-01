@@ -645,6 +645,78 @@ func TestAFreshStartsWakePromptLandsByItsHooksSessionAndItsBlockedTaskIsNotNudge
 	}
 }
 
+func TestLandingUsesTheCurrentLaunchDespiteHookReordering(t *testing.T) {
+	for _, replay := range []bool{false, true} {
+		t.Run(map[bool]string{false: "start before launching", true: "old start replayed"}[replay], func(t *testing.T) {
+			r := newRig(t)
+			r.agentUp(r.k("bob"))
+			r.must(db.SetAccount(r.DB, r.k("bob"), "acct", "recorded"))
+			r.sessions.live = ""
+			old, current := filepath.Join(r.home, "old.jsonl"), filepath.Join(r.home, "new.jsonl")
+			r.sessions.transcripts = map[string]string{"old": old, "new": current}
+			r.must(os.WriteFile(old, nil, 0o644))
+			must(db.AddEvent(r.DB, r.k("bob"), "session_prepared", db.KV{K: "launch", V: "new"}))
+			must(db.AddEvent(r.DB, r.k("bob"), "SessionStart", db.KV{K: "handline_launch", V: "new"}, db.KV{K: "session_id", V: "new"}))
+			if replay {
+				must(db.AddEvent(r.DB, r.k("bob"), "SessionStart", db.KV{K: "handline_launch", V: "old"}, db.KV{K: "session_id", V: "old"}))
+			} else {
+				must(db.AddEvent(r.DB, r.k("bob"), "launching", db.KV{K: "prepared_before", V: 0}))
+			}
+			rid := r.ask(r.k("alice"), r.k("bob"), "are you there", "say")
+			text, told, ok, err := r.WaitingPrompt(r.DB, r.k("bob"))
+			r.must(err)
+			if !ok {
+				t.Fatal("nothing waits")
+			}
+			r.must(told.Told("", SayLeftForSweep))
+			line, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"content": text}})
+			r.must(os.WriteFile(current, append(line, '\n'), 0o644))
+			r.must(r.LandingSweep(r.DB, r.k("bob")))
+			row, err := db.GetRequest(r.DB, rid)
+			if err != nil || row.State != db.Landed {
+				t.Fatalf("request=%+v err=%v", row, err)
+			}
+		})
+	}
+}
+
+func TestLandingWaitsWhileANewLaunchIsNotPrepared(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	r.must(db.SetAccount(r.DB, r.k("bob"), "acct", "recorded"))
+	r.sessions.live = ""
+	old := filepath.Join(r.home, "old.jsonl")
+	r.sessions.transcripts = map[string]string{"old": old}
+	oldPrepared := must(db.AddEvent(r.DB, r.k("bob"), "session_prepared", db.KV{K: "launch", V: "old"}))
+	must(db.AddEvent(r.DB, r.k("bob"), "SessionStart", db.KV{K: "handline_launch", V: "old"}, db.KV{K: "session_id", V: "old"}))
+	must(db.AddEvent(r.DB, r.k("bob"), "launching", db.KV{K: "prepared_before", V: oldPrepared}))
+	rid := r.ask(r.k("alice"), r.k("bob"), "are you there", "say")
+	text, told, ok, err := r.WaitingPrompt(r.DB, r.k("bob"))
+	r.must(err)
+	if !ok {
+		t.Fatal("nothing waits")
+	}
+	r.must(told.Told("", SayLeftForSweep))
+	line, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"content": text}})
+	r.must(os.WriteFile(old, append(line, '\n'), 0o644))
+	r.clock += LandingWaitS + 1
+	r.must(r.LandingSweep(r.DB, r.k("bob")))
+	row, err := db.GetRequest(r.DB, rid)
+	if err != nil || row.State == db.Landed || !row.TypedAt.Valid {
+		t.Fatalf("request=%+v err=%v", row, err)
+	}
+	current := filepath.Join(r.home, "new.jsonl")
+	r.sessions.transcripts["new"] = current
+	r.must(os.WriteFile(current, append(line, '\n'), 0o644))
+	must(db.AddEvent(r.DB, r.k("bob"), "session_prepared", db.KV{K: "launch", V: "new"}))
+	must(db.AddEvent(r.DB, r.k("bob"), "SessionStart", db.KV{K: "handline_launch", V: "new"}, db.KV{K: "session_id", V: "new"}))
+	r.must(r.LandingSweep(r.DB, r.k("bob")))
+	row, err = db.GetRequest(r.DB, rid)
+	if err != nil || row.State != db.Landed {
+		t.Fatalf("new session: request=%+v err=%v", row, err)
+	}
+}
+
 // A say the wake prompt carries stays queued until the woken session's transcript shows it, and lands then.
 func TestASayTheWakePromptCarriesLandsOnceItsTranscriptShowsIt(t *testing.T) {
 	r := newRig(t)

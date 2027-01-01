@@ -129,6 +129,9 @@ func TestReplayedPromptAndFailureAfterRestart(t *testing.T) {
 			h := testRecorder(t)
 			at := time.Now().Unix() - 1
 			stamp := at * 1_000_000
+			if _, err := db.AddEventAt(h.DB, at-1, "w", "SessionStart", db.KV{K: "session_id", V: "s"}); err != nil {
+				t.Fatal(err)
+			}
 			prompt := func(id string, offset int64) map[string]any {
 				return map[string]any{"session_id": "s", "turn_id": id, "hook_us": json.Number(strconv.FormatInt(stamp+offset, 10))}
 			}
@@ -195,6 +198,95 @@ func (c codexTurns) Transcript(acct, session string) string {
 }
 func (codexTurns) FailedTurn(_, transcript string) (agent.FailedTurn, bool) {
 	return codex.Account{}.FailedTurn(transcript)
+}
+
+type sessionProbe struct{ sessions []string }
+
+func (*sessionProbe) Hookless(string) bool { return true }
+func (p *sessionProbe) Transcript(_, session string) string {
+	p.sessions = append(p.sessions, session)
+	return ""
+}
+func (*sessionProbe) FailedTurn(_, _ string) (agent.FailedTurn, bool) {
+	return agent.FailedTurn{}, false
+}
+
+func TestFailedTurnScannerUsesTheCurrentLaunchSession(t *testing.T) {
+	for _, replay := range []bool{false, true} {
+		t.Run(map[bool]string{false: "start before launching", true: "old start replayed"}[replay], func(t *testing.T) {
+			h := testRecorder(t)
+			if err := h.apply("w", "UserPromptSubmit", map[string]any{"session_id": "old"}, "initial", 1); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.DB.Exec("UPDATE agent_state SET account='cx' WHERE agent='w'"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.DB.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(2,'w','session_prepared','{"launch":"new"}'),(3,'w','SessionStart','{"handline_launch":"new","session_id":"new"}')`); err != nil {
+				t.Fatal(err)
+			}
+			if replay {
+				if _, err := h.DB.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(4,'w','SessionStart','{"handline_launch":"old","session_id":"old"}')`); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if _, err := h.DB.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(4,'w','launching','{}')`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			probe := &sessionProbe{}
+			h.FailedTurns = probe
+			if err := h.NoteFailedTurns(); err != nil {
+				t.Fatal(err)
+			}
+			if len(probe.sessions) != 1 || probe.sessions[0] != "new" {
+				t.Fatalf("sessions %v", probe.sessions)
+			}
+		})
+	}
+}
+
+func TestFailedTurnWaitsForItsLaunchStart(t *testing.T) {
+	h := testRecorder(t)
+	rollout, err := os.ReadFile(filepath.Join("..", "..", "agentctl", "agent", "codex", "testdata", "rollout-wall.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(h.Home, "rollout.jsonl")
+	if err := os.WriteFile(path, rollout, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.FailedTurns = codexTurns{"cx": path}
+	if err := h.apply("w", "UserPromptSubmit", map[string]any{"session_id": "old"}, "initial", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.DB.Exec("UPDATE agent_state SET account='cx' WHERE agent='w'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.DB.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(2,'w','session_prepared','{"launch":"new","resumes":"s1"}'),(3,'w','SessionStart','{"handline_launch":"old","session_id":"old"}')`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := h.NoteFailedTurns(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := count(t, h.DB, "SELECT COUNT(*) FROM events WHERE kind='StopFailure'"); got != 0 {
+		t.Fatalf("before start: %d failures", got)
+	}
+	if _, err := h.DB.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(1,'w','SessionStart','{"handline_launch":"new","session_id":"s1"}')`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := h.NoteFailedTurns(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := count(t, h.DB, "SELECT COUNT(*) FROM events WHERE kind='StopFailure'"); got != 1 {
+		t.Fatalf("after start: %d failures", got)
+	}
+	if got := count(t, h.DB, "SELECT COUNT(*) FROM events WHERE kind='StopFailure' AND json_extract(payload,'$.handline_launch')='new'"); got != 1 {
+		t.Fatalf("after start: %d failures carry the launch", got)
+	}
 }
 
 // A codex turn refused at the limit fires no hook: its StopFailure is read from the transcript the session's start named, recorded once

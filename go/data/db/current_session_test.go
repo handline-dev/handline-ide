@@ -1,6 +1,11 @@
 package db
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+
+	"github.com/handline/handline/go/kit/sqltext"
+)
 
 func TestCurrentHookLaunchUsesTheNewestPreparation(t *testing.T) {
 	const current, replaced = true, false
@@ -26,7 +31,7 @@ func TestCurrentHookLaunchUsesTheNewestPreparation(t *testing.T) {
 }
 
 func TestLaunchSessionIdentityIgnoresReplacedHooks(t *testing.T) {
-	for _, lateKind := range []string{"Stop", "StopFailure"} {
+	for _, lateKind := range []string{"Stop", "StopFailure", "SessionStart"} {
 		for _, resumed := range []bool{false, true} {
 			q := open(t)
 			oldSession, newSession := "old", "new"
@@ -35,7 +40,7 @@ func TestLaunchSessionIdentityIgnoresReplacedHooks(t *testing.T) {
 			}
 			for _, event := range []struct{ kind, payload string }{
 				{"session_prepared", `{"launch":"new"}`},
-				{"UserPromptSubmit", `{"session_id":"` + newSession + `","handline_launch":"new"}`},
+				{"SessionStart", `{"session_id":"` + newSession + `","handline_launch":"new"}`},
 				{lateKind, `{"session_id":"` + oldSession + `","handline_launch":"old","inferred_turn":true}`},
 			} {
 				if _, err := q.Exec("INSERT INTO events(ts,agent,kind,payload) VALUES(1,'agent',?,?)", event.kind, event.payload); err != nil {
@@ -50,7 +55,7 @@ func TestLaunchSessionIdentityIgnoresReplacedHooks(t *testing.T) {
 	}
 }
 
-func TestLaunchSessionIdentityWithoutTaggedPreparationUsesLatestHook(t *testing.T) {
+func TestLaunchSessionIdentityWithoutTaggedPreparationUsesStart(t *testing.T) {
 	for _, prepared := range []bool{false, true} {
 		q := open(t)
 		if prepared {
@@ -58,12 +63,16 @@ func TestLaunchSessionIdentityWithoutTaggedPreparationUsesLatestHook(t *testing.
 				t.Fatal(err)
 			}
 		}
-		if _, err := q.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(2,'agent','Stop','{"session_id":"s","handline_launch":"launch"}')`); err != nil {
+		launch := "launch"
+		if prepared {
+			launch = ""
+		}
+		if _, err := q.Exec("INSERT INTO events(ts,agent,kind,payload) VALUES(2,'agent','SessionStart',?),(3,'agent','Stop',?)", `{"session_id":"s","handline_launch":"`+launch+`"}`, `{"session_id":"other","handline_launch":"old"}`); err != nil {
 			t.Fatal(err)
 		}
-		session, launch, err := LaunchSessionIdentity(q, "agent")
-		if err != nil || session != "s" || launch != "launch" {
-			t.Fatalf("prepared=%v: %q %q %v", prepared, session, launch, err)
+		session, gotLaunch, err := LaunchSessionIdentity(q, "agent")
+		if err != nil || session != "s" || gotLaunch != launch {
+			t.Fatalf("prepared=%v: %q %q %v", prepared, session, gotLaunch, err)
 		}
 	}
 }
@@ -153,5 +162,100 @@ func TestCurrentSessionDoesNotDependOnAReusedPersonStoreID(t *testing.T) {
 	session, _, tagged, prepared, err := CurrentSession(q, "agent")
 	if err != nil || !tagged || !prepared || session != "" {
 		t.Fatalf("session %q tagged %v prepared %v err %v", session, tagged, prepared, err)
+	}
+}
+
+func TestLaunchUnpromptedUsesTheCurrentLaunchAndItsResume(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		events sqltext.SQL
+		want   bool
+	}{
+		{"old hook replayed", `(1,'agent','SessionStart','{"handline_launch":"old","session_id":"old","source":"startup"}'),(2,'agent','UserPromptSubmit','{"session_id":"old"}'),(3,'agent','session_prepared','{"launch":"new"}'),(4,'agent','SessionStart','{"handline_launch":"new","session_id":"new","source":"startup"}'),(5,'agent','SessionStart','{"handline_launch":"old","session_id":"old","source":"resume"}')`, true},
+		{"start before launching", `(1,'agent','session_prepared','{"launch":"new"}'),(2,'agent','SessionStart','{"handline_launch":"new","session_id":"new","source":"startup"}'),(3,'agent','launching','{}')`, true},
+		{"resume before hook", `(1,'agent','SessionStart','{"session_id":"old","source":"startup"}'),(2,'agent','UserPromptSubmit','{"session_id":"old"}'),(3,'agent','session_prepared','{"launch":"new","resumes":"old"}')`, false},
+		{"resume after hook", `(1,'agent','SessionStart','{"session_id":"old","source":"startup"}'),(2,'agent','UserPromptSubmit','{"session_id":"old"}'),(3,'agent','session_prepared','{"launch":"new","resumes":"old"}'),(4,'agent','SessionStart','{"session_id":"old","source":"resume","handline_launch":"new"}')`, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			q := open(t)
+			if _, err := q.Exec(string("INSERT INTO events(ts,agent,kind,payload) VALUES " + test.events)); err != nil {
+				t.Fatal(err)
+			}
+			got, err := LaunchUnprompted(q, "agent")
+			if err != nil || got != test.want {
+				t.Fatalf("unprompted=%v err=%v", got, err)
+			}
+		})
+	}
+}
+
+func TestLaunchSessionWaitsForPreparationAndItsOwnStart(t *testing.T) {
+	q := open(t)
+	add := func(kind, payload string) {
+		t.Helper()
+		if _, err := q.Exec("INSERT INTO events(ts,agent,kind,payload) VALUES(10,'agent',?,?)", kind, payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(session, launch string) {
+		t.Helper()
+		got, gotLaunch, err := LaunchSessionIdentity(q, "agent")
+		if err != nil || got != session || gotLaunch != launch {
+			t.Fatalf("session=%q launch=%q err=%v; want %q %q", got, gotLaunch, err, session, launch)
+		}
+	}
+	add("session_prepared", `{"launch":"old"}`)
+	old, err := LatestPrepared(q, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	add("SessionStart", `{"handline_launch":"old","session_id":"old-session"}`)
+	want("old-session", "old")
+	add("launching", fmt.Sprintf(`{"prepared_before":%d}`, old))
+	want("", "")
+	add("session_prepared", `{"launch":"new","resumes":"old-session"}`)
+	want("", "")
+	add("SessionStart", `{"handline_launch":"old","session_id":"old-session"}`)
+	want("", "")
+	add("SessionStart", `{"handline_launch":"new","session_id":"new-session"}`)
+	want("new-session", "new")
+	add("launching", fmt.Sprintf(`{"prepared_before":%d}`, old))
+	want("new-session", "new")
+	add("launching", `{}`)
+	want("new-session", "new")
+}
+
+func TestLaunchSessionIdentityUsesTheSelectedRowsLaunch(t *testing.T) {
+	for _, test := range []struct{ name, prep, kind, payload, session, launch string }{
+		{"untagged start", `{"launch":"new"}`, "SessionStart", `{"session_id":"s"}`, "s", ""},
+		{"chat session", `{"launch":"new"}`, "chat_session", `{"session_id":"s","launch":"new"}`, "s", "new"},
+		{"resume without start", `{"launch":"new","resumes":"s"}`, "", "", "", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			q := open(t)
+			if _, err := q.Exec("INSERT INTO events(ts,agent,kind,payload) VALUES(1,'agent','session_prepared',?)", test.prep); err != nil {
+				t.Fatal(err)
+			}
+			if test.kind != "" {
+				if _, err := q.Exec("INSERT INTO events(ts,agent,kind,payload) VALUES(2,'agent',?,?)", test.kind, test.payload); err != nil {
+					t.Fatal(err)
+				}
+			}
+			session, launch, err := LaunchSessionIdentity(q, "agent")
+			if err != nil || session != test.session || launch != test.launch {
+				t.Fatalf("session=%q launch=%q error=%v", session, launch, err)
+			}
+		})
+	}
+}
+
+func TestLaunchSessionWithoutPreparedEventUsesTheLegacyStart(t *testing.T) {
+	q := open(t)
+	if _, err := q.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(1,'agent','SessionStart','{"session_id":"legacy"}'),(2,'agent','launching','{}')`); err != nil {
+		t.Fatal(err)
+	}
+	session, err := LaunchSession(q, "agent")
+	if err != nil || session != "legacy" {
+		t.Fatalf("session=%q err=%v", session, err)
 	}
 }
