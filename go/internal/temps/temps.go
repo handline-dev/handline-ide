@@ -15,6 +15,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/hold"
@@ -188,8 +189,15 @@ func (e *Env) Waiting(agent string) bool {
 // starting is whether work queued to seat (its hand-off, or anything sent to it since) is not yet taken by a session of it, so its
 // session is about to start. A landed hand-off whose task it still holds is not.
 func (e *Env) starting(seat string) (bool, error) {
+	state, err := db.GetAgentState(e.DB, seat)
+	if err != nil {
+		return false, err
+	}
+	if state != nil && state.State == states.Stalled {
+		return false, nil
+	}
 	var yes bool
-	err := e.DB.QueryRow("SELECT EXISTS(SELECT 1 FROM requests WHERE target = ? AND state = 'queued' AND landed_at IS NULL)", seat).Scan(&yes)
+	err = e.DB.QueryRowContext(context.Background(), "SELECT EXISTS(SELECT 1 FROM requests WHERE target = ? AND state = 'queued' AND kind = 'task' AND landed_at IS NULL)", seat).Scan(&yes)
 	return yes, err
 }
 
@@ -256,6 +264,13 @@ func (e *Env) Sweep() error {
 		if err != nil {
 			return err
 		}
+		if at != 0 {
+			if present, _ := e.Session(seat); !present {
+				if err := e.retireClosedSays(seat, at); err != nil {
+					return err
+				}
+			}
+		}
 		held, err := team.Holds(e.DB, seat)
 		if err != nil {
 			return err
@@ -284,6 +299,44 @@ func (e *Env) Sweep() error {
 		}
 	}
 	return nil
+}
+
+// retireClosedSays releases a seat whose finished work has only messages left.
+func (e *Env) retireClosedSays(seat string, tid int64) error {
+	tx, err := e.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	task, err := db.GetTask(tx, tid)
+	if err != nil || task == nil || (!task.Ended() && (task.Owner == seat || task.Acting == seat)) {
+		return err
+	}
+	tasks, err := db.OpenTasks(tx)
+	if err != nil {
+		return err
+	}
+	for _, open := range tasks {
+		if open.Owner == seat {
+			return nil
+		}
+	}
+	open, err := db.OpenTasksOf(tx, seat)
+	if err != nil || len(open) > 0 {
+		return err
+	}
+	requests, err := db.QueuedFor(tx, seat)
+	if err != nil {
+		return err
+	}
+	for _, request := range requests {
+		if request.Kind.String == "say" && request.State == "queued" {
+			if _, err := db.CloseIfQueued(tx, request.ID, "withdrawn", "helper's task is over"); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
 }
 
 // handBack gives the tasks of seat, which has no session, that it never began back to origin once origin is free: a seat that could

@@ -358,6 +358,63 @@ func TestASeatAtWorkWithNoSessionIsWaiting(t *testing.T) {
 	}
 }
 
+func TestFinishedSeatWithdrawsSaysAndCanBeHiredAgain(t *testing.T) {
+	r := newRig(t)
+	ui := r.key("team/ui")
+	seat, tid := r.hire(ui)
+	_, err := r.db.Exec("UPDATE tasks SET done_evidence = 'fixed', done_at = 1 WHERE id = ?", tid)
+	r.must(err)
+	say, err := db.AddRequest(r.db, db.NewRequest{Requester: ui, Target: seat, Body: "hello", Kind: "say"})
+	r.must(err)
+	if r.env.Waiting(ui) {
+		t.Fatal("a say alone must not hold back a hire")
+	}
+	r.must(r.env.Sweep())
+	request, err := db.GetRequest(r.db, say)
+	r.must(err)
+	if request.State != "withdrawn" {
+		t.Fatalf("say is %s", request.State)
+	}
+	if at, _ := team.HiredFor(r.db, seat); at != 0 {
+		t.Fatalf("seat still holds task %d", at)
+	}
+	if next, _ := r.hire(ui); next != seat {
+		t.Fatalf("next hire took %s, want %s", next, seat)
+	}
+}
+
+func TestStalledSeatDoesNotHoldBackAHire(t *testing.T) {
+	r := newRig(t)
+	ui := r.key("team/ui")
+	seat, _ := r.hire(ui)
+	_, err := db.AddRequest(r.db, db.NewRequest{Requester: ui, Target: seat, Body: "work", Kind: "task"})
+	r.must(err)
+	_, err = r.db.Exec("INSERT INTO agent_state(agent, state, updated) VALUES(?, 'STALLED', 1)", seat)
+	r.must(err)
+	if r.env.Waiting(ui) {
+		t.Fatal("stalled seat reads as starting")
+	}
+}
+
+func TestHandedOffSeatWithdrawsSays(t *testing.T) {
+	r := newRig(t)
+	ui := r.key("team/ui")
+	seat, tid := r.hire(ui)
+	_, err := r.db.Exec("UPDATE tasks SET owner = ? WHERE id = ?", r.key("team/lander"), tid)
+	r.must(err)
+	say, err := db.AddRequest(r.db, db.NewRequest{Requester: ui, Target: seat, Body: "hello", Kind: "say"})
+	r.must(err)
+	r.must(r.env.Sweep())
+	request, err := db.GetRequest(r.db, say)
+	r.must(err)
+	if request.State != "withdrawn" {
+		t.Fatalf("say is %s", request.State)
+	}
+	if at, _ := team.HiredFor(r.db, seat); at != 0 {
+		t.Fatalf("seat still holds task %d", at)
+	}
+}
+
 // A task that comes back to an idle seat, reopened, goes to the agent it is of.
 func TestATaskReopenedOnAnIdleSeatGoesToItsAgent(t *testing.T) {
 	r := newRig(t)
