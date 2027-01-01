@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -24,7 +26,8 @@ const rigCLI = `#!/bin/sh
 [ -n "$HANDLINE_AGENT" ] || exit 1
 log='%s'; hl='%s'
 conv="$CLAUDE_CONFIG_DIR/conversations"; mkdir -p "$conv" "$CLAUDE_CONFIG_DIR/sessions" "$log"
-trap 'echo "$CLAUDE_CONFIG_DIR" >> "$log/$HANDLINE_AGENT.ends"; kill $poller 2>/dev/null' EXIT
+trap 'kill $poller 2>/dev/null' EXIT
+echo $$ >> "$log/$HANDLINE_AGENT.pids"
 echo "$CLAUDE_CONFIG_DIR $*" | tr '\n' ' ' >> "$log/$HANDLINE_AGENT.starts"; echo >> "$log/$HANDLINE_AGENT.starts"
 all="$*"; sid=""
 while [ $# -gt 0 ]; do
@@ -189,10 +192,15 @@ func (r *rig) startedUnder(n *cluster.Node) (count int) {
 	return count
 }
 
-// ends is how many CLIs of the agent have ended, by config folder.
+// live is how many CLIs of the agent are still running, by the pid each start recorded (a killed CLI writes nothing on its way out).
 func (r *rig) live() (count int) {
-	b, _ := os.ReadFile(filepath.Join(r.root, "starts", "typist.ends"))
-	return len(r.starts("typist")) - len(strings.Fields(string(b)))
+	b, _ := os.ReadFile(filepath.Join(r.root, "starts", "typist.pids"))
+	for _, f := range strings.Fields(string(b)) {
+		if pid, err := strconv.Atoi(f); err == nil && syscall.Kill(pid, 0) == nil {
+			count++
+		}
+	}
+	return count
 }
 
 // sessionSays has the live session run script (hl calls, as the agent) and returns what it printed, "" when no session took it.
