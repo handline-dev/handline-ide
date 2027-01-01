@@ -68,11 +68,11 @@ function Whole({ t }: { t: TaskDetail }) {
     ...since.map((item, n) => ({ part: 'thread' as const, item, n: n + 1 })),
   ];
   const { list, grown } = useOwnLineShown(since, me);
-  // The earlier lines open and close above the ask, which stays where it is on the screen: the list holds the first line from it
-  // on (the header is the list's first child). Without an ask it holds nothing, so a row that comes to the header moves no title.
-  const hold = 1 + shown.findIndex((x) => x.part === 'thread' && x.ask);
+  // The list holds the first line in view from the ask on, or from its first row where no line is the ask.
+  const askAt = shown.findIndex((x) => x.part === 'thread' && x.ask);
+  const toggle = () => setOpen((was) => !was);
   const title = useTitleScrolledOut();
-  const scroll = useTopKept(list, title.scrolled);
+  const { holds, held, scroll } = useHeldPlace(list, title.scrolled);
   useHeader(t, asked, title.past);
   const ended = t.state === 'done' || t.state === 'discarded';
   return (
@@ -83,7 +83,7 @@ function Whole({ t }: { t: TaskDetail }) {
             ref={list}
             onContentSizeChange={grown}
             {...scroll}
-            maintainVisibleContentPosition={hold > 0 ? { minIndexForVisible: hold } : undefined}
+            maintainVisibleContentPosition={holds ? { minIndexForVisible: Math.max(0, askAt) } : undefined}
             scrollEventThrottle={32}
             data={shown}
             keyExtractor={(x) =>
@@ -102,7 +102,7 @@ function Whole({ t }: { t: TaskDetail }) {
               item.part === 'thread' ? (
                 <Activity i={item.item} asks={item.ask === true || item.item === run} brief={item.item === earlier[0]} />
               ) : item.part === 'earlier' ? (
-                <EarlierLine open={item.open} toggle={() => setOpen(!open)} count={item.count} />
+                <EarlierLine open={item.open} toggle={askAt < 0 ? toggle : () => held(toggle)} count={item.count} />
               ) : (
                 <ChangeRow i={item} />
               )
@@ -139,27 +139,41 @@ function useOwnLineShown(since: ThreadItem[], me: string) {
 
 type Scrolled = NativeSyntheticEvent<NativeScrollEvent>;
 
-/** The list's scroll events, each told to `seen`. Rows that go from above the line the list holds can leave it past its top, the title low
- *  on the page: it goes back to the top, unless a finger pulled it there and it springs back by itself. */
-function useTopKept(list: RefObject<FlatList<Shown> | null>, seen: (e: Scrolled) => void) {
+/** The list holds its place as rows come and go above once the person has scrolled, and through a change made with `held`; at its top the
+ *  title stays. `scroll`: the list's scroll events, each told to `seen`. */
+function useHeldPlace(list: RefObject<FlatList<Shown> | null>, seen: (e: Scrolled) => void) {
+  const [holds, setHolds] = useState(false);
   const moving = useRef(false);
   const moves = () => {
     moving.current = true;
   };
-  const onScroll = (e: Scrolled) => {
+  const at = (e: Scrolled) => {
     seen(e);
+    setHolds(e.nativeEvent.contentOffset.y > 0);
+  };
+  const onScroll = (e: Scrolled) => {
+    at(e);
+    // Rows that go from above the held line can leave the list past its top, the title low on the page: it goes back, unless a finger
+    // pulled it there and it springs back by itself.
     if (!moving.current && e.nativeEvent.contentOffset.y < 0) list.current?.scrollToOffset({ offset: 0, animated: false });
   };
   // The throttled scroll events can end short of where the list stopped.
   const onScrollEndDrag = (e: Scrolled) => {
-    seen(e);
+    at(e);
     moving.current = e.nativeEvent.contentOffset.y < 0;
   };
   const onMomentumScrollEnd = (e: Scrolled) => {
-    seen(e);
+    at(e);
     moving.current = false;
   };
-  return { onScroll, onScrollBeginDrag: moves, onScrollEndDrag, onMomentumScrollBegin: moves, onMomentumScrollEnd };
+  // iOS holds a line only when told before the rows change, so the change waits until that is on the screen: two frames, as two commits in
+  // one frame can reach it as one. Holding the line scrolls the list, and that event says whether it still holds.
+  const held = (change: () => void) => {
+    setHolds(true);
+    requestAnimationFrame(() => requestAnimationFrame(change));
+  };
+  const scroll = { onScroll, onScrollBeginDrag: moves, onScrollEndDrag, onMomentumScrollBegin: moves, onMomentumScrollEnd };
+  return { holds, held, scroll };
 }
 
 /** Whether the title row has scrolled under the bar, so the bar can carry the title: its bottom edge on the screen against the bar's. */
