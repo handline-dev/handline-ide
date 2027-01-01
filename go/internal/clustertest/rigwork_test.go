@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/handline/handline/go/kit/joined"
 )
@@ -115,4 +116,82 @@ func editsAndCommits(r *rig) seen {
 		return seen{"new session did not see both commit and edit: " + out, false}
 	}
 	return r.movedTo(r.c.Runners[0], r.c.Master, "commit and edit arrived", id)
+}
+
+// waitingTaskCommit resumes a blocked task on another device after a commit that was not pushed.
+func waitingTaskCommit(r *rig) seen {
+	master := joined.NodeIDOf(r.c.Master.Home)
+	runner := joined.NodeIDOf(r.c.Runners[0].Home)
+	if _, err := r.c.Master.Call("setting.set", map[string]any{"key": "own_tasks", "device": runner, "value": "picked", "request_id": "rig-wait-own-tasks"}); err != nil {
+		return seen{"could not set runner placement: " + err.Error(), false}
+	}
+	id := r.newTask(r.t, master)
+	var device string
+	if err := r.q.QueryRow("SELECT COALESCE(device, '') FROM tasks WHERE id = ?", id).Scan(&device); err != nil || device != "" {
+		return seen{fmt.Sprintf("task kept device %q before waiting: %v", device, err), false}
+	}
+	out := r.sessionSays(rigSessionGit + "printf 'waiting work\\n' > waiting-work && git add waiting-work && git commit -q -m waiting-work")
+	if !strings.HasSuffix(strings.TrimSpace(out), "rc=0") {
+		return seen{"could not commit the work: " + out, false}
+	}
+	blocker, err := r.c.Master.Call("task.new", map[string]any{"owner": "typist", "title": "other work", "draft": true, "request_id": "rig-blocker"})
+	if err != nil {
+		return seen{"blocker refused: " + err.Error(), false}
+	}
+	if _, err = r.c.Master.Call("task.edit", map[string]any{"task": id, "blocked_by": blocker["task"], "request_id": "rig-block"}); err != nil {
+		return seen{"block refused: " + err.Error(), false}
+	}
+	if !until(func() bool {
+		var blocked int
+		return r.q.QueryRow("SELECT count(*) FROM task_blocks WHERE task_id = ? AND blocks_on = ? AND NOT EXISTS (SELECT 1 FROM agent_state WHERE agent = 'a91' AND current_task = ?)", id, blocker["task"], id).Scan(&blocked) == nil && blocked == 1
+	}) {
+		return seen{"the task did not wait", false}
+	}
+	if _, err = r.c.Master.Call("agent.device.move", map[string]any{"agent": "typist", "from": master, "to": runner, "request_id": "rig-wait-move"}); err != nil {
+		return seen{"move refused: " + err.Error(), false}
+	}
+	if !until(func() bool {
+		var pick string
+		return r.q.QueryRow("SELECT COALESCE(device_pick, '') FROM agents WHERE id = 91").Scan(&pick) == nil && pick == runner
+	}) {
+		return seen{"the runner was not picked for the next session", false}
+	}
+	if _, err = r.c.Master.Call("chat.send", map[string]any{"agent": "typist", "body": "prepare for the waiting task", "request_id": "rig-wait-wake"}); err != nil {
+		return seen{"wake refused: " + err.Error(), false}
+	}
+	if !until(r.readyOnRunner) {
+		return seen{fmt.Sprintf("agent did not move before unblocking: node %q, state %s", r.nodeOf(), r.state()), false}
+	}
+	starts := r.startedUnder(r.c.Runners[0])
+	if !until(func() bool {
+		if r.state() != "IDLE" {
+			return false
+		}
+		_, err = r.c.Master.Call("session.stop", map[string]any{"agent": "typist", "mode": "exit", "request_id": fmt.Sprintf("rig-wait-stop-%d", time.Now().UnixNano())})
+		return err == nil
+	}) {
+		return seen{fmt.Sprintf("stop refused: %v", err), false}
+	}
+	if !until(func() bool { return r.live() == 0 }) {
+		return seen{"the session did not close before the task resumed", false}
+	}
+	if _, err = r.c.Master.Call("task.edit", map[string]any{"task": id, "unblock": blocker["task"], "request_id": "rig-unblock"}); err != nil {
+		return seen{"unblock refused: " + err.Error(), false}
+	}
+	if !until(func() bool {
+		var current int64
+		return r.q.QueryRow("SELECT current_task FROM agent_state WHERE agent = 'a91'").Scan(&current) == nil && current == id &&
+			r.nodeOf() == runner && r.startedUnder(r.c.Runners[0]) > starts && r.live() == 1
+	}) {
+		var detail string
+		_ = r.q.QueryRow("SELECT COALESCE(detail, '') FROM agent_state WHERE agent = 'a91'").Scan(&detail)
+		what := fmt.Sprintf("the next session did not start on the runner: node %q, state %s, detail %q", r.nodeOf(), r.state(), detail)
+		lower := strings.ToLower(detail)
+		return seen{what, r.live() == 0 && strings.Contains(lower, "waiting") && strings.Contains(lower, "commit")}
+	}
+	out = r.sessionSays("git show HEAD:waiting-work")
+	if !strings.Contains(out, "waiting work\n") || !strings.HasSuffix(strings.TrimSpace(out), "rc=0") {
+		return seen{"the next session lacks the waiting task commit: " + out, false}
+	}
+	return r.movedTo(r.c.Runners[0], r.c.Master, "waiting task resumed with its commit", id)
 }

@@ -419,6 +419,7 @@ func (r *rig) sharedRunnerReady() string {
 }
 
 var rigRows = []rigRow{
+	{name: "waiting task resumes with its commits", known: "the next session lacks the waiting task commit", run: waitingTaskCommit},
 	{name: "11 move during a turn", run: moveDuringTurn},
 	{name: "11b move with background work", run: moveWithBackgroundWork},
 	{name: "13 commits and uncommitted edits", run: editsAndCommits},
