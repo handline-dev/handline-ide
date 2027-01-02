@@ -39,7 +39,7 @@ export type Screens = {
   /** The devices to run a task on, a sheet. */
   RunOn: { task: number } | { agent: string };
   /** The devices to start a waiting task on, a sheet. */
-  StartOn: { task: number };
+  StartOn: { task: number; on?: string };
   /** The Run window of a story's drafts. */
   RunPlan: { task: number };
   /** A file's change in `task`, or the file itself as `agent` has it. */

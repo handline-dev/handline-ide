@@ -8,9 +8,11 @@ import { DeviceSheet } from '#src/task/RunOn.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Pill } from '#src/ui/Pill.tsx';
 
+type Props = { task: TaskDetail | undefined; primary?: boolean; offline?: boolean; on?: string };
+
 /** Nothing where the task is not the reader's to start. `primary`: in a bar, with its icon; `offline`: what holds it is its device, and
- * another one starts it. */
-export function StartNow({ task, primary, offline }: { task: TaskDetail | undefined; primary?: boolean; offline?: boolean }) {
+ * another one starts it; `on`: the device the sheet opens picked. */
+export function StartNow({ task, primary, offline, on }: Props) {
   const nav = useNavigation();
   const at = useStartNow(task);
   if (!task || !at) return null;
@@ -20,12 +22,12 @@ export function StartNow({ task, primary, offline }: { task: TaskDetail | undefi
       primary={primary}
       icon={primary ? icon : undefined}
       label={offline ? 'Change device' : 'Start now'}
-      onPress={() => nav.navigate('StartOn', { task: task.id })}
+      onPress={() => nav.navigate('StartOn', { task: task.id, on })}
     />
   );
 }
 
-export function StartOn({ route }: StaticScreenProps<{ task: number }>) {
+export function StartOn({ route }: StaticScreenProps<{ task: number; on?: string }>) {
   const nav = useNavigation();
   const task = useTask(route.params.task).data;
   const at = useStartNow(task);
@@ -36,7 +38,8 @@ export function StartOn({ route }: StaticScreenProps<{ task: number }>) {
   const choices = last?.choices ?? [];
   // Kept from the first choices read: later ones move no check.
   const [start, setStart] = useState<string>();
-  const first = pickable(choices)[0]?.to;
+  const open = pickable(choices);
+  const first = (open.find((c) => c.to === route.params.on) ?? open[0])?.to;
   if (!start && first) setStart(first);
   const [pressed, setPressed] = useState<string>();
   // One that dropped out is found no more, so nothing is picked.

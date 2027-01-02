@@ -26,12 +26,11 @@ import {
   useSentTask,
   useStartNow,
   useTagOf,
-  useTaskBar,
   type ProgressWork,
 } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
-import { CauseBar } from '#src/task/CauseBar.tsx';
+import { CauseBar, useCause } from '#src/task/CauseBar.tsx';
 import { taskLayout } from '#src/task/Shape.tsx';
 import { StartNow } from '#src/task/StartOn.tsx';
 import { TaskFacts } from '#src/task/TaskFacts.tsx';
@@ -99,7 +98,7 @@ export function State({ t, who }: { t: TaskDetail; who: string | null }) {
   const open = t.state !== 'done' && t.state !== 'discarded';
   const waits = open && key !== 'waiting';
   const { sent, start, why } = useWait(t, waits, !!request);
-  const { bar: cause, behind } = useTaskBar(t);
+  const { bar: cause, behind } = useCause(t);
   // On the person's own turn only a device that is offline or did not start it is worth a bar.
   const bar = waits || cause?.kind === 'offline' || cause?.kind === 'failed' ? cause : null;
   const offered = !!start && !bar;

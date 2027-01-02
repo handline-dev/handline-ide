@@ -15,7 +15,7 @@ import {
 import { useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { agentBarOf, type AgentBar as Said, type BarAction, type BarContext } from '@handline/app-core/agents';
-import { clockOrDay, loginExpired } from '@handline/app-core/shared';
+import { clockOrDay, loginExpired, standbyOf } from '@handline/app-core/shared';
 import { accountLabel } from '@handline/app-core/usage';
 import {
   moveConfirmOf,
@@ -26,6 +26,7 @@ import {
   useAgentPlace,
   useAgents,
   useHelperStart,
+  useHoldNames,
   useNameOf,
   usePending,
   useRead,
@@ -63,8 +64,8 @@ const WAIT_MARK: Record<string, LucideIcon> = {
   tool_old: TriangleAlert,
 };
 
-/** How a task's move stands, why it did not move or start, and which limit holds the agent, are read whole. */
-const WHOLE = new Set(['task_moving', 'task_move_waiting', 'task_move_failed', 'start_failed_on', 'limit']);
+/** How a task's move stands, why it did not move or start, which limit holds the agent and which Mac is on Standby, are read whole. */
+const WHOLE = new Set(['task_moving', 'task_move_waiting', 'task_move_failed', 'start_failed_on', 'limit', 'standby']);
 
 /** The bar to show for `agent`; null when nothing stops or holds it. `moves` false: without a task's move or a missing login, which the
  *  chat may have dismissed. */
@@ -83,6 +84,10 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
   const { at, loginOn, task: ownTask } = useAgentPlace(agent);
   const own = useTask(ownTask ?? 0, { enabled: ownTask !== undefined }).data;
   const pick = useAgentDevicePick(agent);
+  const names = useHoldNames();
+  const hold = a?.status?.standby;
+  // Start now on a Standby bar sends the task its hold names, which need not be the one the agent works on.
+  const held = useTask(hold?.task ?? 0, { enabled: !!hold }).data;
   // A waiting task's send says itself where it starts.
   const sending = at?.place.state?.kind === 'starting' || at?.place.state?.kind === 'unstarted';
   const context: BarContext = {
@@ -94,6 +99,8 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
     place: moves ? at?.place : null,
     deviceMove: moves && !sending ? pick?.deviceMove : null,
     loginOn: moves ? loginOn : null,
+    // A mode is changed on its own Mac, which this is not.
+    standby: hold ? standbyOf(hold, { here: null, device: names.device }) : null,
     helperStart: starting.start,
     dismissedTaskMove: dismissedTask,
     vendorOf: (name) => accounts?.find((x) => x.name === name)?.vendor,
@@ -117,15 +124,16 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
       dismissTaskMove: () => undefined,
     };
   const moved = context.deviceMove ?? at?.place.state;
+  const bar =
+    a === helper && !starting.start && !a.tool_update && a.needs_you?.source !== 'daemon'
+      ? null
+      : agentBarOf(a, { ...context, pausedTitle });
   return {
     a,
-    bar:
-      a === helper && !starting.start && !a.tool_update && a.needs_you?.source !== 'daemon'
-        ? null
-        : agentBarOf(a, { ...context, pausedTitle }),
+    bar,
     at,
     pick,
-    startTask: starting.task ?? own,
+    startTask: starting.task ?? (bar?.kind === 'standby' ? held : own),
     dismiss: () => setDismissed(a.move_failed?.at ?? ''),
     dismissTaskMove: () => setDismissedTask(moved?.kind === 'failed' ? moved.action : null),
   };
@@ -251,7 +259,10 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
     );
   }
   if (action === 'start_now') return <ForceStartPill agent={agent} />;
-  if (action === 'start_on') return <StartNow task={startTask} primary offline={bar.kind === 'device_offline'} />;
+  if (action === 'start_on') {
+    const on = bar.kind === 'standby' ? a.status?.standby?.device : undefined;
+    return <StartNow task={startTask} primary offline={bar.kind === 'device_offline'} on={on} />;
+  }
   if (action === 'resume_all')
     return <Pill label="Resume all" busy={resume.isPending} disabled={sendNow.isPending} onPress={() => resume.mutate({})} />;
   return null;
