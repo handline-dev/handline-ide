@@ -9,19 +9,8 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 )
 
-// Older runners type the command as sent. The shell can find its own CLI
-// without needing the main computer's installation path.
+// A v0.1.903 main computer sends its launch line wrapped in this shell.
 const launchViaShell = `/bin/sh -c 'if [ -x "$HANDLINE_BIN" ]; then exec "$HANDLINE_BIN" "$@"; fi; if command -v hl >/dev/null; then exec hl "$@"; fi; if command -v handline >/dev/null; then exec handline "$@"; fi; exec "$HOME/.local/bin/hl" "$@"' hl`
-
-// LaunchForShell keeps a launch line usable by an older runner and leaves
-// ordinary terminal commands alone.
-func LaunchForShell(command string) string {
-	args, ok := launchArguments(command)
-	if !ok {
-		return command
-	}
-	return launchViaShell + " launch " + args
-}
 
 func launchArguments(command string) (string, bool) {
 	const separator = " launch "

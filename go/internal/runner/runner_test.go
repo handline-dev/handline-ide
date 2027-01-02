@@ -149,13 +149,13 @@ func TestARunnersPaneIsTheAgentsBeforeItsLaunchIsTyped(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": home, "command": LaunchForShell("'/master launch bin/hl' launch bob --why 'task'")}); err != nil {
+	if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": home, "command": "'/master launch bin/hl' launch bob --why 'task'"}); err != nil {
 		t.Fatal(err)
 	}
 	if !tm.recordedAtLaunch || strings.Join(tm.typed, ",") != "'/runner bin/hl' launch bob --why 'task'" {
 		t.Fatalf("recorded when typed: %v; typed %v", tm.recordedAtLaunch, tm.typed)
 	}
-	got, err := r.serve("runner.keys", map[string]any{"handle": "%1", "keys": "'/master launch bin/hl' launch bob --why 'wake'"})
+	got, err := r.serve("runner.keys", map[string]any{"handle": "%1", "keys": launchViaShell + " launch bob --why 'wake'"}) // as a v0.1.903 main computer sends it
 	if err != nil || tm.typed[1] != "'/runner bin/hl' launch bob --why 'wake'" {
 		t.Fatalf("relaunch: %v (%v), typed %v", got, err, tm.typed)
 	}

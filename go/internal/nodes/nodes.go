@@ -656,7 +656,7 @@ func (r *Runner) Open(agent, folder, command string) (string, error) {
 		delete(r.reg.opening[r.node], agent)
 		r.reg.mu.Unlock()
 	}()
-	got, err := r.c.Call("runner.terminal.open", map[string]any{"agent": agent, "session": session, "folder": folder, "command": runner.LaunchForShell(command)}, CallWait)
+	got, err := r.c.Call("runner.terminal.open", map[string]any{"agent": agent, "session": session, "folder": folder, "command": command}, CallWait)
 	if err != nil {
 		if clearErr := nodesessions.OpenEnded(r.reg.DB, agent, session, claim.task); clearErr != nil {
 			return "", errors.Join(err, clearErr)
@@ -687,9 +687,6 @@ func (r *Runner) Keys(handle, keys string, enter bool) error {
 }
 
 func (r *Runner) keys(handle, keys string, enter, paste bool) error {
-	if !paste {
-		keys = runner.LaunchForShell(keys)
-	}
 	args := map[string]any{"handle": handle, "keys": keys, "enter": enter}
 	if paste {
 		args["paste"] = true
