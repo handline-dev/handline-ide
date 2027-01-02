@@ -172,14 +172,6 @@
      }
     },
     {
-     "name": "readies",
-     "required": false,
-     "schema": {
-      "type": "boolean",
-      "description": "True: the app answers webtab_go. One that does not say so is not asked, and an agent's tab is given as it is."
-     }
-    },
-    {
      "name": "used",
      "required": false,
      "schema": {

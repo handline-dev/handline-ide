@@ -25,7 +25,7 @@ func TestAnAgentsTabIsReadiedForEachAddress(t *testing.T) {
 	c.onRunner(&direct)
 	f := newFakePage(t)
 	mini, a := c.local(), c.agent()
-	result(t, mini.call("webtab.serve", `"used":1000,"readies":true,"request_id":"m1"`))
+	result(t, mini.call("webtab.serve", `"used":1000,"request_id":"m1"`))
 	got := opens(a, "o1", `"url":"https://example.com/"`)
 	ask := mini.notice("webtab_open")
 	if ask["url"] != "https://example.com/" {
@@ -60,7 +60,7 @@ func TestAnAgentsTabIsReadiedForEachAddress(t *testing.T) {
 func TestATabNotReadiedIsSaidToItsAgent(t *testing.T) {
 	c := newCluster(t)
 	mini, a := c.local(), c.agent()
-	result(t, mini.call("webtab.serve", `"used":1000,"readies":true,"request_id":"m1"`))
+	result(t, mini.call("webtab.serve", `"used":1000,"request_id":"m1"`))
 	c.open(a, mini, "t1", 4100)
 	c.tabs.Wait = 50 * time.Millisecond
 	late := opens(a, "g1", devServer)
@@ -82,18 +82,6 @@ func TestATabNotReadiedIsSaidToItsAgent(t *testing.T) {
 	}
 }
 
-// An app that does not say it readies tabs is not asked: the tab is given as it is.
-func TestAnAppThatReadiesNoTabIsNotAsked(t *testing.T) {
-	c := newCluster(t)
-	mini, a := c.local(), c.agent()
-	result(t, mini.call("webtab.serve", `"used":1000,"request_id":"m1"`))
-	c.open(a, mini, "t1", 4100)
-	if r := result(t, a.call("webtab.open", devServer+`,"request_id":"g1"`)); r["tab"] != "t1" {
-		t.Fatalf("answer: %v", r)
-	}
-	quiet(t, mini, "an app that readies no tab")
-}
-
 // While a tab is readied, another open of its agent's is refused, a person who takes the page ends the wait, and so does its app going.
 // An agent that moved to a runner since it was given the tab is asked for there, and the app is told so again.
 func TestWhatEndsTheWaitForAReadiedTab(t *testing.T) {
@@ -104,7 +92,7 @@ func TestWhatEndsTheWaitForAReadiedTab(t *testing.T) {
 	c.tabs.Hooks.Held = func(string) string { mu.Lock(); defer mu.Unlock(); return holder }
 	set := func(v *string, to string) { mu.Lock(); defer mu.Unlock(); *v = to }
 	air, a, also := c.device("air", "10.0.0.1"), c.agent(), c.agent()
-	result(t, air.call("webtab.serve", `"used":1000,"readies":true,"request_id":"m1"`))
+	result(t, air.call("webtab.serve", `"used":1000,"request_id":"m1"`))
 	c.open(a, air, "t1", 4100)
 	set(&node, "n2")
 	waits := opens(a, "g1", `"url":"HTTP://localhost:8731/"`)
@@ -121,7 +109,7 @@ func TestWhatEndsTheWaitForAReadiedTab(t *testing.T) {
 		t.Fatalf("taken meanwhile: %v", m)
 	}
 	set(&holder, "")
-	result(t, air.call("webtab.serve", `"readies":true,"request_id":"m2"`))
+	result(t, air.call("webtab.serve", `"request_id":"m2"`))
 	if user := air.notice("webtab_user"); user["node"] != "n2" {
 		t.Fatalf("told again: %v", user)
 	}

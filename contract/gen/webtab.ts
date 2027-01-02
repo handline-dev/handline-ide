@@ -32,8 +32,6 @@ export interface WebtabMethods {
   "webtab.serve": { params: {
   /** True: this connection no longer serves web tabs (its window closed); webtab.open is refused at once. */
   stop?: boolean;
-  /** True: the app answers webtab_go. One that does not say so is not asked, and an agent's tab is given as it is. */
-  readies?: boolean;
   /** When the person last pressed or typed in this app, in unix ms; said again when it changes. An agent's new page opens in the app used last. */
   used?: number;
   request_id: RequestId;

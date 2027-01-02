@@ -417,7 +417,7 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 	host := t.hosts[cur.conn]
 	if has && !cur.away && t.appDoorCanServe(cur.conn) && (here == nil || here == cur.conn) { // where the person is, or nobody has said where that is
 		t.mu.Unlock()
-		if address == blank || host == nil || !host.readies {
+		if address == blank || host == nil {
 			return t.given(agent, old, endpoint)
 		}
 		return t.goTo(c, agent, node, old, address)

@@ -90,9 +90,7 @@ export class WebTabs {
   }
 
   private serve(): void {
-    void this.d
-      .call('webtab.serve', { request_id: rid(), readies: true, ...(this.usedAt ? { used: this.usedAt } : {}) })
-      .catch(() => undefined);
+    void this.d.call('webtab.serve', { request_id: rid(), ...(this.usedAt ? { used: this.usedAt } : {}) }).catch(() => undefined);
   }
 
   /** The window is gone: no more tabs are opened for agents until a window is ready again. */
