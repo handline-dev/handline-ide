@@ -4,12 +4,18 @@ import { DEVICE_CODE } from '#src/login-page.ts';
 import { Failure, refused } from '#src/errors.ts';
 import { SELF_NODE } from '#src/usage.ts';
 import { nextActionId, type ActionSource, type Canceller } from '#src/actioncancel.ts';
+import type { Pending as Warning } from '#src/taskcomments.ts';
+import type { ModuleHost } from '#src/modules.ts';
+import { OWNER } from '#src/names.ts';
+import type { FakeSignIn } from '#src/signin.ts';
 
 type Login = { login_id: string; state: 'waiting' | 'done' | 'failed' | 'cancelled'; machine: string; account?: string; reason?: string };
 type Host = {
   emit(topic: Topic, type: string, f?: { data?: Record<string, unknown> }): void;
-  admin: { nodeName(node: string): string };
+  admin: { nodeName(node: string): string; offline?(node: string): boolean };
 };
+/** A kept connection: `refused` is when GitHub stopped taking it; `disconnecting` is a disconnect its offline device has yet to hear. */
+type Connection = { person: string; login: string; name: string; machine: string; refused?: string; disconnecting?: boolean };
 
 /** The caller's GitHub connection as github.list's last_action tells it: running while the login waits, then how it ended. */
 function connectionOf(l: Login, at: { id: number; started: number; ended?: number }): LastAction {
@@ -33,7 +39,7 @@ function connectionOf(l: Login, at: { id: number; started: number; ended?: numbe
 }
 
 export class FakeGithub implements ActionSource {
-  connections: { person: string; login: string; name: string; machine: string }[] = [];
+  connections: Connection[] = [];
   private logins = new Map<string, Login>();
   /** When each login was first seen waiting and first seen ended: the row keeps its times, a read does not move them. */
   private seen = new Map<string, { id: number; started: number; ended?: number }>();
@@ -82,12 +88,7 @@ export class FakeGithub implements ActionSource {
       case 'github.list': {
         const login = this.logins.get(caller);
         return {
-          connections: this.connections.map((c) => ({
-            ...c,
-            machine_name: this.host.admin.nodeName(c.machine),
-            state: 'connected',
-            reason: null,
-          })),
+          connections: this.connections.map((c) => this.listed(c)),
           ...(login ? { login: { ...login }, last_action: connectionOf(login, this.timesOf(login)) } : {}),
         };
       }
@@ -95,13 +96,18 @@ export class FakeGithub implements ActionSource {
         return this.connect({ caller, machine: typeof p.machine === 'string' ? p.machine : SELF_NODE, ok });
       case 'github.disconnect': {
         const name = String(p.login);
-        const at = this.connections.filter((c) => c.login === name && c.machine === p.machine);
+        const at = this.connections.filter((c) => c.login === name && c.machine === p.machine && !c.disconnecting);
         if (!at.length) throw new Failure('not_found', `${name} is not connected there`, { what: 'login', name });
         if (!at.some((c) => c.person === caller)) throw refused({ gate: 'role', reason: "this GitHub connection is another person's" });
-        this.connections = this.connections.filter((c) => c.person !== caller || c.login !== name || c.machine !== p.machine);
+        const mine = (c: Connection) => c.person === caller && c.login === name && c.machine === p.machine;
+        const wasRefused = at.some((c) => mine(c) && c.refused);
+        this.connections = this.host.admin.offline?.(String(p.machine))
+          ? this.connections.map((c) => (mine(c) ? { ...c, refused: undefined, disconnecting: true } : c))
+          : this.connections.filter((c) => !mine(c));
         const l = this.logins.get(caller);
         if (l?.state === 'waiting' && l.machine === p.machine) this.logins.set(caller, { ...l, state: 'cancelled' });
         this.host.emit('people', 'people.changed', {});
+        if (wasRefused) this.host.emit('for_you', 'for_you.changed', {});
         return ok('Disconnected.');
       }
       default:
@@ -109,9 +115,42 @@ export class FakeGithub implements ActionSource {
     }
   }
 
+  /** requests.view's warnings of person's refused connections, one a device, also while a new login of theirs waits. */
+  warnings(person: string): Warning[] {
+    return this.connections.flatMap((c): Warning[] => {
+      if (c.person !== person || !c.refused) return [];
+      const machine_name = this.host.admin.nodeName(c.machine);
+      return [
+        {
+          task: null,
+          title: `GitHub sign-in ended on ${machine_name}`,
+          kind: 'warning',
+          source: 'machine',
+          id: `github:${c.person}@${c.machine}`,
+          agent: null,
+          ask: null,
+          warning: { kind: 'github', machine: c.machine, machine_name, login: c.login, reason: 'ended' },
+          items: [],
+          unread: 0,
+          first_unread: null,
+          last_at: c.refused,
+        },
+      ];
+    });
+  }
+
+  private listed({ refused: since, disconnecting, ...c }: Connection) {
+    const login = this.logins.get(c.person);
+    const connecting = login?.state === 'waiting' && login.machine === c.machine;
+    const state = disconnecting ? 'disconnecting' : connecting ? 'connecting' : since ? 'refused' : 'connected';
+    return { ...c, machine_name: this.host.admin.nodeName(c.machine), state, reason: since ? 'ended' : null };
+  }
+
   private connect({ caller, machine, ok }: { caller: string; machine: string; ok: (said: string, extra?: object) => object }): object {
     if (this.logins.get(caller)?.state === 'waiting')
       throw new Failure('refused', 'a GitHub login of yours is already waiting', { reason: 'logging_in', gate: 'state' });
+    if (this.connections.some((c) => c.person === caller && c.machine === machine && c.disconnecting))
+      throw refused({ gate: 'state', reason: 'a login cannot start in this state' });
     const login_id = `gh-${this.startedBy.size + 1}`;
     this.startedBy.set(login_id, caller);
     this.move(caller, { login_id, state: 'waiting', machine });
@@ -121,11 +160,13 @@ export class FakeGithub implements ActionSource {
         this.move(caller, { login_id, state: 'failed', machine, reason: this.failWith });
         return;
       }
+      const wasRefused = this.connections.some((c) => c.person === caller && c.machine === machine && c.refused);
       this.connections = [
         ...this.connections.filter((c) => c.person !== caller || c.machine !== machine),
         { person: caller, login: 'octo-fake', name: 'Octo Fake', machine },
       ];
       this.move(caller, { login_id, state: 'done', machine, account: 'octo-fake' });
+      if (wasRefused) this.host.emit('for_you', 'for_you.changed', {});
     };
     setTimeout(end, this.loginMs).unref();
     const started = this.logins.get(caller)!;
@@ -137,4 +178,21 @@ export class FakeGithub implements ActionSource {
     this.logins.set(caller, l);
     this.host.emit('people', 'people.changed', {});
   }
+}
+
+const githubs = new WeakMap<ModuleHost, FakeGithub>();
+export function githubOf(d: ModuleHost): FakeGithub {
+  let g = githubs.get(d);
+  if (!g) githubs.set(d, (g = new FakeGithub(d)));
+  return g;
+}
+
+/** Tells the apps when the main computer's sign-in moves, and puts the refused sign-ins' warnings in requests.view. */
+export function followAccounts(d: ModuleHost & { pairing: { signin: FakeSignIn } }): void {
+  // The sign-in is the owner's to mend; a GitHub connection is its own person's.
+  d.tasks.accountWarnings = (person) => [...(person === OWNER ? d.pairing.signin.warnings() : []), ...githubOf(d).warnings(person)];
+  d.pairing.signin.onChange = () => {
+    d.emit('people', 'people.changed', {});
+    d.emit('for_you', 'for_you.changed', {});
+  };
 }

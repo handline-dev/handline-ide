@@ -300,7 +300,7 @@ export class FakePairing {
     }
     const ip = ADDRESSES.find((address) => address.host === door.host)!.ip;
     const c = this.code({ host: door.host, ip, ttlS, person, role });
-    const relay = this.signin.signedIn;
+    const relay = this.signin.status().state === 'signed_in';
     return accepted('Pairing code made.', {
       code: c.code,
       pairing: c.pairing,

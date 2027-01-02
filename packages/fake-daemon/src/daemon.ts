@@ -46,7 +46,7 @@ import { byTerminal, newSession, view, type Session } from '#src/session.ts';
 import { isCommand, sendCommand } from '#src/runs.ts';
 import { EventLog } from '#src/eventlog.ts';
 import { coreCall, daemonStatus, endInstall, hello, mayCall } from '#src/core.ts';
-import { moduleCall } from '#src/modules.ts';
+import { followAccounts, moduleCall } from '#src/modules.ts';
 import { FakeScreens } from '#src/screens.ts';
 import { FakeCaptures } from '#src/screen.ts';
 import { FakeSandboxAlways } from '#src/sandbox-always.ts';
@@ -138,7 +138,7 @@ export class FakeDaemon {
   constructor(opts: FakeDaemonOptions = {}) {
     this.log = new EventLog(opts.retention ?? 1000);
     this.now = opts.now ?? (() => new Date());
-    this.pairing.signin.onChange = () => this.emit('people', 'people.changed', {});
+    followAccounts(this);
     this.serveChat = opts.chat ?? true;
     this.serveBytes = opts.bytes ?? true;
     this.relayPagesAvailable = opts.relayPages ?? false;

@@ -28,12 +28,17 @@ export interface Pending {
   agent?: string | null;
   ask?: string | null;
   warning?: {
-    kind: 'disk' | 'slow' | 'login' | 'delivery' | 'undelivered' | 'notice';
+    kind: 'disk' | 'slow' | 'login' | 'github' | 'signin' | 'delivery' | 'undelivered' | 'notice';
     account?: string;
     agent?: string;
     machine?: string;
     slow?: MachineNeed['slow'];
     stall?: boolean;
+    /** github: the device's name and the account there; reason is also a signin warning's, with its email. */
+    machine_name?: string;
+    login?: string;
+    reason?: 'ended' | 'suspended';
+    email?: string;
   } | null;
   items: number[];
   /** The open tasks that wait on this row's task. */
@@ -52,9 +57,11 @@ export interface Pending {
 export class TaskComments extends TaskStore {
   /** The daemon's own warnings in Requests (a login gone, weekly use about to be lost); a seed puts them in. */
   readonly warnings: Pending[] = [];
+  /** The warnings of refused sign-ins, as they stand now. */
+  accountWarnings: (person: string) => Pending[] = () => [];
   /** What waits on a task, by task: a seed puts it in, and a founder's turn row on that task carries it. */
   readonly holds = new Map<number, number[]>();
-  /** The warnings the founder dismissed, by id. */
+  /** The warnings the founder dismissed, by id and since: one that happens again is shown again. */
   private readonly dismissed = new Set<string>();
   /** The answers to warnings on a person's turn and who gave each, oldest first, as the daemon's warning_answer events keep them. */
   readonly answers: { by: string; warning: WarningAnswer }[] = [];
@@ -127,11 +134,12 @@ export class TaskComments extends TaskStore {
   dismissWarning(id: string, by: string): boolean {
     const w = this.allWarnings().find((x) => x.id === id && x.source !== 'macos');
     if (!w) return false;
-    if (!this.dismissed.has(id)) {
+    const kept = `${id} ${w.last_at}`;
+    if (!this.dismissed.has(kept)) {
       this.host.emit('for_you', 'for_you.closed', { title: w.title, data: { kind: 'machine', id } });
       this.answers.push({ by, warning: { id, title: w.title, answer: 'dismissed', at: this.now() } });
     }
-    this.dismissed.add(id);
+    this.dismissed.add(kept);
     return true;
   }
 
@@ -231,14 +239,14 @@ export class TaskComments extends TaskStore {
     // As the daemon: an ask on a draft is left out while its story has a row, which asks for the draft's Run; a warning about a draft
     // waits until it is queued.
     for (const [key, r] of answer) if (this.storyStands(r.task, answer)) answer.delete(key);
-    const shown = this.allWarnings().filter((w) => !this.dismissed.has(w.id!) && !this.isDraft(w.task));
+    const shown = this.allWarnings(person).filter((w) => !this.dismissed.has(`${w.id} ${w.last_at}`) && !this.isDraft(w.task));
     return [...answer.values(), ...prompts, ...shown]
       .map((r) => ({ ...r, holds: r.holds ?? [] }))
       .sort((a, b) => b.last_at.localeCompare(a.last_at));
   }
 
-  private allWarnings(): Pending[] {
-    return [...needWarnings(this.host.admin.machineNeeds), ...this.warnings];
+  private allWarnings(person = FOUNDER): Pending[] {
+    return [...needWarnings(this.host.admin.machineNeeds), ...this.accountWarnings(person), ...this.warnings];
   }
 
   private isDraft(task: number | null | undefined): boolean {

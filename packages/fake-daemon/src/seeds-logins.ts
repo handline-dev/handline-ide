@@ -3,6 +3,7 @@ import type { FakeDaemon } from '#src/daemon.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { newSession } from '#src/session.ts';
 import { task } from '#src/seedkit.ts';
+import { ACCOUNT_SEEDS } from '#src/seeds-account.ts';
 import { RUNNER_NODE, SELF_NODE } from '#src/usage.ts';
 
 const REMOTE = 'studio';
@@ -26,6 +27,7 @@ function waiting(d: FakeDaemon, agent: string, { id, need, pin = '' }: { id: num
 }
 
 export const LOGIN_SEEDS: Record<string, (d: FakeDaemon) => void> = {
+  ...ACCOUNT_SEEDS,
   'login-needs': (d) => {
     d.accounts.usageMoved('beta', { machines: [SELF_NODE] });
     d.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac' });

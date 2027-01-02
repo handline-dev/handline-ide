@@ -229,6 +229,9 @@ export class FakeAdmin {
   }
   /** A joined machine's name, its device's; the node id for any other. */
   nodeName = (node: string): string => this.devices.find((d) => this.lent.get(d.id)?.node === node)?.name ?? node;
+  /** Whether node is a joined machine the main computer does not hear. */
+  offline = (node: string): boolean =>
+    this.devices.some((d) => this.lent.get(d.id)?.node === node && (this.lent.get(d.id)?.row.online === false || !d.connected));
   /** Devices bound to this person, including the owner's primary Mac. */
   approvers(person: string) {
     const devices = this.devices.filter((device) => device.person === person || (person === OWNER && !device.person));

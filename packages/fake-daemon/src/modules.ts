@@ -53,7 +53,7 @@ import type { FakeGroups } from '#src/groups.ts';
 import type { FakeSetup } from '#src/setup.ts';
 import { cancelAction } from '#src/actioncancel.ts';
 import { accountActions } from '#src/accountaction.ts';
-import { FakeGithub } from '#src/github.ts';
+import { followAccounts, githubOf } from '#src/github.ts';
 import { holdPlaced } from '#src/heldon.ts';
 import { unsharedOf } from '#src/unshared.ts';
 import { ownTasksPreviewCall } from '#src/own-tasks-preview.ts';
@@ -246,12 +246,7 @@ function settingOrLook({ d, method, p }: Call): { value: unknown } | null {
   return said;
 }
 
-const githubs = new WeakMap<ModuleHost, FakeGithub>();
-export function githubOf(d: ModuleHost): FakeGithub {
-  let g = githubs.get(d);
-  if (!g) githubs.set(d, (g = new FakeGithub(d)));
-  return g;
-}
+export { followAccounts, githubOf };
 function github({ d, c, method, p, ok }: Call): { value: unknown } | null {
   if (!method.startsWith('github.')) return null;
   if (method === 'github.connect') mayLogInOn(d, c, p.machine);
