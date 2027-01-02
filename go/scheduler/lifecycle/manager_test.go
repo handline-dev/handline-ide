@@ -564,7 +564,7 @@ func TestTheWakePromptWritesNamesOutForItsAgent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p, err := m.writeWakePrompt("a2", "T9 handed to you by <@a1>", "txt")
+	p, err := m.writeReservedWakePrompt(db.WakeLaunch{Agent: "a2", ID: "x"}, "T9 handed to you by <@a1>")
 	if err != nil {
 		t.Fatal(err)
 	}

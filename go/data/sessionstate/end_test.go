@@ -204,26 +204,6 @@ func TestHandoffEndDoesNotCoverANewTurn(t *testing.T) {
 	}
 }
 
-func TestMoveDoesNotCoverANewTurn(t *testing.T) {
-	q := open(t)
-	if err := sessiontest.Set(q, "a", "IDLE", 0, "idle"); err != nil {
-		t.Fatal(err)
-	}
-	observed, _ := db.GetAgentState(q, "a")
-	mark, _ := db.EventMark(q)
-	if err := sessionstate.TurnStarted(q, "a", 0); err != nil {
-		t.Fatal(err)
-	}
-	started, err := sessionstate.MoveStartedIf(q, observed, mark, "moving")
-	if err != nil || started {
-		t.Fatalf("started=%v: %v", started, err)
-	}
-	row, _ := db.GetAgentState(q, "a")
-	if row.State != "RUNNING" {
-		t.Fatalf("row=%+v", row)
-	}
-}
-
 func TestOnlyOneRecoveryClaimsAnEnd(t *testing.T) {
 	q := open(t)
 	if _, err := q.Exec("INSERT INTO session_ends(agent, id, step, step_at, why, asked_by, next) VALUES('a', 'first', 'ending', 10, 'idle', 'daemon', 'nothing')"); err != nil {
@@ -289,19 +269,19 @@ func TestEndRequestsChooseOneCause(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			q := open(t)
-			first := sessionstate.End{Agent: "a", ID: "first", Step: "waiting_turn", StepAt: 10, Why: test.firstWhy, AskedBy: test.firstBy, Next: "fresh", NextUntil: 1}
+			first := sessionstate.End{Agent: "a", ID: "first", Step: "waiting_turn", StepAt: 10, Why: test.firstWhy, AskedBy: test.firstBy, Next: "fresh"}
 			if _, outcome, err := sessionstate.AskEnd(q, first, sessionstate.EndAfterTurn); err != nil || outcome != sessionstate.EndBegan {
 				t.Fatalf("first outcome=%q: %v", outcome, err)
 			}
-			second := sessionstate.End{Agent: "a", ID: "second", Step: "waiting_turn", StepAt: 20, Why: test.secondWhy, AskedBy: test.secondBy, Next: "resume", NextUntil: 2}
+			second := sessionstate.End{Agent: "a", ID: "second", Step: "waiting_turn", StepAt: 20, Why: test.secondWhy, AskedBy: test.secondBy, Next: "resume"}
 			end, outcome, err := sessionstate.AskEnd(q, second, sessionstate.EndNow)
 			if err != nil || end == nil || outcome != test.outcome {
 				t.Fatalf("outcome=%q end=%+v: %v", outcome, end, err)
 			}
-			if outcome == sessionstate.EndDropped && (end.ID != "first" || end.Rev != 1 || end.NextUntil != 1) {
+			if outcome == sessionstate.EndDropped && (end.ID != "first" || end.Rev != 1) {
 				t.Fatalf("dropped request changed the first: %+v", end)
 			}
-			if outcome == sessionstate.EndChanged && (end.ID != "first" || end.Rev != 2 || end.Why != test.secondWhy || end.NextUntil != 2) {
+			if outcome == sessionstate.EndChanged && (end.ID != "first" || end.Rev != 2 || end.Why != test.secondWhy) {
 				t.Fatalf("winner did not change the first: %+v", end)
 			}
 			if outcome == sessionstate.EndChanged && test.secondBy != "daemon" && end.Step != "stopping_turn" {
@@ -338,8 +318,8 @@ func TestPersonMoveReplacesAnEndWithItsDestination(t *testing.T) {
 	}
 	second := first
 	second.ID, second.AskedBy, second.Why = "second", "p1", "forced"
-	second.NextModel = "model"
-	end, outcome, err := sessionstate.AskEnd(q, second, sessionstate.EndNow, "account")
+	second.NextModel, second.NextAccount = "model", "account"
+	end, outcome, err := sessionstate.AskEnd(q, second, sessionstate.EndNow)
 	if err != nil || outcome != sessionstate.EndChanged || end.Rev != 2 || end.Why != "forced" || end.NextAccount != "account" || end.NextModel != "model" {
 		t.Fatalf("outcome=%s end=%+v err=%v", outcome, end, err)
 	}

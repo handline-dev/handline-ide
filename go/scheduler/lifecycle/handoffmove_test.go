@@ -326,8 +326,8 @@ func TestAForcedMoveOfAClosedAgentIsOwedToItsNextWake(t *testing.T) {
 	if !ok || err != nil || said != "a is closed: its next wake starts it on beta (moved by human)" {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
-	if _, found, _ := db.LastEventID(g.m.Q, "a", MoveOwedKind); !found || len(g.sp.startedIn) != 0 {
-		t.Fatalf("owed %v opened %v", found, g.sp.startedIn)
+	if owed := g.m.moveOwed("a", g.row(t)); owed == nil || owed.NextAccount != "beta" || len(g.sp.startedIn) != 0 {
+		t.Fatalf("owed %+v opened %v", owed, g.sp.startedIn)
 	}
 }
 

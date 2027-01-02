@@ -33,10 +33,10 @@ func InsertEnd(q db.Q, requested End) (bool, error) {
 	if began == 0 {
 		began = requested.StepAt
 	}
-	result, err := q.Exec(`INSERT INTO session_ends(agent, id, rev, step, step_at, deadline, why, asked_by, next, next_until,
-		session_id, terminal, pid, pid_start, start, next_account, next_device, next_model, resume_session, began, cut_off, applied, launch_rev) VALUES(?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(agent) DO NOTHING`,
+	result, err := q.Exec(`INSERT INTO session_ends(agent, id, rev, step, step_at, deadline, why, asked_by, next,
+		session_id, terminal, pid, pid_start, start, next_account, next_device, next_model, resume_session, began, cut_off, applied, launch_rev) VALUES(?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(agent) DO NOTHING`,
 		requested.Agent, requested.ID, requested.Step, requested.StepAt, requested.Deadline, requested.Why, requested.AskedBy,
-		requested.Next, requested.NextUntil, requested.SessionID, requested.Terminal, requested.PID, requested.PIDStart, requested.Start, requested.NextAccount, requested.NextDevice, requested.NextModel, requested.ResumeSession, began, requested.CutOff, requested.Applied, requested.LaunchRev)
+		requested.Next, requested.SessionID, requested.Terminal, requested.PID, requested.PIDStart, requested.Start, requested.NextAccount, requested.NextDevice, requested.NextModel, requested.ResumeSession, began, requested.CutOff, requested.Applied, requested.LaunchRev)
 	if err != nil {
 		return false, err
 	}

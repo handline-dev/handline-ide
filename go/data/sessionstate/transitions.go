@@ -22,9 +22,7 @@ const (
 	handoffEnded     event = "handoff ended"
 	handoffTimedOut  event = "handoff timed out"
 	handoffCompleted event = "handoff completed"
-	moveBegun        event = "move begun"
 	endStarting      event = "end starting"
-	stallLifted      event = "stall lifted"
 	retryRequested   event = "retry requested"
 	wakeWithWork     event = "wake with work"
 	wakeWithoutWork  event = "wake without work"
@@ -140,9 +138,7 @@ var transitionRules = map[event]rule{
 	handoffEnded:     {otherwise: step{refusal: "handoff already ended"}, states: map[string]step{rowstate.Handoff: {state: rowstate.Idle}}},
 	handoffTimedOut:  {otherwise: step{state: rowstate.Degraded}, states: map[string]step{rowstate.Running: {refusal: "turn already started"}}},
 	handoffCompleted: {otherwise: step{state: rowstate.Parked}},
-	moveBegun:        {otherwise: step{state: rowstate.Queued}},
 	endStarting:      {otherwise: step{state: rowstate.Queued}, open: &step{refusal: "session is still open"}},
-	stallLifted:      {otherwise: step{refusal: "agent is not stopped"}, states: map[string]step{rowstate.Stalled: {state: rowstate.Idle}}},
 	retryRequested:   {otherwise: step{refusal: "agent is not stopped"}, states: map[string]step{rowstate.Stalled: {state: rowstate.Queued}}},
 	wakeWithWork:     {otherwise: step{state: rowstate.Queued}, open: &step{state: rowstate.Idle}},
 	wakeWithoutWork:  {otherwise: step{state: rowstate.Idle}},

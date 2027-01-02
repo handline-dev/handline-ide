@@ -272,7 +272,7 @@ func (v *Mover) closeFor(agent, kind string, mode closeMode, cutOff ...string) (
 	st := m.Status.ReadForAgent(agent, here)
 	createdID := ""
 	if mode == closeInPlace && must(sessionstate.CurrentEnd(m.Q, agent)) == nil {
-		requested := sessionstate.End{Agent: agent, ID: newHandoffID(), Step: "ending", StepAt: m.now(), Deadline: m.now() + states.HandoffDeadlineS, Why: kind, AskedBy: "daemon", Next: "wait", SessionID: st.SessionID, Terminal: must(db.Terminal(m.Q, agent))}
+		requested := sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: "ending", StepAt: m.now(), Deadline: m.now() + states.HandoffDeadlineS, Why: kind, AskedBy: "daemon", Next: "wait", SessionID: st.SessionID, Terminal: must(db.Terminal(m.Q, agent))}
 		end, outcome, err := sessionstate.AskEnd(m.Q, requested, sessionstate.EndNow)
 		check(err)
 		if end == nil || outcome != sessionstate.EndBegan {
@@ -523,11 +523,8 @@ func (v *Mover) performHandoff(agent string, t HandoffTrigger, dest, model strin
 		if dest != "" {
 			requested.Next, requested.NextAccount, requested.NextModel = "fresh", dest, model
 		}
-		_, outcome, err := sessionstate.AskEnd(m.Q, requested, sessionstate.EndAfterTurn, dest)
+		_, _, err := sessionstate.AskEnd(m.Q, requested, sessionstate.EndAfterTurn)
 		check(err)
-		if outcome == sessionstate.EndRefused {
-			return false, fmt.Errorf("%s is %s", agent, states.Handoff)
-		}
 		v.log("  %s: already ending at step '%s'", agent, existing.Step)
 		return true, nil
 	}
@@ -647,7 +644,7 @@ func (v *Mover) perform(agent string, t HandoffTrigger, dest, model string, obse
 	if dest != "" {
 		requested.Next, requested.NextAccount, requested.NextModel = "fresh", dest, model
 	}
-	end, outcome, err := sessionstate.BeginHandoffEnd(m.Q, observed, mark, requested, t.Reason, dest)
+	end, outcome, err := sessionstate.BeginHandoffEnd(m.Q, observed, mark, requested, t.Reason)
 	check(err)
 	if outcome != sessionstate.EndBegan {
 		return false, true

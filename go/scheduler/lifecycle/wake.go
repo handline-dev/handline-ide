@@ -1,13 +1,10 @@
 package lifecycle
 
 import (
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -299,15 +296,6 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 	return fmt.Sprintf("%s: could not be started - %s", addr.Ref(agent), first), nil
 }
 
-func (m *Manager) writeWakePrompt(agent, text, suffix string) (string, error) {
-	d := filepath.Join(m.Home, "wake")
-	if err := os.MkdirAll(d, 0o755); err != nil {
-		return "", err
-	}
-	p := filepath.Join(d, agent+"."+suffix)
-	return p, os.WriteFile(p, []byte(addr.RenderFor(m.Q, agent, text)), 0o644)
-}
-
 // WakeOpts say why and how a session is brought back. Force is a human asking for the session: a closed agent is brought back with
 // nothing waiting for it. Warm resumes the session whatever its prompt cache says. Cause is what the start is recorded as ("wake",
 // "fresh close" or "move" when empty). RestartedBy names who asked for a restart: the session's first prompt says so. MovedTo names the
@@ -349,12 +337,6 @@ func (m *Manager) liveSessionsSettled() (map[string]int, bool) {
 		m.sleep(pause)
 	}
 	return m.Observe.LiveSessions()
-}
-
-func newHandoffID() string {
-	b := make([]byte, 6)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
 }
 
 func (m *Manager) wakeAgent(agent string, o WakeOpts) (bool, string) {
@@ -578,18 +560,14 @@ func (m *Manager) owedStart(agent string, row *db.AgentState, o WakeOpts) (terms
 	if left != 0 {
 		return terms, "its restart failed; trying again shortly"
 	}
-	terms.fresh, _ = owed["fresh"].(bool)
-	by, _ := owed["by"].(string)
-	cause, _ := owed["cause"].(string)
-	cold, _ := owed["cold_by_policy"].(bool)
-	quiet, _ := owed["quiet"].(bool)
-	terms.quiet = terms.quiet || quiet
-	terms.force, terms.warm = true, !terms.fresh && (!cold || !m.cacheExpiredAt(agent, row.ResumeSession.String, m.now()))
+	terms.fresh = owed.Fresh
+	terms.quiet = terms.quiet || owed.Quiet
+	terms.force, terms.warm = true, !terms.fresh && (!owed.ColdByPolicy || !m.cacheExpiredAt(agent, row.ResumeSession.String, m.now()))
 	if terms.restartedBy == "" {
-		terms.restartedBy = by
+		terms.restartedBy = owed.By
 	}
 	if terms.cause == "" {
-		terms.cause = cause
+		terms.cause = owed.Cause
 	}
 	return terms, ""
 }
@@ -713,7 +691,7 @@ func waitedOn(w *WakeWait) map[string]string {
 // waiting.
 func (m *Manager) moveElsewhere(agent, session, to, why string) (kept string, moved bool) {
 	m.holdSlot(agent, to)
-	hid := newHandoffID()
+	hid := sessionstate.NewEndID()
 	deadline := m.now() + states.HandoffDeadlineS
 	var missing []string
 	if must(db.GetHandoff(m.Q, agent)) == "" {
@@ -737,13 +715,6 @@ func (m *Manager) moveElsewhere(agent, session, to, why string) (kept string, mo
 func (m *Manager) holdSlot(agent, acct string) {
 	defer m.Launch.Placing()()
 	check(holdOn(m.Q, agent, acct, db.KV{K: "source", V: "move"}))
-}
-
-// recordMove writes a move this wake makes, once the launch on `to` has happened: a wake that gives up before it has moved nobody.
-// more carries resumed: whether that launch resumed the session, so the conversation went along.
-func (m *Manager) recordMove(agent, from, to, trigger, reason string, more ...db.KV) {
-	m.movedAccount(agent, from, to, trigger, reason, more...)
-	m.Agents.MeasureBegin(m.Q, agent, to)
 }
 
 // movedAccount writes the one moved_account event of a move, its reason the sentence a person reads (moveReason).

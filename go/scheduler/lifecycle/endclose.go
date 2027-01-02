@@ -149,7 +149,7 @@ func (m *Manager) stopStartingWake(agent, by string) (bool, error) {
 			return false, err
 		}
 	}
-	requested := sessionstate.End{Agent: agent, ID: newHandoffID(), Step: "starting", StepAt: m.now(), Why: "stop", AskedBy: by, Next: "nothing"}
+	requested := sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: "starting", StepAt: m.now(), Why: "stop", AskedBy: by, Next: "nothing"}
 	_, outcome, err := sessionstate.AskEnd(tx, requested, sessionstate.EndNow)
 	if err != nil {
 		return false, err

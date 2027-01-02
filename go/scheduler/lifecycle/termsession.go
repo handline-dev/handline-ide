@@ -195,7 +195,7 @@ func (m *Manager) askClosingEnd(agent string, st SessionStatus, restart *owedRes
 	if current != nil && restart == nil {
 		return current
 	}
-	requested := sessionstate.End{Agent: agent, ID: newHandoffID(), Step: "ending", StepAt: m.now(), Deadline: m.now() + states.HandoffDeadlineS, Why: "idle", AskedBy: "daemon", Next: "nothing", SessionID: st.SessionID, Terminal: must(db.Terminal(m.Q, agent))}
+	requested := sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: "ending", StepAt: m.now(), Deadline: m.now() + states.HandoffDeadlineS, Why: "idle", AskedBy: "daemon", Next: "nothing", SessionID: st.SessionID, Terminal: must(db.Terminal(m.Q, agent))}
 	if restart != nil {
 		requested.Why, requested.Start, requested.Next = "restart", string(must(json.Marshal(restart))), "resume"
 		if restart.Fresh {
@@ -250,7 +250,7 @@ func (m *Manager) oweRestart(agent string, r *owedRestart) {
 	if !actor.IsPerson(by) {
 		by = "daemon"
 	}
-	requested := sessionstate.End{Agent: agent, ID: newHandoffID(), Step: "starting", StepAt: m.now(), Why: "restart", AskedBy: by, Next: next, Start: start}
+	requested := sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: "starting", StepAt: m.now(), Why: "restart", AskedBy: by, Next: next, Start: start}
 	_, _, err := sessionstate.AskEnd(m.Q, requested, sessionstate.EndNow)
 	check(err)
 	must(db.AddEvent(m.Q, agent, RestartOwedKind, db.KV{K: "by", V: r.By}, db.KV{K: "fresh", V: r.Fresh}, db.KV{K: "cause", V: r.Cause},
@@ -346,11 +346,4 @@ func (m *Manager) SettleOrphanedClose(agent string) bool {
 	}
 	m.Log("  %s: the session that outlived its terminal has ended (pid %d)", agent, pid)
 	return true
-}
-
-// afterFreshClose is what a close with no resume id leaves behind: nothing to resume, the record owed, the note spent.
-func (m *Manager) afterFreshClose(agent string) {
-	check(sessionstate.ForgetConversation(m.Q, agent))
-	check(db.SetCursor(m.Q, RecordOwedKey(agent), m.now()))
-	m.Handoff.ClearNote(m.Q, agent)
 }

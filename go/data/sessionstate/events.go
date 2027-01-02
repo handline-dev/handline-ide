@@ -124,10 +124,6 @@ func EndHandoffIf(q db.Q, agent, detail string) (ended bool, err error) {
 	})
 	return ended, err
 }
-func StallLifted(q db.Q, agent, detail string) error {
-	return change(q, agent, stallLifted, 0, "", detail)
-}
-
 func TurnEnded(q db.Q, agent, detail string) error {
 	return TurnEndedAt(q, agent, detail, 0)
 }
@@ -160,32 +156,6 @@ func HandoffTimedOut(q db.Q, agent string, retryAt int64, detail string) error {
 // HandedOff is a handoff recorded and its session let go until wakeAt, for reason.
 func HandedOff(q db.Q, agent string, wakeAt int64, reason verdict.ParkReason, detail string) error {
 	return change(q, agent, handoffCompleted, wakeAt, string(reason), detail)
-}
-
-// MoveStartedIf begins a move only for the session and hook cursor the caller observed.
-func MoveStartedIf(q db.Q, observed *db.AgentState, mark int64, detail string) (started bool, err error) {
-	if observed == nil {
-		return false, nil
-	}
-	err = atomically(q, func(tx db.Q) error {
-		row, err := db.GetAgentState(tx, observed.Agent)
-		if err != nil || row == nil || *row != *observed {
-			return err
-		}
-		if changed, err := db.HookAfter(tx, observed.Agent, mark); err != nil || changed {
-			return err
-		}
-		step := decide(moveBegun, row)
-		if step.refusal != "" {
-			return nil
-		}
-		if err := write(tx, observed.Agent, step.state, 0, string(verdict.ParkMoving), detail); err != nil {
-			return err
-		}
-		started = true
-		return nil
-	})
-	return started, err
 }
 
 // Moved is that start tried. An agent whose new session is already in a turn is left as it is; moved is false for it, and for an agent

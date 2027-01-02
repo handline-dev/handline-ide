@@ -36,10 +36,9 @@ func (m *Manager) wakeAccount(agent string, row *db.AgentState, session string, 
 	}
 	if owed := m.moveOwed(agent, row); owed != nil {
 		// A person moved it while it was closed: it starts on the new account from the handoff record.
-		to, _ := owed["to"].(string)
-		by, _ := owed["by"].(string)
+		to, by := owed.NextAccount, owed.AskedBy
 		trigger, promptWhy, byWords := "forced", "You were moved", " (moved by "+agentName(m.Q, by)+")"
-		if owed["trigger"] == "login" { // the daemon's own recovery off a blocked login, not a person's move
+		if owed.Why == "login" && by == "daemon" { // the daemon's own recovery off a blocked login, not a person's move
 			trigger, promptWhy, byWords = "login", "Your login expired", ""
 		}
 		if v := m.Launch.CanChoose(agent, to); !v.OK {

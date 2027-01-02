@@ -21,7 +21,6 @@ const (
 	handoffCleared  = true
 	noRetry         = false
 	retriesSoon     = true
-	sessionClosed   = true
 	sessionOpen     = false
 	pastFitTest     = true
 	withinFit       = false
@@ -34,7 +33,7 @@ func (v *Mover) handoffRequest(agent string, trigger HandoffTrigger, session, te
 	}
 	next := "wait"
 	now := v.M.now()
-	return sessionstate.End{Agent: agent, ID: newHandoffID(), Step: "saving_note", StepAt: now, Deadline: now + states.HandoffDeadlineS,
+	return sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: "saving_note", StepAt: now, Deadline: now + states.HandoffDeadlineS,
 		Why: trigger.Kind, AskedBy: by, Next: next, SessionID: session, Terminal: terminal}
 }
 
@@ -54,7 +53,7 @@ func (v *Mover) prepareMoveEnd(agent, why, by, account string, closed bool, held
 			by = "daemon"
 		}
 		st := m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent))
-		requested := sessionstate.End{Agent: agent, ID: newHandoffID(), Step: step, StepAt: m.now(), Deadline: m.now() + states.HandoffDeadlineS, Why: why, AskedBy: by, Next: "fresh", NextAccount: account, SessionID: st.SessionID, Terminal: must(db.Terminal(m.Q, agent))}
+		requested := sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: step, StepAt: m.now(), Deadline: m.now() + states.HandoffDeadlineS, Why: why, AskedBy: by, Next: "fresh", NextAccount: account, SessionID: st.SessionID, Terminal: must(db.Terminal(m.Q, agent))}
 		var err error
 		end, _, err = sessionstate.AskEnd(m.Q, requested, sessionstate.EndNow)
 		check(err)
@@ -75,7 +74,7 @@ func (m *Manager) stopHandoffForClose(agent, by string) (bool, string) {
 	if by == "" {
 		by = must(addr.OwnerOf(m.Q, agent))
 	}
-	requested := sessionstate.End{Agent: agent, ID: newHandoffID(), Step: current.Step, StepAt: m.now(), Why: "stop", AskedBy: by, Next: "nothing"}
+	requested := sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: current.Step, StepAt: m.now(), Why: "stop", AskedBy: by, Next: "nothing"}
 	end := must(sessionstate.ReplaceEnd(m.Q, *current, requested))
 	if end == nil {
 		return false, "the session end changed: try again"

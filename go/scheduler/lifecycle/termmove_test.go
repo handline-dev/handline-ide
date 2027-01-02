@@ -168,7 +168,7 @@ func TestAWallWithNowhereToGoKeepsTheConversationForTheResetAndOwesItTheWake(t *
 	// The mark ends however the close it belongs to ends: a session up again, a fresh close, a later close.
 	for name, end := range map[string]func(g *termMoveRig){
 		"up":    func(g *termMoveRig) { _ = sessionstate.Up(g.m.Q, "a") },
-		"fresh": func(g *termMoveRig) { g.m.afterFreshClose("a") },
+		"fresh": func(g *termMoveRig) { check(sessionstate.ForgetConversation(g.m.Q, "a")) },
 		"later close": func(g *termMoveRig) {
 			g.m.Q.Exec("UPDATE agent_state SET closed_at = closed_at + 60 WHERE agent = 'a'")
 		},

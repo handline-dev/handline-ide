@@ -18,7 +18,7 @@ func (m *Manager) cacheExpired(session string, now int64) (yes bool, err error) 
 	return m.cacheExpiredAt("a", session, now), nil
 }
 
-func (m *Manager) owed(agent string, row *db.AgentState) (owed map[string]any, err error) {
+func (m *Manager) owed(agent string, row *db.AgentState) (owed *owedRestart, err error) {
 	defer catch(&err)
 	return m.restartOwed(agent, row), nil
 }

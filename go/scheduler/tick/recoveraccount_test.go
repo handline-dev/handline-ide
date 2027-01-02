@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/states/statestest"
@@ -154,9 +155,9 @@ func TestARefusedLoginWithNoSessionReturnsToTheStartPath(t *testing.T) {
 			t.Fatalf("closed %t: %v", closed, w.calls)
 		}
 		// A closed agent's wake resumes on its recorded (blocked) account unless the move to the room found is owed to it.
-		_, owed, found, err := db.LastEvent(tk.Q, "a", states.MoveOwedKind)
-		if err != nil || found != closed || (closed && owed["to"] != "other") {
-			t.Fatalf("closed %t: owed move %v %v %v", closed, owed, found, err)
+		owed, err := sessionstate.CurrentEnd(tk.Q, "a")
+		if err != nil || (owed != nil) != closed || (closed && (owed.NextAccount != "other" || owed.Why != "login")) {
+			t.Fatalf("closed %t: owed move %+v %v", closed, owed, err)
 		}
 	}
 }

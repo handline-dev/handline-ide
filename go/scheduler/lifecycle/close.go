@@ -53,7 +53,6 @@ const (
 	// TypingElsewhere is what a refusal says when the terminal lock is held by whoever is typing.
 	TypingElsewhere = "someone else is typing at this agent"
 	RestartOwedKind = "restart_owed"
-	MoveOwedKind    = states.MoveOwedKind
 	// CacheExpiredCause is the cause of a start that began a new conversation because the prompt cache had lapsed (CacheExpired).
 	CacheExpiredCause = "cache_expired" // the one word db.NoteSessionStart dates by
 	Unconfirmed       = "the process table could not be confirmed just now"
@@ -633,10 +632,9 @@ func (m *Manager) CloseFresh(agent string, st SessionStatus, o CloseOpts) (ok bo
 	return true, addr.Ref(agent) + ": closed; its next wake starts a new session, not the old conversation", nil
 }
 
-// restartOwed is what a restart that closed this agent still owes it - {by, fresh, cause} - else nil: a level read from the record, so a
-// restart whose wake failed is tried again by every tick until a session is up, rather than left to someone noticing a bare shell. Over
-// once a wake is recorded after it, or the agent was closed again since.
-func (m *Manager) restartOwed(agent string, row *db.AgentState) map[string]any {
+// restartOwed is the restart that closed this agent and has not started it again, else nil: a level read from its end, so a
+// restart whose wake failed is tried again by every tick until a session is up, rather than left to someone noticing a bare shell.
+func (m *Manager) restartOwed(agent string, row *db.AgentState) *owedRestart {
 	if row == nil || !row.Closed() {
 		return nil
 	}
@@ -644,15 +642,13 @@ func (m *Manager) restartOwed(agent string, row *db.AgentState) map[string]any {
 	if end == nil || end.Step != "starting" || end.Start == "" {
 		return nil
 	}
-	var payload map[string]any
-	check(json.Unmarshal([]byte(end.Start), &payload))
-	return payload
+	var owed owedRestart
+	check(json.Unmarshal([]byte(end.Start), &owed))
+	return &owed
 }
 
-// moveOwed is the account a person moved this closed agent to - {to, by} - else nil: owed to the wake that ends this close. Over once a
-// wake is recorded after it, or once the agent was closed again since: some starts record no wake (a trust screen, a hand relaunch), and
-// their close is.
-func (m *Manager) moveOwed(agent string, row *db.AgentState) map[string]any {
+// moveOwed is the end of a closed agent that is to start on another account, else nil.
+func (m *Manager) moveOwed(agent string, row *db.AgentState) *sessionstate.End {
 	if row == nil || !row.Closed() {
 		return nil
 	}
@@ -660,7 +656,7 @@ func (m *Manager) moveOwed(agent string, row *db.AgentState) map[string]any {
 	if end == nil || end.Step != "starting" || end.NextAccount == "" {
 		return nil
 	}
-	return map[string]any{"to": end.NextAccount, "by": end.AskedBy}
+	return end
 }
 
 func must3[A, B, C any](a A, b B, c C, err error) (A, B, C) {

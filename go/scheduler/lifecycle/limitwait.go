@@ -142,7 +142,7 @@ func (v *Mover) closedWait(agent string, row *db.AgentState) *db.AccountSwitch {
 func (v *Mover) heldAt(agent string, row *db.AgentState) (acct string, long bool) {
 	m := v.M
 	if owed := m.moveOwed(agent, row); owed != nil {
-		to, _ := owed["to"].(string)
+		to := owed.NextAccount
 		if full := v.launch().FullWait(agent, to); full != nil && v.launch().WorkspaceWait(m.Q, agent) == nil {
 			return to, full.IsLong
 		}

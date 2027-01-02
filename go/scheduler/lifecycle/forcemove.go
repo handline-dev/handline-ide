@@ -18,7 +18,7 @@ import (
 func moveByKey(agent string) string { return "move_by:" + agent }
 
 // ForceMove is agent.move: a person's move of the agent to dest. An idle agent's live session moves now, through the handoff's own move,
-// and a closed agent's next wake starts it there (move_owed). One mid-turn keeps the move, one per agent (a later call replaces its
+// and a closed agent's next wake starts it there. One mid-turn keeps the move, one per agent (a later call replaces its
 // target), and RunPendingMove runs it when the turn ends. Nothing is ended unless dest takes one more agent. by is recorded on the event.
 // model, "" for none, is the model it runs on dest, which a move to another tool's account must name: it is written as the move runs.
 // Whether it did or kept it and what it says; a refusal is the first false.
@@ -318,7 +318,7 @@ func (v *Mover) replaceEndMove(current sessionstate.End, row *db.AgentState, des
 	if by == "" {
 		by = must(addr.OwnerOf(v.M.Q, current.Agent))
 	}
-	requested := sessionstate.End{Agent: current.Agent, ID: newHandoffID(), Step: current.Step, StepAt: v.M.now(), Why: "forced", AskedBy: by, Next: "fresh", NextAccount: dest, NextModel: model}
+	requested := sessionstate.End{Agent: current.Agent, ID: sessionstate.NewEndID(), Step: current.Step, StepAt: v.M.now(), Why: "forced", AskedBy: by, Next: "fresh", NextAccount: dest, NextModel: model}
 	end, outcome, err := sessionstate.ReplaceEndByIDWith(v.M.Q, current, requested, func(q db.Q) error {
 		if err := db.ClearSwitch(q, current.Agent); err != nil {
 			return err
@@ -344,16 +344,12 @@ func (v *Mover) moveIdle(agent, dest, model, by string, row *db.AgentState) (boo
 		if by == "" {
 			by = must(addr.OwnerOf(m.Q, agent))
 		}
-		requested := sessionstate.End{Agent: agent, ID: newHandoffID(), Step: "starting", StepAt: m.now(), Why: "forced", AskedBy: by, Next: "fresh", NextAccount: dest, NextModel: model}
+		requested := sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: "starting", StepAt: m.now(), Why: "forced", AskedBy: by, Next: "fresh", NextAccount: dest, NextModel: model}
 		_, outcome, err := sessionstate.AskEndWith(m.Q, requested, sessionstate.EndNow, func(q db.Q) error {
 			if err := db.ClearSwitch(q, agent); err != nil {
 				return err
 			}
-			if err := db.SetMeta(q, db.MoveModelMeta(agent), ""); err != nil {
-				return err
-			}
-			_, err := db.AddEvent(q, agent, MoveOwedKind, db.KV{K: "to", V: dest}, db.KV{K: "by", V: by})
-			return err
+			return db.SetMeta(q, db.MoveModelMeta(agent), "")
 		})
 		check(err)
 		if outcome != sessionstate.EndBegan {

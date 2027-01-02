@@ -298,7 +298,7 @@ func TestAWakeWaitsForASessionTheSweepTookForClosed(t *testing.T) {
 		t.Fatal("not settled once it ended")
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if owed, _ := m.owed("a", row); owed["fresh"] != true {
+	if owed, _ := m.owed("a", row); owed == nil || !owed.Fresh {
 		t.Fatalf("the restart asked for meanwhile is lost: %v", owed)
 	}
 	if ok, said, _ := m.WakeAgent("a", WakeOpts{Force: true}); !ok || len(sp.startedIn) != 1 {

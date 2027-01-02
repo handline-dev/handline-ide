@@ -762,6 +762,13 @@ func TestAClosedAgentMovedByHandStartsFreshOnTheNewAccountOnce(t *testing.T) {
 	if m.moveOwed("a", row) != nil {
 		t.Fatal("a close after the move voids it")
 	}
+	// The daemon's move off a blocked login says so, not that a person moved it.
+	if _, _, err := sessionstate.AskEnd(m.Q, sessionstate.End{Agent: "a", ID: "login", Step: "starting", StepAt: m.now(), Why: "login", AskedBy: "daemon", Next: "fresh", NextAccount: "beta"}, sessionstate.EndNow); err != nil {
+		t.Fatal(err)
+	}
+	if at, wait := m.wakeAccount("a", row, "", start{}, WakeOpts{}); wait != "" || at.move == nil || at.move.trigger != "login" || at.move.why != "Your login expired" {
+		t.Fatalf("%+v %q", at.move, wait)
+	}
 }
 
 // lateObserve lists the agent's session only once a launch has been typed, as a resume that is still booting when the wait ends.

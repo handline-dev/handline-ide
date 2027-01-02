@@ -202,13 +202,6 @@ func TestAFailedSwitchDoesNotOverwriteALateSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mark, err := db.EventMark(q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if started, err := sessionstate.MoveStartedIf(q, before, mark, "moving"); err != nil || !started {
-		t.Fatal(err)
-	}
 	if err := sessionstate.Terminal(q, "a", "new-pane", "/w"); err != nil {
 		t.Fatal(err)
 	}

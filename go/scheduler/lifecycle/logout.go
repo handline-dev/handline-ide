@@ -127,7 +127,7 @@ func (m *Manager) prepareLogoutEnd(agent string) (*sessionstate.End, string) {
 	if end == nil {
 		return nil, "the session end changed: try again"
 	}
-	requested := sessionstate.End{Agent: agent, ID: newHandoffID(), Step: end.Step, StepAt: m.now(), Why: "logout", AskedBy: must(addr.OwnerOf(m.Q, agent)), Next: "nothing"}
+	requested := sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: end.Step, StepAt: m.now(), Why: "logout", AskedBy: must(addr.OwnerOf(m.Q, agent)), Next: "nothing"}
 	end = must(sessionstate.ReplaceEnd(m.Q, *end, requested))
 	if end == nil {
 		return nil, "the session end changed: try again"
