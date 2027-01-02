@@ -18,8 +18,10 @@ export function Rows({ children }: { children?: ReactNode }) {
   );
 }
 
+const UNPICKED = false;
+
 /** A section that folds to its heading, which then says `end` at its right, and a dot when a row in it is `fresh`. */
-type Fold = { open: boolean; setOpen: (open: boolean) => void; end?: string; fresh: boolean };
+type Fold = { open: boolean; setOpen: (open: boolean) => void; end?: string; fresh?: boolean };
 
 /** A section of the list. In select mode its title holds a box that picks every row of it, beside picks in other sections. */
 export function Section({
@@ -56,13 +58,21 @@ export function Section({
   const all = pick ? pickAllState(ofKind, pick.picked) : 'none';
   const arrow = pin ? place.arrows[pin] : null;
   const Arrow = arrow === 'down' ? ArrowDown : ArrowUp;
+  const toggle = () => {
+    if (!fold || !pin) return;
+    // Opened from the top, so its rows show under its header instead of being scrolled away as rows that only arrived. Folded, what
+    // is picked in it is not picked any more.
+    if (open) pick?.pickAll(rows, UNPICKED);
+    else place.go(pin, { instant: true });
+    fold.setOpen(!open);
+  };
   const head = (
     // The section's name stays under the tab bar while its rows pass below it.
     <h2
       className={`flex min-h-9 items-center gap-2.5 border-b border-border bg-bg px-2 text-sm font-medium text-fg sticky ${pin ? 'z-30' : 'z-20'}`}
       style={pin ? PIN_STYLE[pin] : { top: 'var(--stick, 0px)' }}
     >
-      {fold && (
+      {fold && !pin && (
         <button
           type="button"
           {...keep}
@@ -90,20 +100,31 @@ export function Section({
           className="size-4 accent-accent"
         />
       )}
-      {!fold &&
-        (pin ? (
-          <button type="button" onClick={() => place.go(pin)} className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 text-left">
-            {icon}
-            <span>{title}</span>
-            <span className="text-muted tabular-nums">{count}</span>
-            {arrow && <Arrow size={14} aria-hidden className="ml-auto shrink-0 text-accent" />}
-          </button>
-        ) : (
-          <>
-            <span>{title}</span>
-            <span className="flex-1 text-muted tabular-nums">{count ? count : ''}</span>
-          </>
-        ))}
+      {pin && (
+        // One that folds is pressed open and shut; another goes to its top.
+        <button
+          type="button"
+          {...keep}
+          aria-expanded={fold?.open}
+          onClick={() => (fold ? toggle() : place.go(pin))}
+          className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 text-left"
+        >
+          {icon}
+          <span>{title}</span>
+          <span className="text-muted tabular-nums">{count}</span>
+          {fold ? (
+            <ChevronRight size={14} aria-hidden className={`ml-auto shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
+          ) : (
+            arrow && <Arrow size={14} aria-hidden className="ml-auto shrink-0 text-accent" />
+          )}
+        </button>
+      )}
+      {!fold && !pin && (
+        <>
+          <span>{title}</span>
+          <span className="flex-1 text-muted tabular-nums">{count ? count : ''}</span>
+        </>
+      )}
       {action}
     </h2>
   );

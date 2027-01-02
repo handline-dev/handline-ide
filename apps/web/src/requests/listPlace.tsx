@@ -1,7 +1,6 @@
 // Requests' list keeps its place: In progress, Your turn and Done headers stay in view (pinned at the top, or at the foot while their rows are
 // below) with an arrow toward their rows when none is in view; a press on a header goes to the top of its section; what comes or goes
-// above the rows being looked at moves nothing; a new tab opens with Your turn at the top.
-import { useKept } from '@handline/app-react';
+// above the rows being looked at moves nothing.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 export type PinName = 'progress' | 'turn' | 'done';
@@ -28,24 +27,18 @@ const INSET: Record<PinName, { top: number; bottom: number }> = {
   done: { top: HEADER * 3, bottom: HEADER },
 };
 
-const PinCtx = createContext<{ arrows: Arrows; go: (name: PinName) => void }>({ arrows: {}, go: () => undefined });
+const PinCtx = createContext<{ arrows: Arrows; go: (name: PinName, how?: { instant: boolean }) => void }>({
+  arrows: {},
+  go: () => undefined,
+});
 export const usePin = () => useContext(PinCtx);
 
 const scrollerOf = (el: HTMLElement | null) => el?.closest<HTMLElement>('.overflow-auto') ?? null;
 
-const NOT_YET = false;
-
-/** Wraps the list's sections. A new tab opens with Your turn at the top (`always`: each time it is opened); the tab then keeps its place. */
-export function ListPlace({ always, children }: { always: boolean; children: ReactNode }) {
-  const [seenBefore, setEntered] = useKept('entered', NOT_YET);
-  const onEntered = () => setEntered(true);
+/** Wraps the list's sections. The list opens at its top, where Your turn shows under a folded In progress. */
+export function ListPlace({ children }: { children: ReactNode }) {
   const content = useRef<HTMLDivElement>(null);
   const [arrows, setArrows] = useState<Arrows>({});
-  const entered = useRef(onEntered);
-  useEffect(() => {
-    entered.current = onEntered;
-  });
-  const [want] = useState(always || !seenBefore);
   useEffect(() => {
     const area = scrollerOf(content.current);
     if (!area) return;
@@ -65,7 +58,6 @@ export function ListPlace({ always, children }: { always: boolean; children: Rea
       return b.top >= a.bottom - bottom ? 'down' : 'up';
     };
     let anchor: { name: PinName; at: number } | null = null;
-    let entering = false;
     const read = () => {
       const progress = view('progress');
       const turn = view('turn');
@@ -78,8 +70,9 @@ export function ListPlace({ always, children }: { always: boolean; children: Rea
       anchor = name && el ? { name, at: topOf(el) } : null;
     };
     const size = new ResizeObserver(() => {
-      const el = anchor && !entering ? sentinel(anchor.name) : null;
-      if (anchor && el) {
+      const el = anchor ? sentinel(anchor.name) : null;
+      // At the very top nothing is scrolled away, so what comes shows there.
+      if (anchor && el && area.scrollTop > 0) {
         const moved = topOf(el) - anchor.at;
         if (Math.abs(moved) > 0.5) area.scrollTop += moved;
       }
@@ -88,47 +81,20 @@ export function ListPlace({ always, children }: { always: boolean; children: Rea
     const box = content.current;
     if (box) size.observe(box);
     area.addEventListener('scroll', read, { passive: true });
-    // Opened at Your turn. What is below and the list's own rows arrive a moment later, so it is set again until the person's first move.
-    let cleanup = () => undefined;
-    if (want) {
-      entering = true;
-      entered.current();
-      let moved = false;
-      const stop = () => (moved = true);
-      const moves = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
-      moves.forEach((m) => area.addEventListener(m, stop, { once: true }));
-      let tries = 0;
-      const timer = setInterval(() => {
-        tries += 1;
-        const turn = sentinel('turn');
-        if (!moved && turn && Math.abs(topOf(turn) - PIN_TOP.turn) > 1) area.scrollTop += topOf(turn) - PIN_TOP.turn;
-        if (moved || tries >= 20) {
-          entering = false;
-          clearInterval(timer);
-          moves.forEach((m) => area.removeEventListener(m, stop));
-          read();
-        }
-      }, 100);
-      cleanup = () => {
-        clearInterval(timer);
-        moves.forEach((m) => area.removeEventListener(m, stop));
-      };
-    }
     read();
     return () => {
-      cleanup();
       area.style.overflowAnchor = '';
       area.removeEventListener('scroll', read);
       size.disconnect();
     };
-  }, [want]);
+  }, []);
   /** A header's section to the top: its header lands where it pins. */
-  const go = useCallback((name: PinName) => {
+  const go = useCallback((name: PinName, how?: { instant: boolean }) => {
     const area = scrollerOf(content.current);
     const el = area?.querySelector<HTMLElement>(`[data-pin="${name}"]`);
     if (!area || !el) return;
     const top = area.scrollTop + el.getBoundingClientRect().top - area.getBoundingClientRect().top - PIN_TOP[name];
-    area.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    area.scrollTo({ top: Math.max(0, top), behavior: how?.instant ? 'instant' : 'smooth' });
   }, []);
   return (
     <PinCtx.Provider value={{ arrows, go }}>

@@ -1,5 +1,5 @@
 // The person's requests with work still given to agents: the In progress section above Your turn.
-import type { MouseEvent } from 'react';
+import { useState, type MouseEvent } from 'react';
 import type { InProgressRequest } from '@handline/client';
 import { agoOrDate } from '@handline/app-core/shared';
 import { progressLine, progressMark, useNameOf, useRead } from '@handline/app-data';
@@ -11,7 +11,7 @@ import { STATE } from '#src/ui/taskLook.tsx';
 import { RowBox, useApart } from '#src/requests/SelectBox.tsx';
 import { Section } from '#src/requests/Sections.tsx';
 
-/** The In progress section, its rows in the order given. It is drawn once the read it comes from has. */
+/** The In progress section, its rows in the order given, folded each time the list opens. It is drawn once the read it comes from has. */
 export function InProgress({
   items,
   painted,
@@ -21,6 +21,7 @@ export function InProgress({
   painted: (id: number) => boolean;
   onPick: (id: number) => void;
 }) {
+  const [open, setOpen] = useState(false);
   return (
     <Section
       title="In progress"
@@ -28,6 +29,7 @@ export function InProgress({
       icon={<LoaderCircle size={14} aria-hidden className="spin-slow shrink-0 text-accent" />}
       rows={items.map((r) => ({ key: `progress:${r.task}`, scope: 'progress' as const, task: r.task }))}
       empty=""
+      fold={{ open, setOpen }}
     >
       {items.map((r) => (
         <Line key={r.task} r={r} painted={painted(r.task)} onPick={() => onPick(r.task)} />

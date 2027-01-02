@@ -7,7 +7,6 @@ import { useSize } from '#src/ui/useSize.ts';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { useEffect, useRef } from 'react';
 import { Hand } from 'lucide-react';
-import { useInTown } from '#src/layout/appMode.ts';
 import { useNow } from '@handline/app-react';
 import { requestsInProgress } from '@handline/app-data';
 import type { PendingRequest } from '@handline/client';
@@ -78,8 +77,6 @@ const SHUT_AT_FIRST = false;
 /** Every cluster's requests in one list: with several, newest first, each joined one's row with its name; only this Mac's are picked. */
 function Requests({ all, routed }: { all: AllRequests; routed: string | null }) {
   const turnCount = useTurnCount();
-  // In Town the list opens at what waits, its top, each time: it is opened from the desk to answer it.
-  const town = useInTown();
   const own = all.find((a) => a.cluster === '')?.data;
   const several = all.length > 1;
   const r = {
@@ -221,8 +218,8 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
         style={split ? { width: fitList(listWidth, boxWidth) } : undefined}
       >
         <TopRow workspace={workspace} setWorkspace={setWorkspace} />
-        <ScrollFade keep={town ? undefined : 'requests'} fadeTop={false} className={`min-h-0 flex-1 ${selectionRoom(n)}`}>
-          <ListPlace always={town}>
+        <ScrollFade fadeTop={false} className={`min-h-0 flex-1 ${selectionRoom(n)}`}>
+          <ListPlace>
             {r.loaded && (
               <InProgress
                 items={progress}
