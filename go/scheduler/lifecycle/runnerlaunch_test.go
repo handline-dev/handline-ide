@@ -24,13 +24,11 @@ func TestRunnerLaunchUsesItsOwnCLIAndCodexVersion(t *testing.T) {
 	runnerPath := filepath.Join(t.TempDir(), "runner-bin", "codex")
 	for _, check := range []struct {
 		name, masterVersion, runnerVersion string
-		runnerReports                      bool
 		profile                            bool
 	}{
-		{name: "new runner", masterVersion: "0.157.0", runnerVersion: "0.179.0", runnerReports: true, profile: true},
-		{name: "old CLI on runner", masterVersion: "0.179.0", runnerVersion: "0.157.0", runnerReports: true},
-		{name: "unknown runner version", masterVersion: "0.179.0", runnerReports: true},
-		{name: "older runner daemon", masterVersion: "0.179.0", profile: true},
+		{name: "new runner", masterVersion: "0.157.0", runnerVersion: "0.179.0", profile: true},
+		{name: "old CLI on runner", masterVersion: "0.179.0", runnerVersion: "0.157.0"},
+		{name: "unknown runner version", masterVersion: "0.179.0"},
 	} {
 		t.Run(check.name, func(t *testing.T) {
 			site.Binary = filepath.Join(t.TempDir(), "codex")
@@ -38,17 +36,12 @@ func TestRunnerLaunchUsesItsOwnCLIAndCodexVersion(t *testing.T) {
 			if err := os.WriteFile(site.Binary, []byte(script), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			wantPath := site.Binary
-			site.RunnerCLIs = nil
-			if check.runnerReports {
-				site.RunnerCLIs = map[string]RunnerCLI{codex.Vendor: {Path: runnerPath, Version: check.runnerVersion}}
-				wantPath = runnerPath
-			}
+			site.RunnerCLIs = map[string]RunnerCLI{codex.Vendor: {Path: runnerPath, Version: check.runnerVersion}}
 			argv, _, err := rig.l.launchArgs(site, machine{}, rolloutDriver{}, "ann", nil, resuming)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if argv[0] != wantPath || slices.Contains(argv, `default_permissions="handline"`) != check.profile ||
+			if argv[0] != runnerPath || slices.Contains(argv, `default_permissions="handline"`) != check.profile ||
 				slices.Contains(argv, "workspace-write") == check.profile {
 				t.Fatalf("path or sandbox for %s: %q", check.name, argv)
 			}

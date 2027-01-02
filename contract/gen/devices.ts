@@ -744,7 +744,7 @@ export interface DevicesMethods {
   "node.launch": { params: {
   /** The agent whose session asks, as the runner proved it. */
   agent: string;
-  /** session.launch_prepare's own params, as hl launch sent them on the runner, plus runner_clis from the runner daemon. When present, runner_clis maps installed vendor names to objects with the absolute executable path (path) and, for Codex, its version (version, empty if unreadable). A vendor omitted from a supplied map is not installed. Older runners omit runner_clis. */
+  /** session.launch_prepare's own params, as hl launch sent them on the runner, plus runner_clis from the runner daemon, without which the call is refused. runner_clis maps installed vendor names to objects with the absolute executable path (path) and, for Codex, its version (version, empty if unreadable). A vendor omitted from the map is not installed. */
   params?: {
     runner_clis?: { [key: string]: {
       path: string;

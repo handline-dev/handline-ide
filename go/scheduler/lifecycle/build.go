@@ -33,7 +33,7 @@ type Site struct {
 	Env map[string]string
 	// Binary is the vendor's binary found on the caller's PATH; "" asks the driver.
 	Binary string
-	// RunnerCLIs are binaries reported at launch. A nil map comes from an older runner.
+	// RunnerCLIs are the binaries a runner reported at its launch; nil for this machine's own.
 	RunnerCLIs map[string]RunnerCLI
 	NodeName   string
 	// HlExe is the hl the vendor's hooks call.

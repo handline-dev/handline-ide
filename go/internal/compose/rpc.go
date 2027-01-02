@@ -106,13 +106,17 @@ func (lc *Lifecycle) prepareLaunch(r sessionrpc.LaunchRequest) (sessionrpc.Launc
 // runnerLaunch is node.launch: Prepare for hl launch on node, in the terminal the master opened there; its paths are the master's
 // until the registry makes them node's.
 func (lc *Lifecycle) runnerLaunch(node, nodeName, agent string, params map[string]any) (*nodes.Launched, error) {
+	clis := runnerLaunchCLIs(params)
+	if clis == nil { // never launched on this machine's binaries instead
+		return nil, rpc.Refused("update Handline on "+nodeName+": it did not say which agent CLIs it has", "state", "")
+	}
 	r, err := sessionrpc.ParseLaunch(params)
 	if err != nil {
 		return nil, err
 	}
 	var warnings []string
 	site := &lifecycle.Site{Cwd: r.Cwd, Env: r.Env, Binary: r.Binary, HlExe: r.HlExe, WorktreeID: r.WorktreeID, Node: node,
-		NodeName: nodeName, RunnerCLIs: runnerLaunchCLIs(params),
+		NodeName: nodeName, RunnerCLIs: clis,
 		Warn: func(s string) { warnings = append(warnings, s) }}
 	if r.Handle != "" {
 		site.Handle = term.RunnerHandle(node, r.Handle)
@@ -135,10 +139,10 @@ func (lc *Lifecycle) runnerLaunch(node, nodeName, agent string, params map[strin
 }
 
 func runnerLaunchCLIs(params map[string]any) map[string]lifecycle.RunnerCLI {
-	if _, reported := params["runner_clis"]; !reported {
+	tools, reported := params["runner_clis"].(map[string]any)
+	if !reported {
 		return nil
 	}
-	tools, _ := params["runner_clis"].(map[string]any)
 	clis := make(map[string]lifecycle.RunnerCLI, len(tools))
 	for vendor, raw := range tools {
 		install, _ := raw.(map[string]any)
