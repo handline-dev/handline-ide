@@ -19,6 +19,7 @@ import {
   useChatRows,
   useDraft,
   useNoRoom,
+  switching,
 } from '@handline/app-data';
 import { VERBS } from '@handline/app-core/chat';
 import { useNearEnd } from '@handline/app-react/near-end';
@@ -264,11 +265,11 @@ function Stream({
   const view = useAgents().data?.agents.find((a) => a.key === agent);
   // A compaction, a move or a restart under way takes the turn's row; a message sent meanwhile waits for the new session.
   const compacting = useCompacting(agent);
-  const switching = useSwitchLock(agent);
+  const moving = useSwitchLock(agent);
   const restart =
     summarizingLine(view?.handoff) ??
-    (compacting ? COMPACTING_WORDS[compacting] : switching) ??
-    (view?.handoff && restarting(view) ? restartingLine(view.handoff) : null);
+    (compacting ? COMPACTING_WORDS[compacting] : moving) ??
+    (view?.handoff && restarting(view) && !switching(view) ? restartingLine(view.handoff) : null);
   const now = useNow();
   // A running turn shows in its own last row (spinner and minutes); the foot keeps dots only until that row exists.
   const live = chat.working.turn_running && !restart ? turnMinutes(chat.working.since, now) : undefined;

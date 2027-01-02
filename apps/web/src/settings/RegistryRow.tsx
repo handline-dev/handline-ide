@@ -3,7 +3,8 @@
 import { effortLabel } from '@handline/app-core/shared';
 import { useNameOf, useWrite, type ReadResult } from '@handline/app-data';
 import { ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { SwitchLine, useSwitchAsk } from '#src/chat/agent/SettingSwitch.tsx';
 import { ModelSelect } from '#src/models/ModelSelect.tsx';
 import { AgentSelect, landNote } from '#src/settings/AgentSelect.tsx';
 import { Input, Select } from '#src/ui/Field.tsx';
@@ -81,7 +82,34 @@ const ABOUT: Record<string, string> = {
 
 /** `agents`: the workspace's agents, for a rule that names one of them. `lit`: Cmd-K opened Settings at it.
  *  `agent` or `workspace`: the row is that scope's own value, marked Changed with Reset while it differs from the default. */
-export function RegistryRow({
+export function RegistryRow(props: Parameters<typeof PlainRow>[0]) {
+  const { s, agent } = props;
+  return agent && (s.key === 'model' || s.key === 'effort') ? <SwitchRow {...props} agent={agent} /> : <PlainRow {...props} />;
+}
+
+/** An agent's own model or effort: a change under a running session is a switch, a Reset too, and the row shows what runs meanwhile. */
+function SwitchRow(props: Parameters<typeof PlainRow>[0] & { agent: string }) {
+  const { s, agent } = props;
+  const sw = useSwitchAsk(agent);
+  const key = s.key as 'model' | 'effort';
+  // Both changed at once say it once, on the model's row.
+  const says = key === 'model' ? !!sw.switch?.model : !!sw.switch?.effort && !sw.switch.model;
+  const running = sw[key];
+  // A value being switched is not marked Changed and has no Reset: what shows is still what runs, and Cancel is the way back.
+  const shown = sw.held ? { ...s, value: running ?? '', differs: s.differs && !sw.switch?.[key] } : s;
+  return (
+    <PlainRow
+      {...props}
+      s={shown}
+      line={says && sw.switch?.step !== 'failed' ? <SwitchLine agent={agent} /> : undefined}
+      ask={(anchor, value, write) => void sw.pick(anchor, { [key]: value || 'default' }, write)}
+    />
+  );
+}
+
+function PlainRow({
+  line,
+  ask,
   s,
   agents,
   lit,
@@ -96,10 +124,17 @@ export function RegistryRow({
   lit?: boolean;
   agent?: string;
   workspace?: string;
+  /** In place of the row's note. */
+  line?: ReactNode;
+  /** A change goes through this first. */
+  ask?: (anchor: HTMLElement | null, value: string, write: () => void) => void;
 }) {
   const set = useWrite('setting.set');
   const [open, setOpen] = useState(false);
-  const put = (value: unknown) => set.mutate({ key: s.key, value, agent, workspace });
+  const row = useRef<HTMLDivElement>(null);
+  const change = (value: string, write: () => void) => (ask ? ask(row.current, value, write) : write());
+  const put = (value: unknown) => change(String(value), () => set.mutate({ key: s.key, value, agent, workspace }));
+  const reset = () => change(String(s.default ?? ''), () => set.mutate({ key: s.key, agent, workspace, reset: true }));
   // Nobody picked is the default where the cluster names nobody: a value of its own would read as Changed. Over a cluster's agent it is one.
   const pickAgent = (value: string) => (value || s.default ? put(value) : set.mutate({ key: s.key, workspace, reset: true }));
   const label = words?.label ?? s.label;
@@ -109,7 +144,7 @@ export function RegistryRow({
       s.differs && (
         <span className="flex items-center gap-3">
           <span className="text-xs text-muted">Changed</span>
-          <ResetButton busy={set.isPending} reset={() => set.mutate({ key: s.key, agent, workspace, reset: true })} />
+          <ResetButton busy={set.isPending} reset={reset} />
         </span>
       )
     ) : differ.length ? (
@@ -128,15 +163,17 @@ export function RegistryRow({
             {ABOUT[s.key] && <InfoTip label={`About ${label}`}>{ABOUT[s.key]}</InfoTip>}
           </span>
         }
-        note={words?.note ?? (s.key === 'land_by' && agents ? landNote(s.value) : undefined)}
+        note={line ?? words?.note ?? (s.key === 'land_by' && agents ? landNote(s.value) : undefined)}
         end={end}
         lit={lit}
       >
-        {agents ? (
-          <AgentSelect s={s} workspace={workspace} agents={agents} busy={set.isPending} pick={pickAgent} />
-        ) : (
-          <Control s={s} agent={agent} busy={set.isPending} put={put} />
-        )}
+        <div ref={row} className="flex min-w-0 items-center">
+          {agents ? (
+            <AgentSelect s={s} workspace={workspace} agents={agents} busy={set.isPending} pick={pickAgent} />
+          ) : (
+            <Control s={s} agent={agent} busy={set.isPending} put={put} />
+          )}
+        </div>
       </Row>
       {open && <Differ keys={differ} agents={s.scopes.includes('agent')} />}
     </>

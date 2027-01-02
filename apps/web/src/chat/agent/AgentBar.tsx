@@ -13,6 +13,8 @@ import {
   useHoldNames,
   useNameOf,
   useRead,
+  useSwitchNames,
+  switchSaid,
   useTask,
   useWrite,
 } from '@handline/app-data';
@@ -41,6 +43,7 @@ import { HeldLine } from '#src/chat/agent/HeldLine.tsx';
 import { ChangeAccount } from '#src/chat/agent/SwitchPick.tsx';
 import { useNeedsLogin } from '#src/chat/agent/HoldBar.tsx';
 import { SetGoingButton, useLimitContext } from '#src/chat/agent/SetGoing.tsx';
+import { isSwitchAction, SwitchAction } from '#src/chat/agent/SettingSwitch.tsx';
 import { DeviceCliInstall } from '#src/chat/agent/DeviceCliInstall.tsx';
 import { vendorOf } from '#src/onboarding/vendors.tsx';
 import { openSettings } from '#src/settings/open.ts';
@@ -63,6 +66,8 @@ const WAIT_MARK: Record<string, typeof Clock> = {
   seat_allowed: Ban,
   machine_silent: CloudOff,
   pending_move: ArrowRightLeft,
+  pending_switch: ArrowRightLeft,
+  switch_failed: ArrowRightLeft,
   task_move_waiting: ArrowRightLeft,
   paused: Pause,
   login_on: KeyRound,
@@ -90,6 +95,7 @@ export function useAgentBar(agent: string) {
   const a = listed ?? helper;
   const devices = useRead('devices.list', {}).data?.devices;
   const limit = useLimitContext();
+  const switchNames = useSwitchNames(agent);
   const ws = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === a?.workspace);
   const device = useAgentDevice(agent);
   const { at, loginOn, task: ownTask } = useAgentPlace(agent);
@@ -108,6 +114,7 @@ export function useAgentBar(agent: string) {
     ...limit,
     toolUpdateAllowed: !!devices?.find((device) => device.id === a?.tool_update?.device)?.may?.includes('update'),
     tool: (vendor) => vendorOf(vendor).name,
+    switchSaid: switchSaid(a?.setting_switch, switchNames),
     loginExpired,
     dismissedMove: dismissedMove || null,
     // A wait is on the device the session is on or was last on, which Automatic's next pick may not be.
@@ -175,22 +182,26 @@ export function BarView({ agent, state }: { agent: string; state: ReturnType<typ
             <StepSegments step={bar.step} steps={bar.steps} />
           ) : (
             bar.actions.length > 0 &&
-            bar.actions.map((action) => (
-              <Action
-                key={action}
-                action={action}
-                lone={bar.actions.length === 1}
-                kind={bar.kind}
-                agent={agent}
-                view={a}
-                task={bar.task}
-                at={at}
-                retryMove={retryMove}
-                startTask={startTask}
-                moveAsk={{ to: moveTo, edits: moveEdits }}
-                dismiss={{ move: dismissMove, taskMove: dismissTaskMove }}
-              />
-            ))
+            bar.actions.map((action) =>
+              isSwitchAction(action) ? (
+                <SwitchAction key={action} agent={agent} action={action} />
+              ) : (
+                <Action
+                  key={action}
+                  action={action}
+                  lone={bar.actions.length === 1}
+                  kind={bar.kind}
+                  agent={agent}
+                  view={a}
+                  task={bar.task}
+                  at={at}
+                  retryMove={retryMove}
+                  startTask={startTask}
+                  moveAsk={{ to: moveTo, edits: moveEdits }}
+                  dismiss={{ move: dismissMove, taskMove: dismissTaskMove }}
+                />
+              ),
+            )
           )
         }
       >

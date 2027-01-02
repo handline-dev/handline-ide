@@ -2,7 +2,7 @@
 // One AnimatePresence, so a sent message turns the panel into the dots where it stood, with no gap above, and back.
 import { footShownOf } from '@handline/app-core/agents';
 import { restartingLine, summarizingLine } from '@handline/app-core/shared';
-import { useAgents } from '@handline/app-data';
+import { switching, useAgents } from '@handline/app-data';
 import { AnimatePresence } from 'framer-motion';
 import { BarView, useAgentBar } from '#src/chat/agent/AgentBar.tsx';
 import { PinList, useAskPins } from '#src/chat/agent/AskPins.tsx';
@@ -20,11 +20,11 @@ export function FootSlot({ agent, turnRunning }: { agent: string; turnRunning: b
   const view = useAgents().data?.agents.find((a) => a.key === agent);
   // A compaction, a move or a restart under way takes the turn's row.
   const compacting = useCompacting(agent);
-  const switching = useSwitchLock(agent);
+  const moving = useSwitchLock(agent);
   const restart =
     summarizingLine(view?.handoff) ??
-    (compacting ? COMPACTING_WORDS[compacting] : switching) ??
-    (view?.handoff && restarting(view) ? restartingLine(view.handoff) : null);
+    (compacting ? COMPACTING_WORDS[compacting] : moving) ??
+    (view?.handoff && restarting(view) && !switching(view) ? restartingLine(view.handoff) : null);
   const hold = useHoldLine(agent);
   // A move kept for the turn's end, or a turn held off, is the bar's now, so its row is not drawn too.
   const shown = !view?.pending_move && !(view?.held_on != null && view.held_on.silent_since !== null);
@@ -44,7 +44,7 @@ export function FootSlot({ agent, turnRunning }: { agent: string; turnRunning: b
             busy={!!restart || turnRunning}
             hold={hold}
             restart={restart}
-            move={!compacting && switching ? <MoveSteps agent={agent} /> : undefined}
+            move={!compacting && moving ? <MoveSteps agent={agent} /> : undefined}
           />
         </Grow>
       )}

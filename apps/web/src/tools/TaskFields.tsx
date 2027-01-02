@@ -6,6 +6,7 @@ import { useAgents, useDirectory, useNameOf, useRead, useWrite } from '@handline
 import { useMe, useKept } from '@handline/app-react';
 import { ChevronDown, Flag, Hourglass, Timer, User } from 'lucide-react';
 import { ModelChip } from '#src/chat/agent/ModelChip.tsx';
+import { SwitchLine, SwitchSteps } from '#src/chat/agent/SettingSwitch.tsx';
 import { HelperTag } from '#src/ui/HelperTag.tsx';
 import { useContext, useState, type ComponentProps, type ReactElement, type ReactNode, type SubmitEvent } from 'react';
 import { Input } from '#src/ui/Field.tsx';
@@ -93,7 +94,13 @@ function Assignee({ t, open, seat }: { t: TaskDetail; open: boolean; seat: Seat 
       <Label icon={<User size={14} />}>Assignee</Label>
       <dd className="flex flex-wrap items-center gap-x-4">
         {open ? <AssignPicker t={t} trigger={<ValueButton>{who}</ValueButton>} onPick={choose} /> : <span className="text-fg">{who}</span>}
-        {open && runs && <ModelChip agent={t.to} />}
+        {open && runs && (
+          <>
+            <ModelChip agent={t.to} />
+            <SwitchLine agent={t.to} />
+            <SwitchSteps agent={t.to} />
+          </>
+        )}
       </dd>
     </>
   );
