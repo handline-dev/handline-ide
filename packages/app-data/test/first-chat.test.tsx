@@ -63,8 +63,9 @@ describe('the chat picked on the first run', () => {
     login.needed = false;
     const second = daemon(login, 'failed');
     const again = probe(() => useFirstChat());
+    // Read before the app is up again: once it is, the takeover may already have sent the pick and dropped it.
+    expect(port().kept.read('first-chat', null)).toMatchObject({ chat: 'c1', operation: 'op1' });
     await mount(openStore(second), again.node);
-    expect(again.get().pick).toMatchObject({ chat: 'c1', operation: 'op1' });
     await until(() => continues(second).length === 1, 'the takeover after the restart');
     expect(continues(second)[0]).toMatchObject({ chat: 'c1', request_id: 'first-chat:op1' });
     expect(continues(first)).toHaveLength(0);
