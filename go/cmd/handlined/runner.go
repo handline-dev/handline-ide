@@ -29,7 +29,7 @@ const installedExe = "INSTALLED_EXE"
 
 // startAgain runs exe ("" for this executable) with the same arguments, in this process; another exe is a build its hl beside it
 // serves (HANDLINE_BIN). It returns only when that fails.
-func startAgain(home, exe string) {
+func startAgain(exe string) {
 	var err error
 	env := os.Environ()
 	if exe == "" {
@@ -44,14 +44,6 @@ func startAgain(home, exe string) {
 		}
 	}
 	if err == nil {
-		if lender := accountsHome(); lender != "" {
-			// An older binary reads ACCOUNTS_HOME directly. Preserve the choice
-			// for it and carry the offered home for a newer binary to recheck.
-			env = slices.DeleteFunc(env, func(entry string) bool {
-				return strings.HasPrefix(entry, "HANDLINE_ACCOUNTS_HOME=") || strings.HasPrefix(entry, "HANDLINE_ACCOUNTS_LENDER=")
-			})
-			env = append(env, "HANDLINE_ACCOUNTS_HOME="+runner.LoginHome(home, lender), "HANDLINE_ACCOUNTS_LENDER="+lender)
-		}
 		log.Printf("handlined: starting again as what this machine is now")
 		err = syscall.Exec(exe, append([]string{exe}, os.Args[1:]...), env)
 	}
@@ -69,8 +61,9 @@ func sameFile(path string) bool {
 	return errA == nil && errB == nil && os.SameFile(a, b)
 }
 
-// accountsHome is HANDLINE_ACCOUNTS_HOME, the Mac's own home offered to a cluster engine.
-// A variable keeps the arguments compatible when a runner starts again on an older build.
+// accountsHome is HANDLINE_ACCOUNTS_HOME, the Mac's own home offered to a cluster engine; a variable, so an older build takes the
+// same arguments. A v0.1.903 build that starts again on this one puts the offered home in ACCOUNTS_LENDER and its own choice in
+// ACCOUNTS_HOME.
 func accountsHome() string {
 	h, _ := paths.Getenv("ACCOUNTS_LENDER")
 	if h == "" {

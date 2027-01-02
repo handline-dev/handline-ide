@@ -160,7 +160,7 @@ func main() {
 	if m, ok := joined.Of(homeDir); ok && m.Version != version.Sha {
 		if kept := runner.KeptBuild(homeDir, m.Version); kept != "" && !sameFile(kept) { // the master's build it took
 			log.Printf("handlined: the main computer runs Handline %s, which this home keeps: starting on it", m.Version)
-			startAgain(homeDir, kept)
+			startAgain(kept)
 		}
 	}
 	if err := homeinit.Setup(homeDir, paths.HlExe(), func(f string, a ...any) { log.Printf("handlined: "+f, a...) }); err != nil {
@@ -177,7 +177,7 @@ func main() {
 			return d
 		}
 		if exe, again := runRunner(homeDir, accountsHome(), *db, *sock, *claude, *listen, m, door, *exitWithStdin); again {
-			startAgain(homeDir, exe)
+			startAgain(exe)
 		}
 		return
 	}
@@ -325,7 +325,7 @@ func main() {
 		}
 	}
 	if closed(d.StartAgain()) {
-		startAgain(homeDir, "")
+		startAgain("")
 	}
 }
 
