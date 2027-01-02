@@ -1,6 +1,7 @@
 package cliupdate
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"math"
@@ -40,10 +41,11 @@ type Result struct {
 // Update brings the CLI of tool at bin up to a newer version the way it was installed on this device, and says how it ended. run is how
 // processes are run (nil runs them for real).
 func Update(ctx context.Context, tool agent.Tool, bin, home string, run Run) Result {
+	read := run
 	if run == nil {
-		run = execRun
+		run, read = execRun, readRun
 	}
-	r := Result{Before: version(ctx, bin, run)}
+	r := Result{Before: version(ctx, bin, read)}
 	source := WayOf(bin, home, tool)
 	argv := source.Argv(tool)
 	if len(argv) == 0 {
@@ -55,7 +57,7 @@ func Update(ctx context.Context, tool agent.Tool, bin, home string, run Run) Res
 	defer cancel()
 	out, err := run(ctx, source.Run(argv))
 	r.Output = Clean(out)
-	r.After = version(ctx, bin, run)
+	r.After = version(ctx, bin, read)
 	switch {
 	case ctx.Err() != nil:
 		r.Failed, r.Reason = true, "The update took too long"
@@ -113,7 +115,8 @@ func needsPassword(out string) bool {
 
 // execRun runs argv in a process group of its own, which the limit ends whole, with its output in a file and not a pipe: the daemon may stop
 // while brew or npm runs, and a pipe that closed under them would end them half way. What a daemon that stopped leaves running finishes. The
-// file loses its name as soon as it is made, so a process that exits mid-run, running no defer, leaves nothing behind.
+// file loses its name as soon as it is made, so a process that exits mid-run, running no defer, leaves nothing behind; only a kill between
+// the two leaves it.
 func execRun(ctx context.Context, argv []string) (string, error) {
 	file, err := os.CreateTemp("", "handline-update-*.log")
 	if err != nil {
@@ -123,12 +126,7 @@ func execRun(ctx context.Context, argv []string) (string, error) {
 	if err := os.Remove(file.Name()); err != nil {
 		return "", err
 	}
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Stdout, cmd.Stderr = file, file
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 3 * time.Second
-	runErr := cmd.Run()
+	runErr := command(ctx, argv, file).Run()
 	// read by position: a child still running shares the offset it writes at
 	out, _ := io.ReadAll(io.NewSectionReader(file, 0, math.MaxInt64))
 	if len(out) > 64<<10 {
@@ -137,8 +135,26 @@ func execRun(ctx context.Context, argv []string) (string, error) {
 	return string(out), runErr
 }
 
+// readRun runs argv as execRun does but with its output in a pipe: a version read need not outlive the daemon, and every daemon and runner
+// reads versions as it starts, so one killed just then must have no file to leave behind.
+func readRun(ctx context.Context, argv []string) (string, error) {
+	var out bytes.Buffer
+	err := command(ctx, argv, &out).Run()
+	return out.String(), err
+}
+
+// command is argv in a process group of its own, which the end of ctx ends whole, writing both streams to out.
+func command(ctx context.Context, argv []string, out io.Writer) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 3 * time.Second
+	return cmd
+}
+
 // Version is the version the CLI at bin prints for --version, "" when it prints none.
-func Version(bin string) string { return version(context.Background(), bin, execRun) }
+func Version(bin string) string { return version(context.Background(), bin, readRun) }
 
 // Versions reads the version of each CLI file once for each time it was changed, so that asking at every heartbeat costs one stat.
 type Versions struct {

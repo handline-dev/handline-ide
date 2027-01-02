@@ -252,6 +252,16 @@ func TestARunsLogHasNoNameWhileItRuns(t *testing.T) {
 	}
 }
 
+// A daemon killed while it reads a version leaves no file: the read makes none, so it works with no temp folder at all.
+func TestAVersionReadMakesNoFile(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "xcli")
+	standIn(t, bin, "", "", 0)
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+	if v := Version(bin); v != "1.0.0" {
+		t.Fatalf("read %q", v)
+	}
+}
+
 func TestCleanTakesTheUserOutOfAnAddressAndSplitsProgressFrames(t *testing.T) {
 	out := Clean("fetch https://someone:" + strings.Repeat("p", 6) + "@host.example/x\n10%\r50%\r100%")
 	if strings.Contains(out, "someone") || strings.Contains(out, strings.Repeat("p", 6)) {
