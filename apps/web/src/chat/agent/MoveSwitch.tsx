@@ -191,7 +191,7 @@ function MoveSwitch({
       }
     >
       <Row name="Now" tool={now?.vendor}>
-        {detail?.account && label(detail.account)}
+        {detail && (detail.account ? label(detail.account) : <span className="text-muted">No account yet</span>)}
         <span className="text-muted">{[runs, effort && effortLabel(effort)].filter(Boolean).map((w) => ` · ${w}`)}</span>
       </Row>
       <Row name="Move to" tool={to.vendor} end={missing ? notThere : weekLeft !== null && `Week ${weekLeft}% left`}>
