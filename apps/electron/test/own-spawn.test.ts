@@ -4,7 +4,22 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { LatePair, spawnDetached } from '#src/own-spawn.ts';
-import type { Owner } from '#src/owner.ts';
+import { pathTimedOut, type Owner } from '#src/owner.ts';
+import { engineCmd } from '#src/engine-cmd.ts';
+
+test('a cluster engine started after a slow shell leaves the retry marker', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-path-'));
+  const logFile = path.join(home, 'daemon.log');
+  const log = fs.openSync(logFile, 'a');
+  t.after(() => {
+    fs.closeSync(log);
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const timedOut = true;
+  const cmd = engineCmd({ env: () => '/usr/bin/true', root: home, home, ownHome: home, listen: undefined }, '/usr/bin', timedOut);
+  spawnDetached(cmd, { log, logFile }, home);
+  assert.equal(pathTimedOut(home), true);
+});
 
 test('a started daemon that exits says its own last line, not what the log held before it', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'own-spawn-'));

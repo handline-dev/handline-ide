@@ -32,6 +32,8 @@ import { ClusterCalls } from '#src/cluster-calls.ts';
 import { updatingOf } from '#src/app-state.ts';
 import { ownServer } from '#src/account-server.ts';
 import { fakeAccount, serveAccount } from '#src/account-app.ts';
+import type { LoginPathRetry } from '#src/login-path-retry.ts';
+import { watchEnginePath } from '#src/login-path-send.ts';
 
 /** hl's joins on an engine's home and the leave of an invite's membership, which asks the account server again for up to a minute. */
 const hlJoins = (hl: string) => ({
@@ -67,6 +69,7 @@ export function serveClusters(o: {
   env: (k: string) => string | undefined;
   root: string;
   loginPath: () => Promise<LoginPath>;
+  pathRetry: LoginPathRetry;
   send: (v: unknown) => void;
   /** This app's version, its update, and whether a Handline window is open: a master has it install its release. */
   app: AppAround;
@@ -104,14 +107,18 @@ export function serveClusters(o: {
     removed: (home) => removedOf(os.homedir(), home),
     note,
     engine: (home, port) =>
-      engineDaemon({
-        env: o.env,
-        root: o.root,
+      watchEnginePath(
+        o.pathRetry,
         home,
-        listen: port ? `${o.listenHost}:${port}` : undefined,
-        ownHome: o.home,
-        loginPath: o.loginPath,
-      }),
+        engineDaemon({
+          env: o.env,
+          root: o.root,
+          home,
+          listen: port ? `${o.listenHost}:${port}` : undefined,
+          ownHome: o.home,
+          loginPath: o.loginPath,
+        }),
+      ),
     // The token stays the same as the master moves: the engine made the master keeps the one it joined with as its own device's.
     link: (current, relay) =>
       new DaemonClient({ client: 'electron', connect: (s) => masterTransport(current(), relay)(s), token: current().master.token }),

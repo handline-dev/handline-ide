@@ -16,6 +16,7 @@ import { onAnotherAddress } from '#src/joined.ts';
 import { pageBoard, pageUrl } from '#src/page-board.ts';
 import { noteWindow, openExtras, tellEvery, windowsOf } from '#src/extra-windows.ts';
 import { Composer, LOGIN_PROBE, loginAnswer, sweepTemp, type EditorEnv } from '#src/editor.ts';
+import { pathRetryFor, watchOwnPath } from '#src/login-path-send.ts';
 import { servePanels } from '#src/system-panels.ts';
 import { handleOpen, handleOpenIn } from '#src/open-in-serve.ts';
 import { Devices } from '#src/devices.ts';
@@ -107,9 +108,9 @@ if (env('TEST_UPDATE')) {
 }
 
 /** The login shell's VISUAL, EDITOR and PATH, asked now; timedOut when it did not answer within 3 s (a Dock launch has neither). */
-function askLogin(): Promise<{ env: EditorEnv; timedOut: boolean }> {
+function askLogin(timeout = 3000): Promise<{ env: EditorEnv; timedOut: boolean }> {
   return new Promise((resolve) => {
-    execFile(process.env.SHELL ?? '/bin/sh', ['-ilc', LOGIN_PROBE], { timeout: 3000, encoding: 'utf8' }, (err, out) =>
+    execFile(process.env.SHELL ?? '/bin/sh', ['-ilc', LOGIN_PROBE], { timeout, encoding: 'utf8' }, (err, out) =>
       resolve(loginAnswer(err, out)),
     );
   });
@@ -332,6 +333,8 @@ if (!app.requestSingleInstanceLock({ background })) {
   if (background) app.setActivationPolicy('accessory'); // no dock icon, and the app never becomes the active one
   const relaunched = relaunchedLook({ background, window: live });
   const showing = showings(relaunched, show, live);
+  const pathRetry = pathRetryFor(askLogin);
+  app.on('will-quit', () => pathRetry.close());
   void app.whenReady().then(async () => {
     readyApp();
     const settings = new SettingsFile(path.join(app.getPath('userData'), 'settings.json'));
@@ -360,6 +363,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       env,
       root,
       loginPath,
+      pathRetry,
       send: (v) => {
         tellEvery(live(), CHANNELS.clusters, v);
         joinedChanged();
@@ -375,7 +379,6 @@ if (!app.requestSingleInstanceLock({ background })) {
     client.onState((st) => st === 'open' && tellEvery(live(), CHANNELS.wake));
     // Follow-main mode (pnpm app): the app runs from its own checkout of main and offers to restart when main moves.
     const following = env('FOLLOW') ? followMain({ dir: root, window: live, changed: () => own.redraw(), flow }) : null;
-    const f = following?.follower;
     const own: Own = ownDaemon({
       env,
       loginPath,
@@ -396,12 +399,13 @@ if (!app.requestSingleInstanceLock({ background })) {
       openWindow: () => void openWindow(),
       openPage: (screen) => void openTo(openWindow, live, { screen, id: '', event: 'tray' }),
       update: () => trayUpdate(flow),
-      follow: f && (() => trayFollow(f)),
+      follow: following ? () => trayFollow(following.follower) : undefined,
     });
+    if (env('ATTACH') !== '1') watchOwnPath(pathRetry, home, own);
     ownDoor.follow(own, () => clusters.daemonChanged());
     // The release channel's updater starts later; a look before then finds nothing.
     let lookRelease = async (): Promise<UpdateLooked | null> => null;
-    handleConnection(origin, own, { f, release: () => lookRelease() });
+    handleConnection(origin, own, { f: following?.follower, release: () => lookRelease() });
     handleCli(origin, own);
     ipcMain.handle(CHANNELS.minSize, (e, arg) =>
       setMinSize({ e, origin, arg, apply: (w, h) => BrowserWindow.fromWebContents(e.sender)?.setMinimumSize(w, h) }),
