@@ -18,4 +18,7 @@ func TestARootNamesItsTestWithinTheSocketBudget(t *testing.T) {
 	if got := rootPattern("/tmp", "TestMove/back"); got != "hlc-Move-back-" {
 		t.Errorf("a short name = %q", got)
 	}
+	if got := rootPattern("/tmp", "TestRows/waiting#01"); got != "hlc-Rows-waiting-01-" {
+		t.Errorf("a repeated subtest's name = %q", got)
+	}
 }

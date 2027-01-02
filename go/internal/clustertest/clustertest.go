@@ -103,8 +103,9 @@ const maxRoot = 70
 
 // rootPattern is the os.MkdirTemp pattern of a test's root in dir. It names the test, so a root tools/leakcheck.py finds left says
 // which test left it, also one written again after its removal. The name is cut to what the sockets under the root can spare.
+// A repeated subtest's name holds a '#', which would cut a "file:" database address off there, so it is replaced.
 func rootPattern(dir, test string) string {
-	name := strings.ReplaceAll(strings.TrimPrefix(test, "Test"), "/", "-")
+	name := strings.NewReplacer("/", "-", "#", "-").Replace(strings.TrimPrefix(test, "Test"))
 	spare := maxRoot - len(dir) - len("/hlc-") - len("-4294967295") // MkdirTemp adds up to ten digits
 	return "hlc-" + name[:max(0, min(len(name), spare))] + "-"
 }
