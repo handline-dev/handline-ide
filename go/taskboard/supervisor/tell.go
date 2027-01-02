@@ -120,79 +120,74 @@ func (e *Env) tellBatch(q db.Q, agent string, batch []*db.Request, depth int, ah
 	return true
 }
 
-// SayFinishedNow and SayLeftForSweep are Owed.Told's settled: whether nothing will show a say in a transcript (its launch held at a
-// screen), so it is finished now, or the landing sweep finishes it once the session shows it.
-const (
-	SayFinishedNow  = true
-	SayLeftForSweep = false
-)
-
-// Owed is what a start owes the message WaitingPrompt gave it: Told once a session took it, Back when none did, so the message is owed
-// again and the next start is given it.
-type Owed struct {
-	Told    func(session string, settled bool) error
-	Back    func() error
-	Request int64
+// WakeSelection holds exactly the request and notices chosen for one start.
+// Choosing it does not mark a request delivered.
+type WakeSelection struct {
+	Request     *db.Request
+	Notices     []*db.Request
+	ShownBefore bool
+	Depth       int
+	Typed       bool
 }
 
-// WaitingPrompt is the message waiting for a parked agent, as the first prompt of the session that resumes or restarts it, and what to record
-// once that session is up (Told, called with the session id, "" for a fresh one; q must stay usable until then) or once none took it (Back);
-// ok false when nothing waits. It is the tell DeliverQueued would type on the next tick. Marked delivered here, before the launch, for the
-// reason tellBatch is.
-func (e *Env) WaitingPrompt(q db.Q, agent string) (text string, owed Owed, ok bool, err error) {
+// SelectWake reads the work a wake would carry without changing its delivery state.
+func (e *Env) SelectWake(q db.Q, agent string) (selection *WakeSelection, err error) {
 	defer Catch(&err)
 	if !e.teamRead(q, agent) {
-		return "", Owed{}, false, nil
+		return nil, nil
 	}
-	if head := e.untoldHead(q, agent); head != nil {
-		depth := must(db.QueueDepth(q, agent))
-		folded := foldedNotices(q, agent)
-		text := tellText(q, head, depth, nil, notParked, folded, e.imageLines(q, head), e.carried(q, head))
-		typed := e.typedRow(q, head)
-		if typed { // the founder's words as his prompt, as the landing sweep looks for them
-			folded, text = nil, founderText(q, head, e.imageLines(q, head), e.carried(q, head))
-		}
-		told := func(session string, settled bool) (err error) {
-			defer Catch(&err)
-			if session == "" { // a fresh start: its id is the live session's
-				session = e.liveSession(q, agent)
-			}
-			const held = false // a session took it as its prompt
-			e.recordTold(q, agent, head, depth, session, nil, notParked, held)
-			// A say stays queued for the landing sweep, unless nothing will show it: a launch held at a screen.
-			if head.Kind.String == "say" && settled {
-				e.FinishSay(q, head)
-			}
-			check(db.MarkNoticesShown(q, requestIDs(folded), session))
-			return nil
-		}
-		back := func() error {
-			if head.DeliveredAt.Valid { // shown before this start, to a session that read it: that stands
-				return nil
-			}
-			return db.ClearDelivered(q, head.ID)
-		}
-		return e.arrivalLine(q, agent, text, requestOp(head.ID)), Owed{Told: told, Back: back, Request: head.ID}, true, nil
+	rows := must(db.SendNowPending(q, agent))
+	if head := e.effectiveHead(q, agent); head != nil {
+		rows = append([]*db.Request{head}, rows...)
 	}
-	return "", Owed{}, false, nil
+	for _, head := range rows {
+		if head.State != "queued" || e.taskBranchHeld(q, agent, head) {
+			continue
+		}
+		selection = &WakeSelection{Request: head, ShownBefore: head.DeliveredAt.Valid, Depth: must(db.QueueDepth(q, agent)), Typed: e.typedRow(q, head)}
+		if !selection.Typed {
+			selection.Notices = foldedNotices(q, agent)
+		}
+		return selection, nil
+	}
+	return nil, nil
 }
 
-// untoldHead is the effective head, or with none the oldest send_now_pending row, marked delivered; nil when nothing is left to mark.
-// A task the agent holds stays at the head after it lands and cannot be marked again: its session has it, so the say behind it is what waits.
-func (e *Env) untoldHead(q db.Q, agent string) *db.Request {
-	rows := must(db.SendNowPending(q, agent))
-	if h := e.effectiveHead(q, agent); h != nil {
-		rows = append([]*db.Request{h}, rows...)
+// WakeText renders only the chosen request and notices, after delivery is reserved.
+func (e *Env) WakeText(q db.Q, agent string, selection *WakeSelection) (text string, err error) {
+	defer Catch(&err)
+	head := selection.Request
+	text = tellText(q, head, selection.Depth, nil, notParked, selection.Notices, e.imageLines(q, head), e.carried(q, head))
+	if selection.Typed {
+		text = founderText(q, head, e.imageLines(q, head), e.carried(q, head))
 	}
-	for _, r := range rows {
-		if e.taskBranchHeld(q, agent, r) {
-			continue // not marked: a task whose branch has not reached this machine is left out of the prompt, and told once it has
-		}
-		if must(db.MarkDelivered(q, r.ID)) {
-			return r
-		}
+	return e.arrivalLine(q, agent, text, requestOp(head.ID)), nil
+}
+
+// RecordWakeTold records the board-side part of a wake's delivery in its finish transaction.
+func (e *Env) RecordWakeTold(q db.Q, agent string, request int64, session string) error {
+	if request == 0 {
+		return nil
 	}
-	return nil
+	depth, err := db.QueueDepth(q, agent)
+	if err != nil {
+		return err
+	}
+	if err := db.SetCursor(q, "notify:"+agent, request); err != nil {
+		return err
+	}
+	if err := db.SetNotifiedSession(q, agent, session); err != nil {
+		return err
+	}
+	_, err = db.AddEvent(q, agent, "notified", db.KV{K: "request_id", V: request}, db.KV{K: "more_waiting", V: depth - 1})
+	return err
+}
+
+// WakeTyped sends the in-memory notification after the wake's board transaction commits.
+func (e *Env) WakeTyped(request int64) {
+	if request != 0 {
+		e.NoteTyped(request)
+	}
 }
 
 // NotifyCancelled tells an agent that a request it was handed has been closed under it, with delivery's gates; (told, why not).

@@ -1,11 +1,22 @@
 package sessionstate
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 
 	"github.com/handline/handline/go/data/db"
 )
+
+// NewEndID names an end before its first durable step.
+func NewEndID() string {
+	b := make([]byte, 12)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
 
 // CurrentEnd reads the end under way, or nil when there is none.
 func CurrentEnd(q db.Q, agent string) (*End, error) {
@@ -18,10 +29,14 @@ func CurrentEnd(q db.Q, agent string) (*End, error) {
 
 // InsertEnd reserves an end identity; callers pair it with the corresponding state transition.
 func InsertEnd(q db.Q, requested End) (bool, error) {
+	began := requested.Began
+	if began == 0 {
+		began = requested.StepAt
+	}
 	result, err := q.Exec(`INSERT INTO session_ends(agent, id, rev, step, step_at, deadline, why, asked_by, next, next_until,
-		session_id, terminal) VALUES(?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(agent) DO NOTHING`,
+		session_id, terminal, pid, pid_start, start, next_account, next_device, next_model, resume_session, began, cut_off, applied, launch_rev) VALUES(?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(agent) DO NOTHING`,
 		requested.Agent, requested.ID, requested.Step, requested.StepAt, requested.Deadline, requested.Why, requested.AskedBy,
-		requested.Next, requested.NextUntil, requested.SessionID, requested.Terminal)
+		requested.Next, requested.NextUntil, requested.SessionID, requested.Terminal, requested.PID, requested.PIDStart, requested.Start, requested.NextAccount, requested.NextDevice, requested.NextModel, requested.ResumeSession, began, requested.CutOff, requested.Applied, requested.LaunchRev)
 	if err != nil {
 		return false, err
 	}
@@ -30,13 +45,28 @@ func InsertEnd(q db.Q, requested End) (bool, error) {
 }
 
 // DeleteEnd removes only the revision a caller observed.
-func DeleteEnd(q db.Q, end End) (bool, error) {
-	result, err := q.Exec("DELETE FROM session_ends WHERE agent = ? AND id = ? AND rev = ?", end.Agent, end.ID, end.Rev)
-	if err != nil {
-		return false, err
-	}
-	count, err := result.RowsAffected()
-	return count == 1, err
+func DeleteEnd(q db.Q, end End) (deleted bool, err error) {
+	err = atomically(q, func(tx db.Q) error {
+		current, err := CurrentEnd(tx, end.Agent)
+		if err != nil || current == nil || current.ID != end.ID || current.Rev != end.Rev || current.PID != 0 {
+			return err
+		}
+		if err := restoreEndModel(tx, *current); err != nil {
+			return err
+		}
+		result, err := tx.Exec("DELETE FROM session_ends WHERE agent = ? AND id = ? AND rev = ? AND pid = 0", end.Agent, end.ID, end.Rev)
+		if err != nil {
+			return err
+		}
+		count, err := result.RowsAffected()
+		deleted = count == 1
+		if err != nil || !deleted || current.Step != "starting" {
+			return err
+		}
+		// The queued word said a start was coming, and now none is.
+		return change(tx, end.Agent, startDropped, 0, "", "no session is starting")
+	})
+	return deleted, err
 }
 
 // Ends reads the ends recovery must claim, oldest first.

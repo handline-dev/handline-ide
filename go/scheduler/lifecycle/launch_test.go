@@ -158,7 +158,7 @@ func (u fakeUsage) PickAccount(c []string, a string) string {
 		return u.pick
 	}
 	for _, acct := range c {
-		if u.StartFit(acct, a) == "" && u.Admit(acct, a, "").Fits {
+		if u.StartFit(acct, a) == "" && u.Admit(acct, a, "", "").Fits {
 			return acct
 		}
 	}
@@ -177,7 +177,7 @@ func (u fakeUsage) OverPace(accts []string) string {
 }
 
 // Admit hands verdict.Admit the facts the fixtures stand for: a trusted fill at the block is the wall.
-func (u fakeUsage) Admit(acct, _, _ string) verdict.Admission {
+func (u fakeUsage) Admit(acct, _, _, _ string) verdict.Admission {
 	in := verdict.Account{Assignable: true}
 	if st := u.Read(acct); st.ShortTrusted != nil && *st.ShortTrusted >= u.ShortBlock() {
 		in.Wall = fmt.Sprintf("5h usage at the wall (%d%%)", *st.ShortTrusted)
@@ -1782,25 +1782,55 @@ func TestPreparedLaunchNamesItsEnvironmentAndRecord(t *testing.T) {
 		if err := r.prepare("ann", extra, force, "", "main", "launch", ""); err != nil {
 			t.Fatal(err)
 		}
-		launch := ""
+		launch, account := "", ""
 		for _, item := range r.execd {
 			if value, ok := strings.CutPrefix(item, "HANDLINE_LAUNCH="); ok {
 				launch = value
+			}
+			if value, ok := strings.CutPrefix(item, "HANDLINE_ACCOUNT="); ok {
+				account = value
 			}
 		}
 		if launch == "" || launch == last {
 			t.Fatalf("launch %q after %q", launch, last)
 		}
-		var recorded, node, resumes string
-		err := r.l.Q.QueryRow("SELECT json_extract(payload,'$.launch'), json_extract(payload,'$.node'), json_extract(payload,'$.resumes') FROM events WHERE agent='ann' AND kind='session_prepared' ORDER BY id DESC LIMIT 1").Scan(&recorded, &node, &resumes)
-		if err != nil || recorded != launch || node != "" || resumes != resumeID(extra) {
-			t.Fatalf("recorded=%q node=%q resumes=%q err=%v", recorded, node, resumes, err)
+		var recorded, node, resumes, recordedAccount string
+		err := r.l.Q.QueryRow("SELECT json_extract(payload,'$.launch'), json_extract(payload,'$.node'), json_extract(payload,'$.resumes'), json_extract(payload,'$.account') FROM events WHERE agent='ann' AND kind='session_prepared' ORDER BY id DESC LIMIT 1").Scan(&recorded, &node, &resumes, &recordedAccount)
+		if err != nil || recorded != launch || node != "" || resumes != resumeID(extra) || account == "" || recordedAccount != account {
+			t.Fatalf("recorded=%q node=%q resumes=%q account=%q want=%q err=%v", recorded, node, resumes, recordedAccount, account, err)
 		}
 		var count int
 		if err := r.l.Q.QueryRow("SELECT COUNT(*) FROM session_starts WHERE agent='ann' AND launch=?", launch).Scan(&count); err != nil || count != 1 {
 			t.Fatalf("start count=%d err=%v", count, err)
 		}
 		last = launch
+	}
+}
+
+func TestPreparedLaunchNamesOnlyTheWakePromptItTook(t *testing.T) {
+	r := newLaunchRig(t)
+	wake := db.WakeLaunch{Agent: "ann", ID: "first", Notices: "[]", At: 1}
+	if kept, err := db.KeepWakeLaunch(r.l.Q, wake); err != nil || !kept {
+		t.Fatalf("keep wake: %v %v", kept, err)
+	}
+	dir := filepath.Join(r.l.Home, "wake")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "ann.first.txt")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.prepare("ann", nil, notForced, path, "main", "launch", ""); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	err := r.l.Q.QueryRow("SELECT COALESCE(json_extract(payload,'$.wake'),'') FROM events WHERE agent='ann' AND kind='session_prepared' ORDER BY id DESC LIMIT 1").Scan(&got)
+	if err != nil || got != "first" {
+		t.Fatalf("wake=%q err=%v", got, err)
+	}
+	if err := r.prepare("ann", nil, notForced, path, "main", "launch", ""); err == nil {
+		t.Fatal("a late launch started without its prompt")
 	}
 }
 

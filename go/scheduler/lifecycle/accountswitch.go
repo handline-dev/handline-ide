@@ -82,7 +82,7 @@ func (v *Mover) deferredSaving(agent, kind, dest, waits string) {
 	if !MovableTrigger(kind) {
 		return
 	}
-	if there, _ := v.closePlan(agent, kind, dest); there != "" {
+	if there, _ := v.closePlan(agent, kind, dest, ""); there != "" {
 		v.saving(agent, kind, waits)
 		return
 	}
@@ -176,6 +176,10 @@ func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err err
 			m.refreshView(agent)
 		}
 	}()
+	end := v.prepareMoveEnd(agent, "forced", by, dest, !alive, nil)
+	if end == nil {
+		return false, "the session end changed before the move", nil
+	}
 	m.noteSwitch(agent, wait.Cause, wait.From, dest, db.SwitchSwitching)
 	if alive {
 		if closed, why := v.closeFor(agent, "forced", closeToMove); !closed {
@@ -183,7 +187,14 @@ func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err err
 		}
 	}
 	reason := "switched now by " + by
-	landed, why := v.land(agent, HandoffTrigger{Kind: wait.Cause, Reason: reason}, wait.From, dest, reason, "", true)
+	if alive {
+		current := must(sessionstate.CurrentEnd(m.Q, agent))
+		if current == nil || current.ID != end.ID || current.Step != "starting" || current.Rev != end.Rev+3 {
+			return false, "the session end changed before the move", nil
+		}
+		end = current
+	}
+	landed, why := v.land(agent, HandoffTrigger{Kind: wait.Cause, Reason: reason}, wait.From, dest, reason, pastFitTest, end)
 	if !landed {
 		return false, fmt.Sprintf("%s could not start on %s: %s", addr.Ref(agent), m.name(dest), textsafe.Cut(why, 120)), nil
 	}

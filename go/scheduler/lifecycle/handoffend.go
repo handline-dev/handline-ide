@@ -20,6 +20,11 @@ const (
 	fromLiveHandoff = false
 	handoffCleared  = true
 	noRetry         = false
+	retriesSoon     = true
+	sessionClosed   = true
+	sessionOpen     = false
+	pastFitTest     = true
+	withinFit       = false
 )
 
 func (v *Mover) handoffRequest(agent string, trigger HandoffTrigger, session, terminal string) sessionstate.End {
@@ -27,13 +32,38 @@ func (v *Mover) handoffRequest(agent string, trigger HandoffTrigger, session, te
 	if by == "" {
 		by = "daemon"
 	}
-	next := "fresh"
-	if usageTrigger(trigger.Kind) || trigger.Kind == PausedTrigger {
-		next = "wait"
-	}
+	next := "wait"
 	now := v.M.now()
 	return sessionstate.End{Agent: agent, ID: newHandoffID(), Step: "saving_note", StepAt: now, Deadline: now + states.HandoffDeadlineS,
 		Why: trigger.Kind, AskedBy: by, Next: next, SessionID: session, Terminal: terminal}
+}
+
+// prepareMoveEnd keeps the destination before the terminal is closed or a closed session is started.
+func (v *Mover) prepareMoveEnd(agent, why, by, account string, closed bool, held *sessionstate.End) *sessionstate.End {
+	m := v.M
+	end := held
+	if end == nil {
+		end = must(sessionstate.CurrentEnd(m.Q, agent))
+	}
+	if end == nil {
+		step := "ending"
+		if closed {
+			step = "starting"
+		}
+		if by == "" {
+			by = "daemon"
+		}
+		st := m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent))
+		requested := sessionstate.End{Agent: agent, ID: newHandoffID(), Step: step, StepAt: m.now(), Deadline: m.now() + states.HandoffDeadlineS, Why: why, AskedBy: by, Next: "fresh", NextAccount: account, SessionID: st.SessionID, Terminal: must(db.Terminal(m.Q, agent))}
+		var err error
+		end, _, err = sessionstate.AskEnd(m.Q, requested, sessionstate.EndNow)
+		check(err)
+		if end != nil && end.NextAccount == account {
+			return end
+		}
+		return nil
+	}
+	return must(sessionstate.PlanEndMove(m.Q, *end, account, end.NextModel))
 }
 
 // stopHandoffForClose is called with the terminal held: a person's stop takes the end from a pending capture.
@@ -49,6 +79,19 @@ func (m *Manager) stopHandoffForClose(agent, by string) (bool, string) {
 	end := must(sessionstate.ReplaceEnd(m.Q, *current, requested))
 	if end == nil {
 		return false, "the session end changed: try again"
+	}
+	if end.Step == "ending" {
+		if end.PID != 0 {
+			return false, "its last session is still ending"
+		}
+		return true, ""
+	}
+	if end.Step == "starting" {
+		said := m.stopStartingEnd(agent, *end)
+		if said != "the start was stopped" {
+			return false, said
+		}
+		return true, ""
 	}
 	mark := must(db.EventMark(m.Q))
 	row := must(db.GetAgentState(m.Q, agent))
@@ -71,7 +114,7 @@ func (v *Mover) endStillCurrent(expected sessionstate.End) bool {
 		return false
 	}
 	row := must(db.GetAgentState(v.M.Q, expected.Agent))
-	return row != nil && (row.Terminal.String == expected.Terminal || row.Terminal.String == "" && (row.Closed() || v.M.stillEnding(expected.Agent)))
+	return row != nil && (row.Terminal.String == expected.Terminal || row.Terminal.String == "" && (row.Closed() || expected.Step == "ending" || v.M.stillEnding(expected.Agent)))
 }
 
 func (v *Mover) finishWithoutPark(end sessionstate.End, detail string, forceDegraded bool, work func(db.Q) error) bool {

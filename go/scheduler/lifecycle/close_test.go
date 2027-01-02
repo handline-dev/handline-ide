@@ -202,9 +202,9 @@ func restartOutlives(t *testing.T, name string, stopped, hung, fresh bool, resum
 			}
 		}()
 		if hung {
-			ok, said, _ = m.RestartHung("a", st, fresh, "boss", "heal")
+			ok, said, _ = m.RestartHung("a", st, fresh, "p1", "heal")
 		} else {
-			ok, said, _ = m.RestartAgent("a", st, RestartOpts{Fresh: fresh, By: "boss"})
+			ok, said, _ = m.RestartAgent("a", st, RestartOpts{Fresh: fresh, By: "p1"})
 		}
 	}()
 	if ok || !stopped && !strings.Contains(said, "it is started again once that session ends") || len(m.Spawn.(*fakeSpawn).startedIn) != 0 {
@@ -215,13 +215,12 @@ func restartOutlives(t *testing.T, name string, stopped, hung, fresh bool, resum
 		t.Fatalf("%s: not recorded once it ended", name)
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if !row.Closed() || row.State != states.Idle || row.ResumeSession.String != resume {
+	if !row.Closed() || row.State != states.Queued || row.ResumeSession.String != resume {
 		t.Fatalf("%s: %+v", name, row)
 	}
-	owed, p, _, _ := db.LastEvent(m.Q, "a", RestartOwedKind)
-	closed, _, _ := db.LastEventID(m.Q, "a", "close")
-	if owed <= closed || p["fresh"] != fresh || p["by"] != "boss" {
-		t.Fatalf("%s: the restart is not owed after the close: event %d %v, close %d", name, owed, p, closed)
+	end, err := sessionstate.CurrentEnd(m.Q, "a")
+	if err != nil || end == nil || end.Step != "starting" || end.AskedBy != "p1" || (end.Next == "fresh") != fresh || end.Start == "" {
+		t.Fatalf("%s: restart is not owed after the close: %+v %v", name, end, err)
 	}
 	if rec, _ := db.GetHandoff(m.Q, "a"); fresh && rec == "" {
 		t.Fatalf("%s: started fresh with no record", name)
@@ -291,7 +290,7 @@ func TestAWakeWaitsForASessionTheSweepTookForClosed(t *testing.T) {
 	if ok, said, _ := m.WakeAgent("a", WakeOpts{Force: true}); ok || said != StillEndingWhy || m.SettleOrphanedClose("a") || len(sp.startedIn) != 0 {
 		t.Fatalf("%v %q, started %v", ok, said, sp.startedIn)
 	}
-	if ok, _, _ := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{Fresh: true, By: "boss"}); ok {
+	if ok, _, _ := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{Fresh: true, By: "p1"}); ok {
 		t.Fatal("restarted over a session still ending")
 	}
 	run.status = ""
@@ -320,6 +319,14 @@ func TestMigratedPendingCloseStillBlocksASecondSession(t *testing.T) {
 			if ok, _, _ := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{}); ok {
 				t.Fatal("closed while the process lives")
 			}
+			end, err := sessionstate.CurrentEnd(m.Q, "a")
+			if err != nil || end == nil || end.PID == 0 {
+				t.Fatalf("process proof: %+v %v", end, err)
+			}
+			check(db.SetCursor(m.Q, "close_pending:a", end.PID))
+			check(db.SetCursor(m.Q, "close_pending:a:start", end.PIDStart))
+			check(db.SetCursor(m.Q, "close_pending:a:since", m.now()))
+			check(db.SetMeta(m.Q, "close_pending:a:resume", end.ResumeSession))
 			check(sessiontest.Close(m.Q, "a", "sess-1"))
 			var seq int
 			var name, path string
@@ -338,6 +345,9 @@ func TestMigratedPendingCloseStillBlocksASecondSession(t *testing.T) {
 				if _, err := m.Q.Exec(string(statement)); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if _, err := m.Q.Exec("DROP TABLE wake_launches"); err != nil {
+				t.Fatal(err)
 			}
 			if _, err := m.Q.Exec("DROP TABLE github_connections"); err != nil {
 				t.Fatal(err)
@@ -362,6 +372,7 @@ func TestMigratedPendingCloseStillBlocksASecondSession(t *testing.T) {
 			}
 			defer board.Close()
 			m.Q = board
+			delivery.q = board
 			if withHandoff {
 				end, err := sessionstate.CurrentEnd(m.Q, "a")
 				if err != nil || end == nil {
@@ -390,7 +401,13 @@ func TestACloseThatNeverReachedTheTerminalIsForgotten(t *testing.T) {
 	m, _, tm := newManager(t)
 	run := sessionUp(m, tm)
 	check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
-	check(db.SetCursor(m.Q, orphanKey("a"), int64(run.pid)))
+	end, _, err := sessionstate.AskEnd(m.Q, sessionstate.End{Agent: "a", ID: "close", Step: "ending", StepAt: m.now(), Why: "idle", AskedBy: "daemon", Next: "nothing", Terminal: "t1"}, sessionstate.EndNow)
+	if err != nil || end == nil {
+		t.Fatalf("ask: %+v %v", end, err)
+	}
+	if end, err = sessionstate.KeepEndProcess(m.Q, *end, int64(run.pid), run.started, m.now()+OrphanGiveUpS, "sess-1", "t1", "sess-1", ""); err != nil || end == nil {
+		t.Fatalf("process: %+v %v", end, err)
+	}
 	if m.SettleOrphanedClose("a") {
 		t.Fatal("recorded closed while it runs")
 	}

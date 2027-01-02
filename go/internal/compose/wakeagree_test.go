@@ -92,8 +92,9 @@ func TestWhatWakesAClosedAgentIsWhatItsWakePromptCarries(t *testing.T) {
 			must(t, err)
 			cause, err := p.Delivery().ClosedWakeCause(alice, row)
 			must(t, err)
-			_, _, ok, err := env.WaitingPrompt(d, alice)
+			selection, err := env.SelectWake(d, alice)
 			must(t, err)
+			ok := selection != nil
 			if (cause != "") != ok {
 				t.Fatalf("the tick's cause %q, the prompt has something: %v", cause, ok)
 			}

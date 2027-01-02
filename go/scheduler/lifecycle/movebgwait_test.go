@@ -1,8 +1,6 @@
 package lifecycle
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -81,6 +79,8 @@ func TestMoveNowOnAMoveWaitingOnBackgroundWorkMovesAtOnce(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	*clock += 601
+	var startedRecord string
+	g.sp.onStart = func(agent string) { startedRecord, _ = db.GetHandoff(g.m.Q, agent) }
 	stop := func() error { t.Fatal("an idle agent's turn was stopped"); return nil }
 	ok, said, err := g.v.MoveNow("a", "", "", "p1", stop)
 	if !ok || err != nil || !strings.Contains(said, "-> beta") || len(g.sp.startedIn) != 1 || g.row(t).Account.String != "beta" {
@@ -92,9 +92,8 @@ func TestMoveNowOnAMoveWaitingOnBackgroundWorkMovesAtOnce(t *testing.T) {
 			t.Fatalf("one event with %s: %s", want, ev)
 		}
 	}
-	prompt, _ := os.ReadFile(filepath.Join(g.m.Home, "wake", "a.txt"))
-	if !strings.Contains(string(prompt), "The move stopped the background work your last session still ran ("+xcodeLine+")") {
-		t.Fatalf("the next session is not told what ran: %q", prompt)
+	if !strings.Contains(startedRecord, "The move stopped the background work your last session still ran ("+xcodeLine+")") {
+		t.Fatalf("the next session's record lacks the work: %q", startedRecord)
 	}
 
 	g, _ = bgWaitRig(t)

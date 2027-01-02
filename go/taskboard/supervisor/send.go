@@ -64,6 +64,14 @@ func (e *Env) SessionStillDrawn(handle string) bool {
 	return session && known
 }
 
+// SessionOnScreen preserves whether the terminal could be read, for recovery after a wake.
+func (e *Env) SessionOnScreen(handle string) (bool, bool) {
+	if handle == "" {
+		return false, false
+	}
+	return e.Terminal.SessionOnScreen(handle)
+}
+
 // WaitForSession is whether the launch typed started a session, within timeoutS. With a prompt file, the session counts only once that
 // file is gone.
 func (e *Env) WaitForSession(agent string, timeoutS int, prompt string) bool {

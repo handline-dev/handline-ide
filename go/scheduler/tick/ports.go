@@ -134,6 +134,7 @@ type Reconciler interface {
 // Sweeps are the passes the tick makes before the per-agent turns and the ones it hands to the daemon's other packages.
 type Sweeps struct {
 	BlockedSweep    func(q db.Q, now int64)
+	SettleWakes     func(q db.Q) error
 	CollectSnapshot func(q db.Q) error
 	PollUsage       func(q db.Q) error // starts a read and returns: it does not wait on one
 	RelinkAccounts  func() (map[string][]string, error)

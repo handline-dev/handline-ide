@@ -210,7 +210,7 @@ func (l *Launcher) otherTools(m machine, agent string) []string {
 		if tool == own || !l.loggedInOn(m, a) || others[a] || allowed != nil && !slices.Contains(allowed, a) {
 			continue
 		}
-		if l.Ports.Usage.Read(a).Paused || l.Ports.Usage.Wall(a, agent) != nil || !l.Ports.Usage.Admit(a, agent, tool).Fits {
+		if l.Ports.Usage.Read(a).Paused || l.Ports.Usage.Wall(a, agent) != nil || !l.Ports.Usage.Admit(a, agent, tool, "").Fits {
 			continue
 		}
 		h, ok := l.Ports.Usage.Headroom(a)

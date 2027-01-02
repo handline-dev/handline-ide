@@ -406,6 +406,19 @@ func NotifiedSession(q Q, agent string) (string, error) {
 	return textOf(q, "SELECT notified_session FROM agent_state WHERE agent = ?", agent)
 }
 
+// NameToldSession fills in the session a told request went to when its launch names itself only afterwards, so the name arriving does
+// not read as a new session that has to be told again. Only the newest prepared launch's name counts.
+func NameToldSession(q Q, agent, launch, session string) error {
+	if launch == "" || session == "" {
+		return nil
+	}
+	_, err := q.Exec("UPDATE agent_state SET notified_session = ?1 WHERE agent = ?2 AND notified_session IS NULL "+
+		"AND EXISTS (SELECT 1 FROM cursors WHERE name = 'notify:' || ?2 AND row_id > 0) "+
+		"AND ?3 = (SELECT json_extract(payload, '$.launch') FROM events WHERE agent = ?2 AND kind = ?4 AND json_valid(payload) ORDER BY id DESC LIMIT 1)",
+		session, agent, launch, SessionPreparedKind)
+	return err
+}
+
 // SetNotifiedSession records the session agent's queue head was typed into; "" writes NULL.
 func SetNotifiedSession(q Q, agent, session string) error {
 	var s any

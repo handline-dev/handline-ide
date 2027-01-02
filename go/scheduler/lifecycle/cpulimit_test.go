@@ -76,8 +76,11 @@ func TestAWakeThatStartsNothingGivesItsMessageBack(t *testing.T) {
 		}
 		return one(macBusy)
 	}
-	if ok, _, err := m.wake("a", WakeOpts{Force: true}); err != nil || ok || d.givenBack != 1 || len(d.told) != 0 {
-		t.Fatalf("held at the limit: %v %v, given back %d, told %v", ok, err, d.givenBack, d.told)
+	if ok, _, err := m.wake("a", WakeOpts{Force: true}); err != nil || ok || len(d.told) != 0 {
+		t.Fatalf("held at the limit: %v %v, told %v", ok, err, d.told)
+	}
+	if launch, err := db.WakeLaunchOf(m.Q, "a"); err != nil || launch != nil {
+		t.Fatalf("held wake was not returned: %+v %v", launch, err)
 	}
 	var failed int
 	_ = m.Q.QueryRow("SELECT COUNT(*) FROM events WHERE agent = 'a' AND kind = 'wake_failed'").Scan(&failed)
@@ -86,8 +89,11 @@ func TestAWakeThatStartsNothingGivesItsMessageBack(t *testing.T) {
 	}
 	sp.refuse = func(string) string { return "the terminal did not open" }
 	// Given back after the attempt, so the next is handed the same message.
-	if ok, _, _ := m.wake("a", WakeOpts{Person: true}); ok || d.givenBack != 2 {
-		t.Fatalf("a failed launch: %v, given back %d", ok, d.givenBack)
+	if ok, _, _ := m.wake("a", WakeOpts{Person: true}); ok {
+		t.Fatalf("a failed launch: %v", ok)
+	}
+	if launch, err := db.WakeLaunchOf(m.Q, "a"); err != nil || launch != nil {
+		t.Fatalf("failed wake was not returned: %+v %v", launch, err)
 	}
 	sp.refuse, m.LoadHeld = nil, func(string) hold.List { return nil } // the machine calmed down
 	if ok, said, err := m.wake("a", WakeOpts{}); err != nil || !ok || len(d.told) != 1 {
@@ -103,9 +109,7 @@ func TestAContinuingWakeStartsAtTheCPULimit(t *testing.T) {
 	if err := sessiontest.Set(m.Q, "a", states.Parked, 0, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.AddEvent(m.Q, "a", "restart_owed", db.KV{K: "by", V: "lead"}); err != nil {
-		t.Fatal(err)
-	}
+	m.oweRestart("a", &owedRestart{By: "p1"})
 	ok, said, err := m.wake("a", WakeOpts{})
 	var failed int
 	_ = m.Q.QueryRow("SELECT COUNT(*) FROM events WHERE agent = 'a' AND kind = 'wake_failed'").Scan(&failed)
@@ -122,7 +126,15 @@ func TestAMessageADeadSessionReadIsGivenBack(t *testing.T) {
 	d.head = &db.Request{ID: 9, TS: m.now(), Requester: actor.OwnerKey, Target: "a"}
 	sp.refuse = func(string) string { return "the session exited" }
 	sp.readsPrompt = true
-	if ok, _, _ := m.wake("a", WakeOpts{Person: true}); ok || d.givenBack != 1 || len(d.told) != 0 || len(sp.cmds) != 1 {
-		t.Fatalf("%v, given back %d, told %v, starts %d", ok, d.givenBack, d.told, len(sp.cmds))
+	if ok, _, _ := m.wake("a", WakeOpts{Person: true}); ok || len(d.told) != 0 || len(sp.cmds) != 1 {
+		t.Fatalf("%v, told %v, starts %d", ok, d.told, len(sp.cmds))
+	}
+	run := sessionUp(m, m.Term.(*fakeTerm))
+	run.status = ""
+	if pending, _, err := m.settleWakeLaunch("a"); err != nil || pending {
+		t.Fatalf("settle: pending=%v err=%v", pending, err)
+	}
+	if launch, err := db.WakeLaunchOf(m.Q, "a"); err != nil || launch != nil {
+		t.Fatalf("dead wake was not returned: %+v %v", launch, err)
 	}
 }

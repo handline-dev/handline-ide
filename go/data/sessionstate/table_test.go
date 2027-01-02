@@ -12,7 +12,7 @@ import (
 
 func TestEveryTransitionNamesAStepOrRefusal(t *testing.T) {
 	states := []string{rowstate.Idle, rowstate.Queued, rowstate.Running, rowstate.Handoff, rowstate.Degraded, rowstate.Parked, rowstate.Stalled}
-	events := []event{promptTaken, toolUsed, turnEnded, moveLanded, sessionUp, registered, handoffBegun, handoffEnded, handoffTimedOut, handoffCompleted, moveBegun, endStarting, stallLifted, retryRequested, wakeWithWork, wakeWithoutWork, sessionEnded, sessionDropped, machineGone, stopRaised, stopEnded, stopFailed, terminalRecorded, terminalMoved, moveWaitEnded, switchFailed}
+	events := []event{promptTaken, toolUsed, turnEnded, moveLanded, sessionUp, registered, handoffBegun, handoffEnded, handoffTimedOut, handoffCompleted, moveBegun, endStarting, stallLifted, retryRequested, wakeWithWork, wakeWithoutWork, sessionEnded, sessionDropped, machineGone, stopRaised, stopEnded, stopFailed, terminalRecorded, terminalMoved, moveWaitEnded, switchFailed, startDropped}
 	if len(events) != len(transitionRules) {
 		t.Fatalf("listed %d events, table has %d", len(events), len(transitionRules))
 	}
@@ -140,6 +140,8 @@ func applyTestEvent(q db.Q, e event, before *db.AgentState) error {
 		return TerminalMoved(q, "a", "pane")
 	case moveWaitEnded:
 		return MoveEndsWait(q, "a", "moving", 1000)
+	case startDropped:
+		return change(q, "a", startDropped, 0, "", "no start")
 	case switchFailed:
 		_, err := SwitchFailed(q, before, before)
 		return err

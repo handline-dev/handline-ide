@@ -22,6 +22,7 @@ const (
 	LandingWaitS      = 90
 	transcriptShows   = true
 	transcriptMissing = false
+	sessionGone       = true
 	// tailBytes is the end of a transcript where a landing is, seconds after the send.
 	tailBytes = 4 << 20
 )
@@ -158,6 +159,26 @@ func (e *Env) shownIn(q db.Q, row *db.Request, transcript string, whole bool) bo
 	}
 }
 
+// WakeShown checks only the session that took an unsettled wake, even if a newer session is open.
+func (e *Env) WakeShown(q db.Q, request int64, session, account string) (shown bool, err error) {
+	defer Catch(&err)
+	if request == 0 || session == "" || account == "" {
+		return false, nil
+	}
+	row := must(db.GetRequest(q, request))
+	if row == nil {
+		return false, nil
+	}
+	path := e.Sessions.FindTranscript(session, account)
+	if path == "" {
+		return false, nil
+	}
+	return e.shownIn(q, row, path, wholeTranscript), nil
+}
+
+// wholeTranscript has shownIn read a transcript from its start.
+const wholeTranscript = true
+
 func (e *Env) transcriptsOf(sessions []string, acct string) []string {
 	var out []string
 	for _, s := range sessions {
@@ -201,6 +222,9 @@ func (e *Env) finishLanding(agent string, observed *db.Request, shown, gone bool
 	if current == nil || current.State != "queued" || current.LandedAt.Valid || current.TypedAt != observed.TypedAt || current.TypedSess != observed.TypedSess {
 		return false, nil
 	}
+	if reserved, err := wakeReserves(tx, agent, observed.ID); err != nil || reserved {
+		return false, err
+	}
 	if shown {
 		if err := db.MarkSeenLanded(tx, observed.ID); err != nil {
 			return false, err
@@ -229,6 +253,13 @@ func landingSessions(row *db.Request, live string, launched func() string) []str
 		return out
 	}
 	return distinct(launched())
+}
+
+// wakeReserves is whether rid is the prompt of a wake not yet settled: it is marked typed before the agent reads as open, and settling
+// the wake says what became of it.
+func wakeReserves(q db.Q, agent string, rid int64) (bool, error) {
+	launch, err := db.WakeLaunchOf(q, agent)
+	return launch != nil && launch.Request == rid, err
 }
 
 // LandingSweep confirms or owes again every request typed at the agent and not yet shown in its transcript: shown, it is landed; not shown
@@ -260,9 +291,18 @@ func (e *Env) LandingSweep(q db.Q, agent string) (err error) {
 		return *launch
 	}
 	for _, r := range rows {
+		if must(wakeReserves(q, agent, r.ID)) {
+			continue
+		}
 		sessions := landingSessions(r, live, launched)
 		if len(sessions) == 0 {
-			continue // no session id is known yet: a missing line cannot be told from a missing id
+			// No session id is known yet: a missing line cannot be told from a missing id. One whose launch ended without ever naming
+			// itself never will be, so after a wait for a late start hook it is owed again.
+			if !r.TypedSess.Valid && state != nil && state.Closed() && now-state.ClosedAt.Int64 >= LandingWaitS &&
+				must(e.finishLanding(agent, r, transcriptMissing, sessionGone, now)) {
+				e.log("  %s: request %d went to a session that ended without a name - typed again", agent, r.ID)
+			}
+			continue
 		}
 		// Typed into a session that is gone is not worth waiting out: nothing will read it.
 		gone := r.TypedSess.String != "" && (state.Closed() || (live != "" && live != r.TypedSess.String))

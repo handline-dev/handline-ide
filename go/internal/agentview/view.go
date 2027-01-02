@@ -921,11 +921,17 @@ func (e *Env) handoffView(agent string, row *db.AgentState, now int64) (any, err
 		return map[string]any{"cause": causeWord(kind), "phase": phase, "since": stamp(since)}
 	}
 	if active != nil {
-		since := active.StepAt
-		if active.Deadline != 0 {
-			since = active.Deadline - states.HandoffDeadlineS
+		if active.Step == "starting" && active.Start != "" {
+			return e.restartView(agent, row, now)
 		}
-		return view(active.Why, "writing", since), nil
+		phase := "writing"
+		if active.Step == "starting" || active.Step == "ending" && active.PID != 0 {
+			if active.Why == "usage" || active.Why == "usage_7d" || active.Why == states.ByHandMark {
+				return nil, nil
+			}
+			phase = "starting"
+		}
+		return view(active.Why, phase, active.Began), nil
 	}
 	// A close during the wait keeps its mark, for the wake to start fresh by: nobody writes in a closed session.
 	if kind, since, ok, err := db.NoteWaitKept(e.Q, agent, now); err != nil {
@@ -981,31 +987,25 @@ func (e *Env) restartView(agent string, row *db.AgentState, now int64) (map[stri
 	if row == nil {
 		return nil, nil
 	}
-	_, p, ok, err := db.LastEvent(e.Q, agent, "restart_owed")
+	end, err := sessionstate.CurrentEnd(e.Q, agent)
 	if err != nil {
 		return nil, err
 	}
-	if ok {
-		at, _, err := db.LastEventTS(e.Q, agent, "restart_owed")
-		if err != nil {
+	if end != nil && end.Step == "starting" && end.Start != "" {
+		var p map[string]any
+		if err := json.Unmarshal([]byte(end.Start), &p); err != nil {
 			return nil, err
 		}
-		started, err := db.LastBoundSessionStart(e.Q, agent)
-		if err != nil {
-			return nil, err
-		}
-		if now-at <= db.NoteWaitStaleS && started < at {
-			cause, _ := p["cause"].(string)
-			var settings []string
-			if list, ok := p["applying"].([]any); ok {
-				for _, s := range list {
-					if s, ok := s.(string); ok {
-						settings = append(settings, s)
-					}
+		cause, _ := p["cause"].(string)
+		var settings []string
+		if list, ok := p["applying"].([]any); ok {
+			for _, s := range list {
+				if s, ok := s.(string); ok {
+					settings = append(settings, s)
 				}
 			}
-			return restartPhase(cause, "starting", at, settings), nil
 		}
+		return restartPhase(cause, "starting", end.StepAt, settings), nil
 	}
 	if row.State != states.Running && e.subagents(agent, now) == "" || row.Closed() {
 		return nil, nil

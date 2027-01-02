@@ -8,6 +8,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
@@ -55,12 +56,18 @@ func (m *Manager) EndForLogout(agent string) (ok bool, said string, err error) {
 	if row == nil {
 		return true, "", nil
 	}
-	if m.stillEnding(agent) {
-		return false, StillEndingWhy, nil
-	}
 	end, why := m.prepareLogoutEnd(agent)
 	if why != "" {
 		return false, why, nil
+	}
+	if end != nil && end.PID != 0 {
+		return false, StillEndingWhy, nil
+	}
+	if end != nil && end.Step == "starting" {
+		if !must(sessionstate.EndStartedStop(m.Q, *end, m.now())) {
+			return false, "the session end changed: try again", nil
+		}
+		end = must(sessionstate.CurrentEnd(m.Q, agent))
 	}
 	handle := must(db.Terminal(m.Q, agent))
 	_, status := m.termSession(agent)
@@ -74,14 +81,29 @@ func (m *Manager) EndForLogout(agent string) (ok bool, said string, err error) {
 		return false, "the session end changed: try again", nil
 	}
 	switch {
-	case handle == "":
-		m.recordClosed(agent, st.SessionID, st)
-	case status == "": // no session process seen, though one may be coming up in the terminal
-		if closed, why := m.Term.CloseTerminal(handle); !closed {
-			return false, "its terminal would not close: " + why, nil
+	case handle == "" || status == "":
+		if end != nil && end.Step == "ending" {
+			end = must(sessionstate.KeepEndProcess(m.Q, *end, 0, 0, m.now()+OrphanGiveUpS, st.SessionID, handle, st.SessionID, ""))
+			if end == nil {
+				return false, "the session end changed: try again", nil
+			}
 		}
-		check(sessionstate.Terminal(m.Q, agent, "", row.Worktree.String))
-		m.recordClosed(agent, st.SessionID, st)
+		if handle != "" {
+			if closed, why := m.Term.CloseTerminal(handle); !closed {
+				if end != nil {
+					m.releaseClosingEnd(*end)
+				}
+				return false, "its terminal would not close: " + why, nil
+			}
+			check(sessionstate.Terminal(m.Q, agent, "", row.Worktree.String))
+		}
+		if end != nil {
+			if !m.finishClosedEnd(*end, st) {
+				return false, "the session end changed: try again", nil
+			}
+		} else {
+			m.recordClosed(agent, st.SessionID, st)
+		}
 	default:
 		if ended, why := m.endSession(agent, st.SessionID, st, nil); !ended {
 			return false, why, nil
@@ -90,15 +112,7 @@ func (m *Manager) EndForLogout(agent string) (ok bool, said string, err error) {
 			return false, fmt.Sprintf("a second session of it (pid %d) runs outside its terminal; end it by hand", pid), nil
 		}
 	}
-	if end != nil {
-		finished, err := sessionstate.FinishHandoffEnd(m.Q, *end, sessionstate.HandoffFinish{ForceDegraded: true, History: "its account was logged out", Work: func(q db.Q) error {
-			return sessionstate.HandoffEnded(q, agent, "its account was logged out")
-		}})
-		check(err)
-		if !finished {
-			return false, "the session end changed: try again", nil
-		}
-	} else if row.State == states.Handoff {
+	if end == nil && row.State == states.Handoff {
 		check(sessionstate.HandoffEnded(m.Q, agent, "its account was logged out"))
 	}
 	return true, "", nil
@@ -112,6 +126,14 @@ func (m *Manager) prepareLogoutEnd(agent string) (*sessionstate.End, string) {
 	end = must(sessionstate.ClaimEnd(m.Q, *end))
 	if end == nil {
 		return nil, "the session end changed: try again"
+	}
+	requested := sessionstate.End{Agent: agent, ID: newHandoffID(), Step: end.Step, StepAt: m.now(), Why: "logout", AskedBy: must(addr.OwnerOf(m.Q, agent)), Next: "nothing"}
+	end = must(sessionstate.ReplaceEnd(m.Q, *end, requested))
+	if end == nil {
+		return nil, "the session end changed: try again"
+	}
+	if end.PID != 0 {
+		return end, ""
 	}
 	if end.Step == "saving_note" {
 		end, _ = m.captureHandoffEnd(*end)
@@ -135,6 +157,14 @@ func (m *Manager) TakeForLogout(agent string) (release func(), ok bool) {
 	for waited := 0; !ok && waited < supervisor.EndWaitS; waited += supervisor.EndPollS {
 		m.sleep(supervisor.EndPollS * time.Second)
 		release, ok = m.Typing.TakeTerminal(agent)
+	}
+	if ok {
+		why, err := m.settleBeforeAction(agent)
+		if err != nil || why != "" {
+			m.Log("  %s: logout waits for the previous start: %s %v", agent, why, err)
+			release()
+			return nil, false
+		}
 	}
 	return release, ok
 }

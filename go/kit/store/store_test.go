@@ -652,6 +652,11 @@ func undo(t *testing.T, p string, step int, statements ...sqltext.SQL) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	if step <= 293 {
+		if _, err := db.Exec("DROP TABLE IF EXISTS wake_launches"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var policyApplied bool
 	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM schema_version WHERE version = 292)").Scan(&policyApplied); err != nil {
 		t.Fatal(err)

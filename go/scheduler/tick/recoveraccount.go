@@ -63,6 +63,12 @@ func (t *Tick) recoverAccount(a *agentTurn) {
 		if !row.Closed() {
 			return nil
 		}
+		end := sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: "starting", StepAt: a.now, Why: "login", AskedBy: "daemon", Next: "fresh", NextAccount: to}
+		if _, outcome, err := sessionstate.AskEnd(tx, end, sessionstate.EndNow); err != nil {
+			return err
+		} else if outcome != sessionstate.EndBegan {
+			return fmt.Errorf("session end changed while recovering the account")
+		}
 		_, err := db.AddEvent(tx, agent, states.MoveOwedKind, db.KV{K: "to", V: to}, db.KV{K: "trigger", V: "login"})
 		return err
 	})

@@ -2,8 +2,7 @@ package lifecycle
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,6 +46,13 @@ type paneTerm struct {
 	run     *fakeTermRun
 	refuse  bool
 	handles []string
+}
+
+func (p *paneTerm) TerminalPresence(handle string) (bool, bool) {
+	if p.refuse {
+		return true, true
+	}
+	return !slices.Contains(p.handles, handle), true
 }
 
 func (p *paneTerm) CloseTerminal(h string) (bool, string) {
@@ -197,9 +203,8 @@ func TestAnAgentOnAnAccountThatCannotRunItsModelStartsFreshElsewhereAtOnce(t *te
 	if len(g.pane.handles) != 1 || len(g.sp.cmds) != 1 || strings.Contains(g.sp.cmds[0], "--resume") {
 		t.Fatalf("closed %v started %v", g.pane.handles, g.sp.cmds)
 	}
-	file := strings.Fields(strings.SplitN(g.sp.cmds[0], "--prompt-file ", 2)[1])[0]
-	if prompt, _ := os.ReadFile(file); !strings.Contains(string(prompt), "this session was started on beta") {
-		t.Fatalf("not told it moved: %q", prompt)
+	if !strings.Contains(g.d.prompt, "this session was started on beta") {
+		t.Fatalf("not told it moved: %q", g.d.prompt)
 	}
 	if row := g.row(t); row.Account.String != "beta" || row.Closed() {
 		t.Fatalf("%+v", row)
@@ -257,8 +262,15 @@ func TestATerminalThatWillNotCloseIsNotRelaunchedOver(t *testing.T) {
 		set(g)
 		g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "5h wall"}, "")
 		row := g.row(t)
-		if row.Closed() || len(g.sp.startedIn) != 0 || row.State != states.Parked || states.ParkReason(row) != verdict.ParkMoving {
+		wantState := states.Parked
+		if g.run.survives {
+			wantState = states.Handoff
+		}
+		if row.Closed() || len(g.sp.startedIn) != 0 || row.State != wantState || !g.run.survives && states.ParkReason(row) != verdict.ParkMoving {
 			t.Fatalf("%s: %+v started %v", name, row, g.sp.startedIn)
+		}
+		if g.run.survives && !g.m.stillEnding("a") {
+			t.Fatal("the live process was not kept")
 		}
 		if _, ok, _ := db.LastEventID(g.m.Q, "a", "close_failed"); !ok {
 			t.Fatalf("%s: the failure is not on the record", name)
@@ -430,11 +442,39 @@ func TestAReusedPidReadsAsTheSessionHavingEnded(t *testing.T) {
 	}
 }
 
+func TestRecoveryAfterRunnerTerminalClosedKeepsResumeAndCutOff(t *testing.T) {
+	g := newTermMoveRig(t)
+	check(db.SetHandoff(g.m.Q, "a", "record"))
+	end, _, err := sessionstate.AskEnd(g.m.Q, sessionstate.End{Agent: "a", ID: "end", Step: "ending", StepAt: g.m.now(), Why: "context", AskedBy: "daemon", Next: "nothing", SessionID: "sess-1", Terminal: "t1"}, sessionstate.EndNow)
+	if err != nil || end == nil {
+		t.Fatalf("ask: %+v %v", end, err)
+	}
+	end, err = sessionstate.KeepEndProcess(g.m.Q, *end, 0, 0, 0, "sess-1", "t1", "sess-1", "\n\n## Cut off by the clear\nwork stopped")
+	if err != nil || end == nil {
+		t.Fatalf("proof: %+v %v", end, err)
+	}
+	// The terminal host accepted the close before the daemon recorded it.
+	g.pane.handles = append(g.pane.handles, "t1")
+	g.run.status = ""
+	if err := g.v.ResumeHandoff(*end); err != nil {
+		t.Fatal(err)
+	}
+	row := g.row(t)
+	if !row.Closed() || row.ResumeSession.String != "sess-1" || row.Terminal.String != "" || !strings.Contains(row.Handoff.String, "work stopped") {
+		t.Fatalf("recovered close: %+v", row)
+	}
+	if current, err := sessionstate.CurrentEnd(g.m.Q, "a"); err != nil || current != nil {
+		t.Fatalf("end remains: %+v %v", current, err)
+	}
+}
+
 func TestASessionStillThereAfterTheBoundIsReportedOnceAndNeverStartedOver(t *testing.T) {
 	g := newTermMoveRig(t)
 	g.run.survives = true
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "context", Reason: "full"}, "")
-	db.SetCursor(g.m.Q, orphanKey("a")+":since", g.m.now()-OrphanGiveUpS-1)
+	if _, err := g.m.Q.Exec("UPDATE session_ends SET deadline=? WHERE agent='a'", g.m.now()-1); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 3; i++ {
 		g.v.SettleOwedClear("a")
 	}
@@ -510,6 +550,8 @@ func TestAWallMoveGoesPastBackgroundWorkNothingWaitsOnAndSaysWhatItWaitsFor(t *t
 	} {
 		g := newTermMoveRig(t)
 		g.run.status, g.run.bgIdle, g.d.owesNothing, g.bg = "busy", c.bgIdle, c.owesNothing, "shell: vite dev"
+		var startedRecord string
+		g.sp.onStart = func(agent string) { startedRecord, _ = db.GetHandoff(g.m.Q, agent) }
 		if ok, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: c.kind, Reason: "wall"}, ""); !ok || err != nil {
 			t.Fatalf("%s: %v %v", c.name, ok, err)
 		}
@@ -517,9 +559,8 @@ func TestAWallMoveGoesPastBackgroundWorkNothingWaitsOnAndSaysWhatItWaitsFor(t *t
 			t.Fatalf("%s: moved %v, closed %v", c.name, moved, g.pane.handles)
 		}
 		if c.moved {
-			prompt, _ := os.ReadFile(filepath.Join(g.m.Home, "wake", "a.txt"))
-			if !strings.Contains(string(prompt), "The move stopped the background work your last session still ran (shell: vite dev)") {
-				t.Fatalf("%s: not told what stopped: %q", c.name, prompt)
+			if !strings.Contains(startedRecord, "The move stopped the background work your last session still ran (shell: vite dev)") {
+				t.Fatalf("%s: the record omits the work: %q", c.name, startedRecord)
 			}
 			continue
 		}

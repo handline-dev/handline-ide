@@ -43,11 +43,11 @@ func TestSessionEndMigrationKeepsPendingClosesAndTheNewestHandoff(t *testing.T) 
 	if err := board.QueryRow("SELECT id, step, why, next, session_id, terminal, deadline FROM session_ends WHERE agent = 'a1'").Scan(&id, &step, &why, &next, &session, &terminal, &deadline); err != nil {
 		t.Fatal(err)
 	}
-	if id != "new" || step != "ending" || why != "usage" || next != "wait" || session != "s2" || terminal != "pane" || deadline != 80 {
+	if id != "new" || step != "ending" || why != "restart" || next != "resume" || session != "conversation" || terminal != "pane" || deadline != 21630 {
 		t.Fatalf("migrated end: %q %q %q %q %q %q %d", id, step, why, next, session, terminal, deadline)
 	}
 	var pid, count int
-	if err := board.QueryRow("SELECT row_id FROM cursors WHERE name = 'close_pending:a1'").Scan(&pid); err != nil || pid != 123 {
+	if err := board.QueryRow("SELECT pid FROM session_ends WHERE agent = 'a1'").Scan(&pid); err != nil || pid != 123 {
 		t.Fatalf("pending pid=%d: %v", pid, err)
 	}
 	if err := board.QueryRow("SELECT COUNT(*) FROM handoff WHERE state = 'degraded' AND detail = 'went on as a session end'").Scan(&count); err != nil || count != 6 {

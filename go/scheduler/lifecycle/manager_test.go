@@ -5,7 +5,6 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"math"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -24,18 +23,21 @@ import (
 type fakeDelivery struct {
 	subagents string // SubagentWait's answer
 	Delivery
-	idle        int64
-	waitingMsg  string
-	tookPrompt  bool
-	drawn       bool     // SessionStillDrawn's answer
-	told        []string // the session each waiting message was recorded as told to
-	givenBack   int      // waiting messages given back by a wake no session took them in
-	head        *db.Request
-	forgotten   *supervisor.Forgotten
-	headOnce    bool   // the head is gone after it has been read once: what was waiting is answered mid-wake
-	owesNothing bool   // BgOwesNothing: no request, ask or task waits on its background work
-	bgSince     int64  // BgSince: the current stretch of background work began, 0 for none
-	branchWait  string // BranchWait's answer
+	q             db.Q
+	prompt        string
+	idle          int64
+	waitingMsg    string
+	tookPrompt    bool
+	drawn         bool // SessionStillDrawn's answer
+	screenUnknown bool
+	told          []string // the session each waiting message was recorded as told to
+	givenBack     int      // waiting messages given back by a wake no session took them in
+	head          *db.Request
+	forgotten     *supervisor.Forgotten
+	headOnce      bool   // the head is gone after it has been read once: what was waiting is answered mid-wake
+	owesNothing   bool   // BgOwesNothing: no request, ask or task waits on its background work
+	bgSince       int64  // BgSince: the current stretch of background work began, 0 for none
+	branchWait    string // BranchWait's answer
 }
 
 func (f *fakeDelivery) BgHolds(db.Q, string, int64) (bool, error) { return false, nil }
@@ -57,15 +59,45 @@ func (f *fakeDelivery) HeadTaskBlocked(q db.Q, agent string, head *db.Request) (
 	return db.HeadTaskBlocked(q, agent, head)
 }
 func (f *fakeDelivery) SessionStillDrawn(string) bool             { return f.drawn }
+func (f *fakeDelivery) SessionOnScreen(string) (bool, bool)       { return f.drawn, !f.screenUnknown }
 func (f *fakeDelivery) SessionChanged(db.Q, string) (bool, error) { return false, nil }
 func (f *fakeDelivery) ForgottenResolve(db.Q, string, *db.AgentState, int64) (*supervisor.Forgotten, error) {
 	return f.forgotten, nil
 }
-func (f *fakeDelivery) WaitingPrompt(db.Q, string) (string, supervisor.Owed, bool, error) {
-	told := func(s string, _ bool) error { f.told = append(f.told, s); return nil }
-	return f.waitingMsg, supervisor.Owed{Told: told, Back: func() error { f.givenBack++; return nil }}, f.waitingMsg != "", nil
+func (f *fakeDelivery) SelectWake(db.Q, string) (*supervisor.WakeSelection, error) {
+	if f.waitingMsg == "" {
+		return nil, nil
+	}
+	return &supervisor.WakeSelection{}, nil
 }
-func (f *fakeDelivery) WaitForSession(string, int, string) bool { return f.tookPrompt }
+func (f *fakeDelivery) WakeText(db.Q, string, *supervisor.WakeSelection) (string, error) {
+	return f.waitingMsg, nil
+}
+func (f *fakeDelivery) WaitForSession(agent string, _ int, prompt string) bool {
+	if f.tookPrompt {
+		if data, err := os.ReadFile(prompt); err == nil {
+			f.prompt = string(data)
+		}
+		sessiontest.TakeWake(f.q, agent, prompt, "fake", "", "a1")
+	}
+	return f.tookPrompt
+}
+func (f *fakeDelivery) RecordWakeTold(q db.Q, agent string, request int64, session string) error {
+	if f.waitingMsg != "" {
+		f.told = append(f.told, session)
+	}
+	if request == 0 {
+		return nil
+	}
+	if err := db.SetCursor(q, "notify:"+agent, request); err != nil {
+		return err
+	}
+	return db.SetNotifiedSession(q, agent, session)
+}
+func (f *fakeDelivery) WakeTyped(int64) {}
+func (f *fakeDelivery) WakeShown(db.Q, int64, string, string) (bool, error) {
+	return false, nil
+}
 
 // fakeHandoff: ctx is the session's context size, 0 for none read.
 type fakeHandoff struct {
@@ -103,6 +135,7 @@ type fakeTerm struct {
 	dialog     *term.Blocker // what DialogUp sees
 	bgWork     string        // what BackgroundWork says runs
 	notTaken   string        // why a launch that did not start says so; "" is "nothing started"
+	onRelaunch func()        // changes the decision while a launch is being tried
 }
 
 func (*fakeTerm) Available() bool                        { return true }
@@ -119,6 +152,9 @@ func (f *fakeTerm) CloseTerminal(string) (bool, string) {
 }
 func (f *fakeTerm) Relaunch(_, cmd string, started func() bool) (bool, string) {
 	f.relaunched = append(f.relaunched, cmd)
+	if f.onRelaunch != nil {
+		f.onRelaunch()
+	}
 	if f.failResume && strings.Contains(cmd, "--resume") {
 		return false, "the resume did not start"
 	}
@@ -152,7 +188,7 @@ func (fakeLaunch) WakeWait(db.Q, string, *db.AgentState) *WakeWait           { r
 func (fakeLaunch) WorkspaceWait(db.Q, string) *WakeWait                      { return nil }
 func (fakeLaunch) CanTake(string, string, Asker) Verdict                     { return Verdict{OK: true} }
 func (fakeLaunch) CanChoose(string, string) Verdict                          { return Verdict{OK: true} }
-func (fakeLaunch) CanChooseModel(string, string, string) Verdict             { return Verdict{OK: true} }
+func (fakeLaunch) CanChooseModel(string, string, string, *RunsAs) Verdict    { return Verdict{OK: true} }
 func (fakeLaunch) ChooseAccount(db.Q, string) bool                           { return true }
 func (fakeLaunch) Place(string, map[string]string, Asker) (string, string) {
 	return "", "no account can take one more agent"
@@ -183,6 +219,7 @@ type fakeSpawn struct {
 	said               string                    // what StartIn and SpawnWith say, instead of their own words
 	refuse             func(agent string) string // why StartIn starts nothing for agent now (its machine's hold), "" to go on
 	readsPrompt        bool                      // a refused start's session read its prompt file before it died
+	onStart            func(string)              // observes the record available to the launch
 	// gone are worktrees no longer there
 	gone map[string]bool
 }
@@ -195,6 +232,9 @@ func (f *fakeSpawn) WorktreePath(w string) string {
 }
 func (f *fakeSpawn) Trust(agent, wt string) { f.trusted = append(f.trusted, agent+"@"+wt) }
 func (f *fakeSpawn) StartIn(agent, wt, cmd string) (bool, string, error) {
+	if f.onStart != nil {
+		f.onStart(agent)
+	}
 	f.startedIn = append(f.startedIn, agent+"@"+wt)
 	f.cmds = append(f.cmds, cmd)
 	if f.refuse != nil {
@@ -254,6 +294,7 @@ func newManager(t *testing.T) (*Manager, *fakeDelivery, *fakeTerm) {
 		Status: fakeStatus{}, Observe: fakeObserve{sessions: map[string]int{}}, Typing: fakeTyping{},
 		Now: func() int64 { return int64(time.Now().Unix()) }, Sleep: func(time.Duration) {},
 	}
+	d.q = m.Q
 	return m, d, tm
 }
 
@@ -360,8 +401,8 @@ func TestAClosedAgentIsWokenByResumingItsSessionAndTheStreakWaitsForItsTurn(t *t
 	if _, ok, _ := db.LastEventID(m.Q, "a", "wake"); !ok {
 		t.Fatal("no wake event")
 	}
-	if _, err := os.Stat(filepath.Join(m.Home, "wake", "a.txt")); err != nil {
-		t.Fatalf("the wake prompt file was not written: %v", err)
+	if d.prompt == "" {
+		t.Fatal("the wake prompt was not read by the launch")
 	}
 }
 
@@ -486,7 +527,7 @@ func TestARestartOwedIsFinishedByTheNextWakeAndBacksOff(t *testing.T) {
 	m, _, _ := newManager(t)
 	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
 	sessiontest.Close(m.Q, "a", "sess-1")
-	db.AddEvent(m.Q, "a", RestartOwedKind, db.KV{K: "by", V: "human"}, db.KV{K: "fresh", V: false})
+	m.oweRestart("a", &owedRestart{By: "p1"})
 	row, _ := db.GetAgentState(m.Q, "a")
 	if owed, _ := m.owed("a", row); owed == nil {
 		t.Fatal("not owed")
@@ -503,7 +544,10 @@ func TestARestartOwedIsFinishedByTheNextWakeAndBacksOff(t *testing.T) {
 	if note, _ := m.RestartRetryNote("a", row); note != "Retrying (1/3): no session" {
 		t.Fatalf("%q", note)
 	}
-	db.AddEvent(m.Q, "a", "wake")
+	end := must(sessionstate.CurrentEnd(m.Q, "a"))
+	if stopped, err := sessionstate.CompleteEndStart(m.Q, "a", end, m.now(), nil, ""); err != nil || stopped {
+		t.Fatalf("finish start: %v %v", stopped, err)
+	}
 	if owed, _ := m.owed("a", row); owed != nil {
 		t.Fatal("still owed after a wake")
 	}

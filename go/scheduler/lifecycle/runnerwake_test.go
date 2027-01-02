@@ -146,9 +146,7 @@ func TestAnOpenSessionOnASilentRunnerIsLeftAlone(t *testing.T) {
 // under way; once the Mac can start it, it says restarting again.
 func TestARestartWaitingForItsRunnerSaysWhatItWaitsFor(t *testing.T) {
 	m, r, _, _ := closedOnRunner(t)
-	if _, err := db.AddEvent(m.Q, "a", RestartOwedKind, db.KV{K: "by", V: "human"}, db.KV{K: "fresh", V: false}); err != nil {
-		t.Fatal(err)
-	}
+	m.oweRestart("a", &owedRestart{By: "p1"})
 	row, _ := db.GetAgentState(m.Q, "a")
 	r.wait = func() string { return "it is not answering: reopen Handline on it" }
 	note, err := m.RestartRetryNote("a", row)

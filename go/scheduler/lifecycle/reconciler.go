@@ -38,6 +38,7 @@ type ReconcilerPorts struct {
 	Registered       func() ([]string, error)                                                       // the registered agents, an error where the listing cannot be read
 	Observe          func(agents []string, terminals map[string]string) map[string]session.Observed // what the process table shows of each agent's session
 	ResumeHandoff    func(q db.Q, h sessionstate.End) error                                         // finishes a handoff from the step it reached
+	SettleEnding     func(agent string) error                                                       // checks a process that outlived its terminal
 	TakeTerminal     func(agent string) (func(), bool)                                              // holds external session work against a close or start
 	WaitingFor       func(q db.Q, agent string) (bool, error)                                       // whether anything waits to be told to the agent
 	WakeAgent        func(q db.Q, agent string) (bool, string, error)                               // wakes the agent: whether it started, and what was said
@@ -129,6 +130,22 @@ func (r *Reconciler) ExpireHandoffs() ([]string, error) {
 		return nil, err
 	}
 	for _, h := range rows {
+		if h.PID != 0 {
+			if r.Ports.SettleEnding != nil {
+				if err := r.Ports.SettleEnding(h.Agent); err != nil {
+					return actions, err
+				}
+			}
+			continue
+		}
+		if h.Step == "starting" {
+			if r.Ports.ResumeHandoff != nil {
+				if err := r.Ports.ResumeHandoff(r.Q, h); err != nil {
+					return actions, err
+				}
+			}
+			continue
+		}
 		if h.Deadline == 0 || h.Deadline >= now {
 			continue
 		}

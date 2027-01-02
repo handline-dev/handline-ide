@@ -212,23 +212,41 @@ func TestCanChooseModelJudgesTheAgentOnTheModelItWouldRun(t *testing.T) {
 	if err := db.RefuseModel(r.l.Q, "a", "haiku", 1); err != nil {
 		t.Fatal(err)
 	}
-	if v := r.l.CanChooseModel(shop, "a", "haiku"); v.OK || v.Why != "can't run Haiku without usage credits" {
+	if v := r.l.CanChooseModel(shop, "a", "haiku", nil); v.OK || v.Why != "can't run Haiku without usage credits" {
 		t.Fatalf("an account that refused the model: %+v", v)
 	}
-	if v := r.l.CanChooseModel(shop, "a", ""); !v.OK {
+	if v := r.l.CanChooseModel(shop, "a", "", nil); !v.OK {
 		t.Fatalf("the agent's own model there: %+v", v)
 	}
-	if v := r.l.CanChooseModel(shop, "b", "haiku"); !v.OK {
+	if v := r.l.CanChooseModel(shop, "b", "haiku", nil); !v.OK {
 		t.Fatalf("one that runs it: %+v", v)
 	}
-	if v := r.l.CanChooseModel(shop, "b", "no-such-model"); v.OK || !strings.Contains(v.Why, "which does not run no-such-model") {
+	if v := r.l.CanChooseModel(shop, "b", "no-such-model", nil); v.OK || !strings.Contains(v.Why, "which does not run no-such-model") {
 		t.Fatalf("a model no tool lists: %+v", v)
 	}
 	r.l.Ports.Vendors = pinVendors{of: map[string]string{"a": "claude", "b": "codex", "c": "claude", "main": "claude"}}
-	if v := r.l.CanChooseModel(shop, "b", ""); v.OK || !strings.Contains(v.Why, "names the model to run there") {
+	if v := r.l.CanChooseModel(shop, "b", "", nil); v.OK || !strings.Contains(v.Why, "names the model to run there") {
 		t.Fatalf("another tool's account with no model: %+v", v)
 	}
-	if v := r.l.CanChooseModel(shop, "b", "sonnet"); v.OK || !strings.Contains(v.Why, "which does not run sonnet") {
+	if v := r.l.CanChooseModel(shop, "b", "sonnet", nil); v.OK || !strings.Contains(v.Why, "which does not run sonnet") {
 		t.Fatalf("a model of the agent's tool on another tool's account: %+v", v)
+	}
+}
+
+func TestCanChooseModelUsesProjectedToolAndPin(t *testing.T) {
+	r, keys, _ := keptRig(t)
+	shop := keys["shop"]
+	r.l.Ports.Vendors = toolVendors{pinVendors{of: map[string]string{"a": "claude", "b": "codex", "c": "claude", "main": "claude"}}, "codex"}
+	was := &RunsAs{Vendor: "claude", Model: "opus", Pin: "a"}
+	if got := r.l.CanChooseModel(shop, "a", "", was); !got.OK {
+		t.Fatalf("the restored tool and pinned account: %+v", got)
+	}
+	if got := r.l.CanChooseModel(shop, "b", "", was); got.OK || !strings.Contains(got.Why, "names the model") {
+		t.Fatalf("the losing tool without a model: %+v", got)
+	}
+	for _, model := range []string{"", "haiku"} {
+		if got := r.l.CanChooseModel(shop, "c", model, was); got.OK || !strings.Contains(got.Why, "pinned") {
+			t.Fatalf("pin with model %q: %+v", model, got)
+		}
 	}
 }

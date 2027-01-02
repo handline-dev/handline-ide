@@ -43,13 +43,20 @@ func (m *Manager) lockAgent(agent string) func() {
 
 // recordClosed is what a session that has ended leaves: the closed mark and the way back.
 func (m *Manager) recordClosed(agent, resume string, st SessionStatus) {
-	check(sessionstate.Ended(m.Q, agent, resume, "session closed while idle"))
+	check(m.recordClosedOn(m.Q, agent, resume, st))
+	m.Log("  %s: session closed (resume %s)", agent, orUnknown(st.SessionID))
+}
+
+func (m *Manager) recordClosedOn(q db.Q, agent, resume string, st SessionStatus) error {
+	if err := sessionstate.Ended(q, agent, resume, "session closed while idle"); err != nil {
+		return err
+	}
 	var sv any
 	if st.SessionID != "" {
 		sv = st.SessionID
 	}
-	must(db.AddEvent(m.Q, agent, "close", db.KV{K: "session", V: sv}, db.KV{K: "ctx_pct", V: st.CtxPct}))
-	m.Log("  %s: session closed (resume %s)", agent, orUnknown(st.SessionID))
+	_, err := db.AddEvent(q, agent, "close", db.KV{K: "session", V: sv}, db.KV{K: "ctx_pct", V: st.CtxPct})
+	return err
 }
 
 // waitIdle waits for the turn a forced close or restart must not cut off.

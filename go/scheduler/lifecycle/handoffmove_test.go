@@ -79,7 +79,7 @@ func (l *moveLaunch) LimitChoices(_ string, ex map[string]string, noSwitch bool)
 	return LimitChoices{Accounts: []string{l.closest}}
 }
 func (l *moveLaunch) CanChoose(string, string) Verdict { return verdictOf(l.roomOn + l.pastFit) }
-func (l *moveLaunch) CanChooseModel(agent, acct, model string) Verdict {
+func (l *moveLaunch) CanChooseModel(agent, acct, model string, _ *RunsAs) Verdict {
 	runs, other := l.otherTool[acct]
 	if model == "" {
 		model = l.running
@@ -127,6 +127,7 @@ func newMoveRigOn(m *Manager, l *moveLaunch) *moveRig {
 		StayOrMove:      func(staymove.Situation) (bool, string) { return true, "" },
 		WakeAfter:       func(_ string, short, _, now int64) int64 { return now + 1000 },
 	}}
+	rig.v.BindClose()
 	return rig
 }
 

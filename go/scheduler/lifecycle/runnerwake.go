@@ -85,6 +85,9 @@ func (m *Manager) leaveGoneSession(agent string, st SessionStatus, o goneOpts) b
 	}
 	m.Log("  %s: %s is %s, so its session is forgotten and it starts where placement puts it", agent, m.Runners.NodeName(node), gone)
 	check(m.Runners.DropSession(agent, node))
+	if launch := must(db.WakeLaunchOf(m.Q, agent)); launch != nil { // its start is on that machine too: the prompt is owed again
+		check(m.returnWakeLaunch(agent, launch.ID))
+	}
 	m.recordUnlessKept(agent, st.SessionID, "session on a machine that is gone")
 	if o.ClearTask {
 		if task := must(db.DoingTask(m.Q, agent)); task != 0 {

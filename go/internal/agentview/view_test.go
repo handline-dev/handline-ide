@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/prompts"
@@ -555,10 +556,11 @@ func TestASettingsRestartShowsWaitingForTheTurnThenStartingUntilTheNewSession(t 
 	if h := handoff(); h != nil {
 		t.Fatalf("owed is only waiting while a turn runs: %v", h)
 	}
-	if _, err := db.AddEvent(r.env.Q, "a", "restart_owed", db.KV{K: "by", V: "the daemon"}, db.KV{K: "cause", V: "settings_applied"},
-		db.KV{K: "applying", V: []string{"model"}}); err != nil {
-		t.Fatal(err)
+	end := sessionstate.End{Agent: "a", ID: "restart", Step: "starting", StepAt: 5000, Why: "restart", AskedBy: "daemon", Next: "fresh", Start: `{"cause":"settings_applied","applying":["model"]}`}
+	if inserted, err := sessionstate.InsertEnd(r.env.Q, end); err != nil || !inserted {
+		t.Fatalf("restart: %v %v", inserted, err)
 	}
+	end.Rev = 1
 	h = handoff()
 	if h["cause"] != "settings_applied" || h["phase"] != "starting" || fmt.Sprint(h["settings"]) != "[model]" {
 		t.Fatalf("restarting: %v", h)
@@ -567,6 +569,9 @@ func TestASettingsRestartShowsWaitingForTheTurnThenStartingUntilTheNewSession(t 
 		t.Fatal(err)
 	}
 	if _, err := r.env.Q.Exec("UPDATE p_7031.session_starts SET session_id = 's2', ts = ts + 1 WHERE agent = 'a'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sessionstate.CompleteEndStart(r.env.Q, "a", &end, 5001, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if h := handoff(); h != nil {

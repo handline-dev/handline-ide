@@ -408,8 +408,14 @@ func Unfit(st *AccountStatus) string { return wallFact(st) }
 
 // FitAdmission is verdict.Admit's Fits tier for one account and agent: not this vendor's, then what is known of its reading as it
 // applies to the agent's model. The pick's own tiers are left to Pick.
-func (e *Env) FitAdmission(acct, agent, vendor string) verdict.Admission {
-	return verdict.Admit(verdict.Account{NotFor: e.NotFor(acct, vendor), Assignable: true, Wall: wallFact(e.ReadAs(acct, agent))})
+func (e *Env) FitAdmission(acct, agent, vendor, model string) verdict.Admission {
+	var status *AccountStatus
+	if model != "" {
+		status = e.Read(acct).ForModel(model)
+	} else {
+		status = e.ReadAs(acct, agent)
+	}
+	return verdict.Admit(verdict.Account{NotFor: e.NotFor(acct, vendor), Assignable: true, Wall: wallFact(status)})
 }
 
 // Reason is one account's line in a pick: why it was refused, or where it ranks. Kind is what refused it, "" for a candidate.

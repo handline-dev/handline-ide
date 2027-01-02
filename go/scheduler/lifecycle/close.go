@@ -1,7 +1,9 @@
 package lifecycle
 
 import (
+	"encoding/json"
 	"fmt"
+	"sync"
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
@@ -221,6 +223,9 @@ func (m *Manager) ClosedWakeCause(agent string, row *db.AgentState) (c *WakeCaus
 	if owed := m.restartOwed(agent, row); owed != nil {
 		return &WakeCause{Kind: "restart", What: "a restart that has not started it again", Task: must(db.DoingTask(m.Q, agent))}, nil
 	}
+	if end := must(sessionstate.CurrentEnd(m.Q, agent)); end != nil && end.Step == "starting" && (end.Next == "fresh" || end.Next == "resume") {
+		return &WakeCause{Kind: "restart", What: "a session end that has not started it again", Task: must(db.DoingTask(m.Q, agent))}, nil
+	}
 	var waiting []*db.Request
 	inHand := must(db.CurrentTaskStillAsking(m.Q, agent))
 	if inHand && retryingLogin(row) {
@@ -287,7 +292,7 @@ func (m *Manager) workOwed(agent string, row *db.AgentState) owedWork {
 	if row != nil && (row.State == states.Stalled || !states.Evaluated[row.State]) {
 		return owedWork{}
 	}
-	if must(db.HasSessionEnd(m.Q, agent)) {
+	if end := must(sessionstate.CurrentEnd(m.Q, agent)); end != nil && end.Step != "starting" {
 		return owedWork{}
 	}
 	if pane, _ := row.Session(); pane == "" && !m.ResumableWithoutTerminal(row) {
@@ -495,16 +500,94 @@ func (m *Manager) CloseAgentCause(agent string, st SessionStatus, o CloseOpts) (
 	defer catch(&err)
 	release, mine := m.Typing.TakeTerminal(agent)
 	if !mine {
+		if o.Person && o.restart == nil {
+			stopped, err := m.stopStartingWake(agent, o.By)
+			if err != nil {
+				return false, "", CloseFailed, err
+			}
+			if stopped {
+				return true, addr.Ref(agent) + ": the start will be stopped", CloseFailed, nil
+			}
+		}
 		return false, TypingElsewhere + "; not closing", CloseFailed, nil
 	}
 	defer release()
+	wake := must(db.WakeLaunchOf(m.Q, agent))
+	why, err := m.settleBeforeAction(agent)
+	if err == nil && why != "" && o.Person && o.restart == nil && must(db.WakeLaunchOf(m.Q, agent)) != nil {
+		return m.stopHeldStart(agent, o.By, why)
+	}
+	if err != nil || why != "" {
+		return false, why, CloseFailed, err
+	}
+	if wake != nil {
+		st = m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent))
+	}
 	if o.Person && o.restart == nil {
 		if ok, why := m.stopHandoffForClose(agent, o.By); !ok {
 			return false, why, CloseFailed, nil
 		}
 	}
 	ok, said, cause = m.closeAgent(agent, st, o)
+	if ok && o.Person && o.restart == nil {
+		if end := must(sessionstate.CurrentEnd(m.Q, agent)); end != nil && end.Why == "stop" && end.Step == "starting" && end.Next == "nothing" {
+			m.stopStartingEnd(agent, *end)
+		}
+	}
 	return ok, said, cause, nil
+}
+
+// stopHeldStart is a person's Stop of a start not yet settled: why is what kept it unsettled, answered when the Stop cannot be kept.
+func (m *Manager) stopHeldStart(agent, by, why string) (ok bool, said string, cause CloseCause, err error) {
+	stopped, err := m.stopStartingWake(agent, by)
+	if err != nil || !stopped {
+		return false, why, CloseFailed, err
+	}
+	_, stop, err := m.settleWakeLaunch(agent) // a start held at a screen is ended now; any other when it can be read
+	if err == nil && stop {                   // its session was up after all
+		m.endStoppedStart(agent, m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent)))
+	}
+	return err == nil, addr.Ref(agent) + ": the start will be stopped", CloseFailed, err
+}
+
+type heldAgent struct {
+	row     *db.AgentState
+	st      SessionStatus
+	release func() // safe to call again
+}
+
+// holdClosed takes a closed agent's terminal and settles it before its conversation is dropped. why is what stands in the way; the
+// terminal is then released.
+func (m *Manager) holdClosed(agent string, st SessionStatus, o CloseOpts) (held heldAgent, why string, err error) {
+	release, mine := m.Typing.TakeTerminal(agent)
+	if !mine {
+		return held, TypingElsewhere + "; not closing", nil
+	}
+	held = heldAgent{st: st, release: sync.OnceFunc(release)}
+	kept := false
+	defer func() {
+		if !kept {
+			held.release()
+		}
+	}()
+	wake := must(db.WakeLaunchOf(m.Q, agent))
+	if why, err := m.settleBeforeAction(agent); err != nil || why != "" {
+		return held, why, err
+	}
+	if wake != nil {
+		held.st = m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent))
+	}
+	held.row = must(db.GetAgentState(m.Q, agent))
+	if held.row == nil {
+		return held, addr.Ref(agent) + " has never been started", nil
+	}
+	if held.row.Closed() && o.Person && o.restart == nil && must(db.HasSessionEnd(m.Q, agent)) {
+		if ok, why := m.stopHandoffForClose(agent, o.By); !ok {
+			return held, why, nil
+		}
+	}
+	kept = true
+	return held, "", nil
 }
 
 // CloseFresh ends this agent's session, if one runs, and forgets the one it would resume: its next wake is a new conversation that
@@ -516,14 +599,15 @@ func (m *Manager) CloseFresh(agent string, st SessionStatus, o CloseOpts) (ok bo
 		return false, addr.Ref(agent) + " has never been started", nil
 	}
 	closed := row.Closed()
-	if closed && o.Person && o.restart == nil && must(db.HasSessionEnd(m.Q, agent)) {
-		release, mine := m.Typing.TakeTerminal(agent)
-		if !mine {
-			return false, TypingElsewhere + "; not closing", nil
+	if closed {
+		held, why, err := m.holdClosed(agent, st, o)
+		if err != nil || why != "" {
+			return false, why, err
 		}
-		defer release()
-		if ok, why := m.stopHandoffForClose(agent, o.By); !ok {
-			return false, why, nil
+		defer held.release()
+		row, st, closed = held.row, held.st, held.row.Closed()
+		if !closed {
+			held.release()
 		}
 	}
 	if !closed {
@@ -556,16 +640,12 @@ func (m *Manager) restartOwed(agent string, row *db.AgentState) map[string]any {
 	if row == nil || !row.Closed() {
 		return nil
 	}
-	id, payload, ok := must3(db.LastEvent(m.Q, agent, RestartOwedKind))
-	if !ok {
+	end := must(sessionstate.CurrentEnd(m.Q, agent))
+	if end == nil || end.Step != "starting" || end.Start == "" {
 		return nil
 	}
-	if woke, ok := must2(db.LastEventID(m.Q, agent, "wake")); ok && woke > id {
-		return nil
-	}
-	if closed, ok := must2(db.LastEventID(m.Q, agent, "close")); ok && closed > id {
-		return nil
-	}
+	var payload map[string]any
+	check(json.Unmarshal([]byte(end.Start), &payload))
 	return payload
 }
 
@@ -576,17 +656,11 @@ func (m *Manager) moveOwed(agent string, row *db.AgentState) map[string]any {
 	if row == nil || !row.Closed() {
 		return nil
 	}
-	id, payload, ok := must3(db.LastEvent(m.Q, agent, MoveOwedKind))
-	if !ok {
+	end := must(sessionstate.CurrentEnd(m.Q, agent))
+	if end == nil || end.Step != "starting" || end.NextAccount == "" {
 		return nil
 	}
-	if at, _ := must2(db.LastEventTS(m.Q, agent, MoveOwedKind)); row.ClosedAt.Int64 > at {
-		return nil
-	}
-	if woke, ok := must2(db.LastEventID(m.Q, agent, "wake")); ok && woke > id {
-		return nil
-	}
-	return payload
+	return map[string]any{"to": end.NextAccount, "by": end.AskedBy}
 }
 
 func must3[A, B, C any](a A, b B, c C, err error) (A, B, C) {
@@ -692,6 +766,11 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	if o.ExpectedStop != nil && !sameStoppedSession(row, o.ExpectedStop) {
 		return false, "the stopped session changed; try again", nil
 	}
+	if m.stillEnding(agent) {
+		restart := &owedRestart{Quiet: o.Quiet, By: o.By, Fresh: o.Fresh, Cause: o.Cause, Applying: o.Applying, ColdByPolicy: o.ColdByPolicy}
+		m.askClosingEnd(agent, st, restart)
+		return false, "its last session is still ending; it is started again once that session ends", nil
+	}
 	if m.leaveGoneSession(agent, st, goneOpts{ClearTask: true}) { // its machine cannot be asked to end it: this is where it starts again
 		row = must(db.GetAgentState(m.Q, agent))
 	}
@@ -726,7 +805,9 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 			return false, said, err
 		}
 	}
-	m.oweRestart(agent, restart)
+	if !live {
+		m.oweRestart(agent, restart)
+	}
 	ok, why, err := m.WakeAgent(agent, WakeOpts{Force: true, Warm: !o.Fresh, Cause: o.Cause, RestartedBy: o.By, Quiet: o.Quiet, Applying: o.Applying})
 	if err != nil {
 		return false, "", err
@@ -747,6 +828,12 @@ func (m *Manager) closeDrawnForRestart(agent string, st SessionStatus, restart *
 		return TypingElsewhere + "; not restarting"
 	}
 	defer release()
+	if why, err := m.settleBeforeAction(agent); err != nil || why != "" {
+		if err != nil {
+			return err.Error()
+		}
+		return why
+	}
 	row := must(db.GetAgentState(m.Q, agent))
 	if row == nil || !row.Closed() {
 		return "its session changed; not restarting"
@@ -828,6 +915,14 @@ func (m *Manager) RestartHung(agent string, st SessionStatus, fresh bool, by, ca
 	}
 	ok, said = func() (bool, string) {
 		defer release()
+		wake := must(db.WakeLaunchOf(m.Q, agent))
+		if why, err := m.settleBeforeAction(agent); err != nil || why != "" {
+			check(err)
+			return false, why
+		}
+		if wake != nil {
+			st = m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent))
+		}
 		kept := must(db.GetHandoff(m.Q, agent)) != ""
 		if fresh {
 			m.recordUnlessKept(agent, st.SessionID, "fresh start with no handoff")
@@ -864,7 +959,7 @@ func (m *Manager) closeAgent(agent string, st SessionStatus, o CloseOpts) (bool,
 		return false, "the stopped session changed; try again", CloseFailed
 	}
 	midTurn := m.agentState(agent).Busy()
-	if handoff := row != nil && row.State == states.Handoff; handoff || midTurn && !o.Force {
+	if handoff := row != nil && row.State == states.Handoff; handoff && !o.Person || midTurn && !o.Force {
 		// ShouldClose refuses these, and every path that closes on a schedule goes through it - but a human's key does not, and a turn
 		// can start between the moment they press it and the moment they confirm. Closing then throws away work nothing has recorded.
 		// A handoff calls endSession itself: it has already recorded the work, and needs the session gone to start the next one

@@ -663,12 +663,12 @@ func TestLandingUsesTheCurrentLaunchDespiteHookReordering(t *testing.T) {
 				must(db.AddEvent(r.DB, r.k("bob"), "launching", db.KV{K: "prepared_before", V: 0}))
 			}
 			rid := r.ask(r.k("alice"), r.k("bob"), "are you there", "say")
-			text, told, ok, err := r.WaitingPrompt(r.DB, r.k("bob"))
+			text, told, ok, err := r.waitingPrompt(r.k("bob"))
 			r.must(err)
 			if !ok {
 				t.Fatal("nothing waits")
 			}
-			r.must(told.Told("", SayLeftForSweep))
+			r.must(told.finish(""))
 			line, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"content": text}})
 			r.must(os.WriteFile(current, append(line, '\n'), 0o644))
 			r.must(r.LandingSweep(r.DB, r.k("bob")))
@@ -691,12 +691,12 @@ func TestLandingWaitsWhileANewLaunchIsNotPrepared(t *testing.T) {
 	must(db.AddEvent(r.DB, r.k("bob"), "SessionStart", db.KV{K: "handline_launch", V: "old"}, db.KV{K: "session_id", V: "old"}))
 	must(db.AddEvent(r.DB, r.k("bob"), "launching", db.KV{K: "prepared_before", V: oldPrepared}))
 	rid := r.ask(r.k("alice"), r.k("bob"), "are you there", "say")
-	text, told, ok, err := r.WaitingPrompt(r.DB, r.k("bob"))
+	text, told, ok, err := r.waitingPrompt(r.k("bob"))
 	r.must(err)
 	if !ok {
 		t.Fatal("nothing waits")
 	}
-	r.must(told.Told("", SayLeftForSweep))
+	r.must(told.finish(""))
 	line, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"content": text}})
 	r.must(os.WriteFile(old, append(line, '\n'), 0o644))
 	r.clock += LandingWaitS + 1
@@ -726,12 +726,12 @@ func TestASayTheWakePromptCarriesLandsOnceItsTranscriptShowsIt(t *testing.T) {
 	r.sessions.transcripts = map[string]string{"s1": tr}
 	r.must(os.WriteFile(tr, nil, 0o644))
 	rid := r.ask(r.k("alice"), r.k("bob"), "are you there", "say")
-	text, told, ok, err := r.WaitingPrompt(r.DB, r.k("bob"))
+	text, told, ok, err := r.waitingPrompt(r.k("bob"))
 	r.must(err)
 	if !ok {
 		t.Fatal("nothing waits")
 	}
-	r.must(told.Told("", SayLeftForSweep)) // a fresh start
+	r.must(told.finish("")) // a fresh start
 	if row, _ := db.GetRequest(r.DB, rid); row.State != "queued" || !row.TypedAt.Valid || row.LandedAt.Valid {
 		t.Fatalf("closed before its transcript showed it: %+v", row)
 	}
@@ -745,6 +745,32 @@ func TestASayTheWakePromptCarriesLandsOnceItsTranscriptShowsIt(t *testing.T) {
 	r.must(r.LandingSweep(r.DB, r.k("bob")))
 	if row, _ := db.GetRequest(r.DB, rid); row.State != db.Landed || !row.LandedAt.Valid {
 		t.Fatalf("%+v", row)
+	}
+}
+
+func TestWakeShownReadsOnlyTheNamedSession(t *testing.T) {
+	r := newRig(t)
+	agent := r.k("bob")
+	r.agentUp(agent)
+	rid := r.ask(r.k("alice"), agent, "are you there", "say")
+	text, _, ok, err := r.waitingPrompt(agent)
+	if err != nil || !ok {
+		t.Fatalf("waiting prompt: %v %v", ok, err)
+	}
+	old := filepath.Join(r.home, "old.jsonl")
+	newer := filepath.Join(r.home, "new.jsonl")
+	line, err := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"content": text}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.must(os.WriteFile(old, append(line, '\n'), 0o644))
+	r.must(os.WriteFile(newer, nil, 0o644))
+	r.sessions.transcripts = map[string]string{"old": old, "new": newer}
+	if shown, err := r.WakeShown(r.DB, rid, "old", "account"); err != nil || !shown {
+		t.Fatalf("old shown=%v err=%v", shown, err)
+	}
+	if shown, err := r.WakeShown(r.DB, rid, "new", "account"); err != nil || shown {
+		t.Fatalf("new shown=%v err=%v", shown, err)
 	}
 }
 

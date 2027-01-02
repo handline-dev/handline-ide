@@ -22,8 +22,8 @@ type realChoices struct {
 	real *Launcher
 }
 
-func (c realChoices) CanChooseModel(agent, acct, model string) Verdict {
-	return c.real.CanChooseModel(agent, acct, model)
+func (c realChoices) CanChooseModel(agent, acct, model string, was *RunsAs) Verdict {
+	return c.real.CanChooseModel(agent, acct, model, was)
 }
 
 // diskVendors reads each agent's and account's tool from the roster and the account folders.
@@ -83,9 +83,9 @@ func pinMoveRig(t *testing.T, vendor, model, on, pin string, codex ...string) (*
 		},
 	}}
 	g.m.Launch = realChoices{g.l, real}
-	g.v.E.WriteModel = func(_ db.Q, agent, model, _ string) (func() error, string, error) {
+	g.v.E.ApplyEndModel = func(_ db.Q, agent, model, _ string) ([]sessionstate.EndModelChange, string, error) {
 		why, err := roster.SetField(agent, "model", model)
-		return func() error { t.Error("the move did not land"); return nil }, why, err
+		return nil, why, err
 	}
 	return g, real
 }
@@ -118,7 +118,7 @@ func TestAMoveToAnotherToolAndBackIsNotHeldByTheOldToolsPin(t *testing.T) {
 // The ask, move_now and the account's room test give the same answer for a move off a pinned tool.
 func TestTheAskAndMoveNowTakeAMoveOffThePinnedTool(t *testing.T) {
 	g, real := pinMoveRig(t, "codex", "gpt-5", "codex1", "codex1", "codex1")
-	if can := real.CanChooseModel("a", "acct", "sonnet"); !can.OK {
+	if can := real.CanChooseModel("a", "acct", "sonnet", nil); !can.OK {
 		t.Fatalf("room test: %q", can.Why)
 	}
 	if why, err := g.v.MoveRefusal("a", "acct", "sonnet"); why != "" || err != nil {
@@ -140,7 +140,7 @@ func TestAMoveIsStillHeldByAPinOfItsOwnTool(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			g, real := pinMoveRig(t, "claude", "sonnet", "acct", c.pin, "codex1", "codex2")
-			if can := real.CanChooseModel("a", c.to, c.model); can.OK || !strings.Contains(can.Why, "pinned to") {
+			if can := real.CanChooseModel("a", c.to, c.model, nil); can.OK || !strings.Contains(can.Why, "pinned to") {
 				t.Fatalf("room test: %+v", can)
 			}
 			if why, err := g.v.MoveRefusal("a", c.to, c.model); !strings.Contains(why, "pinned to") || err != nil {
@@ -149,7 +149,7 @@ func TestAMoveIsStillHeldByAPinOfItsOwnTool(t *testing.T) {
 			if ok, said, _ := g.v.ForceMove("a", c.to, c.model, "human"); ok || !strings.Contains(said, "pinned to") {
 				t.Fatalf("move: %v %q", ok, said)
 			}
-			if can := real.CanChooseModel("a", c.pin, c.model); !can.OK {
+			if can := real.CanChooseModel("a", c.pin, c.model, nil); !can.OK {
 				t.Fatalf("the pin itself: %q", can.Why)
 			}
 		})

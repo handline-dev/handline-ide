@@ -113,6 +113,9 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 		e.forgetHeld(agent)
 		return false, nil
 	}
+	if wake := must(db.WakeLaunchOf(q, agent)); wake != nil && wake.Request == head.ID {
+		return false, nil
+	}
 	check(db.HoldHead(q, agent))
 	changed := e.sessionChanged(q, agent)
 	headDue := must(db.Cursor(q, "notify:"+agent)) != head.ID || changed

@@ -333,7 +333,7 @@ func MarkReadBy(q Q, rid int64, target string) error {
 
 // PendingNotices is the notices the target has not been shown, oldest first.
 func PendingNotices(q Q, target string) ([]*Request, error) {
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND notice >= 1 AND state = 'landed' AND delivered_at IS NULL ORDER BY id", target)
+	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND notice >= 1 AND state = 'landed' AND delivered_at IS NULL AND NOT EXISTS (SELECT 1 FROM wake_launches w, json_each(w.notices) n WHERE w.agent = requests.target AND n.value = requests.id) ORDER BY id", target)
 }
 
 // NoticeWaiting is one agent with a notice waiting and when its oldest unshown notice landed.

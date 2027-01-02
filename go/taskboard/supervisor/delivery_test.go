@@ -181,13 +181,13 @@ func TestAWaitingPromptGivenBackIsOwedAgain(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	rid := r.ask(r.k("alice"), r.k("bob"), "wake up", "ask")
-	text, owed, ok, err := r.WaitingPrompt(r.DB, r.k("bob"))
+	text, owed, ok, err := r.waitingPrompt(r.k("bob"))
 	r.must(err)
-	r.must(owed.Back())
+	r.must(owed.returnRequest())
 	if row, _ := db.GetRequest(r.DB, rid); !ok || row.DeliveredAt.Valid {
 		t.Fatal("still marked delivered after it was given back")
 	}
-	again, _, ok, err := r.WaitingPrompt(r.DB, r.k("bob"))
+	again, _, ok, err := r.waitingPrompt(r.k("bob"))
 	if err != nil || !ok || again != text {
 		t.Fatalf("the next start: %v %v %q", ok, err, again)
 	}
@@ -197,7 +197,7 @@ func TestWaitingPromptIsTheTellTheNextTickWouldType(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	rid := r.ask(r.k("alice"), r.k(("bob")), "wake up", "ask")
-	text, told, ok, err := r.WaitingPrompt(r.DB, r.k(("bob")))
+	text, told, ok, err := r.waitingPrompt(r.k(("bob")))
 	r.must(err)
 	if !ok || !strings.HasPrefix(r.ids(text), "#1 from alice/lead, waiting for you:\nwake up\n") {
 		t.Fatalf("%q", text)
@@ -205,7 +205,7 @@ func TestWaitingPromptIsTheTellTheNextTickWouldType(t *testing.T) {
 	if row, _ := db.GetRequest(r.DB, rid); !row.DeliveredAt.Valid {
 		t.Fatal("not marked delivered before the launch")
 	}
-	r.must(told.Told("s7", SayLeftForSweep))
+	r.must(told.finish("s7"))
 	if n, _ := db.Cursor(r.DB, "notify:"+r.k("bob")); n != rid {
 		t.Fatal(n)
 	}
@@ -214,10 +214,52 @@ func TestWaitingPromptIsTheTellTheNextTickWouldType(t *testing.T) {
 	}
 	r.must(db.MarkLanded(r.DB, rid)) // the resumed session read it: it leaves the line
 	rid = r.ask(r.k("alice"), r.k(("bob")), "start fresh", "ask")
-	_, told, _, _ = r.WaitingPrompt(r.DB, r.k(("bob")))
-	r.must(told.Told("", SayLeftForSweep)) // a fresh start: recorded as told to the session now live, so it is not told again
+	_, told, _, _ = r.waitingPrompt(r.k(("bob")))
+	r.must(told.finish("")) // a fresh start is recorded against the live session
 	if s, _ := db.NotifiedSession(r.DB, r.k(("bob"))); s != "s1" {
 		t.Fatal(s)
+	}
+}
+
+func TestWakeSelectionDoesNotMarkTheRequestDelivered(t *testing.T) {
+	r := newRig(t)
+	agent := r.k("bob")
+	r.agentUp(agent)
+	rid := r.ask(r.k("alice"), agent, "wake up", "ask")
+	selection, err := r.SelectWake(r.DB, agent)
+	if err != nil || selection == nil || selection.Request.ID != rid || selection.ShownBefore {
+		t.Fatalf("selection=%+v err=%v", selection, err)
+	}
+	if row, err := db.GetRequest(r.DB, rid); err != nil || row.DeliveredAt.Valid {
+		t.Fatalf("selection changed delivery: %+v, %v", row, err)
+	}
+	selectedText, err := r.WakeText(r.DB, agent, selection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldText, _, ok, err := r.waitingPrompt(agent)
+	if err != nil || !ok || selectedText != oldText {
+		t.Fatalf("selected=%q existing=%q ok=%v err=%v", selectedText, oldText, ok, err)
+	}
+}
+
+func TestWakeToldRecordsItsBoardState(t *testing.T) {
+	r := newRig(t)
+	agent := r.k("bob")
+	r.agentUp(agent)
+	rid := r.ask(r.k("alice"), agent, "wake up", "ask")
+	if err := r.RecordWakeTold(r.DB, agent, rid, "session"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := db.Cursor(r.DB, "notify:"+agent); err != nil || got != rid {
+		t.Fatalf("cursor=%d err=%v", got, err)
+	}
+	if got, err := db.NotifiedSession(r.DB, agent); err != nil || got != "session" {
+		t.Fatalf("session=%q err=%v", got, err)
+	}
+	row, err := db.GetRequest(r.DB, rid)
+	if err != nil || row.TypedAt.Valid {
+		t.Fatalf("board recording wrote to request store: %+v, %v", row, err)
 	}
 }
 
@@ -231,7 +273,7 @@ func TestWaitingPromptPassesOverAHeldTaskToTheSayBehindIt(t *testing.T) {
 	}
 	r.must(db.MarkLanded(r.DB, held))
 	say := r.ask("sys", r.k(("bob")), "T9 is unblocked", "say")
-	text, _, ok, err := r.WaitingPrompt(r.DB, r.k(("bob")))
+	text, _, ok, err := r.waitingPrompt(r.k(("bob")))
 	r.must(err)
 	if !ok || !strings.Contains(text, "T9 is unblocked") {
 		t.Fatalf("%v %q", ok, text)
@@ -526,7 +568,7 @@ func TestATaskWaitsForItsBranchToReachTheAgentsMachine(t *testing.T) {
 	if sent, err := r.DeliverQueued(r.DB, agent); err != nil || sent || len(r.term.typed) != 0 {
 		t.Fatalf("a live session was told the task before its branch was there: %v %v %v", sent, err, r.term.typed)
 	}
-	if _, _, ok, err := r.WaitingPrompt(r.DB, agent); err != nil || ok || delivered() {
+	if _, _, ok, err := r.waitingPrompt(agent); err != nil || ok || delivered() {
 		t.Fatalf("a first prompt carried or marked the task before its branch was there: %v %v, delivered %v", ok, err, delivered())
 	}
 	if why, err := r.TellNow(r.DB, rid); err != nil || !strings.Contains(why, "being brought") || delivered() {
@@ -561,7 +603,7 @@ func TestAWakeWithAMessageBesidesTheHeldTaskGoesOn(t *testing.T) {
 	if why := r.BranchWait(r.DB, agent); why != "" {
 		t.Fatalf("a wake with a message waiting waits for the task: %q", why)
 	}
-	text, _, ok, err := r.WaitingPrompt(r.DB, agent)
+	text, _, ok, err := r.waitingPrompt(agent)
 	if err != nil || !ok || !strings.Contains(text, "look at this first") || strings.Contains(text, "handed on") {
 		t.Fatalf("the first prompt: %q %v %v", text, ok, err)
 	}

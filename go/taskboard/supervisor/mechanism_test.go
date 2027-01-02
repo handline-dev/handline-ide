@@ -80,13 +80,13 @@ func TestWaitingPromptsToldStepReturnsItsFailure(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	r.ask(r.k("alice"), r.k(("bob")), "wake", "ask")
-	_, told, ok, err := r.WaitingPrompt(r.DB, r.k(("bob")))
+	_, told, ok, err := r.waitingPrompt(r.k(("bob")))
 	r.must(err)
 	if !ok {
 		t.Fatal("nothing waits")
 	}
 	r.breakDB()
-	if err := told.Told("s1", SayLeftForSweep); err == nil {
+	if err := told.finish("s1"); err == nil {
 		t.Fatal("a failed record was swallowed")
 	}
 }

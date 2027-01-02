@@ -330,7 +330,7 @@ func TestRestartDuringStartingKeepsTheStart(t *testing.T) {
 	}
 }
 
-func TestPersonMoveCannotReplaceAnEndUntilItsDestinationIsRecoverable(t *testing.T) {
+func TestPersonMoveReplacesAnEndWithItsDestination(t *testing.T) {
 	q := open(t)
 	first := sessionstate.End{Agent: "a", ID: "first", Step: "saving_note", StepAt: 10, Why: "context", AskedBy: "daemon", Next: "fresh"}
 	if _, _, err := sessionstate.AskEnd(q, first, sessionstate.EndAfterTurn); err != nil {
@@ -338,8 +338,13 @@ func TestPersonMoveCannotReplaceAnEndUntilItsDestinationIsRecoverable(t *testing
 	}
 	second := first
 	second.ID, second.AskedBy, second.Why = "second", "p1", "forced"
+	second.NextModel = "model"
 	end, outcome, err := sessionstate.AskEnd(q, second, sessionstate.EndNow, "account")
-	if err != nil || outcome != sessionstate.EndRefused || end.Rev != 1 || end.Why != "context" {
+	if err != nil || outcome != sessionstate.EndChanged || end.Rev != 2 || end.Why != "forced" || end.NextAccount != "account" || end.NextModel != "model" {
 		t.Fatalf("outcome=%s end=%+v err=%v", outcome, end, err)
+	}
+	end, err = sessionstate.CurrentEnd(q, "a")
+	if err != nil || end == nil || end.NextAccount != "account" || end.NextModel != "model" {
+		t.Fatalf("stored destination: end=%+v err=%v", end, err)
 	}
 }

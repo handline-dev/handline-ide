@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 )
 
@@ -18,11 +19,10 @@ func toolMoveRig(t *testing.T) (*termMoveRig, *[]string) {
 	g, _ := newReserveRig(t)
 	g.l.otherTool = map[string][]string{"beta": {"gpt-5"}}
 	var writes []string
-	g.v.E.WriteModel = func(q db.Q, agent, model, by string) (func() error, string, error) {
+	g.v.E.ApplyEndModel = func(q db.Q, agent, model, by string) ([]sessionstate.EndModelChange, string, error) {
 		writes = append(writes, model+" by "+by+" after "+strings.Repeat("start ", len(g.sp.startedIn)))
-		was := g.l.running
 		g.l.running = model
-		return func() error { writes = append(writes, "undone"); g.l.running = was; return nil }, "", db.SetMeta(q, db.SettingsByMeta(agent), by)
+		return nil, "", db.SetMeta(q, db.SettingsByMeta(agent), by)
 	}
 	return g, &writes
 }
@@ -57,8 +57,8 @@ func TestAMoveToAnotherToolWithoutItsModelIsRefused(t *testing.T) {
 	}
 }
 
-// A closed agent's move writes the model at once and is owed to its next wake on the named account.
-func TestAClosedAgentsMoveToAnotherToolWritesTheModelAndIsOwed(t *testing.T) {
+// A closed agent's move keeps its model with its destination until the next start.
+func TestAClosedAgentsMoveToAnotherToolKeepsTheModelUntilStart(t *testing.T) {
 	g, writes := toolMoveRig(t)
 	if err := sessiontest.Close(g.m.Q, "a", "sess-1"); err != nil {
 		t.Fatal(err)
@@ -67,8 +67,9 @@ func TestAClosedAgentsMoveToAnotherToolWritesTheModelAndIsOwed(t *testing.T) {
 	if ok, said, _ := g.v.ForceMove("a", "beta", "gpt-5", "human"); !ok || said != "a is closed: its next wake starts it on beta (moved by human)" {
 		t.Fatalf("%v %q", ok, said)
 	}
-	if _, owed, _ := db.LastEventID(g.m.Q, "a", MoveOwedKind); !owed || !slices.Equal(*writes, []string{"gpt-5 by human after "}) || len(g.sp.startedIn) != 0 {
-		t.Fatalf("owed %v writes %q started %v", owed, *writes, g.sp.startedIn)
+	end, err := sessionstate.CurrentEnd(g.m.Q, "a")
+	if err != nil || end == nil || end.NextAccount != "beta" || end.NextModel != "gpt-5" || len(*writes) != 0 || len(g.sp.startedIn) != 0 {
+		t.Fatalf("end %+v writes %q started %v: %v", end, *writes, g.sp.startedIn, err)
 	}
 }
 

@@ -30,6 +30,7 @@ const (
 	wakeWithoutWork  event = "wake without work"
 	sessionEnded     event = "session ended"
 	sessionDropped   event = "session dropped"
+	startDropped     event = "start dropped"
 	machineGone      event = "machine gone"
 	stopRaised       event = "stop raised"
 	stopEnded        event = "stop ended"
@@ -90,7 +91,7 @@ func specialStep(e event, row *db.AgentState, at int64) (step, bool) {
 	if at != 0 && row.ClosedAt.Int64 != 0 && at < row.ClosedAt.Int64 && (e == promptTaken || e == turnEnded || e == stopEnded) {
 		return step{refusal: "from before the close"}, true
 	}
-	if e == sessionUp && row.State == rowstate.Queued && row.StopKind.Valid {
+	if (e == sessionUp || e == startDropped) && row.State == rowstate.Queued && row.StopKind.Valid {
 		return step{}, true
 	}
 	if e == promptTaken && recordedRunning(row) && row.WakeAt.Int64 == 0 {
@@ -151,6 +152,7 @@ var transitionRules = map[event]rule{
 	stopRaised:       {otherwise: step{state: rowstate.Stalled}},
 	stopEnded:        {states: map[string]step{rowstate.Stalled: {state: rowstate.Idle}}},
 	stopFailed:       {},
+	startDropped:     {positions: map[position]step{{rowstate.Queued, false}: {state: rowstate.Idle}}},
 	terminalRecorded: {},
 	terminalMoved:    {},
 	moveWaitEnded:    {states: map[string]step{rowstate.Running: {refusal: "turn already started"}, rowstate.Stalled: {refusal: "agent is stopped"}}},

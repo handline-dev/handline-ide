@@ -43,8 +43,13 @@ type Delivery interface {
 	ForgottenResolve(q db.Q, agent string, row *db.AgentState, now int64) (*supervisor.Forgotten, error)
 	SessionChanged(q db.Q, agent string) (bool, error)
 	SessionStillDrawn(handle string) bool
+	SessionOnScreen(handle string) (bool, bool)
 	WaitForSession(agent string, timeoutS int, promptFile string) bool
-	WaitingPrompt(q db.Q, agent string) (text string, owed supervisor.Owed, ok bool, err error)
+	SelectWake(q db.Q, agent string) (*supervisor.WakeSelection, error)
+	WakeText(q db.Q, agent string, selection *supervisor.WakeSelection) (string, error)
+	RecordWakeTold(q db.Q, agent string, request int64, session string) error
+	WakeTyped(request int64)
+	WakeShown(q db.Q, request int64, session, account string) (bool, error)
 	// BranchWait is why the task at the head of the agent's queue waits for its branch to reach the machine it runs on; "" when it does not.
 	BranchWait(q db.Q, agent string) string
 }
@@ -118,7 +123,7 @@ type Launch interface {
 	// CanChoose is canTake for an account a person chose knowing it has little room: only its wall is tested.
 	CanChoose(agent, acct string) Verdict
 	// CanChooseModel is CanChoose of the agent once it runs model, a model of acct's tool; "" asks for one when acct is another tool's.
-	CanChooseModel(agent, acct, model string) Verdict
+	CanChooseModel(agent, acct, model string, was *RunsAs) Verdict
 	// Place is the account agent goes on, the one ranking, with the accounts this attempt found failing in exclude (name -> why); the
 	// second result says why none can take it.
 	Place(agent string, exclude map[string]string, by Asker) (account, why string)
@@ -259,8 +264,11 @@ type Manager struct {
 	// cacheGone is whether that session's prompt cache has run out. Nil is never.
 	FreshOwed func(q db.Q, agent string, cacheGone bool, largeContext func() bool) (bool, error)
 
-	Locks *AgentLocks // shared with Spawns, so a spawn and a wake take the same lock; made on first use when nil
-	once  sync.Once
+	Locks         *AgentLocks // shared with Spawns, so a spawn and a wake take the same lock; made on first use when nil
+	once          sync.Once
+	closePark     func(sessionstate.End) parkPlan
+	closeParkIn   func(db.Q, sessionstate.End, parkPlan) error
+	applyEndModel func(db.Q, string, string, string) ([]sessionstate.EndModelChange, string, error)
 
 	Now   func() int64
 	Sleep func(time.Duration)

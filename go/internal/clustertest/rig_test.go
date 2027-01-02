@@ -347,7 +347,12 @@ func restartAndStop(r *rig) seen {
 		if restart {
 			came = up(before + 1)
 		} else {
-			came = until(func() bool { return r.live() == 0 })
+			// A Stop pressed while a start is under way is done once that start is: a button pressed before then takes the start over.
+			came = until(func() bool {
+				var pending int
+				err := r.q.QueryRow("SELECT (SELECT count(*) FROM wake_launches WHERE agent = 'a91') + (SELECT count(*) FROM session_ends WHERE agent = 'a91')").Scan(&pending)
+				return err == nil && pending == 0 && r.live() == 0
+			})
 		}
 		started := r.startedUnder(runner) - before
 		if err != nil || !came || restart && started != 1 {
@@ -362,7 +367,7 @@ func restartAndStop(r *rig) seen {
 	return seen{fmt.Sprintf("failed [%s]; %s", strings.Join(failed, " + "), strings.Join(what, "; ")), len(failed) == 0}
 }
 
-// stopWhileStarting presses Stop, to start afresh, between the end of the session here and the start of the one on the other device.
+// stopWhileStarting presses Stop between the end here and the start on the other device.
 func stopWhileStarting(r *rig) seen {
 	t := r.t
 	master, runner := joined.NodeIDOf(r.c.Master.Home), r.c.Runners[0]
@@ -373,12 +378,22 @@ func stopWhileStarting(r *rig) seen {
 	if !r.betweenDevices(runner) {
 		return seen{"the move was not caught between the two sessions", false}
 	}
-	_, err := r.c.Master.Call("session.stop", map[string]any{"agent": "typist", "mode": "close", "fresh": true, "request_id": "rig-stop"})
+	_, err := r.c.Master.Call("session.stop", map[string]any{"agent": "typist", "mode": "close", "request_id": "rig-stop"})
 	if err != nil {
-		return seen{"Stop refused with its reason: " + err.Error(), strings.Contains(err.Error(), "not closing")}
+		var step, next string
+		_ = r.q.QueryRow("SELECT step, next FROM session_ends WHERE agent='a91'").Scan(&step, &next)
+		var launches int
+		_ = r.q.QueryRow("SELECT COUNT(*) FROM wake_launches WHERE agent='a91'").Scan(&launches)
+		return seen{fmt.Sprintf("Stop refused: %v; end %q/%q; wakes %d", err, step, next, launches), false}
 	}
 	time.Sleep(30 * time.Second)
-	return seen{fmt.Sprintf("Stop accepted, then %d starts on the other device, live CLIs %d, agent %s", r.startedUnder(runner), r.live(), r.state()), r.live() == 0}
+	var left int
+	_ = r.q.QueryRow("SELECT COUNT(*) FROM session_ends WHERE agent='a91'").Scan(&left)
+	log, _ := os.ReadFile(r.c.Master.Log())
+	stopped := strings.Contains(string(log), "the start was stopped")
+	// The work still queued may wake the agent again after the Stop, as it does after any Stop of an agent that holds work.
+	starts := r.startedUnder(runner)
+	return seen{fmt.Sprintf("Stop accepted, start stopped %v, ends left %d, then %d starts on the other device, live CLIs %d, agent %s", stopped, left, starts, r.live(), r.state()), stopped && left == 0 && starts <= 1 && r.live() == starts}
 }
 
 // betweenDevices waits for the moment of a move when the session here is recorded closed and none has been started on n yet; false
@@ -565,8 +580,7 @@ var rigRows = []rigRow{
 	// Known: the main computer keeps the status reading of the session it ran before the move, and resumes that conversation on the
 	// other device, which does not have it: the Restart starts one that exits, then a fresh one.
 	{name: "22 Restart and Stop on the other device, the session up and ended", run: restartAndStop},
-	// Known: the Stop finds the session marked closed by the move and only forgets what it would resume, so the start goes on.
-	{name: "22b Stop while the agent is starting on the other device", known: "Stop accepted, then 1 starts", run: stopWhileStarting},
+	{name: "22b Stop while the agent is starting on the other device", run: stopWhileStarting},
 	{name: "1 and 8 task move, main to runner, session idle", run: func(r *rig) seen {
 		t := r.t
 		id := r.newTask(t, joined.NodeIDOf(r.c.Master.Home))

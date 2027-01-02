@@ -293,6 +293,9 @@ func apply(tx *sql.Tx, home, agent, event string, raw map[string]any, at int64, 
 			if err := bindSessionStart(tx, agent, sid, start); err != nil {
 				return err
 			}
+			if err := db.NameToldSession(tx, agent, start, sid); err != nil {
+				return err
+			}
 		}
 	}
 	if late {

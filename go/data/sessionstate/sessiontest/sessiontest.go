@@ -3,6 +3,7 @@ package sessiontest
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/rowstate"
@@ -51,7 +52,7 @@ func Handoff(q db.Q, id, agent, session, kind string, deadline int64) error {
 	if err != nil {
 		return err
 	}
-	inserted, err := sessionstate.InsertEnd(q, sessionstate.End{Agent: agent, ID: id, Step: "saving_note", StepAt: db.Now(), Deadline: deadline, Why: kind, AskedBy: "daemon", Next: "fresh", SessionID: session, Terminal: terminal})
+	inserted, err := sessionstate.InsertEnd(q, sessionstate.End{Agent: agent, ID: id, Step: "saving_note", StepAt: db.Now(), Began: deadline - sessionstate.HandoffDeadlineS, Deadline: deadline, Why: kind, AskedBy: "daemon", Next: "wait", SessionID: session, Terminal: terminal})
 	if err == nil && !inserted {
 		return fmt.Errorf("end already exists for %s", agent)
 	}
@@ -73,4 +74,14 @@ func FinishHandoff(q db.Q, id, state string) error {
 		return err
 	}
 	return db.FinishedHandoff(q, id, agent, session, kind, deadline, state, "")
+}
+
+// TakeWake does what a session does on taking its wake prompt: it records the prepared launch and removes the prompt file.
+func TakeWake(q db.Q, agent, prompt, launch, resumes, account string) {
+	wake, err := db.WakeLaunchOf(q, agent)
+	if err != nil || wake == nil {
+		return
+	}
+	_, _ = db.AddEvent(q, agent, db.SessionPreparedKind, db.KV{K: "wake", V: wake.ID}, db.KV{K: "launch", V: launch}, db.KV{K: "resumes", V: resumes}, db.KV{K: "account", V: account})
+	_ = os.Remove(prompt)
 }

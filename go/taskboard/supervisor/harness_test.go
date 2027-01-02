@@ -20,6 +20,49 @@ import (
 	"github.com/handline/handline/go/taskboard/msgtest"
 )
 
+type testWake struct {
+	finish        func(string) error
+	returnRequest func() error
+}
+
+func (r *rig) waitingPrompt(agent string) (string, testWake, bool, error) {
+	selection, err := r.SelectWake(r.DB, agent)
+	if err != nil || selection == nil {
+		return "", testWake{}, false, err
+	}
+	if marked, err := db.MarkDelivered(r.DB, selection.Request.ID); err != nil || !marked {
+		return "", testWake{}, false, err
+	}
+	text, err := r.WakeText(r.DB, agent, selection)
+	if err != nil {
+		return "", testWake{}, false, err
+	}
+	return text, testWake{
+		finish: func(session string) error {
+			if session == "" {
+				session = r.liveSession(r.DB, agent)
+			}
+			if err := db.MarkTyped(r.DB, selection.Request.ID, session); err != nil {
+				return err
+			}
+			if err := db.MarkNoticesShown(r.DB, requestIDs(selection.Notices), session); err != nil {
+				return err
+			}
+			if err := r.RecordWakeTold(r.DB, agent, selection.Request.ID, session); err != nil {
+				return err
+			}
+			r.WakeTyped(selection.Request.ID)
+			return nil
+		},
+		returnRequest: func() error {
+			if selection.ShownBefore {
+				return nil
+			}
+			return db.ClearDelivered(r.DB, selection.Request.ID)
+		},
+	}, true, nil
+}
+
 // fakeTerm is a terminal host: every handle shows a session, and what is typed is kept.
 type fakeTerm struct {
 	mu         sync.Mutex

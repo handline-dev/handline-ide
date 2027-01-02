@@ -5,6 +5,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/rowstate"
+	"github.com/handline/handline/go/data/sessionstate"
 )
 
 const (
@@ -94,6 +95,6 @@ const (
 	NoticeDigestS       = 300
 	PromptCacheS        = 3600
 	ResumeWarmS         = PromptCacheS - 300
-	HandoffDeadlineS    = 90
+	HandoffDeadlineS    = sessionstate.HandoffDeadlineS
 	MinHandoffIntervalS = 120
 )

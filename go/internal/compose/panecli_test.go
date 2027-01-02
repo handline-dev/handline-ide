@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/sessionstate"
+	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states/statestest"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/scheduler/lifecycle"
@@ -104,13 +105,21 @@ func (paneRestartLaunch) CommandFor(string, string, string, string) (string, err
 	return "launch", nil
 }
 
-type paneRestartDelivery struct{ lifecycle.Delivery }
+type paneRestartDelivery struct {
+	lifecycle.Delivery
+	q db.Q
+}
 
 func (paneRestartDelivery) SessionStillDrawn(string) bool { return false }
-func (paneRestartDelivery) WaitingPrompt(db.Q, string) (string, supervisor.Owed, bool, error) {
-	return "", supervisor.Owed{}, false, nil
+func (d paneRestartDelivery) SelectWake(db.Q, string) (*supervisor.WakeSelection, error) {
+	return nil, nil
 }
-func (paneRestartDelivery) WaitForSession(string, int, string) bool { return true }
+func (d paneRestartDelivery) RecordWakeTold(db.Q, string, int64, string) error { return nil }
+func (d paneRestartDelivery) WakeTyped(int64)                                  {}
+func (d paneRestartDelivery) WaitForSession(agent string, _ int, prompt string) bool {
+	sessiontest.TakeWake(d.q, agent, prompt, "prepared", "session", "account")
+	return true
+}
 
 type paneRestartSpawn struct {
 	lifecycle.Spawner
@@ -166,7 +175,7 @@ func TestRestartEndsAnUnlistedPaneSessionAndResumesIt(t *testing.T) {
 	terminal := &paneRestartTerminal{child: child}
 	spawn := &paneRestartSpawn{}
 	manager := &lifecycle.Manager{Q: p.db, Home: home, Log: func(string, ...any) {}, Term: terminal, TermRun: termRun{p}, Typing: paneRestartTyping{},
-		Observe: paneRestartObserver{}, Agents: paneRestartAgents{}, Handoff: paneRestartHandoff{}, Launch: paneRestartLaunch{}, Delivery: paneRestartDelivery{}, Spawn: spawn}
+		Observe: paneRestartObserver{}, Agents: paneRestartAgents{}, Handoff: paneRestartHandoff{}, Launch: paneRestartLaunch{}, Delivery: paneRestartDelivery{q: p.db}, Spawn: spawn}
 	ok, said, err := manager.RestartAgent(agent, lifecycle.SessionStatus{SessionID: "session"}, lifecycle.RestartOpts{By: "person", Person: true, ExpectedStop: expected})
 	if err != nil || !ok || !terminal.closed || len(spawn.commands) != 1 || !strings.Contains(spawn.commands[0], "--resume session") {
 		t.Fatalf("ok=%v said=%q err=%v closed=%v commands=%v", ok, said, err, terminal.closed, spawn.commands)

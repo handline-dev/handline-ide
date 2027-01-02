@@ -495,6 +495,19 @@ func TestTheStartupBringsUpWaitingWorkAndSettlesAnOldToldSayButNotAnOwedOneBefor
 	}
 }
 
+func TestStartupSettlesWakesBeforeInterruptedSends(t *testing.T) {
+	var order []string
+	runStartup(func(string) {}, startPorts{
+		Reconcile:    func() ([]string, error) { order = append(order, "reconcile"); return nil, nil },
+		SettleWakes:  func() error { order = append(order, "wakes"); return nil },
+		Settle:       func() error { order = append(order, "sends"); return nil },
+		StartWaiting: func() []string { order = append(order, "start"); return nil },
+	})
+	if got := strings.Join(order, ","); got != "reconcile,wakes,sends,start" {
+		t.Fatalf("startup order: %s", got)
+	}
+}
+
 func TestTheTickTypesAnAgentsScheduledMessageWhenItIsDue(t *testing.T) {
 	p, _, _, _ := wired(t)
 	d := p.db

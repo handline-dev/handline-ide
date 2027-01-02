@@ -22,20 +22,24 @@ const (
 
 // End is the single session end under way for an agent. Rev is the claim on its next step.
 type End struct {
-	Agent, ID, Step, Why, AskedBy, Next string
-	Rev, StepAt, Deadline, NextUntil    int64
-	SessionID, Terminal                 string
-	RecordGap                           sql.NullString
+	Agent, ID, Step, Why, AskedBy, Next        string
+	Rev, StepAt, Deadline, NextUntil, Began    int64
+	SessionID, Terminal, ResumeSession, CutOff string
+	PID, PIDStart                              int64
+	Start, NextAccount, NextDevice, NextModel  string
+	Applied                                    string
+	LaunchRev                                  int64
+	RecordGap                                  sql.NullString
 }
 
-const endColumns = "agent, id, rev, step, step_at, deadline, why, asked_by, next, next_until, session_id, terminal, record_gap"
+const endColumns = "agent, id, rev, step, step_at, deadline, why, asked_by, next, next_until, session_id, terminal, record_gap, pid, pid_start, start, next_account, next_device, next_model, resume_session, began, cut_off, applied, launch_rev"
 
 type endScanner interface{ Scan(...any) error }
 
 func scanEnd(row endScanner) (*End, error) {
 	var end End
 	err := row.Scan(&end.Agent, &end.ID, &end.Rev, &end.Step, &end.StepAt, &end.Deadline, &end.Why, &end.AskedBy, &end.Next, &end.NextUntil,
-		&end.SessionID, &end.Terminal, &end.RecordGap)
+		&end.SessionID, &end.Terminal, &end.RecordGap, &end.PID, &end.PIDStart, &end.Start, &end.NextAccount, &end.NextDevice, &end.NextModel, &end.ResumeSession, &end.Began, &end.CutOff, &end.Applied, &end.LaunchRev)
 	return &end, err
 }
 
@@ -81,7 +85,7 @@ func FinishHandoffEnd(q db.Q, observed End, finish HandoffFinish) (finished bool
 			if len([]rune(detail)) > 300 {
 				detail = string([]rune(detail)[:300])
 			}
-			err = db.FinishHandoff(tx, observed.ID, observed.Agent, observed.SessionID, observed.Why, observed.Deadline, outcome, detail)
+			err = db.FinishHandoff(tx, observed.ID, observed.Agent, observed.SessionID, observed.Why, observed.Began+HandoffDeadlineS, outcome, detail)
 			if err != nil {
 				return err
 			}
@@ -236,6 +240,9 @@ func AskEnd(q db.Q, requested End, now bool, destination ...string) (end *End, o
 	if requested.Agent == "" || requested.ID == "" || requested.AskedBy == "" || requested.Why == "" {
 		return nil, "", fmt.Errorf("session end is missing its identity or cause")
 	}
+	if len(destination) != 0 && destination[0] != "" {
+		requested.NextAccount = destination[0]
+	}
 	err = atomically(q, func(tx db.Q) error {
 		inserted, err := InsertEnd(tx, requested)
 		if err != nil {
@@ -246,6 +253,9 @@ func AskEnd(q db.Q, requested End, now bool, destination ...string) (end *End, o
 				return err
 			}
 			requested.Rev = 1
+			if requested.Began == 0 {
+				requested.Began = requested.StepAt
+			}
 			end, outcome = &requested, EndBegan
 			return nil
 		}
@@ -254,20 +264,19 @@ func AskEnd(q db.Q, requested End, now bool, destination ...string) (end *End, o
 			return err
 		}
 		end, outcome = current, EndDropped
-		if len(destination) != 0 && destination[0] != "" && requested.AskedBy != "daemon" {
-			outcome = EndRefused
-			return nil
-		}
 		if !endWins(*current, requested) {
 			return nil
+		}
+		if err := restoreEndModel(tx, *current); err != nil {
+			return err
 		}
 		step, stepAt := current.Step, current.StepAt
 		if now && requested.AskedBy != "daemon" && step == "waiting_turn" {
 			step, stepAt = "stopping_turn", requested.StepAt
 		}
 		result, err := tx.Exec(`UPDATE session_ends SET rev = rev + 1, step = ?, step_at = ?, why = ?, asked_by = ?, next = ?,
-			next_until = ? WHERE agent = ? AND id = ? AND rev = ?`, step, stepAt,
-			requested.Why, requested.AskedBy, requested.Next, requested.NextUntil,
+			next_until = ?, start = ?, next_account = ?, next_device = ?, next_model = ?, applied = '' WHERE agent = ? AND id = ? AND rev = ?`, step, stepAt,
+			requested.Why, requested.AskedBy, requested.Next, requested.NextUntil, requested.Start, requested.NextAccount, requested.NextDevice, requested.NextModel,
 			current.Agent, current.ID, current.Rev)
 		if err != nil {
 			return err
@@ -280,8 +289,39 @@ func AskEnd(q db.Q, requested End, now bool, destination ...string) (end *End, o
 		current.Step, current.StepAt = step, stepAt
 		current.Why, current.AskedBy, current.Next = requested.Why, requested.AskedBy, requested.Next
 		current.NextUntil = requested.NextUntil
+		current.Start, current.NextAccount, current.NextDevice = requested.Start, requested.NextAccount, requested.NextDevice
+		current.NextModel = requested.NextModel
+		current.Applied = ""
 		outcome = EndChanged
 		return nil
+	})
+	return end, outcome, err
+}
+
+// AskEndWith commits related database work only if this end was accepted.
+func AskEndWith(q db.Q, requested End, now bool, work func(db.Q) error) (end *End, outcome string, err error) {
+	err = atomically(q, func(tx db.Q) error {
+		end, outcome, err = AskEnd(tx, requested, now)
+		if err != nil || outcome != EndBegan && outcome != EndChanged || work == nil {
+			return err
+		}
+		return work(tx)
+	})
+	return end, outcome, err
+}
+
+// ReplaceEndByIDWith accepts a move only while the same end still exists, even if its step changed.
+func ReplaceEndByIDWith(q db.Q, observed, requested End, work func(db.Q) error) (end *End, outcome string, err error) {
+	err = atomically(q, func(tx db.Q) error {
+		current, err := CurrentEnd(tx, observed.Agent)
+		if err != nil || current == nil || current.ID != observed.ID {
+			return err
+		}
+		end, outcome, err = AskEnd(tx, requested, EndNow)
+		if err != nil || outcome != EndChanged || work == nil {
+			return err
+		}
+		return work(tx)
 	})
 	return end, outcome, err
 }
@@ -324,6 +364,14 @@ func BeginHandoffEnd(q db.Q, observed *db.AgentState, hookMark int64, requested 
 		if err != nil || outcome != EndBegan {
 			return err
 		}
+		if requested.NextAccount != "" {
+			if err := db.ClearSwitch(tx, requested.Agent); err != nil {
+				return err
+			}
+			if err := db.SetMeta(tx, db.MoveModelMeta(requested.Agent), ""); err != nil {
+				return err
+			}
+		}
 		return write(tx, observed.Agent, rowstate.Handoff, 0, "", detail)
 	})
 	if outcome == "" && err == nil {
@@ -333,7 +381,7 @@ func BeginHandoffEnd(q db.Q, observed *db.AgentState, hookMark int64, requested 
 }
 
 func endWins(current, requested End) bool {
-	if current.Step == "starting" && requested.Why == "restart" {
+	if current.Step == "starting" && current.Next != "nothing" && requested.Why == "restart" {
 		return false
 	}
 	if requested.AskedBy != "daemon" {

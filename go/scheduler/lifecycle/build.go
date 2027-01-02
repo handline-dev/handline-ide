@@ -672,7 +672,20 @@ func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool,
 	if site.Node == "" && !l.Tokens.Record(agent, site.PID) { // the proof this session is the agent's; before anything is used up
 		return nil, l.refused(agent, refuse("the session of %s could not be recorded, so it is not started", agent))
 	}
-	prompt := TakePrompt(promptFile)
+	prompt, tookPrompt := TakePrompt(promptFile)
+	if promptFile != "" && !tookPrompt {
+		return nil, l.refused(agent, refuse("the launch prompt is no longer available"))
+	}
+	wakeID := ""
+	if tookPrompt {
+		wake, lookupErr := db.WakeLaunchOf(l.Q, agent)
+		if lookupErr != nil {
+			return nil, lookupErr
+		}
+		if wake != nil && filepath.Clean(promptFile) == wakePromptPath(l.Home, agent, wake.ID) {
+			wakeID = wake.ID
+		}
+	}
 	if promptFile == "" && resumeID(extra) == "" {
 		if prompt, err = l.handLaunchPrompt(agent); err != nil {
 			return nil, err
@@ -684,7 +697,11 @@ func (l *Launcher) Prepare(site *Site, agent string, extra []string, force bool,
 	if err != nil {
 		return nil, err // only the waiting handoff's read fails a launch; the rest of the bookkeeping warns
 	}
-	if _, err := db.AddEvent(l.Q, agent, db.SessionPreparedKind, db.KV{K: "prompted", V: prompt != ""}, db.KV{K: "launch", V: launch}, db.KV{K: "node", V: site.Node}, db.KV{K: "resumes", V: resumeID(extra)}); err != nil {
+	prepared := []db.KV{{K: "prompted", V: prompt != ""}, {K: "launch", V: launch}, {K: "node", V: site.Node}, {K: "resumes", V: resumeID(extra)}, {K: "account", V: env["HANDLINE_ACCOUNT"]}}
+	if wakeID != "" {
+		prepared = append(prepared, db.KV{K: "wake", V: wakeID})
+	}
+	if _, err := db.AddEvent(l.Q, agent, db.SessionPreparedKind, prepared...); err != nil {
 		return nil, err
 	}
 	hold, err := l.chatHold(site, agent, prompt)

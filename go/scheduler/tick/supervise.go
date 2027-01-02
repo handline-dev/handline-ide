@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 )
 
@@ -80,7 +81,7 @@ func (t *Tick) superviseable(a *agentTurn) bool {
 		return false
 	}
 	// An agent mid-handoff is excluded from trigger evaluation (8.9).
-	if must(db.HasSessionEnd(q, agent)) {
+	if end := must(sessionstate.CurrentEnd(q, agent)); end != nil && end.Step != "starting" {
 		return false
 	}
 	// A clear held off by background work is settled before anything else is done for the agent.

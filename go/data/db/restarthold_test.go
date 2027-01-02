@@ -53,18 +53,18 @@ func TestASettingsRestartOwedHoldsWhatArrivesUntilItIsGivenUp(t *testing.T) {
 
 const fresh = false // not a resumed conversation
 
-func TestARestartOwedHoldsUntilTheNewSessionStartIsRecorded(t *testing.T) {
+func TestARestartHoldsUntilTheEndIsSettled(t *testing.T) {
 	q := open(t)
-	if _, err := AddEvent(q, "a", "restart_owed", KV{K: "cause", V: "restart"}); err != nil {
+	if _, err := q.Exec(`INSERT INTO session_ends(agent,id,rev,step,step_at,deadline,why,asked_by,next) VALUES('a','end',1,'starting',1,0,'restart','p1','resume')`); err != nil {
 		t.Fatal(err)
 	}
 	if h, _ := RestartHeld(q, "a", Now()); !h {
 		t.Fatal("a session ending for a restart held nothing")
 	}
-	if h, _ := RestartHeld(q, "a", Now()+NoteWaitStaleS+5); h {
-		t.Fatal("a restart that never started held past its ceiling")
+	if h, _ := RestartHeld(q, "a", Now()+NoteWaitStaleS+5); !h {
+		t.Fatal("an unsettled restart stopped holding")
 	}
-	if _, err := NoteSessionStart(q, "a", "restart", fresh, "sess-1", "", "", "", "", ""); err != nil {
+	if _, err := q.Exec("DELETE FROM session_ends WHERE agent='a'"); err != nil {
 		t.Fatal(err)
 	}
 	if h, _ := RestartHeld(q, "a", Now()+1); h {

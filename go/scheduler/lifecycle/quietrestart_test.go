@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"os"
 	"strings"
 	"testing"
 
@@ -23,10 +22,8 @@ func TestAQuietRestartTellsTheResumedSessionNothing(t *testing.T) {
 		if err != nil || !ok || len(sp.cmds) != 1 || !strings.Contains(sp.cmds[0], "--resume sess-1") {
 			t.Fatalf("quiet %v: %v %q %v %v", quiet, ok, said, err, sp.cmds)
 		}
-		_, rest, _ := strings.Cut(sp.cmds[0], "--prompt-file ")
-		prompt, err := os.ReadFile(strings.Trim(strings.Fields(rest)[0], "'"))
-		if err != nil || (len(prompt) == 0) != quiet {
-			t.Fatalf("quiet %v: prompt %q %v", quiet, prompt, err)
+		if (len(d.prompt) == 0) != quiet {
+			t.Fatalf("quiet %v: prompt %q", quiet, d.prompt)
 		}
 	}
 }

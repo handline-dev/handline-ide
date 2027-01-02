@@ -116,8 +116,8 @@ func (u *UsageAdapter) PickReasons(candidates []string, agent string) []usage.Re
 }
 
 // Admit is the Fits tier of verdict.Admit for the account.
-func (u *UsageAdapter) Admit(acct, agent, vendor string) verdict.Admission {
-	return u.Env.FitAdmission(acct, agent, vendor)
+func (u *UsageAdapter) Admit(acct, agent, vendor, model string) verdict.Admission {
+	return u.Env.FitAdmission(acct, agent, vendor, model)
 }
 
 // Standing is usage's standing of the account for agent's start, agent's own load left out; a load that cannot be read tells neither

@@ -112,6 +112,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			return p.observeTerminals(names, terminals)
 		},
 		ResumeHandoff: func(_ db.Q, row sessionstate.End) error { return lc.Mover.ResumeHandoff(row) },
+		SettleEnding:  lc.Mover.SettleEnding,
 		TakeTerminal:  lc.Manager.Typing.TakeTerminal,
 		WaitingFor:    func(q db.Q, agent string) (bool, error) { return lc.Manager.WaitingFor(agent) },
 		WakeAgent: func(q db.Q, agent string) (bool, string, error) {
@@ -161,7 +162,8 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		Login:     logins.withRelogin(logins.ports(uenv.EndedWhy, uenv.PausedWhy)),
 		Reconcile: tickReconciler{r: reconciler},
 		Sweeps: tick.Sweeps{
-			BlockedSweep:    func(db.Q, int64) {},            // dialogs on a screen: this tick reads none
+			BlockedSweep:    func(db.Q, int64) {}, // dialogs on a screen: this tick reads none
+			SettleWakes:     func(db.Q) error { return lc.Manager.SettleWakeLaunches() },
 			CollectSnapshot: func(db.Q) error { return nil }, // no screen is read
 			PollUsage:       pollUsage,
 			RelinkAccounts:  func() (map[string][]string, error) { return team.RelinkAll(home, logLine), nil },
@@ -236,7 +238,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			tick.NamedSweep{Name: "git maintenance", Run: (&housekeeping.GitMaintenance{Log: logLine, Stop: tc.Stop}).Check})
 	}
 	startup := func() {
-		runStartup(logLine, startPorts{Reconcile: reconciler.Reconcile, StartWaiting: t.StartWaiting,
+		runStartup(logLine, startPorts{Reconcile: reconciler.Reconcile, SettleWakes: lc.Manager.SettleWakeLaunches, StartWaiting: t.StartWaiting,
 			Settle: func() error { return env.SettleInterruptedSends(q) }})
 	}
 	tk := &Tick{Tick: t, Loop: loop, dev: dev, Startup: startup, gates: &gates.Sweep{DB: q, Home: home, Tell: env, Log: cfg.Log}}
@@ -251,6 +253,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 // startPorts are the steps of the daemon's start.
 type startPorts struct {
 	Reconcile    func() ([]string, error)
+	SettleWakes  func() error
 	StartWaiting func() []string
 	Settle       func() error
 }
@@ -267,6 +270,12 @@ func runStartup(log func(string), s startPorts) {
 	if err != nil {
 		log(fmt.Sprintf("  reconcile: %v - the rest of the start is skipped", err))
 		return
+	}
+	if s.SettleWakes != nil {
+		if err := s.SettleWakes(); err != nil {
+			log(fmt.Sprintf("  settle wakes: %v - the rest of the start is skipped", err))
+			return
+		}
 	}
 	if err := s.Settle(); err != nil {
 		log(fmt.Sprintf("  settle interrupted sends: %v", err))

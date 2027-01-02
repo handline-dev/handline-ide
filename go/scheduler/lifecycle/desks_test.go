@@ -82,11 +82,7 @@ func TestAWakeWithNoDeskToTakeSaysWhyAndLaunchesNothing(t *testing.T) {
 
 func wakePromptText(t *testing.T, m *Manager) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(m.Home, "wake", "a.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
+	return m.Delivery.(*fakeDelivery).prompt
 }
 
 // A failed resume takes the record and starts fresh at once: it never waits for, nor asks for, a note.

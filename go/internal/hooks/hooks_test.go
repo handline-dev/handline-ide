@@ -175,6 +175,26 @@ func TestTaggedLateStartBindsOnlyItsOwnLaunch(t *testing.T) {
 	}
 }
 
+func TestATaggedStartupNamesTheSessionItsRequestWasToldTo(t *testing.T) {
+	h := testRecorder(t)
+	now := time.Now().Unix()
+	if _, err := h.DB.Exec("INSERT INTO agent_state(agent,state,updated) VALUES('w','IDLE',?)", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetCursor(h.DB, "notify:w", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddEvent(h.DB, "w", db.SessionPreparedKind, db.KV{K: "launch", V: "launch"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(h.DB, h.Home, "w", "SessionStart", map[string]any{"source": "startup", "session_id": "s1", "handline_launch": "launch"}, "s1", now); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := db.NotifiedSession(h.DB, "w"); err != nil || got != "s1" {
+		t.Fatalf("notified %q %v", got, err)
+	}
+}
+
 func TestTheSpoolSetsABadLineAsideAndAppliesTheRest(t *testing.T) {
 	h := testRecorder(t)
 	now := time.Now().Unix()

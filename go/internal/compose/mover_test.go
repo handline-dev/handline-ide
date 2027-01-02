@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/storetest"
@@ -43,11 +45,25 @@ func TestUndoingAMoveKeepsThePin(t *testing.T) {
 	mover := (&Parts{}).newMover(&lifecycle.Manager{Home: home}, nil, nil)
 
 	for _, c := range []struct{ agent, model string }{{"a1", "gpt-6-luna"}, {"a2", "opus"}, {"a2", "gpt-6-luna"}, {"a3", "gpt-6-luna"}, {"a4", "gpt-6-luna"}} {
-		undo, why, err := mover.E.WriteModel(database, c.agent, c.model, "human")
-		if why != "" || err != nil {
-			t.Fatalf("%v: %q %v", c, why, err)
+		end, _, err := sessionstate.AskEnd(database, sessionstate.End{Agent: c.agent, ID: "move", Step: "starting", StepAt: 1, Why: "forced", AskedBy: "p1", Next: "fresh", NextModel: c.model}, sessionstate.EndNow)
+		if err != nil || end == nil {
+			t.Fatalf("%v: %+v %v", c, end, err)
 		}
-		if err := undo(); err != nil {
+		end, err = sessionstate.ApplyEndModel(database, *end, func(tx db.Q) ([]sessionstate.EndModelChange, error) {
+			changes, why, err := mover.E.ApplyEndModel(tx, c.agent, c.model, "human")
+			if why != "" {
+				t.Fatalf("%v refused: %s", c, why)
+			}
+			return changes, err
+		})
+		if err != nil || end == nil {
+			t.Fatalf("%v: %+v %v", c, end, err)
+		}
+		stop, outcome, err := sessionstate.AskEnd(database, sessionstate.End{Agent: c.agent, ID: "stop", Step: "starting", StepAt: 2, Why: "stop", AskedBy: "p1", Next: "nothing"}, sessionstate.EndNow)
+		if err != nil || outcome != sessionstate.EndChanged {
+			t.Fatalf("%v stopped: %s %v", c, outcome, err)
+		}
+		if _, err := sessionstate.DeleteEnd(database, *stop); err != nil {
 			t.Fatal(err)
 		}
 		var pin string

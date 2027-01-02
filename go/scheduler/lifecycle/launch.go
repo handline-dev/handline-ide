@@ -79,7 +79,7 @@ type UsagePort interface {
 	NotFor(acct, vendor string) bool
 	// Admit is verdict.Admit's Fits tier for the account: nothing known says it is a bad place to start. A stale or missing reading
 	// is the account nobody has run on lately, and the session about to start is the only thing that writes a fresh one.
-	Admit(acct, agent, vendor string) verdict.Admission
+	Admit(acct, agent, vendor, model string) verdict.Admission
 	// Standing is where the account stands for agent's start (usage.Standing): its week gap and its runway.
 	Standing(acct, agent string) usage.Standing
 	// ManualSplit is whether the person whose accounts agent runs on keeps their agents where they are (account_split manual, or none
@@ -359,14 +359,14 @@ func (l *Launcher) SignedOut(agent, acct string) string {
 func (l *Launcher) mayStartOn(m machine, agent string) []string { return l.mayStartOnAs(m, agent, "") }
 
 // mayStartOnAs is mayStartOn of agent running model, "" for its own.
-func (l *Launcher) mayStartOnAs(m machine, agent, model string) []string {
+func (l *Launcher) mayStartOnAs(m machine, agent, model string, was ...*RunsAs) []string {
 	allowed, _ := l.accountsRule(agent)
 	refused := l.modelRefusedAs(agent, model)
 	others := l.othersAccounts(agent)
 	var out []string
 	for _, a := range paths.ListAccounts(l.Home) {
 		if l.loggedInOn(m, a) && (allowed == nil || slices.Contains(allowed, a)) && !isRefused(refused, a) && !others[a] &&
-			l.missingModel(m, agent, model, a) == "" {
+			l.missingModel(m, agent, model, a, was...) == "" {
 			out = append(out, a)
 		}
 	}
@@ -375,18 +375,22 @@ func (l *Launcher) mayStartOnAs(m machine, agent, model string) []string {
 
 // missingModel is agent's model (model, "" for its own) when m's list of account acct is known and does not hold it, "" otherwise: a
 // list not read says nothing. Only an account of the model's own tool is judged.
-func (l *Launcher) missingModel(m machine, agent, model, acct string) string {
+func (l *Launcher) missingModel(m machine, agent, model, acct string, was ...*RunsAs) string {
 	held := m.models[acct]
 	if m.node == "" {
 		held = team.HeldModels(l.Home, acct)
 	}
-	if len(held) == 0 || l.Ports.Vendors.AccountVendor(acct) != l.vendorAs(agent, model) {
+	if len(held) == 0 || l.Ports.Vendors.AccountVendor(acct) != l.vendorAs(agent, model, was...) {
 		return ""
 	}
 	if model == "" {
-		var err error
-		if model, err = l.Roster.Model(agent); err != nil {
-			l.warn(agent, "its model was not read: %v", err)
+		if len(was) != 0 && was[0] != nil {
+			model = was[0].Model
+		} else {
+			var err error
+			if model, err = l.Roster.Model(agent); err != nil {
+				l.warn(agent, "its model was not read: %v", err)
+			}
 		}
 	}
 	id, _, _ := strings.Cut(strings.TrimSpace(model), "[")
@@ -455,8 +459,11 @@ func (l *Launcher) modelRefusedAs(agent, model string) map[string]team.Refusal {
 }
 
 // vendorAs is the tool agent runs on model, its own for "".
-func (l *Launcher) vendorAs(agent, model string) string {
+func (l *Launcher) vendorAs(agent, model string, was ...*RunsAs) string {
 	own := l.Ports.Vendors.AgentVendor(agent)
+	if len(was) != 0 && was[0] != nil {
+		own = was[0].Vendor
+	}
 	if model == "" {
 		return own
 	}
@@ -489,18 +496,18 @@ func (l *Launcher) othersAccounts(agent string) map[string]bool {
 func (l *Launcher) leftOut(agent, acct string) string { return l.leftOutAs(agent, "", acct) }
 
 // leftOutAs is leftOut of agent running model, "" for its own.
-func (l *Launcher) leftOutAs(agent, model, acct string) string {
+func (l *Launcher) leftOutAs(agent, model, acct string, was ...*RunsAs) string {
 	if acct == "" {
 		return ""
 	}
-	return l.leftOutAsFor(agent, model, acct, l.othersAccounts(agent)[acct])
+	return l.leftOutAsFor(agent, model, acct, l.othersAccounts(agent)[acct], was...)
 }
 
-func (l *Launcher) leftOutAsFor(agent, model, acct string, otherPerson bool) string {
+func (l *Launcher) leftOutAsFor(agent, model, acct string, otherPerson bool, was ...*RunsAs) string {
 	if acct == "" {
 		return ""
 	}
-	if vendor, theirs := l.vendorAs(agent, model), l.Ports.Vendors.AccountVendor(acct); theirs != vendor {
+	if vendor, theirs := l.vendorAs(agent, model, was...), l.Ports.Vendors.AccountVendor(acct); theirs != vendor {
 		return fmt.Sprintf("is a %s account, but it runs %s", theirs, vendor)
 	}
 	if otherPerson {
@@ -597,11 +604,17 @@ func (l *Launcher) canTake(m machine, agent, acct string, adm admission, by Aske
 	return l.canTakeAs(m, agent, "", acct, adm, by)
 }
 
-// canTakeAs is canTake of agent running model, "" for its own. A person's ask (the one that names a model) is held to its pin, so a
-// pinned agent is moved to no other account; with a model of another tool, to the pin it has once it runs that model (PinOnTool).
-func (l *Launcher) canTakeAs(m machine, agent, model, acct string, adm admission, by Asker) Verdict {
-	held := l.heldTo(m, agent, by)
-	if tool := l.vendorAs(agent, model); tool != l.Ports.Vendors.AgentVendor(agent) {
+// canTakeAs is canTake of agent running model, "" for its own. The account it is held to is judged as it runs now (was, when given): a
+// person's ask (the one that names a model) is held to its pin, so a pinned agent is moved to no other account; with a model of another
+// tool, to the pin it has once it runs that model (PinOnTool).
+func (l *Launcher) canTakeAs(m machine, agent, model, acct string, adm admission, by Asker, was ...*RunsAs) Verdict {
+	held, own := "", l.vendorAs(agent, "", was...)
+	if len(was) != 0 && was[0] != nil {
+		held = was[0].Pin
+	} else {
+		held = l.heldTo(m, agent, by)
+	}
+	if tool := l.vendorAs(agent, model, was...); tool != own && (held == "" || l.Ports.Vendors.AccountVendor(held) != tool) {
 		if pin, _, err := l.Roster.PinOnTool(agent, tool); err != nil {
 			l.warn(agent, "its pin on %s was not read: %v", tool, err)
 		} else {
@@ -610,15 +623,19 @@ func (l *Launcher) canTakeAs(m machine, agent, model, acct string, adm admission
 	}
 	no := func(why string) Verdict { return Verdict{Why: why, HeldTo: held} }
 	if held != "" && acct != held {
-		return no("is not " + l.Ports.Usage.Label(held) + ", the account it is " + l.heldWord(agent))
+		word := l.heldWord(agent)
+		if len(was) != 0 && was[0] != nil && was[0].Pin != "" {
+			word = "pinned to"
+		}
+		return no("is not " + l.Ports.Usage.Label(held) + ", the account it is " + word)
 	}
-	if why := l.usableWhyAs(m, agent, model, acct); why != "" {
+	if why := l.usableWhyAs(m, agent, model, acct, was...); why != "" {
 		return no(why)
 	}
 	if l.Ports.Usage.Read(acct).Unmetered {
 		return Verdict{OK: true, HeldTo: held}
 	}
-	if a := l.Ports.Usage.Admit(acct, agent, l.vendorAs(agent, model)); !a.Fits {
+	if a := l.Ports.Usage.Admit(acct, agent, l.vendorAs(agent, model, was...), model); !a.Fits {
 		return no("cannot take it: " + strings.Join(a.Reasons, ", "))
 	}
 	if adm == pickAdmits && l.Ports.Usage.PickAccount([]string{acct}, agent) != acct {
@@ -645,13 +662,13 @@ func (l *Launcher) usableWhy(m machine, agent, acct string) string {
 }
 
 // usableWhyAs is usableWhy of agent running model, "" for its own.
-func (l *Launcher) usableWhyAs(m machine, agent, model, acct string) string {
-	switch out := l.leftOutAs(agent, model, acct); {
+func (l *Launcher) usableWhyAs(m machine, agent, model, acct string, was ...*RunsAs) string {
+	switch out := l.leftOutAs(agent, model, acct, was...); {
 	case out != "":
 		return out
-	case l.loggedInOn(m, acct) && l.missingModel(m, agent, model, acct) != "":
-		return "does not have " + l.missingModel(m, agent, model, acct)
-	case !slices.Contains(l.mayStartOnAs(m, agent, model), acct):
+	case l.loggedInOn(m, acct) && l.missingModel(m, agent, model, acct, was...) != "":
+		return "does not have " + l.missingModel(m, agent, model, acct, was...)
+	case !slices.Contains(l.mayStartOnAs(m, agent, model, was...), acct):
 		return "is not logged in or may not start"
 	case l.Ports.Usage.Read(acct).Paused:
 		return "is paused"
@@ -776,7 +793,7 @@ func (l *Launcher) CanChooseForPersonOn(agent, person, node, acct string) Verdic
 	if l.Ports.Usage.Read(acct).Paused {
 		return no("Account paused")
 	}
-	if !l.Ports.Usage.Admit(acct, agent, l.Ports.Vendors.AgentVendor(agent)).Fits {
+	if !l.Ports.Usage.Admit(acct, agent, l.Ports.Vendors.AgentVendor(agent), "").Fits {
 		if l.Ports.Usage.Wall(acct, agent) != nil {
 			return Verdict{Why: "At its usage limit", AtWall: true}
 		}
@@ -787,18 +804,27 @@ func (l *Launcher) CanChooseForPersonOn(agent, person, node, acct string) Verdic
 
 // CanChooseModel is CanChoose of agent once it runs model, a model of acct's tool, judged with nothing written: a person's move to
 // another tool's account names the model it runs there. "" is CanChoose, but an account of another tool asks for the model.
-func (l *Launcher) CanChooseModel(agent, acct, model string) Verdict {
+type RunsAs struct{ Vendor, Model, Pin string }
+
+func (l *Launcher) CanChooseModel(agent, acct, model string, was *RunsAs) Verdict {
 	theirs := l.Ports.Vendors.AccountVendor(acct)
 	if model == "" {
-		if theirs != l.Ports.Vendors.AgentVendor(agent) {
+		own := l.Ports.Vendors.AgentVendor(agent)
+		if was != nil {
+			own, model = was.Vendor, was.Model
+		}
+		if theirs != own {
 			return Verdict{Why: fmt.Sprintf("is a %s account: a move to %s names the model to run there", team.ToolTitle(theirs), team.ToolTitle(theirs))}
 		}
-		return l.CanChoose(agent, acct)
+		if was == nil {
+			return l.CanChoose(agent, acct)
+		}
+		return l.canTakeAs(l.machineOf(agent), agent, model, acct, notWalled, ForAPerson, was)
 	}
-	if vendor := l.vendorAs(agent, model); vendor != theirs {
+	if vendor := l.vendorAs(agent, model, was); vendor != theirs {
 		return Verdict{Why: fmt.Sprintf("is a %s account, which does not run %s", team.ToolTitle(theirs), model)}
 	}
-	return l.canTakeAs(l.machineOf(agent), agent, model, acct, notWalled, ForAPerson)
+	return l.canTakeAs(l.machineOf(agent), agent, model, acct, notWalled, ForAPerson, was)
 }
 
 // ChooseAccount is which account this launch runs on, "" when there is none. The moment a session is made is the only moment its
@@ -1056,7 +1082,7 @@ func (l *Launcher) HelperRoomOn(q db.Q, agent, node string) (string, bool) {
 		return l.noRoom(m, agent), false
 	}
 	vendor := l.Ports.Vendors.AgentVendor(agent)
-	candidates = slices.DeleteFunc(candidates, func(a string) bool { return !l.Ports.Usage.Admit(a, agent, vendor).Fits })
+	candidates = slices.DeleteFunc(candidates, func(a string) bool { return !l.Ports.Usage.Admit(a, agent, vendor, "").Fits })
 	why := l.Ports.Usage.OverPace(candidates)
 	return why, why != ""
 }
@@ -2105,18 +2131,18 @@ func readable(v string) string {
 // TakePrompt reads and removes a prompt file the daemon left for this launch. Taken only after Build has let the launch go ahead: a
 // launch that refuses leaves the file, which is how the daemon tells its own session from one somebody else started. Removed as it is
 // read, so no later launch picks it up: a prompt belongs to one launch.
-func TakePrompt(path string) string {
+func TakePrompt(path string) (string, bool) {
 	if path == "" {
-		return ""
+		return "", false
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	if os.Remove(path) != nil {
-		return ""
+		return "", false
 	}
-	return string(b)
+	return string(b), true
 }
 
 // CommandFor is the --command string to hand to the host; account fixes where a move lands, why is what the session's start is
@@ -2178,8 +2204,8 @@ func (p LaunchPort) Standing(agent, acct string) usage.Standing {
 }
 
 func (p LaunchPort) CanChoose(agent, acct string) Verdict { return p.L.CanChoose(agent, acct) }
-func (p LaunchPort) CanChooseModel(agent, acct, model string) Verdict {
-	return p.L.CanChooseModel(agent, acct, model)
+func (p LaunchPort) CanChooseModel(agent, acct, model string, was *RunsAs) Verdict {
+	return p.L.CanChooseModel(agent, acct, model, was)
 }
 
 func (p LaunchPort) Place(agent string, exclude map[string]string, by Asker) (string, string) {

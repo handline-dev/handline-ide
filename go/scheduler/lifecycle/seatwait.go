@@ -92,7 +92,7 @@ func (l *Launcher) fitsAfterLogin(agent, account, vendor, pin string) bool {
 		return false
 	}
 	status := l.Ports.Usage.Read(account)
-	if status.Paused || (pin == "" || !status.Unmetered) && !l.Ports.Usage.Admit(account, agent, vendor).Fits {
+	if status.Paused || (pin == "" || !status.Unmetered) && !l.Ports.Usage.Admit(account, agent, vendor, "").Fits {
 		return false
 	}
 	stall := (team.Accounts{Home: l.Home}).Stalled(account)

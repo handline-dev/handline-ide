@@ -23,11 +23,17 @@ func TestAModelsUsedUpWeekWallsOnlyAgentsOfThatModel(t *testing.T) {
 	models := map[string]string{"f": "claude-fable-5-2", "o": "opus"}
 	e := &Env{Home: home, Now: func() float64 { return at }, Metered: func(string) bool { return true },
 		AgentConfig: func(agent string) (team.Config, error) { return team.Config{"model": models[agent]}, nil }}
-	if adm := e.FitAdmission("a", "f", "claude"); adm.Fits {
+	if adm := e.FitAdmission("a", "f", "claude", ""); adm.Fits {
 		t.Errorf("fable agent fits: %+v", adm)
 	}
-	if adm := e.FitAdmission("a", "o", "claude"); !adm.Fits {
+	if adm := e.FitAdmission("a", "o", "claude", ""); !adm.Fits {
 		t.Errorf("opus agent does not fit: %+v", adm)
+	}
+	if adm := e.FitAdmission("a", "o", "claude", "claude-fable-5-2"); adm.Fits {
+		t.Errorf("chosen fable model fits on the used-up week: %+v", adm)
+	}
+	if adm := e.FitAdmission("a", "f", "claude", "opus"); !adm.Fits {
+		t.Errorf("chosen opus model inherits fable's wall: %+v", adm)
 	}
 	if st := e.ReadAs("a", "f"); st.Long.Reset != at+5000 {
 		t.Errorf("fable agent's week resets at %d", st.Long.Reset)

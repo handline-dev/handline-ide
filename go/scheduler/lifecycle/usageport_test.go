@@ -88,10 +88,10 @@ func TestTheUsageAdapterPicksTheLargestWeekGapAndCountsLoadWithoutTheAgent(t *te
 		t.Fatalf("mid-turn on every account, the agent left out: %v", got)
 	}
 	_ = sessiontest.Set(q, "w3", states.Idle, 0, "")
-	if !u.Admit("soon", "w1", "claude").Fits || !u.Admit("soon", "", "claude").Fits {
+	if !u.Admit("soon", "w1", "claude", "").Fits || !u.Admit("soon", "", "claude", "").Fits {
 		t.Fatalf("fit, however many are on it")
 	}
-	if adm := u.Admit("soon", "w1", "opencode"); adm.Fits || len(adm.Reasons) != 1 {
+	if adm := u.Admit("soon", "w1", "opencode", ""); adm.Fits || len(adm.Reasons) != 1 {
 		t.Fatalf("another vendor's account does not fit, with its reason: %+v", adm)
 	}
 	if !u.NotFor("soon", "opencode") || u.NotFor("soon", "claude") {
@@ -205,7 +205,7 @@ func TestAnAccountThatRefusedATurnSinceItsReadingIsAtItsLimit(t *testing.T) {
 	if w == nil || w.Window != "5h" || w.Pct != 100 || w.Reset != usageNow+3600 || w.IsLong {
 		t.Fatalf("the wall: %+v", w)
 	}
-	if got := u.PickAccount([]string{"a"}, ""); got != "" || u.Admit("a", "w", "claude").Fits {
+	if got := u.PickAccount([]string{"a"}, ""); got != "" || u.Admit("a", "w", "claude", "").Fits {
 		t.Fatalf("picked %q", got)
 	}
 	env.Now = func() float64 { return float64(usageNow + 3600) }
@@ -214,7 +214,7 @@ func TestAnAccountThatRefusedATurnSinceItsReadingIsAtItsLimit(t *testing.T) {
 	}
 	// A reading at 100% that went stale is still the wall until its reset, for the wait as for the pick.
 	env.Now = func() float64 { return float64(usageNow + 1800) }
-	if w := l.wallOf("old", "w", measured); w == nil || w.Reset != usageNow+3600 || u.Admit("old", "w", "claude").Fits {
+	if w := l.wallOf("old", "w", measured); w == nil || w.Reset != usageNow+3600 || u.Admit("old", "w", "claude", "").Fits {
 		t.Fatalf("a stale reading at the wall: %+v", w)
 	}
 }

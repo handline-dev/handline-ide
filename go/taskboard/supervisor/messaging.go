@@ -47,7 +47,7 @@ func (e *Env) TellNow(q db.Q, rid int64) (what string, err error) {
 	if state.Closed() {
 		e.Lifecycle.WakeAgent(q, agent)
 	}
-	// A resume's first prompt may already have told it (WaitingPrompt); a fresh start does not.
+	// A resume's first prompt may already have told it; a fresh start does not.
 	row = must(db.GetRequest(q, rid))
 	if row.State != "queued" {
 		return "answered meanwhile", nil
@@ -109,6 +109,7 @@ func (e *Env) TellUndelivered(q db.Q, agent string) (err error) {
 func (e *Env) SettleInterruptedSends(q db.Q) (err error) {
 	defer Catch(&err)
 	ids := must(db.IDs(q, "SELECT r.id FROM requests r WHERE r.state = 'queued' AND r.kind = 'say' AND NOT "+actor.PersonSQL("r.target")+" AND r.delivered_at IS NOT NULL "+
+		"AND NOT EXISTS (SELECT 1 FROM wake_launches w WHERE w.agent = r.target AND w.request = r.id) "+
 		"AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.kind = 'send' AND o.agent = r.target AND o.id LIKE 'send:' || r.target || ':request:%' "+
 		"AND ',' || substr(o.id, length('send:' || r.target || ':request:') + 1) || ',' LIKE '%,' || r.id || ',%') "+
 		"AND NOT EXISTS (SELECT 1 FROM cursors WHERE name = 'send:' || r.target || ':request:' || r.id AND row_id > 0)"))
@@ -118,6 +119,6 @@ func (e *Env) SettleInterruptedSends(q db.Q) (err error) {
 		}
 		e.log("  request %d: an old say, settled", id)
 	}
-	_, err = store.ExecRequests(q, ("UPDATE @requests SET typed_at = delivered_at WHERE state = 'queued' AND NOT " + actor.PersonSQL("target") + " AND " + db.Unreached("")))
+	_, err = store.ExecRequests(q, ("UPDATE @requests SET typed_at = delivered_at WHERE state = 'queued' AND NOT " + actor.PersonSQL("target") + " AND " + db.Unreached("") + " AND id NOT IN (SELECT request FROM wake_launches WHERE request <> 0)"))
 	return err
 }

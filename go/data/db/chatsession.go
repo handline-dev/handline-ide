@@ -12,7 +12,10 @@ func RecordChatSession(q Q, agent, account, session string, starts ...string) er
 		"WHERE NOT EXISTS (SELECT 1 FROM events WHERE id = (SELECT id FROM events WHERE agent = ? AND kind = 'chat_session' ORDER BY id DESC LIMIT 1) "+
 		"AND json_extract(payload, '$.session_id') = ? AND json_extract(payload, '$.account') = ? AND COALESCE(json_extract(payload, '$.launch'), '') = ?)",
 		Now(), agent, account, session, account, start, agent, session, account, start)
-	return err
+	if err != nil {
+		return err
+	}
+	return NameToldSession(q, agent, start, session)
 }
 
 // LiveChatSession returns the latest session only for the still-open account that created it.

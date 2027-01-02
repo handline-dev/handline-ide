@@ -70,7 +70,6 @@ type WakePromptIn struct {
 	CompactAsked   bool   // the last session ended because someone asked to compact it
 	Waiting        string // what was waiting for a resume, "" for none
 	WaitingRequest int64  // request carried by Waiting, if any
-	Stopped        string // the background work the close before this start stopped, "" for none
 	WallCut        bool   // a wall closed the session mid-work with its conversation kept (wallCutKey)
 	RestartNote    string
 	ToolNote       string // ToolMoveNotice, for a start on a new tool
@@ -102,16 +101,12 @@ func (m *Manager) WakePrompt(agent string, resumed bool, in WakePromptIn) (text 
 	if in.ToolNote != "" && !resumed {
 		parts = append(parts, in.ToolNote)
 	}
-	stopped := ""
-	if in.Stopped != "" {
-		stopped = fmt.Sprintf("The move stopped the background work your last session still ran (%s). Start again what you still need.", in.Stopped)
-	}
 	switch {
 	case resumed && in.WallCut:
 		where := "The limit has reset"
-		return joinNonEmpty(in.RestartNote, where+"; your last turn stopped on its account's limit. Carry on where you stopped.", stopped, in.Waiting), nil
+		return joinNonEmpty(in.RestartNote, where+"; your last turn stopped on its account's limit. Carry on where you stopped.", in.Waiting), nil
 	case resumed:
-		return joinNonEmpty(in.RestartNote, stopped, in.Waiting), nil
+		return joinNonEmpty(in.RestartNote, in.Waiting), nil
 	case in.MovedTo != "":
 		// A move is not a close. Its handoff was taken as its session ended, and the launch has already put it in this session's system prompt.
 		why := in.MoveWhy
@@ -120,9 +115,6 @@ func (m *Manager) WakePrompt(agent string, resumed bool, in WakePromptIn) (text 
 		}
 		line := fmt.Sprintf("%s, so this session was started on %s.", why, in.MovedTo)
 		parts = append(parts, line+" Your handoff is in your system prompt above; start from there.")
-		if stopped != "" {
-			parts = append(parts, stopped)
-		}
 	case in.Cold:
 		// The handoff is in the system prompt, and carries the transcript's path: nothing more is appended for it below.
 		record = must(db.GetHandoff(m.Q, agent))
@@ -231,6 +223,12 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 		return addr.Ref(agent) + ": a start or wake is under way - not starting twice", nil
 	}
 	defer release()
+	if why, err := m.settleBeforeAction(agent); err != nil || why != "" {
+		return addr.Ref(agent) + ": " + why, err
+	}
+	if end := must(sessionstate.CurrentEnd(m.Q, agent)); end != nil && end.Step == "starting" && end.Next == "nothing" {
+		return addr.Ref(agent) + ": " + m.stopStartingEnd(agent, *end), nil
+	}
 	if m.stillEnding(agent) {
 		return addr.Ref(agent) + ": " + StillEndingWhy, nil
 	}
@@ -323,7 +321,6 @@ type WakeOpts struct {
 	Quiet       bool // RestartOpts.Quiet
 	Applying    []string
 	MovedTo     string
-	Stopped     string // WakePromptIn.Stopped
 }
 
 // WakeAgent hands a cleared agent back its own handoff so it can carry on. The agent kept its account across the park, and the handoff is
@@ -336,6 +333,9 @@ func (m *Manager) WakeAgent(agent string, o WakeOpts) (ok bool, said string, err
 		return false, TypingElsewhere + "; not waking twice", nil
 	}
 	defer release()
+	if why, err := m.settleBeforeAction(agent); err != nil || why != "" {
+		return false, why, err
+	}
 	ok, said = m.wakeAgent(agent, o)
 	return ok, said, nil
 }
@@ -361,6 +361,22 @@ func (m *Manager) wakeAgent(agent string, o WakeOpts) (bool, string) {
 	if m.stillEnding(agent) {
 		return false, StillEndingWhy
 	}
+	end, why := m.prepareEndStart(agent)
+	if why != "" {
+		return false, why
+	}
+	if end != nil && end.Step != "starting" {
+		return false, "its session is still ending"
+	}
+	if end != nil && end.Step == "starting" && end.Next == "nothing" {
+		_, status := m.termSession(agent)
+		unopened := status == "" && end.LaunchRev == 0
+		said := m.stopStartingEnd(agent, *end)
+		if !o.Person || !unopened || must(sessionstate.CurrentEnd(m.Q, agent)) != nil {
+			return false, said
+		}
+		end = nil
+	}
 	handle := must(db.Terminal(m.Q, agent))
 	row := must(db.GetAgentState(m.Q, agent))
 	closed := row.Closed()
@@ -375,7 +391,7 @@ func (m *Manager) wakeAgent(agent string, o WakeOpts) (bool, string) {
 	switch {
 	case closed:
 		check(db.HoldHead(m.Q, agent))
-		return m.wakeClosed(agent, row, wt, o)
+		return m.wakeClosed(agent, row, wt, o, end)
 	case must(db.GetHandoff(m.Q, agent)) == "":
 		return false, "no handoff to resume from"
 	}
@@ -539,11 +555,49 @@ func (m *Manager) freshFrom(agent, session string) {
 	check(sessionstate.ForgetConversation(m.Q, agent))
 }
 
+// startTerms is how a wake of a closed agent goes, once a restart owed to it is counted in.
+type startTerms struct {
+	fresh, force, warm, quiet bool
+	cause, restartedBy        string
+}
+
+// owedStart finishes the restart that closed the agent with this wake, as it was asked: same conversation unless it was fresh, same
+// requester. A person's own force is not made to wait; wait says why any other is.
+func (m *Manager) owedStart(agent string, row *db.AgentState, o WakeOpts) (terms startTerms, wait string) {
+	terms = startTerms{force: o.Force, warm: o.Warm, quiet: o.Quiet, cause: o.Cause, restartedBy: o.RestartedBy}
+	owed := m.restartOwed(agent, row)
+	if owed == nil {
+		return terms, ""
+	}
+	var left int64
+	if !o.Force {
+		var err error
+		left, err = m.RestartRetryWait(agent, row, m.now())
+		check(err)
+	}
+	if left != 0 {
+		return terms, "its restart failed; trying again shortly"
+	}
+	terms.fresh, _ = owed["fresh"].(bool)
+	by, _ := owed["by"].(string)
+	cause, _ := owed["cause"].(string)
+	cold, _ := owed["cold_by_policy"].(bool)
+	quiet, _ := owed["quiet"].(bool)
+	terms.quiet = terms.quiet || quiet
+	terms.force, terms.warm = true, !terms.fresh && (!cold || !m.cacheExpiredAt(agent, row.ResumeSession.String, m.now()))
+	if terms.restartedBy == "" {
+		terms.restartedBy = by
+	}
+	if terms.cause == "" {
+		terms.cause = cause
+	}
+	return terms, ""
+}
+
 // wakeClosed brings a closed agent back: its shell is put back into the session, resuming the same one first (which is what makes
 // closing cheap) and a fresh start the fallback, not the plan. Three steps: fresh or resume (freshOrResume), then the account it lands
 // on (wakeAccount), then the launch.
-func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o WakeOpts) (bool, string) {
-	force, warm, cause, restartedBy := o.Force, o.Warm, o.Cause, o.RestartedBy
+func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o WakeOpts, end *sessionstate.End) (bool, string) {
 	// The load holds the daemon's own wakes; one a person asked for, a restart, or one that continues work already begun goes.
 	// Only these go past the machine's CPU limit at the launch too: an agent's forced wake the limit refuses there waits.
 	goesPast := o.Person || m.continuesWork(agent, row)
@@ -555,36 +609,15 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 		why, passed = m.loadHeld(agent)
 	}
 	defer passed()
-	if why != "" && !force {
+	if why != "" && !o.Force {
 		return false, why
 	}
-	restartFresh := false
-	if owed := m.restartOwed(agent, row); owed != nil {
-		// The restart that closed it is finished by this wake, as it was asked: same conversation unless it was fresh, same requester. A
-		// person's own force is not made to wait.
-		var left int64
-		if !force {
-			var err error
-			left, err = m.RestartRetryWait(agent, row, m.now())
-			check(err)
-		}
-		if left != 0 {
-			return false, "its restart failed; trying again shortly"
-		}
-		restartFresh, _ = owed["fresh"].(bool)
-		by, _ := owed["by"].(string)
-		oc, _ := owed["cause"].(string)
-		cold, _ := owed["cold_by_policy"].(bool)
-		quiet, _ := owed["quiet"].(bool)
-		o.Quiet = o.Quiet || quiet
-		force, warm = true, !restartFresh && (!cold || !m.cacheExpiredAt(agent, row.ResumeSession.String, m.now()))
-		if restartedBy == "" {
-			restartedBy = by
-		}
-		if cause == "" {
-			cause = oc
-		}
+	owed, wait := m.owedStart(agent, row, o)
+	if wait != "" {
+		return false, wait
 	}
+	restartFresh, force, warm, cause, restartedBy := owed.fresh, owed.force, owed.warm, owed.cause, owed.restartedBy
+	o.Quiet = owed.quiet
 	// Before anything is typed: an agent row that will not read is this agent's config error, which the callers stall by name.
 	if err := m.Agents.ReadConfig(agent); err != nil {
 		panic(&ConfigError{err})
@@ -620,13 +653,9 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	if wait != "" {
 		return false, wait
 	}
-	// A resume keeps its account even signed out, with nowhere else to go: it waits for the sign-in instead of launching into it. Asked
-	// before the desk, so a wait leaves the task unstarted.
-	if at.to == "" && at.session != "" && s.Why != freshTooBig {
-		const resuming = true
-		if why := m.Launch.SignedOut(agent, m.Launch.AccountFor(m.Q, agent, resuming)); why != "" {
-			return false, why
-		}
+	// Asked before the desk, so a wait leaves the task unstarted.
+	if why := m.resumeSignedOut(agent, at.session, at.to, s.Why); why != "" {
+		return false, why
 	}
 	var started *claimStart
 	if m.Desks != nil {
@@ -655,8 +684,18 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	if cold && cause == "" {
 		cause = CacheExpiredCause
 	}
-	c := closed2{force, s.Warm, cause, restartedBy, at.to, at.move, cold, o.Stopped, o.Applying, started, o.Quiet}
+	c := closed2{force, s.Warm, cause, restartedBy, at.to, at.move, cold, o.Applying, started, o.Quiet, end}
 	return m.launchClosed(agent, row, wt, at.session, c)
+}
+
+// resumeSignedOut is the wait of a resume whose account is signed out: it keeps its account, with nowhere else to go, and waits for the
+// sign-in instead of launching into it.
+func (m *Manager) resumeSignedOut(agent, session, movingTo, why string) string {
+	if movingTo != "" || session == "" || why == freshTooBig {
+		return ""
+	}
+	const resuming = true
+	return m.Launch.SignedOut(agent, m.Launch.AccountFor(m.Q, agent, resuming))
 }
 
 // waitedOn is the account a wake found cannot take the agent now, for Place to leave out: its own reading of a wall or a pause may differ
@@ -755,10 +794,10 @@ type closed2 struct {
 	movedTo            string    // the account it starts on when not its own
 	move               *wakeMove // the move this wake made: its moved_account is written at the launch
 	cold               bool      // too_big_to_read: a fresh start, the record taken from the session on the row
-	stopped            string    // WakePromptIn.Stopped
 	applying           []string
 	started            *claimStart
 	quiet              bool
+	end                *sessionstate.End
 }
 
 // moveWhy is WakePromptIn.MoveWhy: the reason of the move this wake made, "" for none or the usage limit.
@@ -883,15 +922,15 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		attempts = []bool{true, false}
 	}
 	var waiting struct {
-		text string
-		supervisor.Owed
-		ok    bool
-		given bool // marked delivered for this wake, and neither taken by a session nor given back yet
+		text    string
+		request int64
+		launch  *db.WakeLaunch
+		given   bool // the attempt has not yet been taken by a session
 	}
 	// A message no session took is owed again however the wake ends, so the next tick wakes for it and a later session is told it.
 	defer func() {
 		if waiting.given {
-			if err := waiting.Back(); err != nil {
+			if err := m.returnWakeLaunch(agent, waiting.launch.ID); err != nil {
 				m.Log("  %s: the waiting message was not given back: %v", agent, err)
 			}
 		}
@@ -923,11 +962,12 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		// A session that took the last attempt's prompt and died never answered it: given back, this attempt is handed it again.
 		if waiting.given {
 			waiting.given = false
-			check(waiting.Back())
+			check(m.returnWakeLaunch(agent, waiting.launch.ID))
+			waiting.launch = nil
 		}
 		// A fresh start is handed it too: told the ordinary way, it would wait behind a first turn spent on the handoff.
-		t, owed, got := must3(m.Delivery.WaitingPrompt(m.Q, agent))
-		waiting.text, waiting.Owed, waiting.ok, waiting.given = t, owed, got, got
+		selection := must(m.Delivery.SelectWake(m.Q, agent))
+		got := selection != nil
 		// A task the agent holds has landed in the session that closed: nothing is left to type, and the resume is what brings the agent
 		// back to it. Giving up on it left the wake reserved, silent and the same on every tick.
 		if resume && !got && !c.force && !m.waitingFor(agent) {
@@ -939,6 +979,26 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 			// The resume did not take, so this start is fresh.
 			m.recordUnlessKept(agent, session, "handoff with gaps")
 		}
+		var moved *wakeMoveRecord
+		if c.move != nil {
+			moved = &wakeMoveRecord{From: c.move.from, To: c.movedTo, Trigger: c.move.trigger, Reason: c.move.reason}
+		}
+		launch, withdrawn, err := m.beginWakeLaunch(agent, c.end, selection, moved)
+		check(err)
+		if withdrawn {
+			i--
+			continue
+		}
+		if launch == nil {
+			m.wakeDropped(agent, "the session end changed before the start")
+			return false, "the session end changed before the start"
+		}
+		waiting.launch, waiting.given = launch, true
+		waiting.request = launch.Request
+		waiting.text = ""
+		if selection != nil {
+			waiting.text = must(m.Delivery.WakeText(m.Q, agent, selection))
+		}
 		restartNote := ""
 		if c.restartedBy != "" && !c.quiet {
 			changed := ""
@@ -947,11 +1007,11 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 			}
 			restartNote = RestartNotice(c.restartedBy, resume, c.applying, changed)
 		}
-		text, err := m.WakePrompt(agent, resume, WakePromptIn{WasClosed: closed, MovedTo: c.movedTo, MoveWhy: c.moveWhy(), Cold: cold, ContextFull: why0 == "context_full", CompactAsked: why0 == states.CompactAskedKind, Waiting: waiting.text, WaitingRequest: waiting.Request,
-			Stopped: c.stopped, WallCut: m.wallCut(agent, must(db.GetAgentState(m.Q, agent))),
+		text, err := m.WakePrompt(agent, resume, WakePromptIn{WasClosed: closed, MovedTo: c.movedTo, MoveWhy: c.moveWhy(), Cold: cold, ContextFull: why0 == "context_full", CompactAsked: why0 == states.CompactAskedKind, Waiting: waiting.text, WaitingRequest: waiting.request,
+			WallCut:     m.wallCut(agent, must(db.GetAgentState(m.Q, agent))),
 			RestartNote: restartNote, ToolNote: m.toolNote(agent, c.restartedBy)})
 		check(err)
-		pf, err := m.writeWakePrompt(agent, text, "txt")
+		pf, err := m.writeReservedWakePrompt(*launch, text)
 		check(err)
 		cmd := base + " --prompt-file " + shlexQuote(pf)
 		if resume {
@@ -968,8 +1028,9 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		taken = os.IsNotExist(statErr)
 		_ = os.Remove(pf)
 		if waiting.given && !taken { // given back before the next attempt, which marks it again; a session up late is told it the usual way
-			waiting.given, waiting.ok = false, false
-			check(waiting.Back())
+			waiting.given = false
+			check(m.returnWakeLaunch(agent, waiting.launch.ID))
+			waiting.launch = nil
 		}
 		if hold.Waiting(why) { // no terminal opened: the next try resumes as this one would have
 			m.undoStart(c.started)
@@ -978,9 +1039,8 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		// A session held at the folder-trust screen writes no session file, so its launch never reads as started, and the failed wake told
 		// nobody. Only that screen is read here: a shell's leftover numbered lines can read as another dialog.
 		if h := must(db.Terminal(m.Q, agent)); h != "" && m.Term.TrustPromptShowing(h) {
-			if taken && waiting.ok {
-				waiting.given = false
-				check(waiting.Told(ifTrue(resume, session), supervisor.SayFinishedNow)) // no transcript shows it until the screen is passed
+			if taken {
+				waiting.given = false // the attempt remains reserved until the startup screen is passed
 			}
 			_, w := m.raiseTrustPrompt(agent, m.Term.TrustPromptFolder(h), wt)
 			return false, w
@@ -1016,6 +1076,13 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 			}
 		}
 	}
+	if !ok {
+		current := must(sessionstate.CurrentEnd(m.Q, agent))
+		if c.end != nil && (current == nil || current.ID != c.end.ID || current.Rev != c.end.Rev) || c.end == nil && current != nil {
+			m.wakeDropped(agent, "the session end changed during the start")
+			return false, "the session end changed during the start"
+		}
+	}
 	if !ok && !foreign {
 		why = m.waitIfHeld(agent, why)
 	}
@@ -1027,11 +1094,6 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		// A session only drawn on the screen may be listed by no process table ever, so no sweep ends it: it counts as a failed wake.
 		return false, m.wakeFailed(agent, session, why, took, foreign && why != StillDrawn)
 	}
-	if c.move != nil {
-		// A closed agent's note went into its handoff record at the close, and the launch put that record in the new session's prompt.
-		noted := handoff.NoteOf(must(db.GetHandoff(m.Q, agent))) != ""
-		m.recordMove(agent, c.move.from, c.movedTo, c.move.trigger, c.move.reason, db.KV{K: "resumed", V: resumed}, db.KV{K: "note_written", V: noted})
-	}
 	// A relaunch is where claude shows its folder-trust screen - on a moved agent the new account has never trusted this folder - and the
 	// wake prompt waits behind it. Until it is past, the agent is not woken.
 	handle := must(db.Terminal(m.Q, agent))
@@ -1040,24 +1102,48 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		cleared, w = m.startupScreens(agent, handle)
 	}
 	if !cleared {
-		if waiting.ok {
-			// The session took the message as its first prompt and reads it once past the screen. Recorded now, after the closed mark came
-			// off, so nothing later voids it and has it told twice. Left to the landing sweep: the screen stalls the agent, which skips the sweep.
-			check(waiting.Told(ifTrue(resumed, session), supervisor.SayLeftForSweep))
-		}
+		waiting.given = false // the prompt is reserved until the startup screen is passed
 		return false, w
 	}
-	if f := must(db.GetAgentState(m.Q, agent)); f != nil && f.Closed() {
+	if waiting.launch == nil {
 		check(sessionstate.Up(m.Q, agent))
+		end := must(sessionstate.CurrentEnd(m.Q, agent))
+		var matched *sessionstate.End
+		current := must(db.GetAgentState(m.Q, agent))
+		if end != nil && end.Next != "nothing" && current != nil && (end.NextAccount == "" || end.NextAccount == current.Account.String) && (end.NextModel == "" || end.Applied != "") {
+			matched = end
+		}
+		st := m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent))
+		if must(sessionstate.CompleteEndStart(m.Q, agent, matched, m.now(), func(q db.Q, end sessionstate.End) error {
+			return m.keepMoveAfterStart(q, end, slot)
+		}, st.SessionID)) {
+			m.endStoppedStart(agent, st)
+			return false, "the start was stopped"
+		}
+		return true, "its session is already open"
 	}
-	if waiting.ok {
-		// After sessionstate.Up, which voids what a session was told. A fresh session's id is the live one's.
-		check(waiting.Told(ifTrue(resumed, session), supervisor.SayLeftForSweep))
+	identity, _, resumes, launchedAccount, found, newest, err := db.WakePrepared(m.Q, agent, waiting.launch.ID)
+	check(err)
+	if !found || !newest {
+		waiting.given = false
+		return false, "the start is still being settled"
 	}
-	payload := []db.KV{{K: "resumed_session", V: nilIfEmpty(ifTrue(resumed, session))}}
-	must(db.AddEvent(m.Q, agent, "wake", payload...))
-	check(db.ClearHandoff(m.Q, agent))
-	check(db.ClearCursor(m.Q, wallCutKey(agent)))
+	startedSession := must(db.SessionForLaunch(m.Q, agent, identity, resumes))
+	if launchedAccount == "" {
+		return false, "the start is still being settled"
+	}
+	slot = launchedAccount
+	finished, stop := must2(m.finishWakeLaunch(agent, waiting.launch.ID, startedSession, resumes, slot))
+	if !finished {
+		return false, "the start was already settled"
+	}
+	if stop {
+		st := m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent))
+		if ok, why := m.endStoppedStart(agent, st); !ok {
+			return false, "the start was stopped; " + why
+		}
+		return false, "the start was stopped"
+	}
 	how := ""
 	switch {
 	case resumed:
@@ -1122,11 +1208,7 @@ func nilIfEmpty(s string) any {
 // holds the terminal until the session's first turn is over (up to two minutes), and a session that is running must not read as closed
 // meanwhile.
 func (m *Manager) tookPrompt(agent, promptFile string) bool {
-	up := m.Delivery.WaitForSession(agent, WakeSessionTimeoutS, promptFile)
-	if up {
-		check(sessionstate.Up(m.Q, agent))
-	}
-	return up
+	return m.Delivery.WaitForSession(agent, WakeSessionTimeoutS, promptFile)
 }
 
 // ownLateSession is whether the agent's live session runs inside its recorded pane.

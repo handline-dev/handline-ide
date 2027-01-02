@@ -3,7 +3,6 @@ package lifecycle
 import (
 	"errors"
 	"github.com/handline/handline/go/agentctl/verdict"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -510,8 +509,8 @@ func TestAColdWakeIsHandedWhatWokeItAsItsFirstPrompt(t *testing.T) {
 	if len(tm.relaunched) != 1 || strings.Contains(tm.relaunched[0], "--resume") {
 		t.Fatalf("one fresh launch: %q", tm.relaunched)
 	}
-	text, _ := os.ReadFile(filepath.Join(m.Home, "wake", "a.txt"))
-	if !strings.HasSuffix(string(text), "\n\nHere is your request.") {
+	text := d.prompt
+	if !strings.HasSuffix(text, "\n\nHere is your request.") {
 		t.Fatalf("not left for a first turn spent on the handoff: %q", text)
 	}
 	if len(d.told) != 1 || d.told[0] != "" {
@@ -596,7 +595,7 @@ func TestAColdWakeOwedAPersonsMoveStartsWhereThePersonPut(t *testing.T) {
 	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
 	db.SetAccount(m.Q, "a", "own", "recorded")
 	sessiontest.Close(m.Q, "a", "sess-1")
-	_, _ = db.AddEvent(m.Q, "a", MoveOwedKind, db.KV{K: "to", V: "picked"}, db.KV{K: "by", V: "the owner"})
+	askOwnersMove(t, m, "move", "picked")
 	if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
@@ -648,6 +647,59 @@ func TestAWakeWhileTheCacheLivesKeepsItsAccount(t *testing.T) {
 // roomLaunch has room on every account but "full".
 type roomLaunch struct{ fakeLaunch }
 
+type changingLaunch struct {
+	fakeLaunch
+	beforeCommand func()
+}
+
+func (l changingLaunch) CommandFor(agent, account, why, by string) (string, error) {
+	if l.beforeCommand != nil {
+		l.beforeCommand()
+	}
+	return l.fakeLaunch.CommandFor(agent, account, why, by)
+}
+
+func TestAStartThatLosesItsEndReleasesItsReservation(t *testing.T) {
+	for _, when := range []string{"before mark", "failed launch"} {
+		t.Run(when, func(t *testing.T) {
+			m, d, terminal := newManager(t)
+			d.waitingMsg, d.tookPrompt = "work", true
+			check(sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
+			check(sessiontest.Close(m.Q, "a", "sess-1"))
+			_, _, err := sessionstate.AskEnd(m.Q, sessionstate.End{Agent: "a", ID: "end", Step: "starting", StepAt: m.now(), Why: "restart", AskedBy: "p1", Next: "fresh", Start: `{"by":"p1","fresh":true}`}, sessionstate.EndNow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stop := func() {
+				_, outcome, err := sessionstate.AskEnd(m.Q, sessionstate.End{Agent: "a", ID: "stop", Step: "starting", StepAt: m.now(), Why: "stop", AskedBy: "p1", Next: "nothing"}, sessionstate.EndNow)
+				if err != nil || outcome != sessionstate.EndChanged {
+					t.Fatalf("stop: %s %v", outcome, err)
+				}
+			}
+			if when == "before mark" {
+				m.Launch = changingLaunch{beforeCommand: stop}
+			} else {
+				terminal.onRelaunch = stop
+				terminal.notTaken = "did not start"
+			}
+			if ok, _, err := m.wake("a", WakeOpts{Force: true}); err != nil || ok {
+				t.Fatalf("wake: %v %v", ok, err)
+			}
+			var reserved, dropped, failed int
+			if err := m.Q.QueryRow(`SELECT COUNT(*) FILTER (WHERE kind='wake_reserved'), COUNT(*) FILTER (WHERE kind='wake_dropped'), COUNT(*) FILTER (WHERE kind='wake_failed') FROM events WHERE agent='a'`).Scan(&reserved, &dropped, &failed); err != nil {
+				t.Fatal(err)
+			}
+			if reserved != 1 || dropped != 1 || failed != 0 {
+				t.Fatalf("reserved=%d dropped=%d failed=%d", reserved, dropped, failed)
+			}
+			end, err := sessionstate.CurrentEnd(m.Q, "a")
+			if err != nil || end == nil || end.Next != "nothing" {
+				t.Fatalf("newer stop: %+v %v", end, err)
+			}
+		})
+	}
+}
+
 func (roomLaunch) CanChoose(_, acct string) Verdict {
 	if acct == "full" {
 		return Verdict{Why: "has no free slot"}
@@ -662,12 +714,12 @@ func TestAClosedAgentMovedByHandStartsFreshOnTheNewAccountOnce(t *testing.T) {
 	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
 	sessiontest.Close(m.Q, "a", "sess-1")
 	db.AddEvent(m.Q, "a", "Stop")
-	_, _ = db.AddEvent(m.Q, "a", MoveOwedKind, db.KV{K: "to", V: "full"}, db.KV{K: "by", V: "the owner"})
+	askOwnersMove(t, m, "move", "full")
 	ok, said, err := m.wake("a", WakeOpts{Force: true})
 	if err != nil || ok || said != "full has no free slot - waiting to start a there (moved by the owner)" || len(tm.relaunched) != 0 {
 		t.Fatalf("a destination with no room waits: %v %q %v", ok, said, err)
 	}
-	_, _ = db.AddEvent(m.Q, "a", MoveOwedKind, db.KV{K: "to", V: "beta"}, db.KV{K: "by", V: "the owner"})
+	askOwnersMove(t, m, "new", "beta")
 	tm.launchOK = false
 	if ok, _, err := m.wake("a", WakeOpts{Force: true}); err != nil || ok {
 		t.Fatalf("a launch that fails: %v %v", ok, err)
@@ -696,8 +748,14 @@ func TestAClosedAgentMovedByHandStartsFreshOnTheNewAccountOnce(t *testing.T) {
 		t.Fatal("the wake used the move up: the next one picks as usual")
 	} // A session that comes up with no wake recorded (a trust screen, a hand relaunch) and is closed again: the move was for the close
 	// before.
-	_, _ = db.AddEvent(m.Q, "a", MoveOwedKind, db.KV{K: "to", V: "beta"}, db.KV{K: "by", V: "the owner"})
+	end, _, err := sessionstate.AskEnd(m.Q, sessionstate.End{Agent: "a", ID: "later", Step: "starting", StepAt: m.now(), Why: "forced", AskedBy: "the owner", Next: "fresh", NextAccount: "beta"}, sessionstate.EndNow)
+	if err != nil || end == nil {
+		t.Fatalf("new end: %+v %v", end, err)
+	}
 	_ = sessionstate.Up(m.Q, "a")
+	if _, err := sessionstate.CompleteEndStart(m.Q, "a", end, m.now(), nil, ""); err != nil {
+		t.Fatal(err)
+	}
 	sessiontest.Close(m.Q, "a", "sess-3")
 	m.Q.Exec("UPDATE agent_state SET closed_at = closed_at + 5 WHERE agent = 'a'")
 	row, _ = db.GetAgentState(m.Q, "a")
@@ -1061,8 +1119,8 @@ func TestAWakeDuringAHandoffStartsTheNewSessionNotTheOldOne(t *testing.T) {
 	if len(tm.relaunched) != 1 || strings.Contains(tm.relaunched[0], "--resume") {
 		t.Fatalf("the old session was resumed: %q", tm.relaunched)
 	}
-	text, _ := os.ReadFile(filepath.Join(m.Home, "wake", "a.txt"))
-	if !strings.HasSuffix(string(text), "\n\n테스트.") {
+	text := d.prompt
+	if !strings.HasSuffix(text, "\n\n테스트.") {
 		t.Fatalf("the message is not the new session's first prompt: %q", text)
 	}
 	if _, _, kept, _ := db.NoteWait(m.Q, "a"); kept {
@@ -1102,11 +1160,8 @@ func TestFreshWakeNamesCurrentTaskAlreadyGivenToTheOldSession(t *testing.T) {
 	if ok, said, err := m.wake("a", WakeOpts{Person: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
-	text, err := os.ReadFile(filepath.Join(m.Home, "wake", "a.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Count(string(text), "(next work) is yours now and was already given to you: start it") != 1 {
+	text := d.prompt
+	if strings.Count(text, "(next work) is yours now and was already given to you: start it") != 1 {
 		t.Fatalf("fresh prompt: %q", text)
 	}
 	const fresh = false
@@ -1542,5 +1597,14 @@ func TestAWakeLeavesAPaneOpenedForAnotherAndOpensItsOwn(t *testing.T) {
 	}
 	if len(tm.relaunched) != 0 || len(spawn.startedIn) != 1 {
 		t.Fatalf("relaunched %q, started %q", tm.relaunched, spawn.startedIn)
+	}
+}
+
+// askOwnersMove asks to start the closed agent "a" fresh on account, as its owner does.
+func askOwnersMove(t *testing.T, m *Manager, id, account string) {
+	t.Helper()
+	requested := sessionstate.End{Agent: "a", ID: id, Step: "starting", StepAt: m.now(), Why: "forced", AskedBy: "the owner", Next: "fresh", NextAccount: account}
+	if _, _, err := sessionstate.AskEnd(m.Q, requested, sessionstate.EndNow); err != nil {
+		t.Fatal(err)
 	}
 }

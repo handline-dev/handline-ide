@@ -44,7 +44,7 @@ func TestMovingAClosedAgentKeepsItsConversationRecord(t *testing.T) {
 			terminal.panePid = map[string]int{"%1": os.Getpid()}
 			var openedPrompt string
 			terminal.started = func(cwd string) {
-				sessionRecordIn(config)(cwd)
+				wakeSessionRecordIn(t, p.db, agent, config)(cwd)
 				if _, path, found := strings.Cut(terminal.opened[len(terminal.opened)-1], "--prompt-file "); found {
 					body, _ := os.ReadFile(strings.Fields(path)[0])
 					openedPrompt = string(body)

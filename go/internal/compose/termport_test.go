@@ -129,6 +129,28 @@ func sessionRecordIn(dir string) func(cwd string) {
 	}
 }
 
+func wakeSessionRecordIn(t *testing.T, q dbpkg.Q, agent, dir string) func(string) {
+	t.Helper()
+	return func(cwd string) {
+		sessionRecordIn(dir)(cwd)
+		wake, err := dbpkg.WakeLaunchOf(q, agent)
+		if err != nil || wake == nil {
+			t.Fatalf("wake: %+v %v", wake, err)
+		}
+		row, err := dbpkg.GetAgentState(q, agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resume := ""
+		if row != nil {
+			resume = row.ResumeSession.String
+		}
+		if _, err := dbpkg.AddEvent(q, agent, dbpkg.SessionPreparedKind, dbpkg.KV{K: "wake", V: wake.ID}, dbpkg.KV{K: "launch", V: "launch"}, dbpkg.KV{K: "resumes", V: resume}, dbpkg.KV{K: "account", V: "a1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A terminal agent's spawn takes a desk from the pool (desk-<n> beside the repo, never a folder named after the agent) and opens its
 // tmux window there, keeping the handle on the row.
 func TestATerminalAgentIsStartedInADeskFromThePoolAndItsHandleKept(t *testing.T) {
@@ -177,7 +199,7 @@ func TestAWakesLaunchIsShownStartingAtOnceAndUntilItsSessionsFirstHook(t *testin
 	wt, _ := filepath.EvalSymlinks(t.TempDir())
 	dir, _ := team.AccountConfigDir(p.home, teamtest.Account(t, p.home, "a1"))
 	dbpkg.SetAccount(d, bob, "a1", "recorded")
-	ft.started = sessionRecordIn(dir)
+	ft.started = wakeSessionRecordIn(t, d, bob, dir)
 	_ = sessionstate.Terminal(d, bob, "", wt)
 	sessiontest.Close(d, bob, "11111111-1111-4111-8111-111111111111")
 	dbpkg.AddRequest(d, dbpkg.NewRequest{Requester: "p1", Target: bob, Body: "begin", Kind: "ask"})
@@ -217,7 +239,7 @@ func TestAClosedTerminalAgentIsWokenInANewTerminalResumingItsSession(t *testing.
 	if err := dbpkg.SetAccount(d, bob, "a1", "recorded"); err != nil {
 		t.Fatal(err)
 	}
-	ft.started = sessionRecordIn(dir)
+	ft.started = wakeSessionRecordIn(t, d, bob, dir)
 	_ = sessionstate.Terminal(d, bob, "", wt) // its pane was closed with its session
 	if err := sessiontest.Close(d, bob, "11111111-1111-4111-8111-111111111111"); err != nil {
 		t.Fatal(err)
