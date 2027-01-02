@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/nodesessions"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/workbundle"
@@ -21,104 +20,92 @@ func RemoveClosed(db *sql.DB, home string, now time.Time, log func(format string
 	if err := nodesessions.ClearEnded(db); err != nil {
 		return err
 	}
-	if err := removeClosedEdits(db, home, log); err != nil {
-		return err
-	}
 	closed, err := workrefs.Closed(db)
 	if err != nil {
 		return err
 	}
-	for _, w := range closed {
-		unlock := LockTask(w.Task)
-		task, err := dbpkg.GetTask(db, w.Task)
+	editsLeft := false
+	for len(closed) > 0 {
+		n := 1
+		for n < len(closed) && closed[n].Task == closed[0].Task {
+			n++
+		}
+		left, err := removeClosedTask(db, home, closed[:n], now, log)
 		if err != nil {
-			unlock()
 			return err
 		}
-		if task == nil || !task.Ended() {
-			unlock()
-			continue
-		}
-		failed := false
-		for _, folder := range []string{w.Folder, workbundle.MirrorRepo(home)} {
-			if folder == "" {
-				continue
-			}
-			for _, ref := range []string{w.Ref, workrefs.FinishRef(w.Task, w.Claim)} {
-				out := gitrun.RunTimeout(folder, workbundle.Limit, "update-ref", "-d", ref)
-				if out.RC != 0 && gitrun.RunTimeout(folder, workbundle.Limit, "rev-parse", "--git-dir").RC == 0 {
-					if log != nil {
-						log("workcopy: the ref of task %d claim %d was not removed: %s", w.Task, w.Claim, strings.TrimSpace(out.Stderr))
-					}
-					failed = true
-				}
-			}
-		}
-		if failed {
-			unlock()
-			continue
-		}
-		if err := workrefs.MarkRemoved(db, w.Task, w.Claim, now.Unix()); err != nil {
-			unlock()
-			return err
-		}
-		unlock()
+		editsLeft = editsLeft || left
+		closed = closed[n:]
+	}
+	if editsLeft {
+		return errors.New("could not remove a closed task's edits ref")
 	}
 	return nil
 }
 
-func removeClosedEdits(db *sql.DB, home string, log func(format string, a ...any)) error {
-	rows, err := workrefs.ClosedEdits(db)
-	if err != nil {
-		return err
+// removeClosedTask removes the refs of one task's claims, as read before the task was locked: a reopen may have come since. The record
+// forgets first, and only while the task is closed, so no ref a reopened task still owes is deleted.
+func removeClosedTask(db *sql.DB, home string, claims []workrefs.Row, now time.Time, log func(format string, a ...any)) (editsLeft bool, err error) {
+	task := claims[0].Task
+	unlock := LockTask(task)
+	defer unlock()
+	closed, err := workrefs.ForgetClosed(db, task)
+	if err != nil || !closed {
+		return false, err
 	}
-	for _, row := range rows {
-		unlock := LockTask(row.Task)
-		cleared, err := workrefs.ClearClosedEdits(db, row.Task, row.Claim, row.Edits)
-		if err != nil || !cleared {
-			unlock()
-			if err != nil {
-				return err
+	for _, w := range claims {
+		editsRef := workrefs.EditsRef(w.Task, w.Claim)
+		failed := false
+		for _, folder := range []string{w.Folder, workbundle.MirrorRepo(home)} {
+			for _, ref := range []string{w.Ref, workrefs.FinishRef(w.Task, w.Claim), editsRef} {
+				expected := ""
+				if ref == editsRef {
+					expected = w.Edits
+				}
+				if err := removeRef(folder, ref, expected); err != nil {
+					if log != nil {
+						log("workcopy: %s of task %d claim %d was not removed: %s", ref, w.Task, w.Claim, err)
+					}
+					failed = true
+					editsLeft = editsLeft || ref == editsRef
+				}
 			}
+		}
+		if failed {
 			continue
 		}
-		failed := false
-		for _, folder := range []string{row.Folder, workbundle.MirrorRepo(home)} {
-			ref := workrefs.EditsRef(row.Task, row.Claim)
-			if _, err := os.Stat(folder); errors.Is(err, os.ErrNotExist) {
-				continue
-			} else if err != nil {
-				failed = true
-				continue
-			}
-			found := gitrun.RunTimeout(folder, workbundle.Limit, "rev-parse", "--verify", "--quiet", ref)
-			if found.RC == 1 {
-				continue
-			}
-			if found.RC != 0 {
-				if gitrun.RunTimeout(folder, workbundle.Limit, "rev-parse", "--git-dir").RC != 0 {
-					continue
-				}
-				failed = true
-				continue
-			}
-			args := []string{"update-ref", "-d", ref}
-			if row.Edits != "" {
-				args = append(args, row.Edits)
-			} else {
-				args = append(args, strings.TrimSpace(found.Stdout))
-			}
-			if out := gitrun.RunTimeout(folder, workbundle.Limit, args...); out.RC != 0 {
-				if log != nil {
-					log("workcopy: edits of task %d claim %d were not removed: %s", row.Task, row.Claim, strings.TrimSpace(out.Stderr))
-				}
-				failed = true
-			}
+		if err := workrefs.MarkRemoved(db, w.Task, w.Claim, w.Folder, now.Unix()); err != nil {
+			return editsLeft, err
 		}
-		unlock()
-		if failed {
-			return errors.New("could not remove a closed task's edits ref")
+	}
+	return editsLeft, nil
+}
+
+// removeRef deletes ref in folder's repository only while it holds expected, or what it holds now when expected is empty.
+func removeRef(folder, ref, expected string) error {
+	if folder == "" {
+		return nil
+	}
+	if _, err := os.Stat(folder); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	found := gitrun.RunTimeout(folder, workbundle.Limit, "rev-parse", "--verify", "--quiet", ref)
+	if found.RC == 1 {
+		return nil
+	}
+	if found.RC != 0 {
+		if gitrun.RunTimeout(folder, workbundle.Limit, "rev-parse", "--git-dir").RC != 0 {
+			return nil
 		}
+		return errors.New(strings.TrimSpace(found.Stderr))
+	}
+	if expected == "" {
+		expected = strings.TrimSpace(found.Stdout)
+	}
+	if out := gitrun.RunTimeout(folder, workbundle.Limit, "update-ref", "-d", ref, expected); out.RC != 0 {
+		return errors.New(strings.TrimSpace(out.Stderr))
 	}
 	return nil
 }

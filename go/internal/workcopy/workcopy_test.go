@@ -836,7 +836,7 @@ func TestFailedEditsRefCleanupCannotLeaveAReopenedTaskOwingIt(t *testing.T) {
 	}
 	storetest.Exec(t, r.db, "UPDATE tasks SET done_evidence = NULL WHERE id = ?", r.task)
 	pin, owed, err := workrefs.PinOwed(r.db, r.task)
-	if err != nil || !owed || pin.Edits != "" {
+	if err != nil || owed {
 		t.Fatalf("reopened pin %+v, owed %v: %v", pin, owed, err)
 	}
 }

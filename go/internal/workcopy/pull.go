@@ -120,7 +120,9 @@ func (p *Puller) claimTry(key claim, w workrefs.Row) (*try, any, bool) {
 		p.tries[key] = t
 	}
 	link := p.Link(w.ReportedNode)
-	due := !t.running && (t.reported != reportOf(w) || t.err != "" && (t.link != link || !p.now().Before(t.again)))
+	// A claim's work that went through and is pending with nothing held was forgotten by a cleanup the task was reopened during.
+	forgotten := key.claim >= 0 && t.err == "" && w.SHA == ""
+	due := !t.running && (t.reported != reportOf(w) || forgotten || t.err != "" && (t.link != link || !p.now().Before(t.again)))
 	if due {
 		t.running = true
 	}

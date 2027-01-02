@@ -285,24 +285,22 @@ func Closed(q db.Q) ([]Row, error) {
 	return workRefRows(q, workRefColumns+"WHERE r.removed_at IS NULL AND (r.sha != '' OR r.reported_sha != '' OR r.folder != '') AND (t.done_evidence IS NOT NULL OR t.discarded_by IS NOT NULL) ORDER BY r.task, r.claim")
 }
 
-// ClosedEdits includes claims with an unrecorded ref left by an aborted move.
-func ClosedEdits(q db.Q) ([]Row, error) {
-	return workRefRows(q, workRefColumns+"WHERE r.folder != '' AND r.removed_at IS NULL AND (t.done_evidence IS NOT NULL OR t.discarded_by IS NOT NULL)")
-}
-
-// ClearClosedEdits forgets a snapshot only while its task remains closed.
-func ClearClosedEdits(q db.Q, task, claim int64, sha string) (bool, error) {
-	result, err := q.Exec("UPDATE task_refs SET edits = '' WHERE task = ? AND claim = ? AND edits = ? AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND (done_evidence IS NOT NULL OR discarded_by IS NOT NULL))", task, claim, sha, task)
+// ForgetClosed forgets what the task's claims hold here, only while it remains closed, and reports whether their refs may now be
+// removed. All claims in one write: a task reopened meanwhile either keeps all its pins or owes none.
+func ForgetClosed(q db.Q, task int64) (bool, error) {
+	result, err := q.Exec("UPDATE task_refs SET sha = '', edits = '' WHERE task = ? AND removed_at IS NULL AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND (done_evidence IS NOT NULL OR discarded_by IS NOT NULL))", task, task)
 	if err != nil {
 		return false, err
 	}
 	count, err := result.RowsAffected()
-	return count == 1, err
+	return count > 0, err
 }
 
-// MarkRemoved records that the claim's ref is gone: what it held is forgotten, so a reopened task starts its copy again.
-func MarkRemoved(q db.Q, task, claim, at int64) error {
-	_, err := q.Exec("UPDATE task_refs SET sha = '', reported_sha = '', removed_at = ? WHERE task = ? AND claim = ?", at, task, claim)
+// MarkRemoved records that the refs of a forgotten claim are gone, so a reopened task starts its copy again. A task reopened since the
+// forget keeps what its device reported, which is pulled again. folder is where the refs were removed: a claim that moved since is
+// left for the next pass.
+func MarkRemoved(q db.Q, task, claim int64, folder string, at int64) error {
+	_, err := q.Exec("UPDATE task_refs SET reported_sha = '', removed_at = ? WHERE task = ? AND claim = ? AND sha = '' AND folder = ? AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND (done_evidence IS NOT NULL OR discarded_by IS NOT NULL))", at, task, claim, folder, task)
 	return err
 }
 

@@ -161,7 +161,10 @@ func TestWorkCopiesArePendingUntilHeldAndGoWithTheTask(t *testing.T) {
 	if held, err = Held(q); err != nil || len(held) != 0 {
 		t.Fatalf("a closed task's ref is still held: %+v %v", held, err)
 	}
-	ok(t, MarkRemoved(q, task, claim, 9))
+	if forgot, err := ForgetClosed(q, task); err != nil || !forgot {
+		t.Fatalf("the closed task was not forgotten: %v %v", forgot, err)
+	}
+	ok(t, MarkRemoved(q, task, claim, "/repo", 9))
 	if closed, err = Closed(q); err != nil || len(closed) != 0 {
 		t.Fatalf("a removed ref is listed again: %+v %v", closed, err)
 	}
