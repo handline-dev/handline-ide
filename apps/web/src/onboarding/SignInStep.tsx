@@ -23,6 +23,7 @@ const FAILED: Record<Failure, string> = {
   signin_failed: 'Sign-in did not finish',
   signed_out: 'Signed out',
   suspended: 'Account suspended',
+  signing_out: 'Last sign-out not finished',
   unavailable: 'Handline unreachable',
   no_team: 'No team on this account',
   approval_required: 'Waiting for approval',

@@ -140,6 +140,8 @@ type AccountFailure = {
     | 'signin_failed'
     | 'signed_out'
     | 'suspended'
+    /** The last sign-out is still owed: the account server has yet to take this Mac off. */
+    | 'signing_out'
     | 'unavailable'
     | 'no_team'
     | 'approval_required'
