@@ -53,7 +53,7 @@ func TestHookTellsAfterReleasingTheSessionLock(t *testing.T) {
 	told := make(chan struct{})
 	d = waitingSessionLease(t, base, func() { lock := d.sessionReleaseLock("a"); lock.Lock(); close(told); lock.Unlock() })
 	done := make(chan struct{})
-	go func() { d.turnEnded("a", "SessionEnd", ""); close(done) }()
+	go func() { d.turnEnded("a", db.TurnEnd{Kind: "SessionEnd"}); close(done) }()
 	select {
 	case <-done:
 		select {
@@ -144,7 +144,7 @@ func TestReplacedSessionHooksLeaveNewLeases(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			d.hooks.TurnEnded("a", kind, "old")
+			d.hooks.TurnEnded("a", db.TurnEnd{Kind: kind, Launch: "old"})
 			allow()
 			if asks != 2 {
 				t.Fatalf("new control was released: %d asks", asks)
@@ -170,7 +170,7 @@ func TestLateFailureCannotRefuseTheCurrentLaunch(t *testing.T) {
 		(2,'a','StopFailure','{"handline_launch":"old","error":"rate_limit","error_code":"credits_required"}','account')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.accountTurnEnded("a", "StopFailure", "new"); err != nil {
+	if err := d.accountTurnEnded("a", db.TurnEnd{Kind: "StopFailure", Launch: "new"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := refusedBy(t, d.db, model); len(got) != 0 {
@@ -189,7 +189,7 @@ func TestCurrentFailureRefusesItsAccount(t *testing.T) {
 		(2,'a','StopFailure','{"handline_launch":"current","error":"rate_limit","error_code":"credits_required"}','account')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.accountTurnEnded("a", "StopFailure", "current"); err != nil {
+	if err := d.accountTurnEnded("a", db.TurnEnd{Kind: "StopFailure", Launch: "current"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := refusedBy(t, d.db, model); !got["account"] {
@@ -210,7 +210,7 @@ func TestCurrentSessionEndReleasesItsLease(t *testing.T) {
 	if _, err := d.leases.Take(nil, "mac:shots", "a", hold, 0, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	d.hooks.TurnEnded("a", "SessionEnd", "current")
+	d.hooks.TurnEnded("a", db.TurnEnd{Kind: "SessionEnd", Launch: "current"})
 	for _, pool := range d.leases.View() {
 		if pool.Kind == "mac:shots" && len(pool.Held) != 0 {
 			t.Fatalf("lease remains: %+v", pool.Held)
@@ -237,7 +237,7 @@ func TestLateSessionEndAfterDaemonRestartKeepsTheNewLease(t *testing.T) {
 	if _, err := restarted.leases.Take(nil, "mac:shots", "a", hold, 0, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	restarted.hooks.TurnEnded("a", "SessionEnd", "old")
+	restarted.hooks.TurnEnded("a", db.TurnEnd{Kind: "SessionEnd", Launch: "old"})
 	for _, pool := range restarted.leases.View() {
 		if pool.Kind == "mac:shots" && len(pool.Held) == 1 {
 			return
@@ -259,11 +259,11 @@ func TestOldStopDoesNotEndTheNewLaunchCarry(t *testing.T) {
 	if _, err := d.db.Exec(`INSERT INTO events(ts,agent,kind,payload) VALUES(1,?,'session_prepared','{"launch":"new"}')`, agent); err != nil {
 		t.Fatal(err)
 	}
-	d.hooks.TurnEnded(agent, "Stop", "old")
+	d.hooks.TurnEnded(agent, db.TurnEnd{Kind: "Stop", Launch: "old"})
 	if _, ok, err := db.CarryOf(d.db, agent); err != nil || !ok {
 		t.Fatalf("old stop ended the carry: %v", err)
 	}
-	d.hooks.TurnEnded(agent, "Stop", "new")
+	d.hooks.TurnEnded(agent, db.TurnEnd{Kind: "Stop", Launch: "new"})
 	if _, ok, err := db.CarryOf(d.db, agent); err != nil || ok {
 		t.Fatalf("current stop left the carry: %v", err)
 	}
@@ -284,7 +284,7 @@ func TestCurrentStopReleasesOnlyHolds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	d.hooks.TurnEnded("a", "Stop", "current")
+	d.hooks.TurnEnded("a", db.TurnEnd{Kind: "Stop", Launch: "current"})
 	for _, pool := range d.leases.View() {
 		if pool.Kind == "mac:shots" && len(pool.Held) == 1 && !pool.Held[0].Hold {
 			return

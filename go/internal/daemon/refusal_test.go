@@ -52,12 +52,12 @@ func TestAFailedTurnHasItsAgentSupervisedAtOnce(t *testing.T) {
 	d := startNet(t)
 	var acted []string
 	d.env().ActNow = func(agents ...string) { acted = append(acted, agents...) }
-	d.hooks.TurnEnded("a", "Stop", "")
+	d.hooks.TurnEnded("a", db.TurnEnd{Kind: "Stop"})
 	if len(acted) != 1 || acted[0] != "a" {
 		t.Fatalf("idle turn acted on %v", acted)
 	}
 	acted = nil
-	d.hooks.TurnEnded("a", "StopFailure", "")
+	d.hooks.TurnEnded("a", db.TurnEnd{Kind: "StopFailure"})
 	if len(acted) != 1 || acted[0] != "a" {
 		t.Fatalf("acted on %v", acted)
 	}

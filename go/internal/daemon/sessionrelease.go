@@ -16,8 +16,8 @@ func (d *Daemon) sessionReleaseLock(agent string) *sync.Mutex {
 	return lock.(*sync.Mutex)
 }
 
-func (d *Daemon) accountTurnEnded(agent, kind, launch string) error {
-	if kind != "Stop" && kind != "StopFailure" {
+func (d *Daemon) accountTurnEnded(agent string, end db.TurnEnd) error {
+	if end.Kind != "Stop" && end.Kind != "StopFailure" {
 		return nil
 	}
 	tx, err := d.db.BeginTx(context.Background(), nil)
@@ -25,11 +25,11 @@ func (d *Daemon) accountTurnEnded(agent, kind, launch string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	current, err := db.CurrentHookLaunch(tx, agent, launch)
+	current, err := db.EndsCurrentTurn(tx, agent, end)
 	if err != nil || !current {
 		return err
 	}
-	if kind == "Stop" {
+	if end.Kind == "Stop" {
 		err = team.ModelWorked(tx, d.cfg.Home, agent)
 	} else {
 		_, payload, found, readErr := db.LastEvent(tx, agent, "StopFailure")
@@ -37,7 +37,7 @@ func (d *Daemon) accountTurnEnded(agent, kind, launch string) error {
 			return readErr
 		}
 		eventLaunch, _ := payload["handline_launch"].(string)
-		if !found || eventLaunch != launch {
+		if !found || eventLaunch != end.Launch {
 			return nil
 		}
 		if err = recordRefusal(tx, d.cfg.Home, agent); err == nil {
@@ -50,10 +50,10 @@ func (d *Daemon) accountTurnEnded(agent, kind, launch string) error {
 	return tx.Commit()
 }
 
-func (d *Daemon) turnEnded(agent, kind, launch string) {
+func (d *Daemon) turnEnded(agent string, end db.TurnEnd) {
 	lock := d.sessionReleaseLock(agent)
 	lock.Lock()
-	current, err := db.CurrentHookLaunch(d.db, agent, launch)
+	current, err := db.EndsCurrentTurn(d.db, agent, end)
 	if err != nil || !current {
 		lock.Unlock()
 		if err != nil {
@@ -62,7 +62,7 @@ func (d *Daemon) turnEnded(agent, kind, launch string) {
 		return
 	}
 	var tell func()
-	if kind == "SessionEnd" {
+	if end.Kind == "SessionEnd" {
 		tell = d.releaseSession(agent)
 	} else {
 		d.screenEnv().EndControl(agent)
@@ -71,18 +71,18 @@ func (d *Daemon) turnEnded(agent, kind, launch string) {
 	}
 	if key, err := paths.AgentKeyIn(d.db, agent); err != nil || key == "" {
 		d.cfg.Log("carry: %s's turn: no agent key: %v", agent, err)
-	} else if kind == "Stop" {
+	} else if end.Kind == "Stop" {
 		if err := db.EndCarry(d.db, key, time.Now().Unix()); err != nil {
 			d.cfg.Log("carry: %s's turn: %v", agent, err)
 		}
 	}
 	proposalwrites.TurnEnded(agent)
 	lock.Unlock()
-	if err := d.accountTurnEnded(agent, kind, launch); err != nil {
+	if err := d.accountTurnEnded(agent, end); err != nil {
 		d.cfg.Log("model refusals: %s's turn: %v", agent, err)
 	}
 	tell()
-	if kind == "Stop" || kind == "StopFailure" {
+	if end.Kind == "Stop" || end.Kind == "StopFailure" {
 		if act := d.env().ActNow; act != nil {
 			act(agent)
 		}

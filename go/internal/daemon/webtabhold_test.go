@@ -3,6 +3,8 @@ package daemon
 import (
 	"strings"
 	"testing"
+
+	"github.com/handline/handline/go/data/db"
 )
 
 // The daemon joins the tabs to the screens: a person's click in the app pauses the agent, and the tab's end ends that pause.
@@ -74,7 +76,7 @@ func TestReplacedSessionCannotReleaseTheNewSessionsTab(t *testing.T) {
 	if reply := agent.next(); reply["result"] == nil {
 		t.Fatal(reply)
 	}
-	d.hooks.TurnEnded("alice", "SessionEnd", "old")
+	d.hooks.TurnEnded("alice", db.TurnEnd{Kind: "SessionEnd", Launch: "old"})
 	if _, _, ok := d.webtabs.Mine("alice"); !ok {
 		t.Fatal("old session released the new tab")
 	}

@@ -10,12 +10,6 @@ func preparedLaunch(q Q, agent string) (string, error) {
 	return textOf(q, "SELECT COALESCE(json_extract(payload, '$.launch'), '') FROM events WHERE agent = ? AND kind = 'session_prepared' AND json_valid(payload) ORDER BY id DESC LIMIT 1", agent)
 }
 
-// CurrentHookLaunch reports whether a hook belongs to the newest prepared launch.
-func CurrentHookLaunch(q Q, agent, launch string) (bool, error) {
-	current, err := preparedLaunch(q, agent)
-	return err == nil && (current == "" || current == launch), err
-}
-
 // EventMark is the latest board event before a host observation begins.
 func EventMark(q Q) (int64, error) {
 	var mark int64

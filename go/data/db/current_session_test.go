@@ -7,7 +7,7 @@ func TestCurrentHookLaunchUsesTheNewestPreparation(t *testing.T) {
 	q := open(t)
 	check := func(launch string, want bool) {
 		t.Helper()
-		got, err := CurrentHookLaunch(q, "agent", launch)
+		got, err := EndsCurrentTurn(q, "agent", TurnEnd{Kind: "Stop", Launch: launch})
 		if err != nil || got != want {
 			t.Fatalf("launch %q: got %v, %v; want %v", launch, got, err, want)
 		}

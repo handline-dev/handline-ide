@@ -382,7 +382,7 @@ func TestInterruptRecordsAStopWithoutAskingForANudge(t *testing.T) {
 func TestATurnsEndIsToldOnceApplied(t *testing.T) {
 	h := testRecorder(t)
 	var told []string
-	h.TurnEnded = func(agent, kind, launch string) { told = append(told, agent+":"+kind+":"+launch) }
+	h.TurnEnded = func(agent string, end db.TurnEnd) { told = append(told, agent+":"+end.Kind+":"+end.Launch) }
 	for i, kind := range []string{"PostToolUse", "Stop", "StopFailure", "SubagentStop", "SessionEnd"} {
 		if err := h.apply("w", kind, map[string]any{"handline_launch": "launch"}, "t"+strconv.Itoa(i), time.Now().Unix()); err != nil {
 			t.Fatal(err)
@@ -390,6 +390,20 @@ func TestATurnsEndIsToldOnceApplied(t *testing.T) {
 	}
 	if want := "w:Stop:launch w:StopFailure:launch w:SessionEnd:launch"; strings.Join(told, " ") != want {
 		t.Fatalf("told %v, want %s", told, want)
+	}
+}
+
+func TestTurnEndCarriesHookIdentityAndTime(t *testing.T) {
+	h := testRecorder(t)
+	var got db.TurnEnd
+	h.TurnEnded = func(_ string, end db.TurnEnd) { got = end }
+	data := map[string]any{"handline_launch": "launch", "session_id": "session", "turn_id": "turn", "hook_us": json.Number("1234567"), "inferred_turn": true}
+	if err := h.apply("w", "StopFailure", data, "failure", 123); err != nil {
+		t.Fatal(err)
+	}
+	want := (db.TurnEnd{Kind: "StopFailure", Launch: "launch", Session: "session", TurnID: "turn", HookUS: 1234567, At: 123, Inferred: true})
+	if got != want {
+		t.Fatalf("turn end=%+v want=%+v", got, want)
 	}
 }
 

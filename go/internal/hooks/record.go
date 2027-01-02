@@ -38,7 +38,7 @@ type Recorder struct {
 	ingestMu    sync.Mutex
 	heardSpool  map[string]time.Time
 	// TurnEnded is told each Stop, StopFailure and SessionEnd once it is applied.
-	TurnEnded func(agent, kind, launch string)
+	TurnEnded func(agent string, end db.TurnEnd)
 	// Elsewhere is whether agent's session runs on a runner, whose own tracker watches it and tells this daemon its turn (node.turn):
 	// Turns is not told its hooks. nil is none.
 	Elsewhere func(agent string) (bool, error)
@@ -248,8 +248,13 @@ func (h *Recorder) apply(agent, kind string, data map[string]any, requestID stri
 		}
 	}
 	if h.TurnEnded != nil && (kind == "Stop" || kind == "StopFailure" || kind == "SessionEnd") {
-		launch, _ := data["handline_launch"].(string)
-		h.TurnEnded(agent, kind, launch)
+		end := db.TurnEnd{Kind: kind, At: at}
+		end.Launch, _ = data["handline_launch"].(string)
+		end.Session, _ = data["session_id"].(string)
+		end.TurnID, _ = data["turn_id"].(string)
+		end.HookUS, _ = rpc.AsInt(data["hook_us"])
+		end.Inferred, _ = data["inferred_turn"].(bool)
+		h.TurnEnded(agent, end)
 	}
 	return nil
 }
