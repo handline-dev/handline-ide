@@ -17,6 +17,7 @@ import type {
   Task,
 } from '@handline/client';
 import { edit, editEntry, inRead, put, readAt, upsert, type Ctx, type Pages } from '#src/cache.ts';
+import { dropAgent } from '#src/gone-writes.ts';
 import { markRemoved } from '#src/attachments.ts';
 import { chatEvent, mapChat, withTasks, type ChatPages } from '#src/chat-events.ts';
 import { EVENT_REQUIRED } from '#src/generated/reads.ts';
@@ -82,16 +83,7 @@ const rules: Record<string, Rule> = {
     reread(qc, { queryKey: qk.resource(d, 'chat.page') });
     reread(qc, { queryKey: qk.resource(d, 'task.get') });
   },
-  'agent.removed': ({ qc, d }, e) => {
-    const name = e.agent ?? String(data<{ key: string }>(e).key);
-    edit<{ agents: AgentView[] }>({
-      qc,
-      key: qk.agents(d),
-      fn: (l) => ({ ...l, agents: l.agents.filter((x) => x.key !== name) }),
-      cursor: e.cursor,
-    });
-    qc.removeQueries({ queryKey: qk.agent(d, name) });
-  },
+  'agent.removed': ({ qc, d }, e) => dropAgent({ qc, d, agent: e.agent ?? String(data<{ key: string }>(e).key), cursor: e.cursor }),
   // Every agent's: a temp's sessions start with the rules of the agent it was hired from, and the event names one of them.
   'access.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'access.list') }),
   'screen.always_changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'screen.always') }),

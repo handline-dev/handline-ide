@@ -36,6 +36,7 @@ import { rowWrites } from '#src/row-writes.ts';
 import { runWrites } from '#src/run-writes.ts';
 import { placeTask } from '#src/task-lists.ts';
 import { groupWrites } from '#src/group-writes.ts';
+import { agentRetired, workspaceDeleted } from '#src/gone-writes.ts';
 import type { Patch, WriteCtx, WriteSpec } from '#src/write-spec.ts';
 
 const as = <T>(p: never) => p as T;
@@ -374,8 +375,8 @@ export const patches: Record<string, Patch> = {
   },
   'office.undo': { asks: () => true },
   // A worktree that holds work is refused until the person answers; the screen asks, so no error line is raised.
-  'agent.retire': { asks: askedDirty },
-  'workspace.delete': { asks: askedDirty },
+  'agent.retire': { ...agentRetired, asks: askedDirty },
+  'workspace.delete': { ...workspaceDeleted, asks: askedDirty },
   // A refused move is said in its own window, whole; a toast would cut it.
   'workspace.move': { asks: () => true },
   // A dismissed result leaves the list that carried it as last_action.
