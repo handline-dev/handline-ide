@@ -7,6 +7,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 |---|---|---|---|---|---|---|---|
 | `agents.list` | agent |  | `status?` | `{agents} & ReadCursor` | `bad_request` |  | `agents`, fed by agents |
 | `agent.get` | agent |  | `agent` | `AgentDetail & ReadCursor` | `not_found` |  | `agent` by agent, fed by agents |
+| `agent.log` | agent |  | `agent`, `since?` | `{lines, more}` | `not_found`, `bad_request` |  | not cached |
 | `agent.options` | member |  | `agent?` | `AgentOptions` |  |  | `agent-options`, snapshot |
 | `agent.places` | member |  | `agent` | `AgentDevicePlaces` | `not_found`, `refused` |  | `agent-places` by agent, fed by agents |
 | `agent.device.move` | member (only member, owner) | yes | `agent`, `from`, `to`, `now?`, `request_id` | `{accepted, action}` | `refused`, `not_found`, `bad_request` | role, state, device | decided: move agent device |
@@ -58,6 +59,10 @@ The rail: the stored view of every agent.
 ### `agent.get`
 
 One agent: the view plus session and terminal facts.
+
+### `agent.log`
+
+What happened to one agent (`hl agent <name> --log`), oldest first: its sessions starting and ending, the work delivered to it, why it waited and what failed. Each line is built by the daemon from named fields of an event, never an event's payload, a prompt or a comment's text. Lines that say the same thing one after another are one line. Without `since` the last 40 lines; with it the lines of that many seconds, at most 500. Who may read whom is agent.get's rule.
 
 ### `agent.options`
 

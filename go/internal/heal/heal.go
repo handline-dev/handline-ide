@@ -36,6 +36,9 @@ const (
 
 var stepNames = map[int64]string{retryStep: "retry", restartStep: "restart in a new terminal", relaunchStep: "relaunch as a new conversation"}
 
+// StepName is what the step a heal_step event numbers is called, "" for none.
+func StepName(step int64) string { return stepNames[step] }
+
 // Ports is what the healer does to an agent, all of it the daemon's existing paths.
 type Ports interface {
 	Agents() []string

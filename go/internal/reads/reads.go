@@ -170,6 +170,7 @@ func Register(s *rpc.Server, env Env) {
 	s.Register("agents.list", rpc.Method{Handler: e.asCaller((*Env).agentsList), Read: true})
 	s.Register("agent.get", rpc.Method{Handler: e.asCaller((*Env).agentGet), Read: true})
 	s.Register("agent.strip", rpc.Method{Handler: e.agentStrip, Read: true})
+	s.Register("agent.log", rpc.Method{Handler: e.asCaller((*Env).agentLog), Read: true})
 	s.Register("tasks.list", rpc.Method{Handler: e.asCaller((*Env).tasksList), Read: true})
 	s.Register("settled.get", rpc.Method{Handler: e.settledGet, Read: true})
 	s.Register("requests.view", rpc.Method{Handler: e.asCaller((*Env).requestsView), Read: true})

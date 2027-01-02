@@ -2415,6 +2415,85 @@
    ]
   },
   {
+   "name": "agent.log",
+   "summary": "What happened to one agent (`hl agent <name> --log`), oldest first: its sessions starting and ending, the work delivered to it, why it waited and what failed. Each line is built by the daemon from named fields of an event, never an event's payload, a prompt or a comment's text. Lines that say the same thing one after another are one line. Without `since` the last 40 lines; with it the lines of that many seconds, at most 500. Who may read whom is agent.get's rule.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/Who"
+     }
+    },
+    {
+     "name": "since",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "description": "How far back, in seconds."
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "lines": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "at": {
+          "$ref": "#/components/schemas/Timestamp",
+          "description": "When it last happened."
+         },
+         "text": {
+          "type": "string"
+         },
+         "times": {
+          "type": "integer",
+          "minimum": 2,
+          "description": "How many times in a row it happened; absent for once."
+         },
+         "first": {
+          "$ref": "#/components/schemas/Timestamp",
+          "description": "When it first happened, with `times`."
+         }
+        },
+        "required": [
+         "at",
+         "text"
+        ]
+       }
+      },
+      "more": {
+       "type": "boolean",
+       "description": "Older lines of the span asked for were left out by the line limit."
+      }
+     },
+     "required": [
+      "lines",
+      "more"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ]
+  },
+  {
    "name": "agent.options",
    "summary": "What the new-agent form and a model menu offer. tool_models is each tool's models, as each tool's own CLI lists them in the config dir of an account of it (Claude Code's model catalog, Codex's models_cache.json, its hidden models left out); Claude Code with no account holding its list is its model families. With `agent`, tools is the tools that agent may move to: each with an account it may run on (logged in, added by its owner, allowed by its workspace, not paused), its own first. A menu offers another tool's models only when the tool is in tools; picking one is setting.set model, which moves the agent to that tool.",
    "paramStructure": "by-name",

@@ -651,6 +651,22 @@ export interface AgentsMethods {
   "agent.get": { params: {
   agent: Who;
 }; result: AgentDetail & ReadCursor };
+  "agent.log": { params: {
+  agent: Who;
+  since?: number;
+}; result: {
+    lines: {
+      /** When it last happened. */
+      at: Timestamp;
+      text: string;
+      /** How many times in a row it happened; absent for once. */
+      times?: number;
+      /** When it first happened, with `times`. */
+      first?: Timestamp;
+    }[];
+    /** Older lines of the span asked for were left out by the line limit. */
+    more: boolean;
+  } };
   "agent.options": { params: {
   agent?: Who;
 }; result: AgentOptions };
@@ -1041,6 +1057,7 @@ export interface AgentsMethods {
 export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
   "agents.list": { role: "agent", callers: null, write: false, since: 1 },
   "agent.get": { role: "agent", callers: null, write: false, since: 1 },
+  "agent.log": { role: "agent", callers: null, write: false, since: 1 },
   "agent.options": { role: "member", callers: null, write: false, since: 1 },
   "agent.places": { role: "member", callers: null, write: false, since: 1 },
   "agent.device.move": { role: "member", callers: ["member", "owner"], write: true, since: 1 },
@@ -1087,9 +1104,10 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.options" | "agent.places" | "agent.jobs" | "session.launch_prepare" | "session.adopt" | "prompt.list" | "permission.ask" | "agent.strip" | "progress.get" | "access.list" | "sandbox.always" | "agent.context" | "agent.memory" | "schedules.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.log" | "agent.options" | "agent.places" | "agent.jobs" | "session.launch_prepare" | "session.adopt" | "prompt.list" | "permission.ask" | "agent.strip" | "progress.get" | "access.list" | "sandbox.always" | "agent.context" | "agent.memory" | "schedules.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "agents.list": {"resource": "agents", "feed": "agents"},
   "agent.get": {"resource": "agent", "id": "agent", "feed": "agents"},
+  "agent.log": false,
   "agent.options": {"resource": "agent-options", "feed": null},
   "agent.places": {"resource": "agent-places", "id": "agent", "feed": "agents"},
   "agent.jobs": {"resource": "agent_jobs", "feed": "agents"},

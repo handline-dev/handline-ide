@@ -11,13 +11,28 @@ import (
 )
 
 // agentCmd is `hl agent <name>`: what one agent is doing now, from agent.get, for any agent the caller can name (a teammate, another
-// workspace's as workspace/name, a seat). It reads only.
+// workspace's as workspace/name, a seat). With --log it is what happened to it instead. It reads only.
 func agentCmd(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, nil, nil, nil)
+	p, ok := parse(args, []string{"--since"}, []string{"--log"}, nil)
 	if !ok || len(p.pos) != 1 {
 		return 0, false
 	}
 	name := p.pos[0]
+	since, spanned := p.opt("--since")
+	if spanned && !p.flags["--log"] {
+		return wrongArgs("--since goes with --log")
+	}
+	if p.flags["--log"] {
+		params := obj{"agent": name}
+		if spanned {
+			secs, err := timefmt.ParseSpan(since)
+			if err != nil {
+				return wrongArgs("--since is a span like 2h or 3d")
+			}
+			params["since"] = secs
+		}
+		return agentLog(c, name, params), true
+	}
 	v, err := c.Call("agent.get", obj{"agent": name})
 	if err != nil {
 		return readFailed(err, name), true

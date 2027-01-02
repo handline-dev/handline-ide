@@ -52,6 +52,8 @@ export const NOT_QUERIES = [
   'subscribe',
   'unsubscribe',
   'progress.get',
+  // What happened to one agent (`hl agent --log`); no screen draws it.
+  'agent.log',
   // The chat picker of a new workspace reads one folder's chats when it opens; nothing else shows them, so no cache entry.
   'repos.chats',
   // An agent's window capture (hl screen): no screen draws them.
