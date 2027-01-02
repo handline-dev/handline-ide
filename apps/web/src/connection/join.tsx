@@ -102,7 +102,7 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
       void call.go(async () => {
         const api = shell();
         const s = await api?.accountSignIn?.(ticket);
-        if (!s?.ok) throw new Refused('Sign-in did not finish');
+        if (!s?.ok) throw new Refused(s?.code === 'signing_out' ? 'Last sign-out not finished' : 'Sign-in did not finish');
         if (!s.joined) {
           setFailure('The team did not open');
           return;

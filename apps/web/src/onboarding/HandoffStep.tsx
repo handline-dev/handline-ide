@@ -12,11 +12,12 @@ import { Spinner } from '#src/ui/Loading.tsx';
 
 type Look = Awaited<ReturnType<NonNullable<ShellApi['accountHandoffLook']>>>;
 const ROLE: Record<string, string> = { owner: 'Owner', member: 'Member' };
+const refusalLine = (code?: string) => (code === 'signing_out' ? 'Last sign-out not finished' : 'The team did not open');
 
 export function HandoffStep({ team, next, fallback }: { team: { id: string; name: string }; next: () => void; fallback: ReactNode }) {
   const [look, setLook] = useState<Look | null>(null);
   const [expired, setExpired] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [away, setAway] = useState(false);
   useEffect(() => {
     void shell()
@@ -32,18 +33,22 @@ export function HandoffStep({ team, next, fallback }: { team: { id: string; name
   const opened = (t: Awaited<ReturnType<NonNullable<ShellApi['accountOpenTeam']>>>) => {
     if (!t.ok) {
       if (t.code === 'expired') return setExpired(true);
-      return setFailed(true);
+      return setFailed(refusalLine(t.code));
     }
     if (t.status === 'approval') return openTeamLink({ id: t.id, name: team.name }, { approval: t });
     setTeam({ id: t.id, name: team.name });
     next();
   };
-  const join = () => shell()?.accountHandoffJoin?.(team.id).then(opened);
+  const join = () => {
+    setFailed(null);
+    void shell()?.accountHandoffJoin?.(team.id).then(opened);
+  };
   // A browser sign-in, then the team opens with that account.
   const signInAgain = async () => {
+    setFailed(null);
     const api = shell();
     const s = await api?.accountSignIn?.();
-    if (!s?.ok) return setFailed(true);
+    if (!s?.ok) return setFailed(refusalLine(s?.code));
     opened((await api?.accountOpenTeam?.(team.id)) ?? { ok: false, code: 'bad_request' });
   };
   const notNow = () => {
@@ -52,6 +57,7 @@ export function HandoffStep({ team, next, fallback }: { team: { id: string; name
   };
   if (away || (look && !look.ok && look.code !== 'expired')) return <>{fallback}</>;
   if (look === null) return <Spinner size={16} />;
+  const failureLine = failed && <p className="text-center text-xs text-danger">{failed}</p>;
   if (expired || !look.ok)
     return (
       <div className="flex w-full max-w-md flex-col items-center gap-5">
@@ -63,6 +69,7 @@ export function HandoffStep({ team, next, fallback }: { team: { id: string; name
           <Button variant="primary" size="lg" className="w-full" icon={<RotateCw />} onClick={() => void signInAgain()}>
             Connect again
           </Button>
+          {failureLine}
           <Button variant="ghost" onClick={notNow}>
             Not now
           </Button>
@@ -85,10 +92,10 @@ export function HandoffStep({ team, next, fallback }: { team: { id: string; name
         )}
       </div>
       <div className="flex w-full max-w-xs flex-col items-center gap-2">
-        <Button variant="primary" size="lg" className="w-full" icon={<ArrowRight />} iconEnd onClick={() => void join()}>
+        <Button variant="primary" size="lg" className="w-full" icon={<ArrowRight />} iconEnd onClick={join}>
           {`Join ${team.name}`}
         </Button>
-        {failed && <p className="text-center text-xs text-danger">The team did not open</p>}
+        {failureLine}
         <Button variant="ghost" onClick={() => void signInAgain()}>
           Not you? Use another account
         </Button>
