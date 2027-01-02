@@ -56,8 +56,8 @@ export class TaskComments extends TaskStore {
   readonly holds = new Map<number, number[]>();
   /** The warnings the founder dismissed, by id. */
   private readonly dismissed = new Set<string>();
-  /** The founder's answers to warnings on their turn, oldest first, as the daemon's warning_answer events keep them. */
-  readonly answers: WarningAnswer[] = [];
+  /** The answers to warnings on a person's turn and who gave each, oldest first, as the daemon's warning_answer events keep them. */
+  readonly answers: { by: string; warning: WarningAnswer }[] = [];
 
   /** task.comment.recipients, as the daemon: `@` names get it only. Otherwise the holder, plus the owner when sent now or by the founder
    *  on a task no agent holds; the founder's on their own task goes to the last agent that commented, and on an agent's draft with no
@@ -124,12 +124,12 @@ export class TaskComments extends TaskStore {
 
   /** warning.dismiss: the warning leaves requests.view and the dismissal is kept; false when there is no warning by that id. A
    *  second dismissal is accepted and keeps nothing. */
-  dismissWarning(id: string): boolean {
+  dismissWarning(id: string, by: string): boolean {
     const w = this.allWarnings().find((x) => x.id === id && x.source !== 'macos');
     if (!w) return false;
     if (!this.dismissed.has(id)) {
       this.host.emit('for_you', 'for_you.closed', { title: w.title, data: { kind: 'machine', id } });
-      this.answers.push({ id, title: w.title, answer: 'dismissed', at: this.now() });
+      this.answers.push({ by, warning: { id, title: w.title, answer: 'dismissed', at: this.now() } });
     }
     this.dismissed.add(id);
     return true;

@@ -143,7 +143,7 @@ export function taskCall({
       }
       case 'warning.dismiss':
         if (typeof p.id !== 'string' || !p.id) throw invalidParams("id is a warning's id (a machine item's id)", 'id');
-        if (!tasks.dismissWarning(p.id)) throw new Failure('not_found', `no warning ${p.id}`, { what: 'warning', name: p.id });
+        if (!tasks.dismissWarning(p.id, viewer)) throw new Failure('not_found', `no warning ${p.id}`, { what: 'warning', name: p.id });
         return ok('Warning dismissed.');
       case 'task.comment.recipients':
         return tasks.recipients(p, person);

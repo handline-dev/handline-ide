@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup } from '#src/helpers.ts';
+import { second, setup } from '#src/helpers.ts';
 import { applySeeds } from '#src/seeds.ts';
 
 test('warning.dismiss takes a warning out of requests.view, a second time too, and one it does not have is not_found', async () => {
@@ -51,6 +51,32 @@ test('a dismissed warning is a decision in requests.view, kept once', async () =
   const v = await s.client.call('requests.view', {});
   const answers = v.decided.filter((x) => x.kind === 'warning').map((x) => [x.warning!.id, x.warning!.answer]);
   assert.deepEqual(answers, [['login:gamma', 'dismissed']]);
+});
+
+test('a dismissed warning is a decision of the owner who dismissed it only', async (t) => {
+  const { daemon, net, client: first } = setup({ client: 'boss' });
+  const other = second(daemon, net, { role: 'owner', person: 'p3' });
+  t.after(() => [first, other].forEach((c) => c.close()));
+  await Promise.all([first.start(), other.start()]);
+  daemon.tasks.warnings.push({
+    task: null,
+    title: 'About login:gamma',
+    kind: 'warning',
+    source: 'machine',
+    id: 'login:gamma',
+    agent: null,
+    ask: null,
+    warning: { kind: 'login', account: 'gamma' },
+    items: [],
+    unread: 0,
+    first_unread: null,
+    last_at: new Date().toISOString(),
+  });
+  await other.call('warning.dismiss', { id: 'login:gamma', request_id: 'd1' });
+  const decided = async (c: typeof first) =>
+    (await c.call('requests.view', {})).decided.filter((x) => x.kind === 'warning').map((x) => x.warning!.id);
+  assert.deepEqual(await decided(other), ['login:gamma']);
+  assert.deepEqual(await decided(first), []);
 });
 
 test('a row of macOS windows is an alert, not a turn, and warning.dismiss does not take it', async () => {
