@@ -148,6 +148,40 @@ When the provider is known, `account.provider` is `google` or `github`.
 The device key is shown once and kept in the protected store. A used, expired or unknown code is
 `400 invalid_grant`.
 
+### What a device keeps of its sign-in
+
+A home keeps two sign-ins in the protected store: its grant, and the Mac app's account key. Both follow one table
+(`go/internal/accountsrv/standing.go`), and each record holds where it stands, so a restart goes on from there.
+
+```mermaid
+stateDiagram-v2
+  [*] --> SignedOut
+  SignedOut --> Waiting: Device code started
+  SignedOut --> SignedIn: Code redeemed
+  Waiting --> SignedIn: Approved or code redeemed
+  Waiting --> SignedOut: Cancelled, denied, 15 minutes or sign out
+  SignedIn --> Ended: The server no longer takes the key
+  SignedIn --> Suspended: The account is suspended
+  Suspended --> SignedIn: The server takes the key again
+  Suspended --> Ended: The key is gone
+  Ended --> WaitingAgain: Device code started
+  Ended --> SignedIn: Code redeemed
+  WaitingAgain --> SignedIn: Approved or code redeemed
+  WaitingAgain --> Ended: Cancelled, denied or 15 minutes
+  SignedIn --> SigningOut: Sign out
+  Ended --> SigningOut: Sign out
+  WaitingAgain --> SigningOut: Sign out
+  Suspended --> SigningOut: Sign out
+  SigningOut --> SignedOut: Gone at the server
+```
+
+`signin.status` and `hl device app-account` answer `refused` for `Ended` and `Suspended` with that as the `reason`,
+and `waiting` for `Waiting` and `WaitingAgain`. Only the grant waits on a device code. A suspended account, and a
+sign-out still owed, refuse a new sign-in. A sign-out stops using the key at once and asks the server until the
+registration is gone. A refusal counts only as the server's own error code, and a late answer about an old key or
+device code changes nothing. A place a joined team gives replaces the grant in any of these but `SigningOut`, and
+is dropped when the home leaves that team.
+
 ## Devices and tickets
 
 | Call | Who | Body | Answer |
