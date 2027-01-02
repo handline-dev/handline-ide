@@ -2,6 +2,7 @@ package housekeeping
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"slices"
@@ -127,6 +128,23 @@ func TestOrphansEndsAnyProgramOfAnAgentWithNoSession(t *testing.T) {
 		t.Fatalf("ended %v before the wait was over", w.ended)
 	}
 	want(t, w.after(t), []int{100, 101})
+}
+
+func TestOrphansReportsOnlySuccessfulEnds(t *testing.T) {
+	w := newWorld()
+	w.procs = []procload.Proc{proc(100, 1, "a1", "node"), proc(200, 1, "a2", "worker")}
+	w.o.End = func(thing Thing) error {
+		if thing.Procs[0].PID == 200 {
+			return errors.New("cannot end")
+		}
+		return nil
+	}
+	var reported []int
+	w.o.Ended = func(thing Thing) { reported = append(reported, thing.Procs[0].PID) }
+	w.after(t)
+	if !slices.Equal(reported, []int{100}) {
+		t.Fatalf("reported %v", reported)
+	}
 }
 
 // A session that comes back, or a daemon that restarts, begins the wait again.

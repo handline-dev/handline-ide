@@ -29,8 +29,8 @@ func (d *Daemon) orphans() *housekeeping.Orphans {
 		},
 		Holds:  (&sim.Env{Home: d.cfg.Home}).Holds,
 		Pinned: func() ([]string, error) { return dbpkg.PinnedFolders(d.db) },
+		Ended:  d.recordStoppedOrphan,
 	}
-	o.End = housekeeping.ListOnly(d.listOrphan)
 	return o
 }
 
@@ -54,12 +54,14 @@ func (d *Daemon) sessionsHere() (map[string]housekeeping.Here, error) {
 	return out, nil
 }
 
-// listOrphan records a tree the rule would end.
-func (d *Daemon) listOrphan(t housekeeping.Thing) error {
+// recordStoppedOrphan records a tree the sweep ended.
+func (d *Daemon) recordStoppedOrphan(t housekeeping.Thing) {
 	memory, top := t.Memory(), t.Procs[0]
 	command := top.Cmd
-	d.cfg.Log("orphans: would stop %d (%s, %d processes, %d MB): %s", top.PID, t.Agent, len(t.Procs), memory>>20, command)
-	_, err := dbpkg.AddEvent(d.db, t.Agent, "orphan_would_stop", dbpkg.KV{K: "pid", V: top.PID}, dbpkg.KV{K: "processes", V: len(t.Procs)},
+	d.cfg.Log("orphans: stopped %d (%s, %d processes, %d MB): %s", top.PID, t.Agent, len(t.Procs), memory>>20, command)
+	_, err := dbpkg.AddEvent(d.db, t.Agent, "orphan_stopped", dbpkg.KV{K: "pid", V: top.PID}, dbpkg.KV{K: "processes", V: len(t.Procs)},
 		dbpkg.KV{K: "memory", V: memory}, dbpkg.KV{K: "command", V: command})
-	return err
+	if err != nil {
+		d.cfg.Log("orphans: stopped event not recorded: %v", err)
+	}
 }

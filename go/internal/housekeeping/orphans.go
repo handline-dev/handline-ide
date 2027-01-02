@@ -77,6 +77,8 @@ type Orphans struct {
 	// Cwd is a process's working directory and End ends a tree; nil asks lsof, and signals.
 	Cwd func(pid int) string
 	End func(Thing) error
+	// Ended is told only after the sweep ends a tree successfully.
+	Ended func(Thing)
 	// Kill ends a tree a person stops; nil signals. End is what the sweep does by itself.
 	Kill func(Thing) error
 	// Done closes when the daemon stops; a read or an end must not keep it waiting.
@@ -103,7 +105,7 @@ func (o *Orphans) Check(now int64) error {
 	}
 	end := o.End
 	if end == nil {
-		end = o.kill
+		end = o.sweepKill
 	}
 	for _, t := range things {
 		if t.StopAt == 0 || t.StopAt > now {
@@ -123,6 +125,8 @@ func (o *Orphans) Check(now int64) error {
 		}
 		if err := end(t); err != nil {
 			o.Log("orphans: process " + strconv.Itoa(t.Procs[0].PID) + " could not be stopped: " + err.Error())
+		} else if o.Ended != nil {
+			o.Ended(t)
 		}
 	}
 	return nil

@@ -35,6 +35,9 @@ func (r *Registry) keepBeatState(c *rpc.Conn, node string, beat runner.Beat, now
 		if err := db.KeepNodeBeat(q, node, now.Unix(), addr, fp, signer); err != nil {
 			return err
 		}
+		if err := recordRunnerLeftovers(q, node, beat.Running, now); err != nil {
+			return err
+		}
 		var err error
 		effects, err = r.keepGitHub(q, node, beat, now.Unix())
 		return err

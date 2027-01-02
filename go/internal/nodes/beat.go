@@ -684,6 +684,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	if err := r.keepBeatState(c, node, b, now); err != nil {
 		return nil, err
 	}
+	r.logRunningCounts(node, before.beat.Running, b.Running)
 	for _, a := range b.Accounts {
 		if board := accounts[a.Name]; board != "" && a.Reading != nil && r.Reading != nil {
 			r.Reading(board, *a.Reading, now)
