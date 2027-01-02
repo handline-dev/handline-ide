@@ -5,7 +5,6 @@ import { makeApi } from '#src/api.ts';
 import { CHANNELS } from '#src/bridge.ts';
 import type { Grant } from '#src/grant.ts';
 import { pagePort } from '#src/page-port/page.ts';
-import { dropTokens } from '#src/page-tokens.ts';
 import { canvasesOf, drawFrames } from '#src/web-paint/page.ts';
 
 // Made first, so nothing the shell sends is missed: every message from the shell comes on it (page-port/main.ts).
@@ -34,7 +33,6 @@ contextBridge.exposeInMainWorld('handline', {
   ),
 });
 try {
-  dropTokens(localStorage);
   // The one host the page may reach over plain ws besides loopback: this machine's own Tailscale address.
   localStorage.setItem('shell:own-host', given?.ownHost ?? '');
   localStorage.setItem('shell:daemon-failure', given?.failure ?? '');

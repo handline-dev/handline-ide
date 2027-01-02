@@ -334,22 +334,6 @@ function freshOf(given: string | null | undefined, now: string | null, give: (t:
   return now ? give(now) : null;
 }
 
-/** The app's device token in the protected store, with the one an older app left in its data folder moved there; while the store
- * cannot be written, that old file, so the app keeps its pairing. */
-function keptToken(userHome: string, home: string, log: number): TokenFile {
-  const data = app.getPath('userData');
-  const tokens = new TokenFile(deviceTokenFile(userHome, home, data));
-  const old = path.join(data, 'device.json');
-  try {
-    tokens.adopt(old);
-    return tokens;
-  } catch (e) {
-    const why = e instanceof Error ? e.message : String(e);
-    fs.writeSync(log, `${new Date().toISOString()} app: the device token is not in the protected store yet: ${why}\n`);
-    return fs.existsSync(old) ? new TokenFile(old) : tokens;
-  }
-}
-
 /** What `get` gives, or why not, which daemon.log says too. */
 async function pairOr(log: number, get: () => Promise<string>): Promise<TokenAgain> {
   try {
@@ -413,10 +397,9 @@ export function ownDaemon(o: OwnOptions): Own {
   logChanges(owner, log);
   draw();
   // The key stays in this process; the page gets the device token only, from its own origin's top frame.
-  const tokens = keptToken(userHome, o.home, log);
-  const filed = tokens.read();
-  // Any other is about to be replaced; a joined home pairs with nothing at start, and keeps it for a Leave.
-  let token: string | null = filed?.memoryOnly || joinedOf(userHome, o.home) ? (filed?.token ?? null) : null;
+  const tokens = new TokenFile(deviceTokenFile(userHome, o.home, app.getPath('userData')));
+  // A joined home pairs with nothing at start, and keeps it for a Leave.
+  let token: string | null = tokens.read()?.token ?? null;
   let ownHost: string | null = null;
   let failure: string | null = null;
   let settled = false; // ready() has ended: the token is what it will be, unless the daemon comes up later
