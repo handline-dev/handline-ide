@@ -2,7 +2,7 @@
 // can include local paths, commands or values from a user or server.
 export const clusterMessages = {
   join: 'Could not join the team',
-  signIn: 'Could not sign in',
+  signIn: 'Handline sign-in failed',
   leave: 'Could not leave the team',
   decline: 'Could not decline the invite',
   promote: 'Could not transfer the board',
@@ -19,7 +19,6 @@ export const clusterMessages = {
 const reasons: Partial<Record<string, string>> = {
   'A browser sign-in is already waiting': 'Sign-in already in progress',
   'Name needed': 'Name needed',
-  'Not signed in': 'Not signed in',
   'Sign-in timed out': clusterMessages.signInTimeout,
   'This Mac is already in that team': clusterMessages.alreadyJoined,
   "This Mac is being made that team's main computer": 'Transfer in progress',

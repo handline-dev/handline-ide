@@ -33,7 +33,7 @@ export function browserSignInCancel(): void {
 }
 
 function cancelBrowserWait(controller: AbortController): void {
-  if (pending === controller) controller.abort(new BrowserSignInCancelled('Not signed in'));
+  if (pending === controller) controller.abort(new BrowserSignInCancelled('Handline sign-in failed'));
 }
 
 /** Signs in at `server` with `provider`: resolves the one-time code and its verifier, rejects when the person did not sign in or after
@@ -99,9 +99,8 @@ export async function browserSignIn(
         stopWaiting();
         answer('failed');
         const error = u.searchParams.get('error');
-        reject(
-          error === 'access_denied' || error === 'cancelled' ? new BrowserSignInCancelled('Not signed in') : new Error('Not signed in'),
-        );
+        const failed = 'Handline sign-in failed';
+        reject(error === 'access_denied' || error === 'cancelled' ? new BrowserSignInCancelled(failed) : new Error(failed));
         return;
       }
       if (codeTaken) return;

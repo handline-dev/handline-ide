@@ -61,7 +61,7 @@ export class ClusterCalls {
       setTimeout(() => this.redeeming.delete(code), REDEEM_MS).unref();
       return { ok: true, code, verifier };
     } catch (err) {
-      if (err instanceof BrowserSignInCancelled) return { ok: false, code: 'cancelled', message: 'Not signed in' };
+      if (err instanceof BrowserSignInCancelled) return { ok: false, code: 'cancelled', message: clusterMessages.signIn };
       return { ok: false, code: 'cannot_sign_in', message: clusterFailure(err, clusterMessages.signIn) };
     }
   }

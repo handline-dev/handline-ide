@@ -147,7 +147,7 @@ test('the page lists, joins, leaves and takes over clusters only from the window
     },
     browserCode: async (provider) => {
       if (useBrowser) return browserSignIn({ server: 'https://a.test', provider, open: () => undefined });
-      if (provider === 'github') throw new Error('Not signed in');
+      if (provider === 'github') throw new Error('Handline sign-in failed');
       return { code: 'one-time', verifier: 'v', finish: (ok) => void finished.push(ok) };
     },
     leave: async (id) => void seen.push(id),
@@ -171,7 +171,7 @@ test('the page lists, joins, leaves and takes over clusters only from the window
   const INVITE = 'https://handline.dev/join/t1';
   assert.deepEqual(await c.join(top, { link: INVITE, name: 'Mina K' }), { ok: true, ...blue });
   assert.deepEqual(await c.browserCode(top, 'google'), { ok: true, code: 'one-time', verifier: 'v' });
-  assert.deepEqual(await c.browserCode(top, 'github'), { ok: false, code: 'cannot_sign_in', message: 'Not signed in' });
+  assert.deepEqual(await c.browserCode(top, 'github'), { ok: false, code: 'cannot_sign_in', message: 'Handline sign-in failed' });
   assert.equal((await c.browserCode(top, 'apple')).ok, false);
   assert.equal((await c.browserCode(evil, 'google')).ok, false);
   assert.equal(c.browserDone(evil, { code: 'one-time', ok: true }).ok, false);
@@ -182,7 +182,7 @@ test('the page lists, joins, leaves and takes over clusters only from the window
   const pending = c.browserCode(top, 'github');
   assert.equal(c.browserCancel(evil).ok, false);
   assert.deepEqual(c.browserCancel(top), { ok: true });
-  assert.deepEqual(await pending, { ok: false, code: 'cancelled', message: 'Not signed in' });
+  assert.deepEqual(await pending, { ok: false, code: 'cancelled', message: 'Handline sign-in failed' });
   assert.deepEqual(finished, [true]);
   assert.deepEqual(await c.leave(top, 'abcd0123'), { ok: true });
   assert.equal((await c.leave(top, '../x')).ok, false);

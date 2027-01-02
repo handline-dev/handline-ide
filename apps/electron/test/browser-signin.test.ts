@@ -90,7 +90,7 @@ test('a sign-in not finished, not redeemed, or not come back in time, is refused
         to = p;
       }),
     }),
-    /Not signed in/,
+    /Handline sign-in failed/,
   );
   assert.equal(await to, 'https://a.test/v1/signin/failed');
   const refused = await browserSignIn({
