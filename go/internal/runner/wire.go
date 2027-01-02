@@ -8,7 +8,7 @@ package runner
 const Wire = 8
 
 // MinWire is the oldest peer Wire this build still serves.
-const MinWire = 1
+const MinWire = 2
 
 // WireForeignLogin is the Wire from which a runner knows a login's foreign flag (an account not its person's takes no folder of its own).
 const WireForeignLogin = 1
