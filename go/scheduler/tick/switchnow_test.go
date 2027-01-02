@@ -2,12 +2,14 @@ package tick
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 )
 
@@ -59,6 +61,27 @@ func TestAChangePutBackWhileItWaitsRestartsNothing(t *testing.T) {
 	check(a.Sweep(tk, 10_030))
 	if w.did("restart") || bookedStep(t, tk) != "" {
 		t.Fatalf("%q %v", bookedStep(t, tk), w.calls)
+	}
+}
+
+func TestAnotherModelPickedWhileItWaitsIsTheOneRestartedFor(t *testing.T) {
+	tk, w, a := settled(t)
+	byPerson(t, tk)
+	w.idle = false
+	check(a.Sweep(tk, 10_000))
+	a.Ports = settingsPorts{parts: []Part{{"model", "haiku"}, {"effort", float64(3)}}, account: "acct"}
+	byPerson(t, tk)
+	check(a.Sweep(tk, 10_030))
+	if len(w.calls) != 0 || bookedStep(t, tk) != "waiting_turn" {
+		t.Fatalf("restarted before the turn ended: %q %v", bookedStep(t, tk), w.calls)
+	}
+	w.idle = true
+	check(a.Sweep(tk, 10_060))
+	check(a.Sweep(tk, 10_090))
+	applied, _, err := db.Meta(tk.Q, team.SettingsApplied+"a")
+	check(err)
+	if len(w.calls) != 1 || !w.did("restart fresh a") || !strings.Contains(applied, "haiku") {
+		t.Fatalf("%q %v", applied, w.calls)
 	}
 }
 
