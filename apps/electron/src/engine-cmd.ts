@@ -25,8 +25,9 @@ export interface EngineOpts {
 
 /** The engine's command: its home, this Mac's own logins, its door once made the master, and the addresses this Mac's own daemon was
  * told to serve. */
-export function engineCmd(o: EngineOpts, pathVar: string): Cmd {
+export function engineCmd(o: EngineOpts, pathVar: string, timedOut = false): Cmd {
   return {
+    pathTimedOut: timedOut,
     file: o.env('HANDLINED') ?? `${o.root}/go/handlined`,
     args: ['-home', o.home, ...(o.listen ? ['-listen', o.listen, '-addresses-home', o.ownHome] : [])],
     env: { ...engineEnv(o.home, pathVar), HANDLINE_ACCOUNTS_HOME: path.resolve(o.ownHome) },

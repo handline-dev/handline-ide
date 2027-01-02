@@ -246,7 +246,7 @@ export function engineDaemon(o: EngineOpts & { loginPath: () => Promise<LoginPat
     ...signals,
     stopLeftovers: async () => undefined,
     spawn: (cmd) => spawnDetached(cmd, { log, logFile }, o.home),
-    daemon: async () => engineCmd(o, daemonPath((await o.loginPath()).path, process.env.PATH)),
+    daemon: async () => o.loginPath().then(({ path: login, timedOut }) => engineCmd(o, daemonPath(login, process.env.PATH), timedOut)),
     wait: sleep,
     now: () => Date.now(),
     build: null,

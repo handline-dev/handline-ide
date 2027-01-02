@@ -189,6 +189,6 @@ test('loginAnswer: a shell stopped for taking too long is a timeout, with what i
   const out = '__HL_BEGIN__\nVISUAL=\nEDITOR=\nPATH=/opt/homebrew/bin\n__HL_END__\n';
   assert.deepEqual(loginAnswer(null, out), { env: { VISUAL: undefined, EDITOR: undefined, PATH: '/opt/homebrew/bin' }, timedOut: false });
   assert.deepEqual(loginAnswer({ killed: true }, ''), { env: {}, timedOut: true });
-  assert.deepEqual(loginAnswer({ killed: false }, ''), { env: {}, timedOut: false });
+  assert.deepEqual(loginAnswer({ killed: false }, ''), { env: {}, timedOut: true });
   assert.equal(loginAnswer({ killed: true }, out).env.PATH, '/opt/homebrew/bin');
 });

@@ -458,6 +458,8 @@ test("an engine logs in with this Mac's own account folders, listens where this 
   const o = { env: () => undefined, root: '/app', home: '/u/.handline-clusters/abcd0123', ownHome: '/u/.handline' };
   const cmd = engineCmd({ ...o, listen: '100.64.0.2:50100' }, '/usr/bin');
   assert.equal(cmd.file, '/app/go/handlined');
+  const timedOut = true;
+  assert.equal(engineCmd({ ...o, listen: undefined }, '/usr/bin', timedOut).pathTimedOut, true);
   assert.deepEqual(cmd.args, ['-home', o.home, '-listen', '100.64.0.2:50100', '-addresses-home', '/u/.handline']);
   assert.equal(cmd.env!.HANDLINE_HOME, o.home);
   assert.equal(cmd.env!.HANDLINE_ACCOUNTS_HOME, '/u/.handline');
