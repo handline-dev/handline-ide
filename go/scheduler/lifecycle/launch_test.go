@@ -645,6 +645,14 @@ type rolloutDriver struct{ codex.Driver }
 func (rolloutDriver) Binary() string   { return "/bin/vendor" }
 func (rolloutDriver) Hooks() cli.Hooks { return nil }
 
+// SandboxRefusal takes this machine's stand-in binary as a codex new enough; a runner's reported version is still read.
+func (d rolloutDriver) SandboxRefusal(exe string, reported *string) string {
+	if reported == nil {
+		return ""
+	}
+	return d.Driver.SandboxRefusal(exe, reported)
+}
+
 type hidingVendors struct{ hide *string }
 
 func (v hidingVendors) ForAgent(string) (cli.Agent, error) {

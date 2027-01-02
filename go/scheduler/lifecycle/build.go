@@ -316,6 +316,12 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 		return nil, confined, err
 	}
 	sandboxed := l.Roster.SandboxOn(agent, b.cfg) || cli.AlwaysSandboxed(drv)
+	if why := cli.SandboxRefusal(drv, b.exe, b.version); sandboxed && why != "" {
+		if site.NodeName != "" {
+			why = "on " + site.NodeName + ", " + why
+		}
+		return nil, confined, refuse("%s", why)
+	}
 	var allowWrite, allowDomains []string
 	var cacheDir string
 	var allowed team.SandboxAllowances
@@ -331,8 +337,8 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 			if !slices.Contains(allowDomains, h) {
 				allowDomains = append(allowDomains, h)
 			}
-			// The GitHub tool is built with Go, and on macOS fails its certificate check in the sandbox without this. Codex reads the same
-			// flag as open network on its old versions, so only Claude gets it from the remote.
+			// The GitHub tool is built with Go, and on macOS fails its certificate check in the sandbox without this. Codex takes the same
+			// flag as open network, so only Claude gets it from the remote.
 			if h == "github.com" && drv.Name() != codex.Vendor {
 				allowed.Cert = true
 			}

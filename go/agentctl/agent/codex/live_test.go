@@ -232,7 +232,7 @@ except Exception as e:
 	if !strings.Contains(reply, "unix hello") {
 		t.Errorf("the session could not reach the daemon's socket: %q", reply)
 	}
-	if hasProfiles(exe) && !strings.Contains(reply, "net closed") {
+	if (Driver{}).SandboxRefusal(exe, nil) == "" && !strings.Contains(reply, "net closed") {
 		t.Errorf("a codex with permission profiles reached the network past its allowed domains: %q", reply)
 	}
 	for _, ev := range []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse"} {

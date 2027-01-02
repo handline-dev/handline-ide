@@ -17,8 +17,9 @@ func TestLaunchArgv(t *testing.T) {
 	got := Driver{}.LaunchArgv("/bin/codex", agent.LaunchArgs{Cwd: "/w/a \"b\"", Model: "gpt-5.6-luna", Effort: "max",
 		Preamble: "rules:\n\t\"be brief\" \\ done\x01", AllowWrite: []string{"/w/y"}, CacheDir: "/c", AddDirs: []string{"/w/api"}})
 	want := []string{"/bin/codex", "--no-daemon", "-c", `project_doc_fallback_filenames=["CLAUDE.md"]`, "-C", "/w/a \"b\"", "-m", "gpt-5.6-luna", "-c", `model_reasoning_effort="max"`,
-		"-s", "workspace-write", "-a", "on-request", "-c", "check_for_update_on_startup=false", "--dangerously-bypass-hook-trust",
-		"-c", "sandbox_workspace_write.network_access=true", "--add-dir", "/w/y", "--add-dir", "/w/api", "--add-dir", "/c",
+		"-a", "on-request", "-c", "check_for_update_on_startup=false", "--dangerously-bypass-hook-trust",
+		"-c", `default_permissions="handline"`, "-c", `permissions.handline.extends=":workspace"`,
+		"-c", "permissions.handline.network.enabled=true", "--add-dir", "/w/y", "--add-dir", "/w/api", "--add-dir", "/c",
 		"-c", `projects={"/w/a \"b\""={trust_level="trusted"}}`,
 		"-c", `developer_instructions="rules:\n\t\"be brief\" \\ done\u0001"`}
 	if !slices.Equal(got, want) {
@@ -84,9 +85,21 @@ func TestLaunchArgvHoldsTheNetworkToTheSocketAndDomains(t *testing.T) {
 	if !slices.Contains(got, files) || slices.Contains(got, "features.network_proxy=true") {
 		t.Fatalf("no daemon socket: %q", got)
 	}
-	got = d.LaunchArgv(oldExe, options)
-	if !slices.Contains(got, "workspace-write") || !slices.Contains(got, "sandbox_workspace_write.network_access=true") || slices.Contains(got, files) {
-		t.Fatalf("older Codex: %q", got)
+	newVersion, oldVersion, noVersion := "0.167.0", "0.157.1", ""
+	for _, check := range []struct {
+		name, exe string
+		reported  *string
+		refused   bool
+	}{
+		{name: "new here", exe: newExe},
+		{name: "old here", exe: oldExe, refused: true},
+		{name: "new reported", exe: oldExe, reported: &newVersion},
+		{name: "old reported", exe: newExe, reported: &oldVersion, refused: true},
+		{name: "none reported", exe: newExe, reported: &noVersion, refused: true},
+	} {
+		if why := d.SandboxRefusal(check.exe, check.reported); (why != "") != check.refused {
+			t.Errorf("%s: %q", check.name, why)
+		}
 	}
 	options.SandboxOff = true
 	got = d.LaunchArgv(newExe, options)
@@ -139,19 +152,19 @@ func TestTheVersionFollowsTheBinary(t *testing.T) {
 	os.WriteFile(exe, []byte("v1"), 0o755)
 	vs := map[string][3]int{}
 	stubVersions(t, vs)
-	if hasProfiles(exe) {
+	if (Driver{}).SandboxRefusal(exe, nil) == "" {
 		t.Fatal("unreadable version counted as new")
 	}
 	vs[exe] = [3]int{0, 157, 1}
-	if hasProfiles(exe) {
+	if (Driver{}).SandboxRefusal(exe, nil) == "" {
 		t.Fatal("0.157")
 	}
 	vs[exe] = [3]int{0, 167, 0}
-	if hasProfiles(exe) {
+	if (Driver{}).SandboxRefusal(exe, nil) == "" {
 		t.Fatal("same binary: the kept version holds")
 	}
 	os.WriteFile(exe, []byte("v2, upgraded"), 0o755)
-	if !hasProfiles(exe) {
+	if (Driver{}).SandboxRefusal(exe, nil) != "" {
 		t.Fatal("an upgraded binary was not read again")
 	}
 }
@@ -290,7 +303,7 @@ func TestLaunchArgvLetsTheWorktreeCommit(t *testing.T) {
 		}
 		return out
 	}
-	for _, d := range []Driver{{Host: agent.Host{Socket: "/h/d.sock"}}, {}} { // a permission profile, and workspace-write
+	for _, d := range []Driver{{Host: agent.Host{Socket: "/h/d.sock"}}, {}} { // with the daemon socket, and without
 		if got := added(d.LaunchArgv(exe, agent.LaunchArgs{GitDir: gitDir})); !slices.Equal(got, []string{gitDir}) {
 			t.Errorf("linked worktree: %q", got)
 		}

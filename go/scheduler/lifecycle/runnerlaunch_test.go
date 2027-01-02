@@ -38,11 +38,16 @@ func TestRunnerLaunchUsesItsOwnCLIAndCodexVersion(t *testing.T) {
 			}
 			site.RunnerCLIs = map[string]RunnerCLI{codex.Vendor: {Path: runnerPath, Version: check.runnerVersion}}
 			argv, _, err := rig.l.launchArgs(site, machine{}, rolloutDriver{}, "ann", nil, resuming)
+			if !check.profile {
+				if err == nil || !strings.Contains(err.Error(), site.NodeName) || !strings.Contains(err.Error(), "Codex 0.167 or later") {
+					t.Fatalf("launch of %s: %q, %v", check.name, argv, err)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			if argv[0] != runnerPath || slices.Contains(argv, `default_permissions="handline"`) != check.profile ||
-				slices.Contains(argv, "workspace-write") == check.profile {
+			if argv[0] != runnerPath || !slices.Contains(argv, `default_permissions="handline"`) {
 				t.Fatalf("path or sandbox for %s: %q", check.name, argv)
 			}
 		})

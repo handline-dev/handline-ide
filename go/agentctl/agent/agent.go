@@ -36,6 +36,18 @@ func AlwaysSandboxed(driver Agent) bool {
 	return ok && required.AlwaysSandboxed()
 }
 
+// SandboxRefusal is why a runtime's binary cannot hold the sandbox, "" when it can. reported is the version said by the machine that
+// runs it; nil reads it on this one.
+func SandboxRefusal(driver Agent, exe string, reported *string) string {
+	checker, ok := driver.(interface {
+		SandboxRefusal(exe string, reported *string) string
+	})
+	if !ok {
+		return ""
+	}
+	return checker.SandboxRefusal(exe, reported)
+}
+
 // LaunchEnvArgs are what a vendor's launch environment is built from.
 type LaunchEnvArgs struct {
 	// NoSilenceReminder: the CLI does not remind the model, after turns with no text, to tell the person what it is doing; nobody reads

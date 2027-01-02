@@ -78,7 +78,7 @@ var efforts = map[string]bool{"low": true, "medium": true, "high": true, "xhigh"
 // worktree without saving it; the rules and the agent's memory go in as developer_instructions, so nothing is written into the repo, and a
 // sandboxed session may write its memory folder; the hooks are Handline's
 // own file, so their review is bypassed. Permission profiles carry the filesystem rules and can limit the network to the daemon
-// socket and AllowDomains. Older versions use workspace-write; WeakerNetwork keeps direct network access.
+// socket and AllowDomains; WeakerNetwork keeps direct network access. SandboxRefusal keeps a sandboxed launch off a codex without them.
 func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	argv := []string{exe, "--no-daemon", "-c", `project_doc_fallback_filenames=["CLAUDE.md"]`}
 	if o.Cwd != "" {
@@ -90,20 +90,12 @@ func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	if efforts[o.Effort] {
 		argv = append(argv, "-c", "model_reasoning_effort="+tomlString(o.Effort))
 	}
-	profile := !o.SandboxOff && launchHasProfiles(exe, o.BinaryVersion)
-	switch {
-	case o.SandboxOff:
+	if o.SandboxOff {
 		argv = append(argv, "-s", "danger-full-access")
-	case !profile:
-		argv = append(argv, "-s", "workspace-write")
 	}
 	argv = append(argv, "-a", "on-request", "-c", "check_for_update_on_startup=false", "--dangerously-bypass-hook-trust")
-	switch {
-	case profile:
+	if !o.SandboxOff {
 		argv = append(argv, d.profileArgv(o)...)
-	case !o.SandboxOff:
-		// Without network this sandbox cannot connect to the daemon's socket either, and every hl in the session fails.
-		argv = append(argv, "-c", "sandbox_workspace_write.network_access=true")
 	}
 	dirs := append(append([]string{}, o.AllowWrite...), o.AddDirs...)
 	if o.CacheDir != "" && !o.SandboxOff {
@@ -118,7 +110,7 @@ func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 		dirs = append(dirs, o.GitDir)
 	}
 	for _, dir := range dirs {
-		if !profile || !readOnlyRoot(dir, o) {
+		if o.SandboxOff || !readOnlyRoot(dir, o) {
 			argv = append(argv, "--add-dir", dir)
 		}
 	}
@@ -226,17 +218,24 @@ func parseVersion(out string) (v [3]int, ok bool) {
 	return v, true
 }
 
-// hasProfiles is whether exe is a codex at or past profilesSince. A version that cannot be read is not kept, and is no.
-func hasProfiles(exe string) bool {
-	return versionAtLeast(exe, profilesSince)
-}
-
-func launchHasProfiles(exe string, reported *string) bool {
+// SandboxRefusal is why exe cannot hold the sandbox, "" when it can: a codex before profilesSince, or one whose version cannot be
+// read. reported is the version said by the machine that runs it; nil reads it here.
+func (Driver) SandboxRefusal(exe string, reported *string) string {
+	var version [3]int
+	var read bool
 	if reported == nil {
-		return hasProfiles(exe)
+		version, read = cachedVersion(exe)
+	} else {
+		version, read = parseVersion(*reported)
 	}
-	version, ok := parseVersion(*reported)
-	return ok && slices.Compare(version[:], profilesSince[:]) >= 0
+	need := fmt.Sprintf("the sandbox needs Codex %d.%d or later", profilesSince[0], profilesSince[1])
+	switch {
+	case !read:
+		return need + " and this one's version could not be read: check `codex --version`"
+	case slices.Compare(version[:], profilesSince[:]) < 0:
+		return need + ": update Codex"
+	}
+	return ""
 }
 
 // HasLaunchProfiles reports whether exe supports separate named profile files.
