@@ -71,7 +71,7 @@ export function useSignIn(o: { browserCode?: (p: Provider) => Promise<BrowserCod
       if (!alive.current) return;
       setStatus(s);
       if (!s.pending) {
-        if (failed(s) && !cancelled.current) setError(s.error ?? 'Sign-in did not finish');
+        if (failed(s) && !cancelled.current) setError(s.error ?? 'Handline sign-in did not finish');
         return;
       }
     }
@@ -88,7 +88,7 @@ export function useSignIn(o: { browserCode?: (p: Provider) => Promise<BrowserCod
       signedIn = !failed(s);
       if (!alive.current) return;
       setStatus(s);
-      if (!signedIn) setError(s.error ?? 'Not signed in');
+      if (!signedIn) setError(s.error ?? 'Handline sign-in failed');
     } finally {
       got.finish?.(signedIn);
     }

@@ -112,7 +112,7 @@ it('a device code that ends with the old sign-in still refused says it did not f
   await mount(openStore(c), v.node);
   await until(() => v.get().state === 'in', 'the refused sign-in');
   await act(() => v.get().signIn());
-  await until(() => v.get().error === 'Sign-in did not finish', 'the failure');
+  await until(() => v.get().error === 'Handline sign-in did not finish', 'the failure');
 });
 
 it('a browser code that leaves the sign-in refused is not a sign-in', async () => {
@@ -123,7 +123,7 @@ it('a browser code that leaves the sign-in refused is not a sign-in', async () =
   await mount(openStore(c), v.node);
   await until(() => v.get().state === 'in', 'the refused sign-in');
   await act(() => v.get().signIn('google'));
-  await until(() => v.get().error === 'Not signed in', 'the failure');
+  await until(() => v.get().error === 'Handline sign-in failed', 'the failure');
   expect(finished).toEqual([false]);
 });
 
