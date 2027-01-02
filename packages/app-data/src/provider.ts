@@ -55,10 +55,7 @@ export function DataProvider(props: { daemonId: string; client?: QueryClient; ch
   const store = useStore();
   const [queries] = useState(() => props.client ?? makeQueryClient());
   useEffect(() => {
-    const bridge = createBridge(queries, daemonId, {
-      me: () => store.me,
-      patches: () => store.client.hello?.capabilities.patches === true,
-    });
+    const bridge = createBridge(queries, daemonId, { me: () => store.me });
     const offs = [
       drainAttachmentDiscards(store, daemonId),
       store.client.onEvent((e) => bridge.push(e)),

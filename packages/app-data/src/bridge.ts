@@ -26,10 +26,7 @@ import { reread } from '#src/reread.ts';
 import { applyRequestsChange } from '#src/requests-change.ts';
 import { placeTask } from '#src/task-lists.ts';
 
-/** `rereads`: the daemon is an older build that sends no agent.detail and no requests on for_you (hello lacks capabilities.patches), so
- *  what those would patch is read again. */
-export type BridgeCtx = Ctx & { rereads?: boolean };
-type Rule = (c: BridgeCtx, e: WireEvent) => void;
+type Rule = (c: Ctx, e: WireEvent) => void;
 type Data<T> = T & Record<string, unknown>;
 const data = <T>(e: WireEvent) => e.data as unknown as Data<T>;
 
@@ -57,7 +54,7 @@ const besideRow = (detail: AgentDetail) =>
   Object.fromEntries(Object.entries(detail).filter(([k]) => Object.hasOwn(BESIDE_ROW, k))) as AgentDetailExtra;
 
 const rules: Record<string, Rule> = {
-  'agent.changed': ({ qc, d, rereads }, e) => {
+  'agent.changed': ({ qc, d }, e) => {
     const a = data<AgentView>(e);
     edit<{ agents: AgentView[] }>({
       qc,
@@ -67,7 +64,6 @@ const rules: Record<string, Rule> = {
     });
     // What the detail adds to the row (terminal, who may type, the open prompt) comes as agent.detail.
     edit<AgentDetail>({ qc, key: qk.agent(d, a.key), fn: (old) => ({ ...besideRow(old), ...a }), cursor: e.cursor });
-    if (rereads) reread(qc, { queryKey: qk.agent(d, a.key) });
     // The strip (model, context) is read once and kept: a new session or a change of model shows only when it is read again.
     reread(qc, { queryKey: keyOf(d, 'agent.strip', { agent: a.key }) });
   },
@@ -186,17 +182,14 @@ const rules: Record<string, Rule> = {
 };
 
 /** A for_you event: the last of a change carries what changed in requests.view (a row, its new mark), which patches it; a prompt that opened or closed reads the prompts again (its agent's state and detail come as agents events). */
-function forYou({ qc, d, rereads }: BridgeCtx, e: WireEvent) {
+function forYou({ qc, d }: Ctx, e: WireEvent) {
   const x = (e.data ?? {}) as { kind?: unknown; item?: { kind?: unknown; agent?: unknown }; requests?: RequestsChange };
   // The change says the moment it was read at (`at`), earlier than the event's own cursor: a read begun after that moment keeps its answer.
   if (x.requests) applyRequestsChange({ qc, d }, x.requests, x.requests.at ?? e.cursor);
-  else if (rereads) reread(qc, { queryKey: qk.resource(d, 'requests.view') });
   if (x.item?.kind !== 'prompt' && x.kind !== 'prompt') return;
   // The event's own agent is the person it is for; the item names the agent that asks. A closing carries no item: every agent's are read.
   const agent = typeof x.item?.agent === 'string' ? x.item.agent : null;
   reread(qc, { queryKey: agent ? qk.prompts(d, agent) : qk.prompts(d, '').slice(0, -1) });
-  // An older daemon sends no agent.detail, whose prompt this is.
-  if (rereads && agent) reread(qc, { queryKey: qk.agent(d, agent) });
 }
 
 /** Reads again each entry under `key` (`exact`: that one alone) whose data `holds` what the event at `cursor` changed. Of one being read, the
@@ -278,7 +271,7 @@ function inbox({ qc, d }: Ctx, e: WireEvent) {
 }
 
 /** Applies a daemon event to the cache; one no rule names changes nothing. */
-export function applyEvent(c: BridgeCtx, e: WireEvent): void {
+export function applyEvent(c: Ctx, e: WireEvent): void {
   // An event that lacks a field the contract requires is not trusted: the daemon is asked again instead.
   const data = (e.data ?? {}) as Record<string, unknown>;
   if (EVENT_REQUIRED[e.type]?.some((f) => data[f] === undefined)) return void resync(c.qc, c.d);
@@ -310,10 +303,9 @@ export function resume(qc: QueryClient, d: string, { held, replayed }: { held: R
  *  for it. */
 const BATCH_MS = 16;
 
-/** Collects events and applies them a batch at a time (the first after a quiet moment at once, in a microtask). `patches`: whether the
- *  daemon's hello says capabilities.patches. */
-export function createBridge(qc: QueryClient, d: string, of: { me: () => string; patches: () => boolean }) {
-  const { me, patches } = of;
+/** Collects events and applies them a batch at a time (the first after a quiet moment at once, in a microtask). */
+export function createBridge(qc: QueryClient, d: string, of: { me: () => string }) {
+  const { me } = of;
   let queue: WireEvent[] = [];
   let waiting = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -326,8 +318,7 @@ export function createBridge(qc: QueryClient, d: string, of: { me: () => string;
     const batch = queue;
     queue = [];
     if (!batch.length) return;
-    const rereads = !patches();
-    for (const e of batch) applyEvent({ qc, d, me: me(), author: me(), now: e.at, rereads }, e);
+    for (const e of batch) applyEvent({ qc, d, me: me(), author: me(), now: e.at }, e);
     // The wait starts after the draw, however long that takes. React Query tells its readers in a timer of no delay, set above, so
     // this one fires once they have drawn; a wait counted from the batch's start would be over before a slow draw ends.
     waiting = true;
