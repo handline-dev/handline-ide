@@ -2,7 +2,7 @@
 // connection finds it on each connect, so a moved master is followed, with the device token this Mac holds there.
 import os from 'node:os';
 import { findMaster, joinedOf, nodeIdOf, type Joined } from '#src/joined.ts';
-import { openPort, type PortDoor } from '#src/port-tunnel.ts';
+import { openPort, openRunning, type PortDoor } from '#src/port-tunnel.ts';
 import { OWN, type MachineDeps } from '#src/web-machines.ts';
 
 export interface DoorDeps {
@@ -38,7 +38,7 @@ export async function doorOf(d: DoorDeps, cluster: string): Promise<PortDoor> {
 
 /** The machine routing's view of this Mac's clusters. A page opens many connections, so the door found is kept for the next one
  * and looked for again when a connection through it fails. */
-export function machineDeps(d: DoorDeps, open = openPort): Pick<MachineDeps, 'self' | 'dial'> {
+export function machineDeps(d: DoorDeps, open = openPort): Pick<MachineDeps, 'self' | 'dial' | 'dialRunning'> {
   const found = new Map<string, Promise<PortDoor>>();
   const door = (cluster: string) => {
     let p = found.get(cluster);
@@ -62,6 +62,16 @@ export function machineDeps(d: DoorDeps, open = openPort): Pick<MachineDeps, 'se
         if (!kept) throw e;
         found.delete(cluster);
         return open(await door(cluster), node, port);
+      }
+    },
+    dialRunning: async (cluster, target) => {
+      const kept = found.has(cluster);
+      try {
+        return await openRunning(await door(cluster), target);
+      } catch (e) {
+        if (!kept) throw e;
+        found.delete(cluster);
+        return openRunning(await door(cluster), target);
       }
     },
   };

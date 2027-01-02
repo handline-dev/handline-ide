@@ -17,6 +17,7 @@ function machines(self: Record<string, string>) {
   const d: MachineDeps = {
     self: (c) => self[c] ?? '',
     dial: () => Promise.reject(new Error('unused')),
+    dialRunning: () => Promise.reject(new Error('unused')),
     listen: async () => {
       const port = next++;
       return { port, close: () => closed.push(port) };
@@ -43,6 +44,33 @@ test('a page on this Mac loads in its own session; one on another machine in tha
   assert.ok(!m.attachable(partitionOf('c1', 'other')));
 });
 
+test('recorded listeners use their own tunnel even on this Mac and cannot dial another port', async () => {
+  const target = { id: 'mini/123.456', address: '0.0.0.0', port: 8080 };
+  let dial: (port: number) => Promise<unknown> = () => Promise.reject(new Error('not ready'));
+  const calls: unknown[] = [];
+  const m = new WebMachines({
+    self: () => 'mini',
+    dial: () => Promise.reject(new Error('ordinary port used')),
+    dialRunning: async (cluster, running) => {
+      calls.push({ cluster, running });
+      return new net.Socket();
+    },
+    listen: async (open) => {
+      dial = open;
+      return { port: 9000, close: () => undefined };
+    },
+    session: () => ({ setProxy: async () => undefined, clearStorageData: async () => undefined }),
+  });
+  const partition = await m.route('', 'mini', target);
+  assert.notEqual(partition, PARTITION);
+  assert.ok(m.attachable(partition));
+  await assert.rejects(dial(8081));
+  const socket = (await dial(8080)) as net.Socket;
+  socket.destroy();
+  assert.deepEqual(calls, [{ cluster: '', running: target }]);
+  assert.notEqual(await m.route('', 'mini', { ...target, id: 'mini/999.456' }), partition);
+});
+
 test('a machine whose pages are refused as same network only says so until a connection opens', async () => {
   const answers = [new Error('403: same network only'), new Error('503: mini is offline'), new Error('409: same network only'), null];
   let dial: (port: number) => Promise<unknown> = () => Promise.resolve();
@@ -53,6 +81,7 @@ test('a machine whose pages are refused as same network only says so until a con
       if (e) throw e;
       return new net.Socket();
     },
+    dialRunning: () => Promise.reject(new Error('unused')),
     listen: async (d) => {
       dial = d;
       return { port: 9000, close: () => undefined };

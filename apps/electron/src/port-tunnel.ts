@@ -82,3 +82,10 @@ export async function openPort(door: PortDoor, node: string, port: number): Prom
   ws.binaryType = 'nodebuffer';
   return createWebSocketStream(ws);
 }
+
+/** Opens only the listener recorded for this running tree. */
+export async function openRunning(door: PortDoor, target: { id: string; address: string; port: number }): Promise<Duplex> {
+  const ws = await openDoor(door, `/running?${new URLSearchParams({ id: target.id, address: target.address, port: String(target.port) })}`);
+  ws.binaryType = 'nodebuffer';
+  return createWebSocketStream(ws);
+}

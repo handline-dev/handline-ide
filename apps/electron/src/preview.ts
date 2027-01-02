@@ -36,6 +36,7 @@ import { keepSessionCookies } from '#src/web-cookies.ts';
 import { noClientCertificate } from '#src/web-cert.ts';
 import { doorOf, machineDeps, type DoorDeps } from '#src/web-doors.ts';
 import { openDoor } from '#src/port-tunnel.ts';
+import { isIP } from 'node:net';
 
 /** The machines' sessions, once handlePreview made them: until then a page attaches in this Mac's own only. */
 let machines: WebMachines | null = null;
@@ -375,13 +376,21 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
 export const keepMachines = (clusters: ReadonlySet<string>) => machines?.keep(clusters);
 
 type ShellRoute = Awaited<ReturnType<NonNullable<ShellApi['webRoute']>>>;
+type RunningInput = { id?: unknown; address?: unknown; port?: unknown };
+const validRunning = (running: RunningInput, node: string) => {
+  const validId = typeof running.id === 'string' && running.id.startsWith(`${node}/`);
+  const validAddress = typeof running.address === 'string' && isIP(running.address) !== 0;
+  const validPort = typeof running.port === 'number' && Number.isInteger(running.port) && running.port > 0 && running.port <= 65535;
+  return validId && validAddress && validPort;
+};
 
 /** The partition a page on a cluster's machine loads in, and whether its last connection was refused as same network only. */
 async function route(all: WebMachines, arg: unknown): Promise<ShellRoute> {
-  const { cluster, node } = (arg ?? {}) as { cluster?: unknown; node?: unknown };
+  const { cluster, node, running } = (arg ?? {}) as { cluster?: unknown; node?: unknown; running?: RunningInput };
   if (typeof cluster !== 'string' || typeof node !== 'string') return bad('a cluster and a node');
+  if (running && !validRunning(running, node)) return bad('a recorded listener');
   try {
-    const partition = await all.route(cluster, node);
+    const partition = await all.route(cluster, node, running as { id: string; address: string; port: number } | undefined);
     return { ok: true, partition, sameNetworkOnly: all.sameNetworkOnly(cluster, node) };
   } catch (err) {
     return { ok: false, code: 'unavailable', message: err instanceof Error ? err.message : String(err) };

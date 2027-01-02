@@ -345,6 +345,7 @@ export interface ShellApi {
   webRoute?(a: {
     cluster: string;
     node: string;
+    running?: { id: string; address: string; port: number };
   }): Promise<{ ok: true; partition: string; sameNetworkOnly: boolean } | Fail<'bad_request' | 'unavailable'>>;
   /** The booted iOS simulators and the Android devices adb sees, and whether idb is installed (a simulator is driven through it). */
   deviceList?(): Promise<

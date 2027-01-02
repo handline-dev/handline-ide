@@ -1,6 +1,7 @@
 // Which session a web tab's page loads in: this Mac's own (persist:preview) for a server here, else that machine's, whose loopback
 // addresses go through a SOCKS5 forwarder (port-socks.ts) to the cluster master's door (port-tunnel.ts). Keyed by ids, never names.
 import type { Duplex } from 'node:stream';
+import { createHash } from 'node:crypto';
 import { SAME_NETWORK_ONLY } from '@handline/client';
 import type { Socks } from '#src/port-socks.ts';
 
@@ -13,6 +14,11 @@ const safe = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, '_');
 
 /** The session of machine `node` of `cluster`. */
 export const partitionOf = (cluster: string, node: string) => `${PARTITION}-${safe(cluster || 'own')}-${safe(node)}`;
+export type RunningTarget = { id: string; address: string; port: number };
+export const runningPartition = (cluster: string, target: RunningTarget) =>
+  `${PARTITION}-running-${createHash('sha256')
+    .update(JSON.stringify([cluster, target.id, target.address, target.port]))
+    .digest('hex')}`;
 
 /** Only loopback addresses go to the proxy; every other host is direct. Chromium keeps loopback direct under a PAC script, so it
  * takes fixed servers and `<-loopback>`, which takes loopback out of its implicit bypass. */
@@ -33,6 +39,7 @@ export interface MachineDeps {
   self(cluster: string): string;
   /** Opens `port` on `node` through that cluster's current master. */
   dial(cluster: string, node: string, port: number): Promise<Duplex>;
+  dialRunning(cluster: string, target: RunningTarget): Promise<Duplex>;
   listen(dial: (port: number) => Promise<Duplex>): Promise<Socks>;
   /** The session of a partition, its guards set (no permission, downloads) the first time. */
   session(partition: string): MachineSession;
@@ -59,14 +66,15 @@ export class WebMachines {
   }
 
   /** The partition a page on (cluster, node) loads in, readied before it is answered. */
-  route(cluster: string, node: string): Promise<string> {
-    if (!this.away(cluster, node)) return Promise.resolve(PARTITION);
-    const partition = partitionOf(cluster, node);
+  route(cluster: string, node: string, running?: RunningTarget): Promise<string> {
+    if (!running && !this.away(cluster, node)) return Promise.resolve(PARTITION);
+    const partition = running ? runningPartition(cluster, running) : partitionOf(cluster, node);
     const had = this.machines.get(partition);
     if (had) return had.ready;
     const dial = async (port: number) => {
       try {
-        const up = await this.d.dial(cluster, node, port);
+        if (running && port !== running.port) throw new Error('port is not the recorded listener');
+        const up = running ? await this.d.dialRunning(cluster, running) : await this.d.dial(cluster, node, port);
         m.sameNetworkOnly = false;
         return up;
       } catch (e) {
