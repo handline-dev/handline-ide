@@ -35,7 +35,7 @@ func (r *rig) typeAfter(agent string, after int64) {
 			var rid int64
 			if r.db.QueryRow("SELECT id FROM requests WHERE target = ? AND id > ? ORDER BY id DESC LIMIT 1", agent, after).Scan(&rid) == nil {
 				time.Sleep(50 * time.Millisecond)
-				db.MarkDelivered(r.db, rid)
+				_, _ = db.MarkSent(r.db, db.RequestOp(rid), "", nil)
 				return
 			}
 			time.Sleep(10 * time.Millisecond)

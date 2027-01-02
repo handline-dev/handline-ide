@@ -16,8 +16,8 @@ import (
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
-// fakeSessions is the structured sessions as chat.send sees them: bob has one, alice is a terminal agent. A session records what it takes in
-// the operations table; busy makes a queue message wait, and echo confirms what is written.
+// fakeSessions is the structured sessions as chat.send sees them: bob has one, alice is a terminal agent. busy makes a queue message wait, and
+// echo confirms what is written.
 type fakeSessions struct {
 	mu      sync.Mutex
 	r       *rig
@@ -25,90 +25,56 @@ type fakeSessions struct {
 	busyFor map[string]bool // agents with a turn running, besides the one busy covers
 	echo    bool
 	sent    []string
+	held    map[string]string // the text of a message that waits, by its operation
+	written [][2]string       // the agent and the operation of each message not echoed yet
 }
 
 func (f *fakeSessions) Structured(a string) bool { return a != f.r.k("alice") }
 func (f *fakeSessions) Live(a string) bool       { return a != f.r.k("alice") }
 
-func (f *fakeSessions) ledger(a string) *sendLedger {
-	return &sendLedger{DB: f.r.db, Agent: a}
-}
-
 func (f *fakeSessions) Send(a, op, text string, d delivery.Delivery) (delivery.Receipt, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	l := f.ledger(a)
-	if o, _ := l.Get(op); o != nil {
-		return delivery.Receipt{Op: o.ID, UUID: o.UUID, State: o.State}, nil
+	r := delivery.Receipt{Op: op, UUID: delivery.UUIDFor(op), State: delivery.Sent}
+	if d == delivery.Queue && (f.busy || f.busyFor[a]) {
+		if f.held == nil {
+			f.held = map[string]string{}
+		}
+		f.held[op], r.State = text, delivery.Queued
+		return r, nil
 	}
-	o := sendOp{ID: op, UUID: delivery.UUIDFor(op), Text: text, Delivery: d, State: delivery.Sent}
-	switch {
-	case d == delivery.Queue && (f.busy || f.busyFor[a]):
-		o.State = delivery.Queued
-	case f.echo:
-		o.State = delivery.Confirmed
-		f.sent = append(f.sent, text)
-	default:
-		f.sent = append(f.sent, text)
+	f.sent = append(f.sent, text)
+	if f.echo {
+		r.State = delivery.Confirmed
+	} else {
+		f.written = append(f.written, [2]string{a, op})
 	}
-	l.Put(o)
-	return delivery.Receipt{Op: op, UUID: o.UUID, State: o.State}, nil
-}
-
-func (f *fakeSessions) Withdraw(a, op string) (delivery.Receipt, bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	l := f.ledger(a)
-	o, _ := l.Get(op)
-	if o == nil {
-		return delivery.Receipt{}, false, fmt.Errorf("no such operation")
-	}
-	if o.State == delivery.Queued {
-		o.State = delivery.Withdrawn
-		l.Put(*o)
-	}
-	return delivery.Receipt{Op: op, UUID: o.UUID, State: o.State}, o.State == delivery.Withdrawn, nil
+	return r, nil
 }
 
 func (f *fakeSessions) Promote(a, op string) (delivery.Receipt, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	l := f.ledger(a)
-	o, _ := l.Get(op)
-	if o == nil {
-		return delivery.Receipt{}, fmt.Errorf("no such operation")
-	}
-	if o.State == delivery.Queued {
-		o.State = delivery.Sent
-		l.Put(*o)
-		f.sent = append(f.sent, o.Text)
-	}
-	return delivery.Receipt{Op: op, UUID: o.UUID, State: o.State}, nil
+	r := delivery.Receipt{Op: op, UUID: delivery.UUIDFor(op), State: delivery.Queued}
+	err := f.r.env.WriteHeld(a, op, func() error {
+		f.sent, r.State = append(f.sent, f.held[op]), delivery.Sent
+		f.written = append(f.written, [2]string{a, op})
+		return nil
+	})
+	return r, err
 }
 
 // confirmAll is the CLI echoing every message written so far.
 func (f *fakeSessions) confirmAll() {
-	rows, _ := f.r.db.Query("SELECT id FROM operations WHERE kind = 'send' AND state = 'sent'")
-	var ids []string
-	for rows.Next() {
-		var id string
-		rows.Scan(&id)
-		ids = append(ids, id)
+	f.mu.Lock()
+	written := f.written
+	f.written = nil
+	f.mu.Unlock()
+	for _, w := range written {
+		if err := f.r.env.SessionConfirmed(f.r.db, w[0], w[1]); err != nil {
+			f.r.t.Error(err)
+		}
 	}
-	rows.Close()
-	for _, id := range ids {
-		parts := strings.SplitN(id, ":", 3) // send:<agent>:<op>
-		f.setState(parts[1], parts[2], delivery.Confirmed)
-		f.r.env.SessionConfirmed(f.r.db, parts[1], parts[2])
-	}
-}
-
-// setState is the session moving a message on: the CLI echoed it, or the daemon died before it did.
-func (f *fakeSessions) setState(a, op string, s delivery.State) {
-	l := f.ledger(a)
-	o, _ := l.Get(op)
-	o.State = s
-	l.Put(*o)
 }
 
 func sessionRig(t *testing.T) (*rig, *fakeSessions, *rpc.Server) {
@@ -129,7 +95,7 @@ func receiptOf(t *testing.T, res map[string]any) map[string]any {
 	if !ok {
 		t.Fatalf("no receipt in %v", res)
 	}
-	if rc["uuid"] != delivery.UUIDFor(supervisor.RequestOp(int64(res["request"].(float64)))) {
+	if rc["uuid"] != delivery.UUIDFor(dbpkg.RequestOp(int64(res["request"].(float64)))) {
 		t.Fatalf("receipt uuid %v is not the operation's", rc["uuid"])
 	}
 	return rc
@@ -141,7 +107,7 @@ func (r *rig) delivered(rid int64) (delivered, typed bool) {
 		r.count("SELECT COUNT(*) FROM requests WHERE id = ? AND typed_at IS NOT NULL", rid) == 1
 }
 
-func TestCodexChatControlsUseTheDaemonLedgerAfterRestart(t *testing.T) {
+func TestCodexChatControlsUseTheStoredStateAfterRestart(t *testing.T) {
 	r := newRig(t)
 	server := r.server("")
 	var typed []string
@@ -152,7 +118,7 @@ func TestCodexChatControlsUseTheDaemonLedgerAfterRestart(t *testing.T) {
 		TurnIdle: func(string) bool { return false },
 		TypeIn: func(_, text string) error {
 			if refuseWrite {
-				return errors.New("terminal is temporarily unavailable")
+				return delivery.BeforeWrite(errors.New("terminal is temporarily unavailable"))
 			}
 			typed = append(typed, text)
 			return nil
@@ -170,11 +136,6 @@ func TestCodexChatControlsUseTheDaemonLedgerAfterRestart(t *testing.T) {
 	cancel := queue("take this back", "cancel")
 	promote := queue("send this now", "promote")
 	// The old port's memory is gone. ResumeSends runs against the same DB and a new port.
-	for _, rid := range []int64{cancel, promote} {
-		if _, withdrawn, err := r.env.Agents.Withdraw(r.k("bob"), supervisor.RequestOp(rid)); err != nil || !withdrawn {
-			t.Fatalf("clear old port's held request %d: withdrawn=%v, %v", rid, withdrawn, err)
-		}
-	}
 	r.env.Agents = codex.Driver{}.Deliver(env)
 	if err := r.env.ResumeSends(r.db, r.k("bob"), nil); err != nil {
 		t.Fatal(err)
@@ -248,7 +209,7 @@ func TestARepeatAnswersTheReceiptAsItIsNowAndOtherParamsAreRefused(t *testing.T)
 	if receiptOf(t, first)["state"] != "sent" {
 		t.Fatal(first)
 	}
-	f.setState(r.k("bob"), supervisor.RequestOp(int64(first["request"].(float64))), delivery.Confirmed)
+	f.confirmAll()
 	again := r.result(r.one(s, "chat.send", send("repeat", "d1", "")))
 	if again["replayed"] != true || again["request"] != first["request"] || receiptOf(t, again)["state"] != "confirmed" || len(f.sent) != 1 {
 		t.Fatalf("the receipt now, nothing written again: %v %v", again, f.sent)
@@ -259,12 +220,14 @@ func TestARepeatAnswersTheReceiptAsItIsNowAndOtherParamsAreRefused(t *testing.T)
 	}
 }
 
-func TestAnUnknownOperationStaysUnknownAndANewIdIsANewOperation(t *testing.T) {
+func TestAMessageNotWrittenAgainIsUnknownAndANewIdIsANewOperation(t *testing.T) {
 	t.Parallel()
 	r, f, s := sessionRig(t)
 	first := r.result(r.one(s, "chat.send", send("in flight", "crash-1", "")))
 	rid := int64(first["request"].(float64))
-	f.setState(r.k("bob"), supervisor.RequestOp(rid), "unknown")
+	if err := dbpkg.MarkUnsure(r.db, dbpkg.RequestOp(rid), dbpkg.SendStays); err != nil {
+		t.Fatal(err)
+	}
 	again := r.result(r.one(s, "chat.send", send("in flight", "crash-1", "")))
 	if again["replayed"] != true || receiptOf(t, again)["state"] != "unknown" || len(f.sent) != 1 {
 		t.Fatalf("unknown, and not written again: %v", again)
@@ -284,8 +247,8 @@ func TestCancelWithdrawsAQueuedMessageWithoutConfirmAndARetryOfItIsRefused(t *te
 	r.result(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"request_id":"c1"}`, rid)))
 	var state string
 	r.db.QueryRow("SELECT state FROM requests WHERE id = ?", rid).Scan(&state)
-	if op, _ := f.ledger(r.k("bob")).Get(supervisor.RequestOp(rid)); state != "withdrawn" || op.State != delivery.Withdrawn {
-		t.Fatalf("withdrawn in the row and in the session: %s %v", state, op)
+	if _, err := f.Promote(r.k("bob"), dbpkg.RequestOp(rid)); state != "withdrawn" || err != nil || len(f.sent) != 0 {
+		t.Fatalf("withdrawn, and its session drops it: %s %v %v", state, err, f.sent)
 	}
 	r.refusedWith(r.one(s, "chat.send", send("take me back", "d1", "")), "state")
 }
@@ -302,8 +265,8 @@ func TestAnotherPersonsHeldMessageIsNotTheCallersToCancelOrSendNow(t *testing.T)
 		t.Fatalf("cancel of another person's message: %v", e)
 	}
 	r.one(s, "chat.send_now", fmt.Sprintf(`{"request":%d,"request_id":"n1"}`, rid))
-	if op, _ := f.ledger(r.k("bob")).Get(supervisor.RequestOp(rid)); op.State != delivery.Queued {
-		t.Fatalf("still queued in the session, neither withdrawn nor written: %v", op)
+	if row, _ := dbpkg.GetRequest(r.db, rid); row.SendState() != dbpkg.SendHeld || len(f.sent) != 0 {
+		t.Fatalf("still held, neither withdrawn nor written: %+v %v", row, f.sent)
 	}
 }
 
@@ -316,24 +279,19 @@ func TestCancelOfAWrittenMessageNeedsTheConfirm(t *testing.T) {
 	// a message the session wrote while the person was deciding is written too: the cancel asks for the confirm
 	f.busy = true
 	held := int64(r.result(r.one(s, "chat.send", send("race", "d2", "")))["request"].(float64))
-	f.setState(r.k("bob"), supervisor.RequestOp(held), delivery.Sent)
+	if _, err := f.Promote(r.k("bob"), dbpkg.RequestOp(held)); err != nil {
+		t.Fatal(err)
+	}
 	r.refusedWith(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"request_id":"c2"}`, held)), "confirm")
 	if d, ty := r.delivered(held); !d || !ty {
 		t.Fatalf("marked as written: %v %v", d, ty)
 	}
 }
 
-func TestCancelOfAConfirmedMessageNeedsTheConfirmAndTellsTheAgentToStop(t *testing.T) {
+func TestCancelOfAMessageNotYetSeenToArriveTellsTheAgentToStop(t *testing.T) {
 	t.Parallel()
 	r, f, s := sessionRig(t)
 	rid := int64(r.result(r.one(s, "chat.send", send("stop me", "d1", "")))["request"].(float64))
-	f.confirmAll()
-	r.refusedWith(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"request_id":"c1"}`, rid)), "confirm")
-	var state string
-	r.db.QueryRow("SELECT state FROM requests WHERE id = ?", rid).Scan(&state)
-	if state != "landed" {
-		t.Fatalf("a refused cancel leaves the message as it was: %s", state)
-	}
 	r.result(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"confirm":true,"request_id":"c2"}`, rid)))
 	if r.count("SELECT COUNT(*) FROM events WHERE kind = 'request_reason' AND json_extract(payload, '$.request_id') = ? AND json_extract(payload, '$.reason') = ?", rid, supervisor.CancelVerdict) != 1 {
 		t.Fatal("closed as rejected with the cancel verdict")
@@ -343,6 +301,14 @@ func TestCancelOfAConfirmedMessageNeedsTheConfirmAndTellsTheAgentToStop(t *testi
 		t.Fatalf("the agent is told to stop (the telling itself waits for a wired daemon): %v %q %v %q", typed, why, err, f.sent)
 	}
 	r.settledAs(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"confirm":true,"request_id":"c3"}`, rid)), "cancelled", settledSame)
+}
+
+func TestCancelOfAMessageTheSessionHasIsAnsweredAsSent(t *testing.T) {
+	t.Parallel()
+	r, f, s := sessionRig(t)
+	rid := int64(r.result(r.one(s, "chat.send", send("stop me", "d1", "")))["request"].(float64))
+	f.confirmAll()
+	r.settledAs(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"confirm":true,"request_id":"c1"}`, rid)), "sent", settledOther)
 }
 
 func TestSendNowWritesAQueuedMessageAndRefusesAnyOther(t *testing.T) {

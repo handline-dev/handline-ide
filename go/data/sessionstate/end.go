@@ -65,7 +65,7 @@ type HandoffFinish struct {
 
 // FinishHandoffEnd parks and records a handoff only if both the end and the session observed by the caller still match.
 func FinishHandoffEnd(q db.Q, observed End, finish HandoffFinish) (finished bool, err error) {
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		if finish.Park || finish.Observed != nil {
 			row, err := db.GetAgentState(tx, observed.Agent)
 			if err != nil || row == nil || finish.Observed == nil || *row != *finish.Observed || recordedRunning(row) && !finish.AllowRunning {
@@ -139,7 +139,7 @@ func AdvanceEnd(q db.Q, observed End, next string, at, deadline int64, gap *stri
 	if gap != nil && (observed.Step != "saving_note" || next != "ending") {
 		return nil, fmt.Errorf("session end can record a gap only after capture")
 	}
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		result, err := tx.Exec("UPDATE session_ends SET step = ?, step_at = ?, deadline = ?, record_gap = CASE WHEN ? THEN ? ELSE record_gap END, rev = rev + 1 WHERE agent = ? AND id = ? AND rev = ? AND step = ?",
 			next, at, deadline, gap != nil, gap, observed.Agent, observed.ID, observed.Rev, observed.Step)
 		if err != nil {
@@ -246,7 +246,7 @@ func AskEnd(q db.Q, requested End, now bool) (end *End, outcome string, err erro
 	if requested.Agent == "" || requested.ID == "" || requested.AskedBy == "" || requested.Why == "" {
 		return nil, "", fmt.Errorf("session end is missing its identity or cause")
 	}
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		if !booked(requested.Why, requested.Step) {
 			if err := DropSwitch(tx, requested.Agent); err != nil {
 				return err
@@ -309,7 +309,7 @@ func AskEnd(q db.Q, requested End, now bool) (end *End, outcome string, err erro
 
 // AskEndWith commits related database work only if this end was accepted.
 func AskEndWith(q db.Q, requested End, now bool, work func(db.Q) error) (end *End, outcome string, err error) {
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		end, outcome, err = AskEnd(tx, requested, now)
 		if err != nil || outcome != EndBegan && outcome != EndChanged || work == nil {
 			return err
@@ -321,7 +321,7 @@ func AskEndWith(q db.Q, requested End, now bool, work func(db.Q) error) (end *En
 
 // ReplaceEndByIDWith accepts a move only while the same end still exists, even if its step changed.
 func ReplaceEndByIDWith(q db.Q, observed, requested End, work func(db.Q) error) (end *End, outcome string, err error) {
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		current, err := CurrentEnd(tx, observed.Agent)
 		if err != nil || current == nil || current.ID != observed.ID {
 			return err
@@ -338,7 +338,7 @@ func ReplaceEndByIDWith(q db.Q, observed, requested End, work func(db.Q) error) 
 // ReplaceEnd changes only an end already observed; it never opens another if that end has finished.
 func ReplaceEnd(q db.Q, observed, requested End) (*End, error) {
 	var end *End
-	err := atomically(q, func(tx db.Q) error {
+	err := db.AtOnce(q, func(tx db.Q) error {
 		current, err := CurrentEnd(tx, observed.Agent)
 		if err != nil || current == nil || current.ID != observed.ID || current.Rev != observed.Rev {
 			return err
@@ -358,7 +358,7 @@ func BeginHandoffEnd(q db.Q, observed *db.AgentState, hookMark int64, requested 
 	if observed == nil || requested.Agent != observed.Agent || requested.Step != "saving_note" {
 		return nil, EndDropped, nil
 	}
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		row, err := db.GetAgentState(tx, observed.Agent)
 		if err != nil || row == nil || *row != *observed {
 			return err

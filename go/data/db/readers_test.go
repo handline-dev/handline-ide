@@ -119,11 +119,6 @@ func TestEveryWriterChangesItsRow(t *testing.T) {
 	if r, _ := GetRequest(q, read); !r.ReadAt.Valid {
 		t.Fatal("not read")
 	}
-	notice, _ := AddRequest(q, NewRequest{Requester: NoticeRequester, Target: "b", Body: "n", Kind: "say", Notice: true})
-	MarkNoticesShown(q, []int64{notice}, "s1")
-	if r, _ := GetRequest(q, notice); !r.DeliveredAt.Valid || !r.TypedAt.Valid || r.TypedSess.String != "s1" {
-		t.Fatalf("%+v", r)
-	}
 	rid := ask(t, q, "a", "b", "q", "ask")
 	if ok, _ := MarkSendNow(q, rid); !ok {
 		t.Fatal("not marked")
@@ -131,14 +126,11 @@ func TestEveryWriterChangesItsRow(t *testing.T) {
 	if r, _ := GetRequest(q, rid); !r.SendNow.Valid || !r.TellsNow() {
 		t.Fatal("send_now not set")
 	}
-	MarkDelivered(q, rid)
+	write(t, q, rid)
 	if ok, _ := MarkSendNow(q, rid); ok {
 		t.Fatal("marked after delivery")
 	}
-	ClearDelivered(q, rid)
-	if r, _ := GetRequest(q, rid); r.DeliveredAt.Valid {
-		t.Fatal("still delivered")
-	}
+	must(t, MarkUnsent(q, RequestOp(rid)))
 	if ok, _ := RetireIfUndelivered(q, rid, "withdrawn", "taken back"); !ok {
 		t.Fatal("not retired")
 	}

@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/fixtureplay"
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
 // The fixtures of contract/fixtures/delivery.json, which need structured agents the daemon binary cannot host yet, played here against the
-// chat writes and reads on the same server: bob is idle and echoes during a fixture's sleep, carol has a turn running, dave lost an operation, alice is a terminal agent.
+// chat writes and reads on the same server: bob is idle and echoes during a fixture's sleep, carol has a turn running, dave lost a message, alice is a terminal agent.
 
 func TestTheDeliveryFixturesPassAgainstTheChatWritesAndReads(t *testing.T) {
 	t.Parallel()
@@ -32,9 +32,11 @@ func TestTheDeliveryFixturesPassAgainstTheChatWritesAndReads(t *testing.T) {
 			r.env.Agents = f
 			srv := r.server("")
 			reads.Register(srv, reads.Env{DB: r.db, Home: r.home, Started: time.Now()})
-			// dave's operation was written, and the session ended before it was echoed
+			// dave's message was written, and the session ended before it was echoed
 			r.one(srv, "chat.send", `{"agent":"dave","body":"in flight when it died","request_id":"crashed-op"}`)
-			f.setState(r.k("dave"), supervisor.RequestOp(1), "unknown")
+			if err := db.MarkUnsure(r.db, db.RequestOp(1), db.SendStays); err != nil {
+				t.Fatal(err)
+			}
 			vars := map[string]any{"founder_key": "founder", "transcript_agent": "bob", "working_agent": "carol", "crashed_agent": "dave", "terminal_agent": "alice"}
 			saved := map[string]any{}
 			cl, sv := net.Pipe()

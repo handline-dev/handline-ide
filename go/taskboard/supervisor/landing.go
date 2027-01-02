@@ -3,47 +3,33 @@ package supervisor
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"regexp"
+	"slices"
+	"strings"
+	"sync"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 )
 
 // A request is delivered once the receiving session's transcript shows it, not once it was typed.
-// One rule for a queued line, repeated every tick: the transcript first - there, it is landed - and not there, typed unless this daemon
-// typed it less than LandingWaitS ago (kept in memory only, so a restart at worst types it once more). A line that never lands stays
-// queued, on the stuck list: there is no count and no giving up.
+// One rule for a message on its way, repeated every tick: the transcript first - there, it has landed. Not there once its session ended or
+// its time ran out, it is written again: once while its session stays up, and under a line that says so when there is no transcript to read.
 
 const (
-	LandingWaitS      = 90
-	transcriptShows   = true
-	transcriptMissing = false
-	sessionGone       = true
+	// LandingWaitS is how long a written message may take to show in the transcript, counted from the end of the turn it was written into.
+	LandingWaitS = 90
+	// unreadWaitS is the same with no transcript to look in: past the longest a port waits for what shows it (codex, 10 minutes).
+	unreadWaitS = 11 * 60
 	// tailBytes is the end of a transcript where a landing is, seconds after the send.
 	tailBytes = 4 << 20
 )
-
-// NoteTyped records that this daemon typed request rid now.
-func (e *Env) NoteTyped(rid int64) {
-	e.init()
-	e.mu.Lock()
-	e.typedAt[rid] = e.now()
-	e.mu.Unlock()
-}
-
-func (e *Env) typedRecently(rid, now int64) bool {
-	e.mu.Lock()
-	at, ok := e.typedAt[rid]
-	e.mu.Unlock()
-	if !ok {
-		at = -LandingWaitS
-	}
-	return now-at < LandingWaitS
-}
 
 // entryTexts is the text a transcript entry holds that a person or the daemon typed. Never a tool result: `hl inbox` prints the very header looked for.
 func entryTexts(entry map[string]any) []string {
@@ -54,6 +40,16 @@ func entryTexts(entry map[string]any) []string {
 		}
 	}
 	kind, _ := entry["type"].(string)
+	content := func(message any, text string) {
+		msg, _ := message.(map[string]any)
+		blocks, _ := msg["content"].([]any)
+		for _, block := range blocks {
+			if b, ok := block.(map[string]any); ok && b["type"] == text {
+				add(b["text"])
+			}
+		}
+		add(msg["content"])
+	}
 	switch {
 	case kind == "queue-operation" && entry["operation"] == "enqueue":
 		add(entry["content"])
@@ -62,18 +58,9 @@ func entryTexts(entry map[string]any) []string {
 			add(att["prompt"])
 		}
 	case kind == "user":
-		if msg, ok := entry["message"].(map[string]any); ok {
-			switch c := msg["content"].(type) {
-			case string:
-				add(c)
-			case []any:
-				for _, b := range c {
-					if blk, ok := b.(map[string]any); ok && blk["type"] == "text" {
-						add(blk["text"])
-					}
-				}
-			}
-		}
+		content(entry["message"], "text")
+	case kind == "response_item": // codex's record of a message; its own has output_text
+		content(entry["payload"], "input_text")
 	}
 	return out
 }
@@ -96,10 +83,10 @@ func holds(line []byte, named string, header *regexp.Regexp) bool {
 
 // ShownIn is whether the transcript holds the line that tells an agent about the request with this ref: its last tailBytes, where a landing
 // is; whole reads it all, for the one look that decides a line was never shown. The name typed may be any prefix of the ref from
-// db.MsgMinPrefix up, since a prefix grows when a later ref comes to share it.
+// db.MsgMinPrefix up, since a prefix grows when a later ref comes to share it. A message told in a batch starts a line of its own.
 func ShownIn(transcript, ref string, whole bool) bool {
 	named := db.MsgPrefix + ref[:min(db.MsgMinPrefix, len(ref))]
-	header := regexp.MustCompile(regexp.QuoteMeta(named) + `[0-9a-f]* from [^\n]*waiting for you:`)
+	header := regexp.MustCompile(regexp.QuoteMeta(named) + `[0-9a-f]* from [^\n]*waiting for you:|(?m)^` + regexp.QuoteMeta(named) + `[0-9a-f]* from [^\n]*: `)
 	f, err := os.Open(transcript)
 	if err != nil {
 		return false
@@ -201,48 +188,6 @@ func distinct(xs ...string) []string {
 	return out
 }
 
-func (e *Env) oweAgain(q db.Q, agent string, rid int64) {
-	check(db.OweAgain(q, rid))
-	if must(db.Cursor(q, "notify:"+agent)) == rid {
-		check(db.ForgetTold(q, agent)) // a task head is told again only when the cursor is void
-	}
-}
-
-// finishLanding commits only the typing that was inspected; a concurrent echo or retype belongs to the next sweep.
-func (e *Env) finishLanding(agent string, observed *db.Request, shown, gone bool, now int64) (bool, error) {
-	tx, err := e.DB.BeginTx(context.Background(), nil)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	current, err := db.GetRequest(tx, observed.ID)
-	if err != nil {
-		return false, err
-	}
-	if current == nil || current.State != "queued" || current.LandedAt.Valid || current.TypedAt != observed.TypedAt || current.TypedSess != observed.TypedSess {
-		return false, nil
-	}
-	if reserved, err := wakeReserves(tx, agent, observed.ID); err != nil || reserved {
-		return false, err
-	}
-	if shown {
-		if err := db.MarkSeenLanded(tx, observed.ID); err != nil {
-			return false, err
-		}
-		_, err = db.AddEvent(tx, agent, "landed", db.KV{K: "request_id", V: observed.ID}, db.KV{K: "after_s", V: now - observed.TypedAt.Int64})
-	} else {
-		e.oweAgain(tx, agent, observed.ID)
-		_, err = db.AddEvent(tx, agent, "retyped", db.KV{K: "request_id", V: observed.ID}, db.KV{K: "gone", V: gone})
-	}
-	if err != nil {
-		return false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
 func (e *Env) accountOf(q db.Q, agent string) string { return must(team.CurrentAccount(q, agent)) }
 
 // landingSessions are the sessions whose transcripts may show row: the one it was typed into and the live one; when neither is known
@@ -262,75 +207,94 @@ func wakeReserves(q db.Q, agent string, rid int64) (bool, error) {
 	return launch != nil && launch.Request == rid, err
 }
 
-// LandingSweep confirms or owes again every request typed at the agent and not yet shown in its transcript: shown, it is landed; not shown
-// and not typed within LandingWaitS by this daemon (or its session gone), it is typed again, without end.
+// LandingSweep settles every message on its way to agent that no port has settled: landed when the transcript of a session it may be in
+// shows it, and written again when its session ended, or its time ran out, without that.
 func (e *Env) LandingSweep(q db.Q, agent string) (err error) {
 	defer Catch(&err)
-	rows := must(db.AwaitingLanding(q, agent))
+	rows := must(db.OnTheWayTo(q, agent))
 	if len(rows) == 0 {
 		return nil
 	}
-	now := e.now()
 	acct := e.accountOf(q, agent)
 	if acct == "" {
 		return nil // nothing says where to look, so nothing is claimed either way
 	}
-	if !e.Sessions.KeepsTranscripts(acct) {
-		for _, r := range rows {
-			check(db.MarkLanded(q, r.ID))
-		}
-		return nil
-	}
-	live := e.liveSession(q, agent)
-	state := stateOf(q, agent)
-	var launch *string
-	launched := func() string {
-		if launch == nil {
-			launch = new(must(db.LaunchSession(q, agent)))
-		}
-		return *launch
-	}
+	now, live, state := e.now(), e.liveSession(q, agent), stateOf(q, agent)
+	turnEnd, _ := ok2(db.LastEventTS(q, agent, "Stop"))
+	launched := sync.OnceValue(func() string { return must(db.LaunchSession(q, agent)) })
 	for _, r := range rows {
 		if must(wakeReserves(q, agent, r.ID)) {
 			continue
 		}
-		sessions := landingSessions(r, live, launched)
-		if len(sessions) == 0 {
-			// No session id is known yet: a missing line cannot be told from a missing id. One whose launch ended without ever naming
-			// itself never will be, so after a wait for a late start hook it is owed again.
-			if !r.TypedSess.Valid && state != nil && state.Closed() && now-state.ClosedAt.Int64 >= LandingWaitS &&
-				must(e.finishLanding(agent, r, transcriptMissing, sessionGone, now)) {
-				e.log("  %s: request %d went to a session that ended without a name - typed again", agent, r.ID)
+		gone := r.TypedSess.Valid && (state.Closed() || live != "" && live != r.TypedSess.String) ||
+			!r.TypedSess.Valid && state.Closed() && now-state.ClosedAt.Int64 >= LandingWaitS // a late start hook may still name it
+		if r.Sending == db.SendHeld {
+			if gone {
+				check(db.MarkUnsent(q, r.SendOp.String))
 			}
 			continue
 		}
-		// Typed into a session that is gone is not worth waiting out: nothing will read it.
-		gone := r.TypedSess.String != "" && (state.Closed() || (live != "" && live != r.TypedSess.String))
-		expired := gone || !e.typedRecently(r.ID, now)
-		shown := false
-		for _, p := range e.transcriptsOf(sessions, acct) {
-			if e.shownIn(q, r, p, expired) {
-				shown = true
-				break
-			}
+		look := landing{row: r, gone: gone, paths: e.transcriptsOf(landingSessions(r, live, launched), acct)}
+		wait := int64(LandingWaitS)
+		if len(look.paths) == 0 && r.Sending == db.SendSent {
+			wait = unreadWaitS
 		}
-		if shown {
-			if must(e.finishLanding(agent, r, transcriptShows, gone, now)) {
-				e.log("  %s: request %d is in its transcript", agent, r.ID)
-			}
-			continue
-		}
-		if !expired {
-			continue
-		}
-		if !must(e.finishLanding(agent, r, transcriptMissing, gone, now)) {
-			continue
-		}
-		ended := ""
-		if gone {
-			ended = " (its session ended)"
-		}
-		e.log("  %s: request %d never reached its transcript%s - typed again", agent, r.ID, ended)
+		look.expired = gone || !e.midTurn(agent) && now-max(r.TypedAt.Int64, turnEnd) >= wait
+		e.settle(q, agent, look)
 	}
 	return nil
+}
+
+// landing is one written message and what is known of the session it went to: the transcripts that may show it, none when none can be
+// read, whether the session is gone, and whether the message has had its time.
+type landing struct {
+	row           *db.Request
+	paths         []string
+	gone, expired bool
+}
+
+func (e *Env) settle(q db.Q, agent string, look landing) {
+	r, op := look.row, look.row.SendOp.String
+	shown := r.ReadAt.Valid || slices.ContainsFunc(look.paths, func(p string) bool { return e.shownIn(q, r, p, look.expired) })
+	unread := len(look.paths) == 0
+	if unread && !shown {
+		// The first prompt came with the launch, so a prompt the session took since is it. One written again with the line that says so
+		// is not written a third time into the same session.
+		shown = r.FirstPrompt() && must(db.PromptedSinceLaunch(q, agent)) ||
+			look.expired && !look.gone && (r.FirstPrompt() || r.SendNote.String == db.SendMaybe)
+	}
+	if shown {
+		e.landed(q, agent, r.ID)
+		return
+	}
+	command := strings.HasPrefix(strings.TrimSpace(r.Body), "!") && e.typedRow(q, r) // it may have run, and the record does not show its words
+	stays := command || !look.gone && r.SendNote.String == db.SendAgain
+	if !look.expired || r.SendNote.String == db.SendStays && (command || !look.gone) {
+		return
+	}
+	if stays {
+		check(db.AtOnce(q, func(q db.Q) error {
+			check(db.MarkUnsure(q, op, db.SendStays))
+			must(db.AddEvent(q, agent, "delivery_unknown", db.KV{K: "request_id", V: r.ID}))
+			if !actor.IsPerson(r.Requester) && r.Requester != db.NoticeRequester { // a person has the warning on their turn
+				must(e.AskNotice(q, r.Requester, fmt.Sprintf("%s to %s was written twice and its session never showed it: it may not have been read. It goes again when that session ends; ask %s whether it saw it.",
+					r.Name(q), addr.Ref(agent), addr.Ref(agent)), "delivery unknown"))
+			}
+			return nil
+		}))
+		e.log("  %s: request %d was never seen to arrive - not written again", agent, r.ID)
+		return
+	}
+	note := ""
+	switch {
+	case unread:
+		note = db.SendMaybe
+	case !look.gone:
+		note = db.SendAgain
+	}
+	check(db.MarkUnsure(q, op, ""))
+	if must(db.MarkMissing(q, r.ID, op, note)) {
+		must(db.AddEvent(q, agent, "retyped", db.KV{K: "request_id", V: r.ID}, db.KV{K: "gone", V: look.gone}))
+		e.log("  %s: request %d was not seen to arrive - written again", agent, r.ID)
+	}
 }

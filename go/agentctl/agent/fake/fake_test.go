@@ -291,6 +291,12 @@ func (r *rig) port() *Port {
 		},
 		TypeIn:      func(_, text string) error { r.tm.Send(r.h, text, true); return nil },
 		OnDelivered: func(_, op string) { r.mu.Lock(); r.delivered = append(r.delivered, op); r.mu.Unlock() },
+		WriteHeld: func(_, op string, write func() error) error {
+			if op == "op3" { // its sender took it back
+				return nil
+			}
+			return write()
+		},
 	}).(*Port)
 }
 
@@ -326,11 +332,8 @@ func TestTheFakePortWritesNowHoldsBehindATurnAndAnswersARepeatWithTheFirstReceip
 		t.Fatalf("held behind the turn: %+v", held)
 	}
 	gone, _ := p.Send("f.one", "op3", "never", delivery.Queue)
-	if w, ok, _ := p.Withdraw("f.one", "op3"); !ok || w.State != delivery.Withdrawn || gone.State != delivery.Queued {
-		t.Fatalf("a held message is withdrawn: %+v %v", w, ok)
-	}
-	if _, ok, _ := p.Withdraw("f.one", "op1"); ok {
-		t.Fatal("a written message is not withdrawn")
+	if gone.State != delivery.Queued {
+		t.Fatalf("held behind the turn: %+v", gone)
 	}
 	now, _ := p.Send("f.one", "op4", "joins", delivery.Now)
 	if now.State != delivery.Sent {

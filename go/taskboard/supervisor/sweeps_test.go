@@ -505,7 +505,7 @@ func TestLandingSweepConfirmsFindsAndRetypes(t *testing.T) {
 	if row.TypedAt.Valid || row.DeliveredAt.Valid {
 		t.Fatalf("not owed again: %+v", row)
 	}
-	if !r.logged("request 1 never reached its transcript - typed again") {
+	if !r.logged("request 1 was not seen to arrive - written again") {
 		t.Fatal(r.logs)
 	}
 	// it lands
@@ -515,18 +515,6 @@ func TestLandingSweepConfirmsFindsAndRetypes(t *testing.T) {
 	os.WriteFile(tr, []byte(line), 0o644)
 	r.must(r.LandingSweep(r.DB, r.k(("bob"))))
 	if row, _ := db.GetRequest(r.DB, rid); row.State != "landed" || !row.LandedAt.Valid {
-		t.Fatalf("%+v", row)
-	}
-}
-
-func TestLandingTakesATypedLineAsLandedWhereTheVendorKeepsNoTranscript(t *testing.T) {
-	r := newRig(t)
-	r.agentUp(r.k("bob"))
-	db.SetAccount(r.DB, r.k(("bob")), "acct", "recorded")
-	rid := r.ask(r.k("alice"), r.k(("bob")), "x", "ask")
-	r.TellNow(r.DB, rid)
-	r.must(r.LandingSweep(r.DB, r.k(("bob"))))
-	if row, _ := db.GetRequest(r.DB, rid); row.State != "landed" {
 		t.Fatalf("%+v", row)
 	}
 }

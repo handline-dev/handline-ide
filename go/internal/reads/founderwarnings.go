@@ -296,40 +296,30 @@ func (e *Env) undelivered(prefix string, each func(id int64, u db.Undelivered) e
 	return nil
 }
 
-// lostMessages is each message of the founder's that was never seen to arrive: over once it is (or it is withdrawn), or once a later message
-// of theirs to that agent is written and not lost too, or lost and since arrived, which is what the warning asks them to do.
+// lostMessages is each message of a person's that was written, never seen to arrive and is not written again by itself: over once it is seen or
+// taken back, or once a later message of theirs to that agent is written and not lost too, which is what the warning asks them to do.
 func (e *Env) lostMessages() ([]founderWarning, error) {
-	var out []founderWarning
-	err := e.undelivered(db.LostMessagePrefix, func(id int64, u db.Undelivered) error {
-		r, err := queryOne(e.DB, "SELECT r.ref, r.body FROM requests r WHERE r.id = ? AND "+db.NeverArrived("r.")+" "+
-			"AND NOT EXISTS (SELECT 1 FROM requests n WHERE n.requester = r.requester AND n.target = r.target AND n.id > r.id AND n.typed_at IS NOT NULL "+
-			"AND ("+db.Arrived("n.")+" OR NOT EXISTS (SELECT 1 FROM meta WHERE name = ? || n.id)))", id, db.LostMessagePrefix)
-		if err != nil || r == nil {
-			return err
-		}
+	rows, err := query(e.DB, "SELECT r.ref, r.body, r.target, r.typed_at FROM requests r WHERE r.state = 'queued' AND r.sending = 'unsure' AND r.send_note = ?1 "+
+		"AND r.requester IN "+personKeys+" AND NOT EXISTS (SELECT 1 FROM requests n WHERE n.requester = r.requester AND n.target = r.target AND n.id > r.id "+
+		"AND n.typed_at IS NOT NULL AND n.send_note IS NOT ?1) ORDER BY r.id", db.SendStays)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]founderWarning, 0, len(rows))
+	for _, r := range rows {
 		ref := db.MsgPrefix + r.str("ref")
-		out = append(out, founderWarning{id: "delivery:" + ref, since: ts(u.At), view: map[string]any{"kind": "delivery", "agent": u.Agent, "ref": ref},
-			title: lostTitle(u.Agent, u.Why, textsafe.Cut(firstLine(r.str("body")), 80))})
-		return nil
-	})
-	return out, err
+		out = append(out, founderWarning{id: "delivery:" + ref, since: ts(r["typed_at"]), view: map[string]any{"kind": "delivery", "agent": r.str("target"), "ref": ref},
+			title: lostTitle(r.str("target"), textsafe.Cut(firstLine(r.str("body")), 80))})
+	}
+	return out, nil
 }
 
-// lostTitle is the warning for a lost message. A ! line that was written may have run, and sending it again runs it again, so its warning says
-// to look first.
-func lostTitle(agent, outcome, line string) string {
-	if strings.HasPrefix(line, "!") && lostWord(outcome) != "was not read" {
+// lostTitle is the warning for a lost message. A ! line may have run, and sending it again runs it again, so its warning says to look first.
+func lostTitle(agent, line string) string {
+	if strings.HasPrefix(line, "!") {
 		return fmt.Sprintf("Your command to %s may or may not have run: look at its terminal before running it again: %s", addr.Ref(agent), line)
 	}
-	return fmt.Sprintf("Your message to %s %s: %s", addr.Ref(agent), lostWord(outcome), line)
-}
-
-// lostWord is the delivery's outcome cut to what the founder can act on.
-func lostWord(outcome string) string {
-	if strings.HasPrefix(outcome, "was not written") {
-		return "was not read"
-	}
-	return "may not have been read"
+	return fmt.Sprintf("Your message to %s may not have been read: %s", addr.Ref(agent), line)
 }
 
 // refusedTasks is each task queued for an agent with no lead whose delivery was refused: over once it is delivered, given to another or ended.

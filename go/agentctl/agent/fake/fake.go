@@ -244,28 +244,15 @@ func (p *Port) writeWhenIdle(a, op string) {
 		text, ok := p.held[key(a, op)]
 		p.mu.Unlock()
 		if !ok {
-			return // withdrawn or promoted
+			return // promoted
 		}
 		if !p.busy(a) {
-			if _, err := p.write(a, op, text); err != nil && p.env.OnFailed != nil {
-				p.env.OnFailed(a, op, err.Error(), false)
+			if _, err := p.writeHeld(a, op, text); err != nil {
+				continue // it stays held
 			}
 			return
 		}
 	}
-}
-
-func (p *Port) Withdraw(a, op string) (delivery.Receipt, bool, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	r, known := p.receipts[key(a, op)]
-	if _, held := p.held[key(a, op)]; held || known && r.State == delivery.Withdrawn {
-		r = delivery.Receipt{Op: op, UUID: delivery.UUIDFor(op), State: delivery.Withdrawn}
-		p.receipts[key(a, op)] = r
-		delete(p.held, key(a, op))
-		return r, true, nil
-	}
-	return r, false, nil
 }
 
 func (p *Port) Promote(a, op string) (delivery.Receipt, error) {
@@ -276,5 +263,21 @@ func (p *Port) Promote(a, op string) (delivery.Receipt, error) {
 	if !held {
 		return r, nil
 	}
-	return p.write(a, op, text)
+	return p.writeHeld(a, op, text)
+}
+
+// writeHeld writes a held message, or drops it when it was taken back while it was held.
+func (p *Port) writeHeld(a, op, text string) (r delivery.Receipt, err error) {
+	write := func() error { r, err = p.write(a, op, text); return err }
+	if p.env.WriteHeld == nil {
+		err = write()
+	} else {
+		err = p.env.WriteHeld(a, op, write)
+	}
+	if err == nil {
+		p.mu.Lock()
+		delete(p.held, key(a, op))
+		p.mu.Unlock()
+	}
+	return r, err
 }

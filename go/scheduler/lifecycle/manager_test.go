@@ -64,11 +64,16 @@ func (f *fakeDelivery) SessionChanged(db.Q, string) (bool, error) { return false
 func (f *fakeDelivery) ForgottenResolve(db.Q, string, *db.AgentState, int64) (*supervisor.Forgotten, error) {
 	return f.forgotten, nil
 }
-func (f *fakeDelivery) SelectWake(db.Q, string) (*supervisor.WakeSelection, error) {
+func (f *fakeDelivery) SelectWake(q db.Q, agent string) (*supervisor.WakeSelection, error) {
 	if f.waitingMsg == "" {
 		return nil, nil
 	}
-	return &supervisor.WakeSelection{}, nil
+	rid, err := db.AddRequest(q, db.NewRequest{Requester: "boss", Target: agent, Body: f.waitingMsg, Kind: "say"})
+	if err != nil {
+		return nil, err
+	}
+	row, err := db.GetRequest(q, rid)
+	return &supervisor.WakeSelection{Request: row}, err
 }
 func (f *fakeDelivery) WakeText(db.Q, string, *supervisor.WakeSelection) (string, error) {
 	return f.waitingMsg, nil
@@ -94,7 +99,6 @@ func (f *fakeDelivery) RecordWakeTold(q db.Q, agent string, request int64, sessi
 	}
 	return db.SetNotifiedSession(q, agent, session)
 }
-func (f *fakeDelivery) WakeTyped(int64) {}
 func (f *fakeDelivery) WakeShown(db.Q, int64, string, string) (bool, error) {
 	return false, nil
 }

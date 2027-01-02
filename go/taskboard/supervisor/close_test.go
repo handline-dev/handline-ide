@@ -28,7 +28,7 @@ func TestWithdrawTakesBackAnUndeliveredRequestOnlyForItsRequester(t *testing.T) 
 	}
 	// once delivered it is too late
 	rid2 := r.ask("alice", r.k("bob"), "second", "ask")
-	db.MarkDelivered(r.DB, rid2)
+	r.wrote(rid2)
 	ok, msg, _ = r.WithdrawWrite(r.DB, after, rid2, r.k("alice"), "", nil)
 	if ok || !strings.Contains(r.ids(msg), "was already delivered to bob - too late to withdraw; tell bob with a message (`hl say bob/lead \"...\" --parent #2`)") {
 		t.Fatalf("%s", msg)
@@ -101,7 +101,7 @@ func TestTheCloseOfTheFoundersRequestWakesNobody(t *testing.T) {
 func TestCancelGuardRefusesInsideTheTransaction(t *testing.T) {
 	r := newRig(t)
 	rid := r.ask("alice", r.k("bob"), "job", "ask")
-	db.MarkDelivered(r.DB, rid)
+	r.wrote(rid)
 	_, ok, msg, _ := r.CancelWrite(r.DB, "p1", &After{}, rid, nil, func(db.Q, *db.Request) string { return "it landed meanwhile" })
 	if ok || r.named(msg) != "it landed meanwhile" {
 		t.Fatalf("%v %q", ok, msg)

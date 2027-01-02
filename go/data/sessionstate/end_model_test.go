@@ -173,7 +173,7 @@ func TestWakeLaunchAndEndMarkCommitTogether(t *testing.T) {
 	if err != nil || end == nil {
 		t.Fatalf("end: %+v %v", end, err)
 	}
-	launch := db.WakeLaunch{Agent: "a", ID: "wake", Request: 123, Notices: "[]", At: 101}
+	launch := db.WakeLaunch{Agent: "a", ID: "wake", Request: 123, At: 101}
 	if kept, err := BeginWakeLaunch(q, launch, end); err != nil || !kept {
 		t.Fatalf("begin: %v %v", kept, err)
 	}
@@ -184,7 +184,7 @@ func TestWakeLaunchAndEndMarkCommitTogether(t *testing.T) {
 	if _, err := q.Exec("UPDATE session_ends SET launch_rev=0 WHERE agent='a'"); err != nil {
 		t.Fatal(err)
 	}
-	if kept, err := BeginWakeLaunch(q, db.WakeLaunch{Agent: "a", ID: "other", Notices: "[]", At: 102}, end); err != nil || kept {
+	if kept, err := BeginWakeLaunch(q, db.WakeLaunch{Agent: "a", ID: "other", At: 102}, end); err != nil || kept {
 		t.Fatalf("duplicate: %v %v", kept, err)
 	}
 	current, err = CurrentEnd(q, "a")
@@ -209,7 +209,7 @@ func TestAStopBeforeWakeReservationPreventsTheLaunch(t *testing.T) {
 	if err != nil || end == nil {
 		t.Fatalf("stop=%+v err=%v", end, err)
 	}
-	if kept, err := BeginWakeLaunch(q, db.WakeLaunch{Agent: "a", ID: "wake", Notices: "[]", At: 2}, nil); err != nil || kept {
+	if kept, err := BeginWakeLaunch(q, db.WakeLaunch{Agent: "a", ID: "wake", At: 2}, nil); err != nil || kept {
 		t.Fatalf("wake kept=%v err=%v", kept, err)
 	}
 	if launch, err := db.WakeLaunchOf(q, "a"); err != nil || launch != nil {

@@ -1,10 +1,10 @@
 package supervisor
 
 import (
+	"crypto/rand"
 	"os"
 	"time"
 
-	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
@@ -138,8 +138,8 @@ func (e *Env) TypeNotice(q db.Q, agent, text string) (sent bool, err error) {
 	if !e.structuredAgent(agent) {
 		return false, nil
 	}
-	state, _ := e.sendOnce(q, agent, e.nextOp(q, "notice"), text, delivery.Now)
-	return state != NotSent, nil
+	sent, _ = e.sendWords(q, agent, "notice:"+rand.Text(), text)
+	return sent, nil
 }
 
 // NoteFailure remembers why the agent's wake or start failed this tick; "" forgets it.

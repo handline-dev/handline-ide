@@ -2,7 +2,6 @@ package compose
 
 import (
 	"testing"
-	"time"
 
 	cli "github.com/handline/handline/go/agentctl/agent"
 	_ "github.com/handline/handline/go/agentctl/agent/opencode"
@@ -24,7 +23,7 @@ func TestRewatchUsesSavedChatBindingWhileTheRunnerIsAway(t *testing.T) {
 	chat := &chatport.Port{Chat: func(string) cli.Chat { return nil },
 		LoadBinding: func(string) (string, error) { return `{"instance":"holder","node":"runner"}`, nil }}
 	mixed := mixedAgents{peer: namedPort{"terminal"}, chat: chat, isChat: func(string) bool { return false }}
-	if !mixed.Rewatch("agent", "op", time.Now()) {
+	if !chat.Rewatch("agent", "op") {
 		t.Fatal("saved Chat write was not watched while the runner was away")
 	}
 	if mixed.of("agent") != chat {
@@ -43,9 +42,6 @@ func TestChatOnlyVendorUsesChatPortAndHandlesNoSession(t *testing.T) {
 	if ports.Live("a/local") {
 		t.Fatal("agent without a session is live")
 	}
-}
-func (n namedPort) Withdraw(string, string) (delivery.Receipt, bool, error) {
-	return delivery.Receipt{Op: n.name}, true, nil
 }
 func (n namedPort) Promote(string, string) (delivery.Receipt, error) {
 	return delivery.Receipt{Op: n.name}, nil
@@ -79,10 +75,9 @@ func TestADeliveryGoesThroughThePortOfTheAgentsVendor(t *testing.T) {
 	v.claude = namedPort{"claude"}
 	for agent, want := range map[string]string{"a/other": "portvendor", "a/claude": "claude", "a/unknown": "claude"} {
 		r, err := v.Send(agent, "op", "x", delivery.Queue)
-		w, _, _ := v.Withdraw(agent, "op")
 		pr, _ := v.Promote(agent, "op")
-		if err != nil || r.Op != want || w.Op != want || pr.Op != want || !v.Structured(agent) || !v.Live(agent) {
-			t.Errorf("%s went to %q %q %q, want %s", agent, r.Op, w.Op, pr.Op, want)
+		if err != nil || r.Op != want || pr.Op != want || !v.Structured(agent) || !v.Live(agent) {
+			t.Errorf("%s went to %q %q, want %s", agent, r.Op, pr.Op, want)
 		}
 	}
 }

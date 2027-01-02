@@ -293,31 +293,6 @@ func (s *Sender) awaiter(tr *tail, match matcher) func(ctx context.Context) bool
 	}
 }
 
-// Watch reads the transcript of sess from its start for the message an earlier process wrote under id at written (only records from then
-// on count, so an older one with the same id does not): seen once it shows, else queued when it was only queued, up to QueuedWait after
-// written.
-func (s *Sender) Watch(ctx context.Context, sess Session, id string, written time.Time) (seen, queued bool) {
-	match := peerRecord(id)
-	since := func(line string) recKind {
-		var r struct{ Timestamp time.Time }
-		if k := match(line); k != recOther && json.Unmarshal([]byte(line), &r) == nil && !r.Timestamp.Before(written) {
-			return k
-		}
-		return recOther
-	}
-	tr, deadline := &tail{sess: sess, path: transcriptPath(sess)}, written.Add(s.QueuedWait)
-	for {
-		sn, q := tr.scan(since)
-		queued = queued || q
-		if sn {
-			return true, queued
-		}
-		if !s.Now().Before(deadline) || s.Sleep(ctx, s.Poll) != nil {
-			return false, queued
-		}
-	}
-}
-
 func blockedWord(s Session) string {
 	for _, w := range []string{s.WaitingFor, s.Detail, s.State, s.Status} {
 		if w != "" {

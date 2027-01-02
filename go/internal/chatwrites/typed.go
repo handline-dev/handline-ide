@@ -50,9 +50,6 @@ func (w *writes) awaitTyped(c *rpc.Conn, out any, err error) (any, error) {
 		return nil, err
 	}
 	if !ended {
-		if err := w.withdrawHeld(rid, c.Caller.Actor()); err != nil {
-			return nil, err
-		}
 		took, err := w.takeBack(c, rid)
 		if err != nil {
 			return nil, err

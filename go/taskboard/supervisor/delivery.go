@@ -75,7 +75,7 @@ func (e *Env) forgetHeld(agent string) {
 func (e *Env) untoldBehind(q db.Q, agent string, head *db.Request) []*db.Request {
 	var out []*db.Request
 	for _, r := range must(db.QueuedFor(q, agent)) {
-		if r.Kind.String == "task" && r.ID != head.ID && !r.DeliveredAt.Valid && !e.headTaskBlocked(q, agent, r) {
+		if r.Kind.String == "task" && r.ID != head.ID && !r.DeliveredAt.Valid && !r.OnItsWay() && !e.headTaskBlocked(q, agent, r) {
 			out = append(out, r)
 		}
 	}
@@ -126,7 +126,7 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 		// Already typed into the running session. A send-now task was told as the one to do, so becoming the head is not news; one told
 		// only in a batch behind an earlier head was told as queued, so its turn comes with a word that it is now the one to start.
 		check(db.SetCursor(q, "notify:"+agent, head.ID))
-		if !head.SendNow.Valid && e.Agents.Live(agent) && e.structuredAgent(agent) && e.handingOff(q, agent, requestOp(head.ID)) == "" {
+		if !head.SendNow.Valid && e.Agents.Live(agent) && e.structuredAgent(agent) && e.handingOff(q, agent, head) == "" {
 			e.typeSay(q, agent, fmt.Sprintf("%s is your task now, the one before it ended: start it. `hl read %s` shows it whole.", head.Name(q), head.Name(q)), db.News("next task told in a batch"))
 			return true, nil
 		}
@@ -137,6 +137,7 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 		check(db.SetCursor(q, "notify:"+agent, head.ID))
 		headDue = false
 	}
+	headDue = headDue && !head.OnItsWay() // with a session, or one that ended: LandingSweep says which
 	var aheadOf *db.Request
 	var batch []*db.Request
 	if headDue {
@@ -155,7 +156,7 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 	if !e.batchDue(q, agent, batch, fresh) {
 		return false, nil // collected; goes out when the minute is up
 	}
-	if why := e.handingOff(q, agent, batchOps(batch)...); why != "" {
+	if why := e.handingOff(q, agent, batch...); why != "" {
 		return e.holdBack(agent, head, why), nil
 	}
 	if e.FreshHeld != nil && must(e.FreshHeld(q, agent, head.ID)) {

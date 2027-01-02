@@ -227,7 +227,7 @@ func TestWakeSelectionDoesNotMarkTheRequestDelivered(t *testing.T) {
 	r.agentUp(agent)
 	rid := r.ask(r.k("alice"), agent, "wake up", "ask")
 	selection, err := r.SelectWake(r.DB, agent)
-	if err != nil || selection == nil || selection.Request.ID != rid || selection.ShownBefore {
+	if err != nil || selection == nil || selection.Request.ID != rid {
 		t.Fatalf("selection=%+v err=%v", selection, err)
 	}
 	if row, err := db.GetRequest(r.DB, rid); err != nil || row.DeliveredAt.Valid {
@@ -268,9 +268,7 @@ func TestWaitingPromptPassesOverAHeldTaskToTheSayBehindIt(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	held := r.task(r.k("bob"), r.k(("alice")), "the one bob holds")
-	if _, err := db.MarkDelivered(r.DB, held); err != nil {
-		t.Fatal(err)
-	}
+	r.wrote(held)
 	r.must(db.MarkLanded(r.DB, held))
 	say := r.ask("sys", r.k(("bob")), "T9 is unblocked", "say")
 	text, _, ok, err := r.waitingPrompt(r.k(("bob")))

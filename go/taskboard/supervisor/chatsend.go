@@ -4,57 +4,53 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/taskboard/attachments"
 )
 
-// Where a message from chat.send to a structured agent is on its way into the CLI (contract x-delivery). The session's ledger (the
-// operations table) has the state of every message it took; a message it has not taken is queued with the daemon until the agent's session is up.
+// Where a message from chat.send to a structured agent is on its way into the CLI (contract x-delivery), as its request keeps it.
 
 // ChatReceipt is Receipt in the contract: State is queued, sent, confirmed or unknown.
 type ChatReceipt struct{ State, UUID string }
 
-// SendStateOf reads the daemon's delivery ledger, with the session ledger for ports that keep their own receipts.
-func SendStateOf(q db.Q, agent, op string) (state, uuid string, found bool, err error) {
-	state, uuid, found, err = db.SendOp(q, agent, op)
-	if err != nil || found {
-		return
-	}
-	value, err := db.Cursor(q, ledgerKey(agent, op))
-	if err != nil || value == 0 {
-		return "", "", false, err
-	}
-	return string(SendStateFromCursor(value)), delivery.UUIDFor(op), true, nil
-}
-
-// RequestOp is the operation id of the message that tells the agent about request rid.
-func RequestOp(rid int64) string { return requestOp(rid) }
-
 // StructuredAgent says whether messages to agent are delivered through a structured session.
 func (e *Env) StructuredAgent(agent string) bool { return e.structuredAgent(agent) }
 
-// ReceiptOf is the receipt of the message row to a structured agent. ok is false for a message that has none: a terminal agent's, one the
-// person took back, one that was told with others in a batch.
-func (e *Env) ReceiptOf(q db.Q, row *db.Request) (r ChatReceipt, ok bool, err error) {
-	if !e.structuredAgent(row.Target) || row.State == "withdrawn" {
-		return r, false, nil
+// ReceiptOf is the receipt of the message row to a structured agent. ok is false for a message that has none: a terminal agent's, or one the
+// person took back.
+func (e *Env) ReceiptOf(row *db.Request) (r ChatReceipt, ok bool) {
+	if !e.structuredAgent(row.Target) {
+		return r, false
 	}
-	op := requestOp(row.ID)
-	state, uuid, found, err := SendStateOf(q, row.Target, op)
-	if err != nil {
-		return r, false, err
-	}
-	switch {
-	case !found && row.State == "queued" && !row.DeliveredAt.Valid:
-		return ChatReceipt{string(delivery.Queued), delivery.UUIDFor(op)}, true, nil
-	case !found || state == string(delivery.Withdrawn):
-		return r, false, nil
-	}
-	return ChatReceipt{state, uuid}, true, nil
+	return ReceiptFor(row)
 }
+
+// ReceiptFor is where row's message is: queued, sent, confirmed, or unknown for one that is not written again by itself. ok is false for one
+// its sender took back, and for one the agent got some other way than a write of its own.
+func ReceiptFor(row *db.Request) (r ChatReceipt, ok bool) {
+	op := row.SendOp.String
+	if op == "" && row.State == "queued" {
+		op = db.RequestOp(row.ID)
+	}
+	r.UUID = delivery.UUIDFor(op)
+	switch state := row.SendState(); {
+	case op == "" || state == db.SendWithdrawn:
+		return ChatReceipt{}, false
+	case state == db.SendWaiting || state == db.SendHeld:
+		r.State = string(delivery.Queued)
+	case state == db.SendUnsure && row.SendNote.String == db.SendStays:
+		r.State = Unknown
+	case state == db.SendArrived:
+		r.State = string(delivery.Confirmed)
+	default:
+		r.State = string(delivery.Sent)
+	}
+	return r, true
+}
+
+// Unknown is the receipt of a message written and never seen to arrive, which the daemon does not write again by itself.
+const Unknown = "unknown"
 
 // SendChat sends the message row to its structured agent under delivery d and answers the receipt. With no live session nothing is written:
 // the receipt is queued and the usual delivery, which starts the session, tells the agent.
@@ -71,113 +67,22 @@ func (e *Env) SendChat(q db.Q, row *db.Request, d delivery.Delivery) (r ChatRece
 			return r, false, err
 		}
 	}
-	return e.ReceiptOf(q, row)
-}
-
-// WithdrawHeld takes row's message out of the session's queue before the person's cancel closes the row. ok is whether nothing of it was
-// written: it was never held or was taken back now. When the session had written it, the row is marked as written and the cancel needs the confirm.
-func (e *Env) WithdrawHeld(q db.Q, row *db.Request) (ok bool, err error) {
-	defer Catch(&err)
-	target, op := row.Target, requestOp(row.ID)
-	if !e.structuredAgent(target) {
-		return true, nil
-	}
-	state, _, found, err := SendStateOf(q, target, op)
-	check(err)
-	switch {
-	case !found || state == string(delivery.Withdrawn):
-		return true, nil
-	case state == string(delivery.Queued):
-		withdrawn, err := e.withdrawQueued(q, target, op)
-		if err != nil || withdrawn {
-			return withdrawn, err
-		}
-	}
-	e.markWritten(q, row)
-	return false, nil
-}
-
-func (e *Env) withdrawQueued(q db.Q, target, op string) (bool, error) {
-	key := ledgerKey(target, op)
-	if e.Agents.Live(target) {
-		_, withdrawn, err := e.Agents.Withdraw(target, op)
-		if err != nil || !withdrawn {
-			return false, err
-		}
-		check(db.ClearCursor(q, key))
-		return true, nil
-	}
-	inSession := must(db.SetSendOpState(q, target, op, string(delivery.Queued), string(delivery.Withdrawn)))
-	inDaemon := must(db.ClearCursorAt(q, key, sendHeld))
-	if inSession || inDaemon {
-		return true, nil
-	}
-	if must(db.Cursor(q, key)) == sendWritingHeld {
-		return false, agent.ErrWriting
-	}
-	return false, nil
+	r, ok = e.ReceiptOf(row)
+	return r, ok, nil
 }
 
 // PromoteHeld writes row's held message now. ok is false when it is not held (written already, or taken back); the receipt is then what it is.
 func (e *Env) PromoteHeld(q db.Q, row *db.Request) (r ChatReceipt, ok bool, err error) {
 	defer Catch(&err)
-	agent, op := row.Target, requestOp(row.ID)
-	state, _, found, err := SendStateOf(q, agent, op)
-	check(err)
-	if found && state == string(delivery.Queued) && e.Agents.Live(agent) {
-		rcpt, err := e.Agents.Promote(agent, op)
+	if row.Sending == db.SendHeld && e.Agents.Live(row.Target) {
+		receipt, err := e.Agents.Promote(row.Target, row.SendOp.String)
 		if err != nil {
 			return r, false, err
 		}
-		ok = rcpt.State == delivery.Sent || rcpt.State == delivery.Confirmed
+		ok = receipt.State == delivery.Sent || receipt.State == delivery.Confirmed
 	}
-	if ok {
-		check(e.SessionWritten(q, agent, op))
-	}
-	current := must(db.GetRequest(q, row.ID))
-	if ok && current.LandedAt.Valid {
-		return ChatReceipt{string(delivery.Confirmed), delivery.UUIDFor(op)}, true, nil
-	}
-	r, has, err := e.ReceiptOf(q, current)
-	return r, ok && has, err
-}
-
-// SessionWritten is what the session layer calls when it writes a message it held: the request is delivered and typed, as when it is sent at once.
-func (e *Env) SessionWritten(q db.Q, agent, op string) (err error) {
-	defer Catch(&err)
-	check(moveLedger(q, ledgerKey(agent, op), sendHeld, sendWritten))
-	check(moveLedger(q, ledgerKey(agent, op), sendWritingHeld, sendWritten))
-	for _, rid := range ridsOfOp(op) {
-		if row := must(db.GetRequest(q, rid)); row != nil {
-			e.markWritten(q, row)
-		}
-	}
-	return nil
-}
-
-// markWritten marks a request whose message the session has written as delivered and typed.
-func (e *Env) markWritten(q db.Q, row *db.Request) {
-	if row.State != "queued" {
-		return
-	}
-	must(db.MarkDelivered(q, row.ID))
-	e.noteTyped(q, row.ID, e.liveSession(q, row.Target))
-}
-
-// ReopenConfirmed puts a confirmed message of the person's back among the open requests so chat.cancel can close it: a say that the CLI
-// echoed is settled as landed, and cancelling a delivered message closes it as rejected and tells the agent to stop. Anything else, a message
-// already cancelled included, is left alone. The caller's transaction decides whether the cancel goes ahead.
-func (e *Env) ReopenConfirmed(q db.Q, row *db.Request) (reopened bool, err error) {
-	defer Catch(&err)
-	if row.State != "landed" || row.Kind.String != "say" || !actor.IsPerson(row.Requester) || !e.structuredAgent(row.Target) || must(db.ClosedUnder(q, row.ID)) {
-		return false, nil
-	}
-	state, _, found, err := db.SendOp(q, row.Target, requestOp(row.ID))
-	check(err)
-	if !found || state != string(delivery.Confirmed) {
-		return false, nil
-	}
-	return must(db.ReopenLanded(q, row.ID)), nil
+	r, has := e.ReceiptOf(must(db.GetRequest(q, row.ID)))
+	return r, ok && has, nil
 }
 
 // imageLines is the path lines that follow a message's body when an agent is told of it: the images of the message (those its text names,
@@ -214,7 +119,7 @@ func AuthorsOfOp(q db.Q, op string) (authors []string, known bool) {
 	case "daemon":
 		return nil, true
 	case "request":
-		rids = ridsOfOp(op)
+		rids = db.OpRequests(op)
 	case "cancelled":
 		n, err := strconv.ParseInt(strings.TrimPrefix(op, "cancelled:"), 10, 64)
 		if err != nil {

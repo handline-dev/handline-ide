@@ -404,13 +404,10 @@ func (w *lineWrites) unstamped() []lineWrite {
 			w.look()
 			w.later(w.soon)
 			w.look()
-			_, err := db.MarkDelivered(w.d, w.soon)
+			_, err := db.MarkSent(w.d, db.RequestOp(w.soon), bashTestSession, nil)
 			w.must(err)
 		}},
-		{"its typing", func() { w.must(db.MarkTyped(w.d, w.soon, bashTestSession)) }},
-		{"its receipt", func() {
-			w.sql("INSERT INTO operations(id, kind, state, result_json, created_at, updated_at) VALUES(?, 'send', 'sent', '{\"uuid\":\"u\"}', 1, 1)", fmt.Sprintf("send:%s:request:%d", w.ann, w.soon))
-		}},
+		{"its session ending before it was seen", func() { w.must(db.MarkUnsure(w.d, db.RequestOp(w.soon), "")) }},
 		{"a notice, then the digest that lists it", func() {
 			id := w.request(db.NewRequest{Requester: w.ann, Target: w.bob, Body: "fyi", Kind: "say", Notice: true})
 			w.look()

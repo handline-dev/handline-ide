@@ -27,14 +27,21 @@ func noteLost(t *testing.T, e *Env, prefix string, id int64, agent, why string) 
 	}
 }
 
+// stays leaves these messages unsure for good.
+func stays(t *testing.T, e *Env, ids ...int64) {
+	t.Helper()
+	for _, id := range ids {
+		run(t, e, "UPDATE board_requests SET sending = 'unsure', send_note = ?, typed_at = COALESCE(typed_at, 2) WHERE id = ?", db.SendStays, id)
+	}
+}
+
 // Two messages lost together warn apart: the later one having been written does not clear the earlier.
 func TestTwoMessagesLostTogetherEachWarn(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES"+
 		"(5, 1, 'p1', 'bob', 'one', 'queued', 'say', 'abc', 2, 1), (6, 1, 'p1', 'bob', 'two', 'queued', 'say', 'abd', 2, 1)")
-	noteLost(t, e, db.LostMessagePrefix, 5, "bob", "lost")
-	noteLost(t, e, db.LostMessagePrefix, 6, "bob", "lost")
+	stays(t, e, 5, 6)
 	if answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc") == nil || answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abd") == nil {
 		t.Fatalf("%v", pending(t, e)["answer"])
 	}
@@ -62,7 +69,7 @@ func TestOnlyALaterMessageThatArrivesToTheSameAgentClearsALostOne(t *testing.T) 
 		e := testEnv(t)
 		runAll(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES(5, 1, 'p1', 'bob', 'one', 'queued', 'say', 'abc', 2, 1)")
 		run(t, e, c.later.Text, c.later.Args...)
-		noteLost(t, e, db.LostMessagePrefix, 5, "bob", "lost")
+		stays(t, e, 5)
 		if got := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc") != nil; got != c.stays {
 			t.Errorf("%s: the warning stays %v, want %v", name, got, c.stays)
 		}
@@ -70,18 +77,14 @@ func TestOnlyALaterMessageThatArrivesToTheSameAgentClearsALostOne(t *testing.T) 
 	e := testEnv(t)
 	runAll(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES"+
 		"(5, 1, 'p1', 'bob', 'one', 'queued', 'say', 'abc', 2, 1), (6, 1, 'p1', 'bob', 'two', 'queued', 'say', 'abd', 2, 1)")
-	noteLost(t, e, db.LostMessagePrefix, 5, "bob", "lost")
-	noteLost(t, e, db.LostMessagePrefix, 6, "bob", "lost")
+	stays(t, e, 5, 6)
 	run(t, e, "UPDATE board_requests SET state = 'withdrawn' WHERE id = 6")
 	if r := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc"); r == nil {
 		t.Fatal("the later lost message was withdrawn, never arriving, and the first stopped warning")
 	}
-	for how, arrived := range map[string]sqltext.SQL{"landed": "landed_at = 9", "read": "read_at = 9"} {
-		run(t, e, "UPDATE board_requests SET state = 'queued', landed_at = NULL, read_at = NULL WHERE id = 6")
-		run(t, e, "UPDATE board_requests SET "+arrived+" WHERE id = 6")
-		if r := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc"); r != nil {
-			t.Fatalf("the later message was %s, and the first still warns: %v", how, r)
-		}
+	run(t, e, "UPDATE board_requests SET state = 'landed', landed_at = 9, sending = NULL, send_note = NULL WHERE id = 6")
+	if r := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc"); r != nil {
+		t.Fatalf("the later message landed, and the first still warns: %v", r)
 	}
 }
 
@@ -102,15 +105,15 @@ func TestAnOldDeliveryDoesNotEndARefusal(t *testing.T) {
 func TestALostMessageIsAWarningUntilItsStateSaysItIsOver(t *testing.T) {
 	t.Parallel()
 	for name, over := range map[string]sqltext.SQL{
-		"it landed":     "UPDATE board_requests SET landed_at = 9 WHERE id = 5",
-		"it was read":   "UPDATE board_requests SET read_at = 9 WHERE id = 5",
+		"it landed":     "UPDATE board_requests SET state = 'landed', landed_at = 9 WHERE id = 5",
+		"it goes again": "UPDATE board_requests SET sending = NULL WHERE id = 5",
 		"it was closed": "UPDATE board_requests SET state = 'withdrawn' WHERE id = 5",
 		"a later one was written": "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, typed_at, edge_ok) " +
 			"VALUES(6, 9, 'p1', 'bob', 'again', 'queued', 'say', 9, 1)",
 	} {
 		e := testEnv(t)
 		run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, edge_ok) VALUES(5, 1, 'p1', 'bob', 'ship it\nnow', 'queued', 'say', 'abc', 1)")
-		noteLost(t, e, db.LostMessagePrefix, 5, "bob", "was written to its session, and its transcript never showed it (x): it may or may not have been read")
+		stays(t, e, 5)
 		r := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc")
 		if r == nil {
 			t.Fatalf("%s: no row: %v", name, pending(t, e)["answer"])
@@ -127,16 +130,6 @@ func TestALostMessageIsAWarningUntilItsStateSaysItIsOver(t *testing.T) {
 		if r := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc"); r != nil {
 			t.Errorf("%s: it stayed: %v", name, r)
 		}
-	}
-}
-
-func TestAMessageNeverWrittenSaysItWasNotRead(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, edge_ok) VALUES(5, 1, 'p1', 'bob', 'ship it', 'queued', 'say', 'abc', 1)")
-	noteLost(t, e, db.LostMessagePrefix, 5, "bob", "was not written to its session (no inbox): it was not read")
-	if r := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc"); r == nil || r["title"] != "Your message to bob was not read: ship it" {
-		t.Fatalf("%v", r)
 	}
 }
 
@@ -249,7 +242,7 @@ func TestAWarningIsNotAMachineNeed(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, edge_ok) VALUES(5, 1, 'p1', 'bob', 'x', 'queued', 'say', 'abc', 1)")
-	noteLost(t, e, db.LostMessagePrefix, 5, "bob", "lost")
+	stays(t, e, 5)
 	if needs := e.machineNeeds(); len(needs) != 0 {
 		t.Fatalf("%v", needs)
 	}
@@ -360,11 +353,8 @@ func TestALostBashLineWarnsToLookBeforeRunningItAgain(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES"+
-		"(5, 1, 'p1', 'bob', '!rm x', 'queued', 'say', 'abc', 2, 1), (6, 1, 'p1', 'carol', 'hello', 'queued', 'say', 'abd', 2, 1), "+
-		"(7, 1, 'p1', 'dan', '!rm y', 'queued', 'say', 'abe', 2, 1)")
-	noteLost(t, e, db.LostMessagePrefix, 5, "bob", "was written")
-	noteLost(t, e, db.LostMessagePrefix, 6, "carol", "was written")
-	noteLost(t, e, db.LostMessagePrefix, 7, "dan", "was not written to its session")
+		"(5, 1, 'p1', 'bob', '!rm x', 'queued', 'say', 'abc', 2, 1), (6, 1, 'p1', 'carol', 'hello', 'queued', 'say', 'abd', 2, 1)")
+	stays(t, e, 5, 6)
 	title := func(ref string) string {
 		row := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+ref)
 		if row == nil {
@@ -376,9 +366,6 @@ func TestALostBashLineWarnsToLookBeforeRunningItAgain(t *testing.T) {
 		t.Fatal(got)
 	}
 	if got := title("abd"); got != "Your message to carol may not have been read: hello" {
-		t.Fatal(got)
-	}
-	if got := title("abe"); got != "Your message to dan was not read: !rm y" { // never typed, so it did not run
 		t.Fatal(got)
 	}
 }

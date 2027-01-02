@@ -13,7 +13,7 @@ func Registered(q db.Q, agent string) error {
 
 // RegisterIfMissing reports whether registration created the row.
 func RegisterIfMissing(q db.Q, agent string) (created bool, err error) {
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		row, err := db.GetAgentState(tx, agent)
 		if err != nil || row != nil {
 			return err
@@ -29,7 +29,7 @@ func RegisterIfMissing(q db.Q, agent string) (created bool, err error) {
 
 // Removed drops the row of an agent that is gone from the team.
 func Removed(q db.Q, agent string) error {
-	return atomically(q, func(q db.Q) error {
+	return db.AtOnce(q, func(q db.Q) error {
 		if _, err := q.Exec("DELETE FROM agent_state WHERE agent = ?", agent); err != nil {
 			return err
 		}
@@ -41,7 +41,7 @@ func Removed(q db.Q, agent string) error {
 // state written: QUEUED is waiting to start, which an open session never is.
 func WakeDue(q db.Q, agent, when string, expected *db.AgentState, unreached bool) (string, error) {
 	var state string
-	err := atomically(q, func(q db.Q) error {
+	err := db.AtOnce(q, func(q db.Q) error {
 		row, err := db.GetAgentState(q, agent)
 		if err != nil {
 			return err
@@ -71,7 +71,7 @@ func WakeDue(q db.Q, agent, when string, expected *db.AgentState, unreached bool
 
 // TurnStarted records a prompt only if it did not precede the session's close.
 func TurnStarted(q db.Q, agent string, at int64) error {
-	return atomically(q, func(q db.Q) error {
+	return db.AtOnce(q, func(q db.Q) error {
 		row, err := db.GetAgentState(q, agent)
 		if err != nil {
 			return err
@@ -90,7 +90,7 @@ func TurnStarted(q db.Q, agent string, at int64) error {
 
 // ToolUsed records a tool call from the agent's own turn when its session is not being moved or closed.
 func ToolUsed(q db.Q, agent string) error {
-	return atomically(q, func(q db.Q) error {
+	return db.AtOnce(q, func(q db.Q) error {
 		row, err := db.GetAgentState(q, agent)
 		if err != nil || row == nil {
 			return err
@@ -111,7 +111,7 @@ func HandoffEnded(q db.Q, agent, detail string) error {
 	return err
 }
 func EndHandoffIf(q db.Q, agent, detail string) (ended bool, err error) {
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		row, err := db.GetAgentState(tx, agent)
 		if err != nil || row == nil || decide(handoffEnded, row).refusal != "" {
 			return err
@@ -130,7 +130,7 @@ func TurnEnded(q db.Q, agent, detail string) error {
 
 // TurnEndedAt rejects a turn end from a session that closed after that hook was sent.
 func TurnEndedAt(q db.Q, agent, detail string, at int64) error {
-	return atomically(q, func(q db.Q) error {
+	return db.AtOnce(q, func(q db.Q) error {
 		row, err := db.GetAgentState(q, agent)
 		if err != nil {
 			return err
@@ -161,7 +161,7 @@ func HandedOff(q db.Q, agent string, wakeAt int64, reason verdict.ParkReason, de
 // Moved is that start tried. An agent whose new session is already in a turn is left as it is; moved is false for it, and for an agent
 // with no row.
 func Moved(q db.Q, agent, detail string) (moved bool, err error) {
-	err = atomically(q, func(q db.Q) error {
+	err = db.AtOnce(q, func(q db.Q) error {
 		row, err := db.GetAgentState(q, agent)
 		if err != nil || row == nil {
 			return err
@@ -182,7 +182,7 @@ func Moved(q db.Q, agent, detail string) (moved bool, err error) {
 
 // MoveEndsWait brings forward the wake of an agent waiting for its account's limit to reset: moved, it waits for that reset no more.
 func MoveEndsWait(q db.Q, agent, detail string, now int64) error {
-	return atomically(q, func(q db.Q) error {
+	return db.AtOnce(q, func(q db.Q) error {
 		row, err := db.GetAgentState(q, agent)
 		if err != nil || row == nil {
 			return err
@@ -202,7 +202,7 @@ func MoveEndsWait(q db.Q, agent, detail string, now int64) error {
 // SwitchFailed puts back the wait of an agent whose start on another account did not take: before is its row as the switch found it,
 // whose conversation a closed agent keeps.
 func SwitchFailed(q db.Q, before, observed *db.AgentState) (restored bool, err error) {
-	err = atomically(q, func(q db.Q) error {
+	err = db.AtOnce(q, func(q db.Q) error {
 		current, err := db.GetAgentState(q, before.Agent)
 		if err != nil || current == nil {
 			return err

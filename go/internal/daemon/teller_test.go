@@ -68,7 +68,6 @@ func (wiredPorts) Never() int64                              { return -1 }
 func (wiredPorts) FooterCount(string) int                    { return 1 }
 func (wiredPorts) LiveSession(db.Q, string) string           { return "s1" }
 func (wiredPorts) ContextUse(db.Q, string) (int64, int64)    { return 5000, 200000 }
-func (wiredPorts) KeepsTranscripts(string) bool              { return false }
 func (wiredPorts) FindTranscript(string, string) string      { return "" }
 func (wiredPorts) MovableTrigger(string) bool                { return false }
 func (wiredPorts) CacheLeft(string, int64) (int64, bool)     { return 0, false }

@@ -22,7 +22,7 @@ type Cause struct {
 // one stop event for the chat, and (once the tries reach verdict.MaxTries, or at once for a kind a person ends) puts the agent in STALLED.
 // Only Started ends it. It returns the record as it stands and whether this call is the one that put the agent in STALLED.
 func Failed(q db.Q, agent string, c Cause) (row *db.AgentState, raised bool, err error) {
-	err = atomically(q, func(q db.Q) error {
+	err = db.AtOnce(q, func(q db.Q) error {
 		var inner error
 		row, raised, inner = failed(q, agent, c)
 		return inner
@@ -116,7 +116,7 @@ func Started(q db.Q, agent string) (ended bool, err error) {
 
 // StartedAt ignores a hook from before the last close, leaving the stop for the current session.
 func StartedAt(q db.Q, agent string, at int64) (ended bool, err error) {
-	err = atomically(q, func(q db.Q) error {
+	err = db.AtOnce(q, func(q db.Q) error {
 		row, readErr := db.GetAgentState(q, agent)
 		if readErr != nil {
 			return readErr
@@ -162,7 +162,7 @@ func started(q db.Q, agent string) (bool, error) {
 // Retry puts a stopped agent back in the queue with detail as its word and its next try due now. The stop record stays: only a start that
 // took ends it (Started), and a try that fails adds to it.
 func Retry(q db.Q, agent, detail string) error {
-	return atomically(q, func(q db.Q) error {
+	return db.AtOnce(q, func(q db.Q) error {
 		ok, err := allowed(q, agent, retryRequested)
 		if err != nil || !ok {
 			return err
@@ -181,7 +181,7 @@ func RetryIf(q db.Q, expected *db.AgentState, detail string, action func(db.Q) e
 	if expected == nil {
 		return false, nil
 	}
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		row, err := db.GetAgentState(tx, expected.Agent)
 		if err != nil {
 			return err
@@ -212,7 +212,7 @@ func LiftIf(q db.Q, expected *db.AgentState, detail string, endStop bool, before
 	if expected == nil {
 		return false, nil
 	}
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		row, err := db.GetAgentState(tx, expected.Agent)
 		if err != nil {
 			return err

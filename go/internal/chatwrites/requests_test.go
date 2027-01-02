@@ -45,7 +45,7 @@ func TestWithdrawTakesBackTheCallersOwnUndeliveredRequestAndSaysWhyNot(t *testin
 		t.Fatalf("%v", res)
 	}
 	sent := r.request("alice", "bob", "too late")
-	dbpkg.MarkDelivered(r.db, sent)
+	_, _ = dbpkg.MarkSent(r.db, dbpkg.RequestOp(sent), "", nil)
 	if res := withdraw(1, sent, "", "w4"); res["ok"] != false || !strings.Contains(res["said"].(string), "too late to withdraw") || r.state(sent) != "queued" {
 		t.Fatalf("%v", res)
 	}

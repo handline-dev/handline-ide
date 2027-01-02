@@ -14,17 +14,12 @@ import (
 // msgFacts is what a page's messages show beyond their own rows, each read once for the whole page, so a longer page runs no more
 // statements.
 type msgFacts struct {
-	sends       map[string]row   // the send operation of a message, by its id (sendID)
 	tasks       map[int64]row    // a linked task, by id
 	requestTask map[int64]int64  // the first task opened from a message
 	parents     map[int64]string // the first words of the message a message answers, by the answer's id
 	reasons     map[int64]string
 	runs        map[int64][]cmdruns.Run
 	kept        attachments.Kept
-}
-
-func sendID(r row) string {
-	return "send:" + r.str("target") + ":request:" + strconv.FormatInt(r.i("id"), 10)
 }
 
 // linkedTasks is the ids of the tasks a message row is linked to, in id order.
@@ -41,9 +36,8 @@ func linkedTasks(r row) []int64 {
 
 // factsOf reads msgFacts for rs.
 func (c *chat) factsOf(rs []row) (*msgFacts, error) {
-	f := &msgFacts{sends: map[string]row{}, tasks: map[int64]row{}, requestTask: map[int64]int64{}}
+	f := &msgFacts{tasks: map[int64]row{}, requestTask: map[int64]int64{}}
 	var tids, asked []any
-	var sends []any
 	mids := make([]int64, 0, len(rs))
 	for _, r := range rs {
 		mids = append(mids, r.i("id"))
@@ -53,28 +47,11 @@ func (c *chat) factsOf(rs []row) (*msgFacts, error) {
 		if actor.IsPerson(r.str("requester")) && !actor.IsPerson(r.str("target")) {
 			asked = append(asked, r.i("id"))
 		}
-		if landingIsLedger(landingOf(r)) {
-			sends = append(sends, sendID(r))
-		}
 	}
 	if len(rs) == 0 {
 		return f, nil
 	}
 	db := c.e.DB
-	if len(sends) > 0 {
-		keys := sqltext.Marks(len(sends))
-		ops, err := query(db, "WITH wanted(id) AS (SELECT name FROM cursors WHERE name IN ("+keys+") "+
-			"UNION SELECT id FROM operations WHERE kind = 'send' AND id IN ("+keys+")) "+
-			"SELECT wanted.id, operations.state, operations.result_json, cursors.row_id FROM wanted "+
-			"LEFT JOIN operations ON operations.id = wanted.id AND operations.kind = 'send' "+
-			"LEFT JOIN cursors ON cursors.name = wanted.id", append(sends, sends...)...)
-		if err != nil {
-			return nil, err
-		}
-		for _, op := range ops {
-			f.sends[op.str("id")] = op
-		}
-	}
 	if len(tids) > 0 {
 		ts, err := query(db, "SELECT id, title, owner, opened_by, reporter, done_evidence, discarded_by FROM tasks WHERE id IN ("+
 			sqltext.Marks(len(tids))+")", tids...)
@@ -101,7 +78,7 @@ func (c *chat) factsOf(rs []row) (*msgFacts, error) {
 	}
 	var want []queuedFor
 	for _, r := range rs {
-		if _, landing := receiptIn(f.sends, r); (landing == "queued" || landing == "typed") && !actor.IsPerson(r.str("target")) {
+		if landing := landingOf(r); (landing == "queued" || landing == "typed") && !actor.IsPerson(r.str("target")) {
 			want = append(want, queuedFor{r.str("target"), r.i("id")})
 		}
 	}

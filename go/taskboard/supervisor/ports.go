@@ -41,8 +41,6 @@ type Idle interface {
 type Sessions interface {
 	// LiveSession is the id of the session the agent is in now, "" when unknown.
 	LiveSession(q db.Q, agent string) string
-	// KeepsTranscripts says whether the account's vendor leaves a transcript to read.
-	KeepsTranscripts(account string) bool
 	// FindTranscript is the transcript file of a session under an account, "" when none.
 	FindTranscript(session, account string) string
 	// MovableTrigger says whether a handoff trigger parks the agent until its usage window rolls over.

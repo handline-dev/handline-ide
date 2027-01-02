@@ -9,7 +9,7 @@ import (
 
 // Terminal records where an agent lives, its terminal ("" for none) and worktree; a new agent is IDLE.
 func Terminal(q db.Q, agent, terminal, worktree string) error {
-	return atomically(q, func(q db.Q) error {
+	return db.AtOnce(q, func(q db.Q) error {
 		ok, err := allowed(q, agent, terminalRecorded)
 		if err != nil || !ok {
 			return err
@@ -28,7 +28,7 @@ func Terminal(q db.Q, agent, terminal, worktree string) error {
 
 // TerminalMoved renames agent's recorded terminal to handle; an agent with no row stays without one.
 func TerminalMoved(q db.Q, agent, handle string) error {
-	return atomically(q, func(q db.Q) error {
+	return db.AtOnce(q, func(q db.Q) error {
 		ok, err := allowed(q, agent, terminalMoved)
 		if err != nil || !ok {
 			return err
@@ -49,7 +49,7 @@ func unplace(q db.Q, agent, handle string) error {
 
 // Dropped is a session taken off its machine: its terminal goes, and so does the turn it was in.
 func Dropped(q db.Q, agent, detail string) error {
-	return atomically(q, func(q db.Q) error {
+	return db.AtOnce(q, func(q db.Q) error {
 		if err := TerminalMoved(q, agent, ""); err != nil {
 			return err
 		}
@@ -77,7 +77,7 @@ func endRunning(q db.Q, agent, detail string, e event) error {
 // Ended records that the session was closed, resume being how to get it back ("" for a new conversation). A turn it was in ends with
 // it, for the reason detail gives.
 func Ended(q db.Q, agent, resume, detail string) error {
-	return atomically(q, func(q db.Q) error {
+	return db.AtOnce(q, func(q db.Q) error {
 		if _, err := q.Exec("UPDATE agent_state SET closed_at = ?, resume_session = ?, updated = ? WHERE agent = ?", db.Now(), db.NullStr(resume), db.Now(), agent); err != nil {
 			return err
 		}
@@ -87,7 +87,7 @@ func Ended(q db.Q, agent, resume, detail string) error {
 
 // MachineGone is a session whose machine cannot be reached: closed with nothing to resume, and IDLE whatever it was.
 func MachineGone(q db.Q, agent, detail string) error {
-	return atomically(q, func(q db.Q) error {
+	return db.AtOnce(q, func(q db.Q) error {
 		if err := Ended(q, agent, "", detail); err != nil {
 			return err
 		}
@@ -98,7 +98,7 @@ func MachineGone(q db.Q, agent, detail string) error {
 // Up is a closed agent's session running again. Its new process was not asked for a note, and is told its queue afresh unless a tell
 // was recorded after the close. An agent that is not closed is left as it is.
 func Up(q db.Q, agent string) error {
-	return atomically(q, func(q db.Q) error {
+	return db.AtOnce(q, func(q db.Q) error {
 		row, err := db.GetAgentState(q, agent)
 		if err != nil || row == nil {
 			return err

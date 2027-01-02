@@ -52,7 +52,7 @@ func InsertEnd(q db.Q, requested End) (bool, error) {
 
 // DeleteEnd removes only the revision a caller observed.
 func DeleteEnd(q db.Q, end End) (deleted bool, err error) {
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		current, err := endWhere(tx, end.Agent, "1=1")
 		if err != nil || current == nil || current.ID != end.ID || current.Rev != end.Rev || current.PID != 0 {
 			return err

@@ -121,9 +121,9 @@ func TestDraftWithdrawsTheDeliveryNotYetLandedAndEndsOneThatHas(t *testing.T) {
 	}
 	defer sdb.Close()
 	for _, q := range []sqltext.SQL{
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at) VALUES(1, 'sent', 'w', 'boss', 1, NULL, 5), " +
-			"(2, 'landed', 'w', 'boss', 1, 'boss', 5), (3, 'approved', 'w', 'boss', 1, 'boss', NULL), (4, 'parent', 'w', 'boss', 1, NULL, NULL), " +
-			"(5, 'child', 'w', 'boss', 1, NULL, 5), (7, 'held', 'w', 'boss', 1, 'boss', 5)",
+		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at, delivered_at) VALUES(1, 'sent', 'w', 'boss', 1, NULL, 5, NULL), " +
+			"(2, 'landed', 'w', 'boss', 1, 'boss', 5, 6), (3, 'approved', 'w', 'boss', 1, 'boss', NULL, NULL), (4, 'parent', 'w', 'boss', 1, NULL, NULL, NULL), " +
+			"(5, 'child', 'w', 'boss', 1, NULL, 5, NULL), (7, 'held', 'w', 'boss', 1, 'boss', 5, NULL)",
 		"UPDATE tasks SET parent_task = 4 WHERE id = 5",
 		"INSERT INTO board_requests(id, requester, target, kind, state, ts, body, delivered_at) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x', NULL), " +
 			"(11, 'boss', 'w', 'task', 'landed', 1, 'x', 6), (12, 'boss', 'w', 'task', 'queued', 1, 'x', NULL)",
@@ -166,6 +166,10 @@ func TestDraftWithdrawsTheDeliveryNotYetLandedAndEndsOneThatHas(t *testing.T) {
 	f.released = nil
 	if r := draft("d2", 2); r["error"] != nil || stateOf(2) != "draft" {
 		t.Fatalf("a landed delivery held back behind w's current task: %v, T2 %s", r, stateOf(2))
+	}
+	var delivered *int64
+	if err := qrow(sdb, "SELECT delivered_at FROM tasks WHERE id = 2").Scan(&delivered); err != nil || delivered != nil {
+		t.Fatalf("a draft was delivered to nobody: %v %v", delivered, err)
 	}
 	var order *float64
 	_ = qrow(sdb, "SELECT state, queue_order FROM requests WHERE id = 11").Scan(&reqState, &order)

@@ -42,9 +42,6 @@ func (noTerminalPort) Live(string) bool       { return false }
 func (noTerminalPort) Send(string, string, string, delivery.Delivery) (delivery.Receipt, error) {
 	return delivery.Receipt{}, agent.ErrNoSession
 }
-func (noTerminalPort) Withdraw(string, string) (delivery.Receipt, bool, error) {
-	return delivery.Receipt{}, false, agent.ErrNoSession
-}
 func (noTerminalPort) Promote(string, string) (delivery.Receipt, error) {
 	return delivery.Receipt{}, agent.ErrNoSession
 }

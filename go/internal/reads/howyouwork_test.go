@@ -80,7 +80,7 @@ func TestLeadFirstTaskNotesNameTheSectionOnlyOnALeadsFirstTask(t *testing.T) {
 		rid, err := db.AddRequest(e.DB, db.NewRequest{Requester: "p1", Target: agent, Body: "do it", Kind: "task"})
 		noErr(t, err)
 		noErr(t, db.LinkRequest(e.DB, tid, rid))
-		_, err = db.MarkDelivered(e.DB, rid)
+		_, err = db.MarkSent(e.DB, db.RequestOp(rid), "", nil)
 		noErr(t, err)
 		return tid
 	}

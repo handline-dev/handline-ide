@@ -30,7 +30,8 @@ func (r *rig) waitingPrompt(agent string) (string, testWake, bool, error) {
 	if err != nil || selection == nil {
 		return "", testWake{}, false, err
 	}
-	if marked, err := db.MarkDelivered(r.DB, selection.Request.ID); err != nil || !marked {
+	op := db.WakeOp(selection.Request)
+	if reserved, err := db.MarkSent(r.DB, op, "", requestIDs(selection.Notices)); err != nil || !reserved {
 		return "", testWake{}, false, err
 	}
 	text, err := r.WakeText(r.DB, agent, selection)
@@ -42,25 +43,24 @@ func (r *rig) waitingPrompt(agent string) (string, testWake, bool, error) {
 			if session == "" {
 				session = r.liveSession(r.DB, agent)
 			}
-			if err := db.MarkTyped(r.DB, selection.Request.ID, session); err != nil {
+			if err := db.MarkPrompted(r.DB, selection.Request.ID, session); err != nil {
 				return err
 			}
-			if err := db.MarkNoticesShown(r.DB, requestIDs(selection.Notices), session); err != nil {
-				return err
-			}
-			if err := r.RecordWakeTold(r.DB, agent, selection.Request.ID, session); err != nil {
-				return err
-			}
-			r.WakeTyped(selection.Request.ID)
-			return nil
+			return r.RecordWakeTold(r.DB, agent, selection.Request.ID, session)
 		},
-		returnRequest: func() error {
-			if selection.ShownBefore {
-				return nil
-			}
-			return db.ClearDelivered(r.DB, selection.Request.ID)
-		},
+		returnRequest: func() error { return db.MarkUnsent(r.DB, op) },
 	}, true, nil
+}
+
+// wrote records that request rid, alone in its message, is written to bob's session s1; wroteInto says to which.
+func (r *rig) wrote(rid int64) { r.t.Helper(); r.wroteInto(rid, "s1") }
+
+func (r *rig) wroteInto(rid int64, session string) {
+	r.t.Helper()
+	row := mustReq(r, rid)
+	if ok, err := db.MarkSent(r.DB, db.NextOp(row), session, nil); err != nil || !ok {
+		r.t.Fatalf("request %d is not recorded as written: %v %v", rid, ok, err)
+	}
 }
 
 // fakeTerm is a terminal host: every handle shows a session, and what is typed is kept.
@@ -133,7 +133,6 @@ type fakeSessions struct {
 }
 
 func (s *fakeSessions) LiveSession(db.Q, string) string { return s.live }
-func (s *fakeSessions) KeepsTranscripts(string) bool    { return len(s.transcripts) > 0 }
 func (s *fakeSessions) FindTranscript(session, _ string) string {
 	if s.onFind != nil {
 		s.onFind()
@@ -224,9 +223,6 @@ func (a *sessionAgents) Send(_, _, text string, d delivery.Delivery) (delivery.R
 	a.r.term.record(text)
 	a.r.term.modes = append(a.r.term.modes, d)
 	return delivery.Receipt{State: delivery.Sent}, nil
-}
-func (a *sessionAgents) Withdraw(string, string) (delivery.Receipt, bool, error) {
-	return delivery.Receipt{}, false, nil
 }
 func (a *sessionAgents) Promote(string, string) (delivery.Receipt, error) {
 	return delivery.Receipt{}, nil

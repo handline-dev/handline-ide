@@ -77,7 +77,6 @@ func AddWarningAnswer(q Q, by, answer string, about map[string]any) error {
 
 // A founder warning kept in meta until its state says it is over. Each is one JSON Undelivered, by the request or the task it is about.
 const (
-	LostMessagePrefix = "founder_message_lost:"
 	RefusedTaskPrefix = "founder_task_refused:"
 )
 

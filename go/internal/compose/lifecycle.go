@@ -14,6 +14,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	cli "github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/agentctl/peerinbox"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/agenthost"
@@ -115,7 +116,9 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	}
 	if lc.Env != nil {
 		lc.Env.FounderTyped = founderTyped
-		lc.Env.ShowsTyped = peerinbox.ShowsTyped
+		lc.Env.ShowsTyped = func(line, text string) bool {
+			return peerinbox.ShowsTyped(line, text) || codex.ShowsTyped(line, text)
+		}
 		lc.Env.Carried = cmdruns.Carried
 		lc.Env.TaskNotes = reads.LeadFirstTaskNotes(home, cfg.Log)
 		if founderTyped != nil {

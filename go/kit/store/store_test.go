@@ -652,6 +652,17 @@ func undo(t *testing.T, p string, step int, statements ...sqltext.SQL) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	var wayApplied bool
+	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM schema_version WHERE version = 295)").Scan(&wayApplied); err != nil {
+		t.Fatal(err)
+	}
+	if step <= 295 && wayApplied {
+		for _, column := range []sqltext.SQL{"sending", "send_op", "send_note", "send_notices"} {
+			if _, err := db.Exec(string("ALTER TABLE board_requests DROP COLUMN " + column)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	if step <= 293 {
 		if _, err := db.Exec("DROP TABLE IF EXISTS wake_launches"); err != nil {
 			t.Fatal(err)

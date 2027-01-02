@@ -329,7 +329,7 @@ func TestDecideAnswersATaskWhenItsCardWasClosedSomeOtherWay(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	gone := r.request("alice", "human", "which one?")
-	dbpkg.MarkDelivered(r.db, gone)
+	_, _ = dbpkg.MarkSent(r.db, dbpkg.RequestOp(gone), "", nil)
 	_, _ = r.db.Exec("UPDATE board_requests SET state = 'landed' WHERE id = ?", gone)
 	tid, err := dbpkg.NewTask(r.db, "which one?", actor.OwnerKey, r.k("alice"), 0, dbpkg.DefaultPriority, "decision", 0, "")
 	if err != nil {
@@ -382,7 +382,7 @@ func TestCancelNeedsAConfirmOnceDeliveredAndClosesAsRejected(t *testing.T) {
 	r := newRig(t)
 	s := r.server("")
 	rid := r.request("human", "alice", "do the thing")
-	dbpkg.MarkDelivered(r.db, rid)
+	_, _ = dbpkg.MarkSent(r.db, dbpkg.RequestOp(rid), "", nil)
 	e := r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"request_id":"c1"}`, rid))["error"].(map[string]any)
 	data := e["data"].(map[string]any)
 	if data["gate"] != "confirm" || data["plan"] == nil {
@@ -513,7 +513,7 @@ func TestSendNowMarksTheMessageAndRefusesOneThatIsNoLongerWaiting(t *testing.T) 
 	if r.count("SELECT COUNT(*) FROM requests WHERE id = ? AND send_now IS NOT NULL", rid) != 1 {
 		t.Fatal("marked send-now")
 	}
-	dbpkg.MarkDelivered(r.db, rid)
+	_, _ = dbpkg.MarkSent(r.db, dbpkg.RequestOp(rid), "", nil)
 	r.refusedWith(r.one(s, "chat.send_now", fmt.Sprintf(`{"request":%d,"request_id":"j2"}`, rid)), "")
 	e := r.one(s, "chat.send_now", fmt.Sprintf(`{"request":%d,"request_id":"j3"}`, r.request("alice", "bob", "x")))["error"].(map[string]any)
 	if e["data"].(map[string]any)["code"] != "not_found" {

@@ -14,10 +14,7 @@ func (r *rig) typedInto(session string) int64 {
 	r.must(db.SetAccount(r.DB, r.k("bob"), "acct", "recorded"))
 	r.sessions.live = ""
 	rid := r.ask(r.k("alice"), r.k("bob"), "are you there", "say")
-	if marked, err := db.MarkDelivered(r.DB, rid); err != nil || !marked {
-		r.t.Fatalf("delivered=%v %v", marked, err)
-	}
-	r.must(db.MarkTyped(r.DB, rid, session))
+	r.wroteInto(rid, session)
 	return rid
 }
 
@@ -37,7 +34,7 @@ func TestSweepLeavesARequestAWakeStillHolds(t *testing.T) {
 	r.sessions.transcripts = map[string]string{"old": path}
 	r.must(os.WriteFile(path, nil, 0o644))
 	r.sessions.live = "new"
-	if kept, err := db.KeepWakeLaunch(r.DB, db.WakeLaunch{Agent: r.k("bob"), ID: "w", Request: rid, Notices: "[]"}); err != nil || !kept {
+	if kept, err := db.KeepWakeLaunch(r.DB, db.WakeLaunch{Agent: r.k("bob"), ID: "w", Request: rid}); err != nil || !kept {
 		t.Fatalf("keep wake: %v %v", kept, err)
 	}
 	if !r.stillTyped(rid) {

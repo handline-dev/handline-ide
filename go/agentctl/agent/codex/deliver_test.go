@@ -99,10 +99,24 @@ func TestAMessageTheTranscriptNeverShowsIsWrittenNotConfirmed(t *testing.T) {
 	}
 }
 
+// A write cut off half way may be in the composer: it is not an error that has the message typed again.
+func TestATypingCutOffHalfWayMayHaveArrived(t *testing.T) {
+	const echoWrites = false
+	p, o := port(t, t.TempDir(), "/w", "", echoWrites)
+	p.env.TypeIn = func(string, string) error { return errors.New("the terminal went away") }
+	if r, err := p.Send("a1", "op1", "hello", delivery.Now); err != nil || r.State != delivery.Sent {
+		t.Fatalf("%+v %v", r, err)
+	}
+	wait(t, o)
+	if len(o.failed) != 1 || !strings.HasSuffix(o.failed[0], " written") {
+		t.Fatalf("%+v", o)
+	}
+}
+
 // What compose's typing refuses (a dialog on screen, no terminal) is an error: nothing was typed, nothing is kept.
 func TestARefusedTypingIsAnError(t *testing.T) {
 	p, o := port(t, t.TempDir(), "/w", "", false)
-	p.env.TypeIn = func(string, string) error { return errors.New("a dialog is open on its screen") }
+	p.env.TypeIn = func(string, string) error { return delivery.BeforeWrite(errors.New("a dialog is open on its screen")) }
 	if _, err := p.Send("a1", "op1", "hello", delivery.Now); err == nil || !strings.Contains(err.Error(), "a dialog is open") {
 		t.Fatalf("%v", err)
 	}
@@ -176,22 +190,23 @@ func TestTheWaitEndsWithTheSession(t *testing.T) {
 	}
 }
 
-func TestQueuedMessagesWaitAndCanBeWithdrawnOrPromoted(t *testing.T) {
+func TestQueuedMessagesWaitAndCanBeTakenBackOrPromoted(t *testing.T) {
 	config := t.TempDir()
 	file := rollout(t, config, "/w", time.Now(), "s")
 	const echoWrites = true
 	p, output := port(t, config, "/w", file, echoWrites)
 	var idle atomic.Bool
 	p.env.TurnIdle = func(string) bool { return idle.Load() }
-	for _, op := range []string{"withdraw", "promote", "release"} {
+	p.env.WriteHeld = func(_, op string, write func() error) error {
+		if op == "taken back" {
+			return nil
+		}
+		return write()
+	}
+	for _, op := range []string{"taken back", "promote", "release"} {
 		receipt, err := p.Send("agent", op, op, delivery.Queue)
 		if err != nil || receipt.State != delivery.Queued {
 			t.Fatalf("%s: %+v %v", op, receipt, err)
-		}
-	}
-	for range 2 {
-		if receipt, ok, err := p.Withdraw("agent", "withdraw"); err != nil || !ok || receipt.State != delivery.Withdrawn {
-			t.Fatalf("withdraw: %+v %v %v", receipt, ok, err)
 		}
 	}
 	if receipt, err := p.Send("agent", "now", "now", delivery.Now); err != nil || receipt.State != delivery.Sent {

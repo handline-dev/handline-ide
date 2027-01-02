@@ -162,64 +162,6 @@ func TestAnAskQueuesInOrderAndASayIsNeverTheHead(t *testing.T) {
 	}
 }
 
-func TestDeliveryThenLandingMovesARequestOutOfTheQueue(t *testing.T) {
-	q := open(t)
-	rid := ask(t, q, "a", "b", "hi", "ask")
-	if ok, _ := MarkDelivered(q, rid); !ok {
-		t.Fatal("not delivered")
-	}
-	MarkTyped(q, rid, "s1")
-	if rows, _ := AwaitingLanding(q, "b"); len(rows) != 1 {
-		t.Fatal("typed, not landed, is awaited")
-	}
-	OweAgain(q, rid)
-	if r, _ := GetRequest(q, rid); r.DeliveredAt.Valid || r.TypedAt.Valid {
-		t.Fatal("owed again keeps its marks")
-	}
-	MarkDelivered(q, rid)
-	MarkTyped(q, rid, "s1")
-	MarkLanded(q, rid)
-	r, _ := GetRequest(q, rid)
-	if r.State != "landed" || !r.LandedAt.Valid {
-		t.Fatalf("%+v", r)
-	}
-	if ok, _ := MarkDelivered(q, rid); ok {
-		t.Fatal("a landed request is delivered again")
-	}
-}
-
-// A retyped request clears its marks; the CLI can still land it from a prompt it queued mid-turn, with no delivery stamping them again.
-func TestARetypedRequestThatLandsReadsAsDelivered(t *testing.T) {
-	q := open(t)
-	rid := ask(t, q, "a", "b", "hi", "ask")
-	_, err := MarkDelivered(q, rid)
-	must(t, err)
-	must(t, MarkTyped(q, rid, "s1"))
-	must(t, OweAgain(q, rid))
-	must(t, MarkSeenLanded(q, rid))
-	r, _ := GetRequest(q, rid)
-	if r.State != "landed" || !r.DeliveredAt.Valid {
-		t.Fatalf("landed with no delivered_at: %+v", r)
-	}
-}
-
-// The CLI's echo can land a request before the send records its typing: the typing is still recorded, once.
-func TestATypingRecordedAfterTheLandingIsKeptOnce(t *testing.T) {
-	q := open(t)
-	rid := ask(t, q, "a", "b", "hi", "say")
-	MarkDelivered(q, rid)
-	MarkLanded(q, rid)
-	MarkTyped(q, rid, "s1")
-	first, _ := GetRequest(q, rid)
-	if !first.TypedAt.Valid || first.TypedSess.String != "s1" {
-		t.Fatalf("%+v", first)
-	}
-	MarkTyped(q, rid, "s2")
-	if r, _ := GetRequest(q, rid); r.TypedSess.String != "s1" {
-		t.Fatalf("a landed request's typing is not moved: %+v", r)
-	}
-}
-
 func TestClosingARequestKeepsItsVerdictAsTheReasonOnceAndWritesNoAnswerRow(t *testing.T) {
 	q := open(t)
 	rid := ask(t, q, "a", "b", "q?", "ask")
@@ -245,12 +187,7 @@ func TestATypedRequestClosedBeforeItsLandingIsSeenLandsAtItsTyping(t *testing.T)
 	say, refused, gone, untyped := ask(t, q, "a", "b", "typed", "say"), ask(t, q, "a", "b", "refused", "ask"),
 		ask(t, q, "a", "b", "taken back", "say"), ask(t, q, "a", "b", "untyped", "say")
 	for _, rid := range []int64{say, refused, gone} {
-		if _, err := MarkDelivered(q, rid); err != nil {
-			t.Fatal(err)
-		}
-		if err := MarkTyped(q, rid, "s1"); err != nil {
-			t.Fatal(err)
-		}
+		write(t, q, rid)
 	}
 	Now = func() int64 { return 1500 } // closed later than typed
 	for rid, state := range map[int64]string{say: "done", refused: "rejected", gone: "withdrawn", untyped: "done"} {
@@ -292,7 +229,7 @@ func TestASayOnATaskThatLandsLeavesTheTaskSentNoMore(t *testing.T) {
 	if task, _ := GetTask(q, tid); !task.SentAt.Valid {
 		t.Fatal("a queued say marks the task sent")
 	}
-	MarkDelivered(q, rid)
+	write(t, q, rid)
 	if err := MarkLanded(q, rid); err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +246,7 @@ func TestATaskDeliveryIsHeldUntilItsTaskEnds(t *testing.T) {
 	if task, _ := GetTask(q, tid); !task.SentAt.Valid {
 		t.Fatal("a queued delivery marks the task sent")
 	}
-	MarkDelivered(q, rid)
+	write(t, q, rid)
 	MarkLanded(q, rid)
 	if rows, _ := QueuedFor(q, "b"); len(rows) != 1 {
 		t.Fatalf("the held delivery leaves the queue: %d", len(rows))
@@ -368,7 +305,7 @@ func TestFinishedHandoffIsHistoryAndNotAnActiveEnd(t *testing.T) {
 	}
 }
 
-// The agent already holds an open current task, so holdDelivered does not clear the note: only MarkDelivered's own rule can.
+// The agent already holds an open current task, so holdDelivered does not clear the note: only the write's own rule can.
 func TestOnlyATaskRequestEndsTheIdleProgressNote(t *testing.T) {
 	q := open(t)
 	cur := seedTask(t, q, "w", "a")
@@ -376,19 +313,19 @@ func TestOnlyATaskRequestEndsTheIdleProgressNote(t *testing.T) {
 	SetCurrentTask(q, "w", cur, true)
 	note := func() string { v, _, _ := Meta(q, AgentProgressKey("w")); return v }
 	SetMeta(q, AgentProgressKey("w"), "handoff note")
-	MarkDelivered(q, ask(t, q, "a", "w", "psst", "say"))
+	write(t, q, ask(t, q, "a", "w", "psst", "say"))
 	if note() != "handoff note" {
 		t.Fatalf("a say cleared the note: %q", note())
 	}
 	linkedAsk := ask(t, q, "a", "w", "q", "ask")
 	LinkRequest(q, seedTask(t, q, "w", "a"), linkedAsk)
-	MarkDelivered(q, linkedAsk)
+	write(t, q, linkedAsk)
 	if note() != "handoff note" {
 		t.Fatalf("a linked non-task request cleared the note: %q", note())
 	}
 	rid := ask(t, q, "a", "w", "work", "task")
 	LinkRequest(q, seedTask(t, q, "w", "a"), rid)
-	MarkDelivered(q, rid)
+	write(t, q, rid)
 	if note() != "" {
 		t.Fatalf("a task request left the note: %q", note())
 	}

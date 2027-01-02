@@ -270,7 +270,7 @@ func TestDeliveryAndTheCurrentTaskAgreeOnWhatIsInTheWay(t *testing.T) {
 	if way, _ := HoldsCurrent(q, n); !way {
 		t.Fatal("a blocked current task is not in the way")
 	}
-	MarkDelivered(q, rid)
+	write(t, q, rid)
 	if held, _, _ := CurrentTask(q, "w"); held != next {
 		t.Fatalf("current is T%d, want the delivered T%d", held, next)
 	}

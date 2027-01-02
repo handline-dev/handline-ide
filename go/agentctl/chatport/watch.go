@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"time"
 
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/agentctl/holder"
@@ -60,7 +59,7 @@ func (p *Port) HasBinding(a string) bool {
 }
 
 // Rewatch registers a prior write before records are read again.
-func (p *Port) Rewatch(a, op string, _ time.Time) bool {
+func (p *Port) Rewatch(a, op string) bool {
 	bound, err := p.restore(a)
 	if !bound && err == nil && p.Chat(a) == nil {
 		return false

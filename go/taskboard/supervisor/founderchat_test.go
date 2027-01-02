@@ -209,23 +209,6 @@ func TestATypedMessageNamingAnAgentIsSeenInTheTranscript(t *testing.T) {
 	}
 }
 
-func TestStartupDoesNotSettleTheFoundersReservedWake(t *testing.T) {
-	r, _, _ := typedRig(t)
-	agent := r.k("bob")
-	rid := r.founderSays(agent, "are you there?")
-	_, _, ok, err := r.waitingPrompt(agent)
-	if err != nil || !ok {
-		t.Fatalf("wake selection: %v %v", ok, err)
-	}
-	if kept, err := db.KeepWakeLaunch(r.DB, db.WakeLaunch{Agent: agent, ID: "wake", Request: rid, Notices: "[]", At: 1}); err != nil || !kept {
-		t.Fatalf("keep wake: %v %v", kept, err)
-	}
-	r.must(r.SettleInterruptedSends(r.DB))
-	if row, err := db.GetRequest(r.DB, rid); err != nil || row.State != "queued" || row.TypedAt.Valid {
-		t.Fatalf("request=%+v err=%v", row, err)
-	}
-}
-
 // The founder's commands that ended before his message ride above his words, typed or said; an agent's message carries none.
 func TestTheFoundersEndedCommandsRideAboveHisNextMessage(t *testing.T) {
 	r := newRig(t)

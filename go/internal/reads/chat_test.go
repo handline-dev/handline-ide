@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/agentctl/delivery"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 
 	"github.com/handline/handline/go/internal/cmdruns"
@@ -48,19 +49,10 @@ func TestAMessageToAStructuredAgentCarriesItsReceiptAndLandsAsItSays(t *testing.
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
 	storetest.ExecAll(t, e.DB,
-		storetest.Q("INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'p1', ?, 'held', 'queued', 'say')", bob),
-		storetest.Q("INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(2, 2, 'p1', ?, 'written', 'queued', 'say')", bob),
-		storetest.Q("INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(3, 3, 'p1', ?, 'echoed', 'queued', 'say')", bob),
-		storetest.Q("INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(4, 4, 'p1', ?, 'lost', 'queued', 'say')", bob),
-		storetest.Q("INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(5, 5, 'p1', ?, 'taken back', 'withdrawn', 'say')", bob),
-		storetest.Q("INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(6, 6, 'p1', ?, 'to a terminal', 'queued', 'say')", bob),
-		storetest.Q("INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(7, 7, 'p1', ?, 'held by the daemon', 'queued', 'say')", bob),
-		storetest.Q("INSERT INTO cursors(name, row_id, updated) VALUES(?, 4, 1)", "send:"+bob+":request:7"),
-		storetest.Q("INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES(?, 'send', 'queued', '{\"uuid\":\"u1\"}', ?, 1, 1)", "send:"+bob+":request:1", bob),
-		storetest.Q("INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES(?, 'send', 'sent', '{\"uuid\":\"u2\"}', ?, 1, 1)", "send:"+bob+":request:2", bob),
-		storetest.Q("INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES(?, 'send', 'confirmed', '{\"uuid\":\"u3\"}', ?, 1, 1)", "send:"+bob+":request:3", bob),
-		storetest.Q("INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES(?, 'send', 'unknown', '{\"uuid\":\"u4\"}', ?, 1, 1)", "send:"+bob+":request:4", bob),
-		storetest.Q("INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES(?, 'send', 'withdrawn', '{\"uuid\":\"u5\"}', ?, 1, 1)", "send:"+bob+":request:5", bob))
+		storetest.Q("INSERT INTO board_requests(id, ts, requester, target, body, state, kind, sending, send_op, send_note, typed_at, landed_at) SELECT column1, column1, 'p1', ?, column2, "+
+			"column3, 'say', column4, CASE column1 WHEN 7 THEN NULL ELSE 'request:' || column1 END, column5, column6, CASE column1 WHEN 3 THEN 3 END FROM (VALUES(1, 'held', 'queued', 'held', NULL, NULL), "+
+			"(2, 'written', 'queued', 'sent', NULL, 2), (3, 'seen', 'landed', NULL, NULL, 2), (4, 'lost', 'queued', 'unsure', 'stays', 2), "+
+			"(5, 'taken back', 'withdrawn', NULL, NULL, NULL), (6, 'looked for', 'queued', 'unsure', NULL, 2), (7, 'with the daemon', 'queued', NULL, NULL, NULL))", bob))
 	got, _ := chatOf(t, e, bob)
 	b, _ := json.Marshal(map[string]any{"messages": got})
 	var out struct {
@@ -73,18 +65,14 @@ func TestAMessageToAStructuredAgentCarriesItsReceiptAndLandsAsItSays(t *testing.
 	}
 	json.Unmarshal(b, &out)
 	type want struct{ landing, receipt string }
-	wants := map[int64]want{1: {"queued", "queued"}, 2: {"typed", "sent"}, 3: {"delivered", "confirmed"}, 4: {"typed", "unknown"}, 6: {"queued", ""}, 7: {"queued", "queued"}}
+	wants := map[int64]want{1: {"queued", "queued"}, 2: {"typed", "sent"}, 3: {"delivered", "confirmed"}, 4: {"typed", "unknown"}, 6: {"typed", "sent"}, 7: {"queued", "queued"}}
 	if len(out.Messages) != len(wants) { // the taken-back message is not drawn
 		t.Fatalf("%s", b)
 	}
 	for _, m := range out.Messages {
 		w := wants[m.ID]
 		state, _ := m.Receipt["state"].(string)
-		uuid := "u" + string(rune('0'+m.ID))
-		if m.ID == 7 {
-			uuid = delivery.UUIDFor("request:7")
-		}
-		if m.Landing != w.landing || state != w.receipt || (w.receipt != "" && m.Receipt["uuid"] != uuid) {
+		if m.Landing != w.landing || state != w.receipt || m.Receipt["uuid"] != delivery.UUIDFor(db.RequestOp(m.ID)) {
 			t.Errorf("#%d: landing %s receipt %v, want %s %s", m.ID, m.Landing, m.Receipt, w.landing, w.receipt)
 		}
 		if m.ID == 4 && m.SendingReason != "unknown" {

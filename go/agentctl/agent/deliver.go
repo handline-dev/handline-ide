@@ -9,9 +9,6 @@ import (
 // ErrNoSession is the answer of a DeliverEnv.Where for an agent with no live session.
 var ErrNoSession = errors.New("no live session")
 
-// ErrWriting is returned when a queued message is already being typed.
-var ErrWriting = errors.New("the message is being typed")
-
 // Port is how messages reach an agent's session: the supervisor's one send path asks only this.
 type Port interface {
 	// Structured says whether agent runs as a structured session: its kind, not whether the process is up.
@@ -21,8 +18,7 @@ type Port interface {
 	// Send delivers text under the operation id. The same op twice writes once and answers the first receipt. Now joins a running turn;
 	// Queue is held until the turn ends. An error means nothing was written.
 	Send(agent, op, text string, d delivery.Delivery) (delivery.Receipt, error)
-	// Withdraw takes back a message still held behind a turn; ok is whether it was (also on a repeat). Promote writes a held message now.
-	Withdraw(agent, op string) (delivery.Receipt, bool, error)
+	// Promote writes a message still held behind a turn now.
 	Promote(agent, op string) (delivery.Receipt, error)
 }
 
@@ -67,6 +63,7 @@ type DeliverEnv struct {
 	TypeIn   func(agent, text string) error
 	// TurnIdle reports that the session is between turns.
 	TurnIdle func(agent string) bool
-	// WriteHeld records the start and outcome of writing an operation that was queued.
+	// WriteHeld records the start and outcome of writing an operation that was queued. It answers nil without calling write when the
+	// message was taken back while it was held: the port drops it.
 	WriteHeld func(agent, op string, write func() error) error
 }

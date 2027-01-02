@@ -3,7 +3,6 @@ package claudecode
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/agent/codex"
@@ -37,16 +36,8 @@ func (p *runnerAwarePort) Live(a string) bool       { return p.via(a).Live(a) }
 func (p *runnerAwarePort) Send(a, op, text string, mode delivery.Delivery) (delivery.Receipt, error) {
 	return p.via(a).Send(a, op, text, mode)
 }
-func (p *runnerAwarePort) Withdraw(a, op string) (delivery.Receipt, bool, error) {
-	return p.via(a).Withdraw(a, op)
-}
 func (p *runnerAwarePort) Promote(a, op string) (delivery.Receipt, error) {
 	return p.via(a).Promote(a, op)
-}
-
-// Rewatch is the inbox's: a runner's session has no inbox, so an earlier daemon's message to it is not watched for.
-func (p *runnerAwarePort) Rewatch(a, op string, written time.Time) bool {
-	return p.inbox.Rewatch(a, op, written)
 }
 
 func inboxPort(env agent.DeliverEnv) *peerport.Port {

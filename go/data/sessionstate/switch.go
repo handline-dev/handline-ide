@@ -30,7 +30,7 @@ func booked(why, step string) bool {
 // BookSwitch books a settings switch of the agent's open session for by, or adds changes (what this write changed, for the undo) to
 // the one booked. Nothing is booked for a closed agent, nor beside another end.
 func BookSwitch(q db.Q, agent, by string, changes []EndModelChange, at int64) error {
-	return atomically(q, func(tx db.Q) error {
+	return db.AtOnce(q, func(tx db.Q) error {
 		row, err := db.GetAgentState(tx, agent)
 		if err != nil || row == nil || row.Closed() {
 			return err

@@ -3,7 +3,6 @@ package lifecycle
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,7 +33,7 @@ func (recorder *wakeShownRecorder) WakeShown(_ db.Q, _ int64, _ string, account 
 
 func TestReturnWakeLaunchOnlyReturnsItsOwnAttempt(t *testing.T) {
 	m, _, _ := newManager(t)
-	launch := db.WakeLaunch{Agent: "a", ID: "second", Notices: "[]", At: 1}
+	launch := db.WakeLaunch{Agent: "a", ID: "second", At: 1}
 	if kept, err := db.KeepWakeLaunch(m.Q, launch); err != nil || !kept {
 		t.Fatalf("keep wake: %v %v", kept, err)
 	}
@@ -74,7 +73,7 @@ func TestBeginWakeLaunchKeepsTheSelectedRequest(t *testing.T) {
 	}
 	selection := &supervisor.WakeSelection{Request: row}
 	launch, withdrawn, err := m.beginWakeLaunch("a2", nil, selection, nil)
-	if err != nil || withdrawn || launch == nil || launch.Request != rid || launch.Notices != "[]" {
+	if err != nil || withdrawn || launch == nil || launch.Request != rid {
 		t.Fatalf("launch=%+v withdrawn=%v err=%v", launch, withdrawn, err)
 	}
 	row, err = db.GetRequest(m.Q, rid)
@@ -262,26 +261,29 @@ func TestLateAttemptCannotTakeANewerWakePrompt(t *testing.T) {
 	}
 }
 
-func TestReturnWakeLaunchPreservesEarlierDelivery(t *testing.T) {
-	for _, shownBefore := range []bool{false, true} {
-		t.Run(fmt.Sprint(shownBefore), func(t *testing.T) {
+func TestReturnWakeLaunchGivesBackOnlyWhatTheStartWrote(t *testing.T) {
+	for name, op := range map[string]func(*db.Request) string{"its first prompt": db.WakeOp, "another write": func(r *db.Request) string { return db.NextOp(r) }} {
+		t.Run(name, func(t *testing.T) {
 			m, _, _ := newManager(t)
 			rid, err := db.AddRequest(m.Q, db.NewRequest{Requester: "a1", Target: "a2", Kind: "ask", Body: "request"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if marked, err := db.MarkDelivered(m.Q, rid); err != nil || !marked {
-				t.Fatalf("mark delivered: %v %v", marked, err)
+			row, err := db.GetRequest(m.Q, rid)
+			if err != nil {
+				t.Fatal(err)
 			}
-			launch := db.WakeLaunch{Agent: "a2", ID: "one", Request: rid, ShownBefore: shownBefore, Notices: "[]", At: 1}
+			if marked, err := db.MarkSent(m.Q, op(row), "", nil); err != nil || !marked {
+				t.Fatalf("mark sent: %v %v", marked, err)
+			}
+			launch := db.WakeLaunch{Agent: "a2", ID: "one", Request: rid, At: 1}
 			if kept, err := db.KeepWakeLaunch(m.Q, launch); err != nil || !kept {
 				t.Fatalf("keep wake: %v %v", kept, err)
 			}
 			if err := m.returnWakeLaunch(launch.Agent, launch.ID); err != nil {
 				t.Fatal(err)
 			}
-			row, err := db.GetRequest(m.Q, rid)
-			if err != nil || row.DeliveredAt.Valid != shownBefore {
+			if row, err = db.GetRequest(m.Q, rid); err != nil || row.OnItsWay() != (name == "another write") {
 				t.Fatalf("request=%+v err=%v", row, err)
 			}
 		})
@@ -298,13 +300,14 @@ func TestFinishWakeLaunchRecordsOnlyItsRequestOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	launch := db.WakeLaunch{Agent: "a2", ID: "one", Request: request, Notices: "[]", At: 1}
-	if kept, err := db.KeepWakeLaunch(m.Q, launch); err != nil || !kept {
-		t.Fatalf("keep wake: %v %v", kept, err)
+	row, err := db.GetRequest(m.Q, request)
+	if err != nil {
+		t.Fatal(err)
 	}
+	launch := reserveWake(t, m, &supervisor.WakeSelection{Request: row})
 	prepared(t, m, db.KV{K: "wake", V: launch.ID}, db.KV{K: "launch", V: "prepared"})
 	for attempt := 0; attempt < 2; attempt++ {
-		finished, stop, err := m.finishWakeLaunch("a2", "one", "session", "", "")
+		finished, stop, err := m.finishWakeLaunch("a2", launch.ID, "session", "", "")
 		if err != nil || stop || finished != (attempt == 0) {
 			t.Fatalf("attempt=%d finished=%v stop=%v err=%v", attempt, finished, stop, err)
 		}
@@ -330,7 +333,7 @@ func TestWakeFinishRollsBackTypedWhenBoardCommitFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	launch := db.WakeLaunch{Agent: "a2", ID: "one", Request: request, Notices: "[]"}
+	launch := db.WakeLaunch{Agent: "a2", ID: "one", Request: request}
 	if kept, err := db.KeepWakeLaunch(m.Q, launch); err != nil || !kept {
 		t.Fatalf("reserve: %v %v", kept, err)
 	}
@@ -357,7 +360,7 @@ func TestFinishWakeLaunchKeepsHandoffForNewerStop(t *testing.T) {
 	if err != nil || end == nil {
 		t.Fatalf("end=%+v err=%v", end, err)
 	}
-	launch := db.WakeLaunch{Agent: "a2", ID: "wake", Notices: "[]", At: 1}
+	launch := db.WakeLaunch{Agent: "a2", ID: "wake", At: 1}
 	if kept, err := sessionstate.BeginWakeLaunch(m.Q, launch, end); err != nil || !kept {
 		t.Fatalf("keep wake: %v %v", kept, err)
 	}

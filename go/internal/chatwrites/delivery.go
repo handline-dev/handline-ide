@@ -2,13 +2,10 @@ package chatwrites
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 
-	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -68,11 +65,7 @@ func (w *writes) refreshSend(c *rpc.Conn, reply map[string]any) error {
 	if row.State == "withdrawn" {
 		return rpc.Refused("this message was taken back before it was sent; send it again if you still want it to go", "state", "")
 	}
-	r, has, err := w.e.ReceiptOf(w.e.DB, row)
-	if err != nil {
-		return err
-	}
-	if has {
+	if r, has := w.e.ReceiptOf(row); has {
 		reply["receipt"] = receiptMap(r)
 	} else {
 		delete(reply, "receipt")
@@ -80,42 +73,16 @@ func (w *writes) refreshSend(c *rpc.Conn, reply map[string]any) error {
 	return nil
 }
 
-// heldMessage is from's message rid when it is to a structured agent, else nil; from "" takes any person's.
-func (w *writes) heldMessage(rid int64, from string) (*db.Request, error) {
-	row, err := db.GetRequest(w.e.DB, rid)
-	if err != nil || row == nil || !actor.IsPerson(row.Requester) || (from != "" && row.Requester != from) || !w.e.StructuredAgent(row.Target) {
-		return nil, err
-	}
-	return row, nil
-}
-
-// withdrawHeld takes rid's message back from the session's queue before chat.cancel closes it. One the session has written is marked
-// delivered, so the cancel asks for its confirm.
-func (w *writes) withdrawHeld(rid int64, from string) error {
-	row, err := w.heldMessage(rid, from)
-	if err != nil || row == nil {
-		return err
-	}
-	_, err = w.e.WithdrawHeld(w.e.DB, row)
-	if errors.Is(err, agent.ErrWriting) {
-		return rpc.Refused(err.Error(), "state", "")
-	}
-	return err
-}
-
 // promoteHeld is chat.send_now for a message to a structured agent that the session has recorded: only a queued one is written now, and
 // the receipt says it. handled is false for a message the session has not taken, which the usual send_now serves.
 func (w *writes) promoteHeld(c *rpc.Conn, rid int64) (out map[string]any, handled bool, err error) {
-	row, err := w.heldMessage(rid, c.Caller.Actor())
-	if err != nil || row == nil {
-		return nil, false, err
-	}
-	state, _, found, err := supervisor.SendStateOf(w.e.DB, row.Target, supervisor.RequestOp(rid))
-	if err != nil || !found {
+	row, err := db.GetRequest(w.e.DB, rid)
+	if err != nil || row == nil || row.Requester != c.Caller.Actor() || !w.e.StructuredAgent(row.Target) ||
+		!row.SendOp.Valid || row.SendState() == db.SendWaiting {
 		return nil, false, err
 	}
 	notQueued := rpc.Refused(fmt.Sprintf("message %d is not queued: it was written or taken back", rid), "state", "")
-	if state != string(delivery.Queued) {
+	if row.Sending != db.SendHeld {
 		return nil, true, notQueued
 	}
 	r, ok, err := w.e.PromoteHeld(w.e.DB, row)

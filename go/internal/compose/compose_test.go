@@ -229,9 +229,9 @@ func TestADecisionAndAColdStartMeasurementAreReallyMade(t *testing.T) {
 	_ = env
 }
 
-// A daemon that starts with a peer message to bob written and unconfirmed tells its sender, and telling a sender can start that agent, so the
-// settle runs once the Env has its ports: run before them it took the lifecycle port as nil and the daemon panicked on every start.
-func TestSettlingPeerSendsAtStartTellsTheSenderThroughTheWiredPorts(t *testing.T) {
+// Telling again what the last daemon's port held can start an agent, so the settle runs once the Env has its ports: run before them it took
+// the lifecycle port as nil and the daemon panicked on every start.
+func TestWhatTheLastDaemonsPortHeldIsToldAgainThroughTheWiredPorts(t *testing.T) {
 	p, _, env, _ := wired(t)
 	alice, bob := teamtest.Key(t, p.home, "alice"), teamtest.Key(t, p.home, "bob")
 	d := p.db
@@ -239,16 +239,18 @@ func TestSettlingPeerSendsAtStartTellsTheSenderThroughTheWiredPorts(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := fmt.Sprintf("send:%s:request:%d", bob, rid)
-	if err := dbpkg.SetCursor(d, key, 1); err != nil { // written to bob's session, not yet seen
+	if _, err := dbpkg.MarkSent(d, dbpkg.RequestOp(rid), "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbpkg.MarkHeld(d, dbpkg.RequestOp(rid)); err != nil {
 		t.Fatal(err)
 	}
 	if !env.Wired() {
 		t.Fatal("every supervisor port has its owner")
 	}
-	p.SettlePeerSends(env.Ports.Agents)
-	if v, _ := dbpkg.Cursor(d, key); v != 3 {
-		t.Fatalf("the unconfirmed send is unknown now, got %d", v)
+	p.SettlePeerSends()
+	if r, _ := dbpkg.GetRequest(d, rid); r.OnItsWay() {
+		t.Fatalf("no port has it any more: %+v", r)
 	}
 }
 

@@ -32,7 +32,7 @@ func TestFinishWakeLaunchTellsTheNameThatArrived(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if kept, err := db.KeepWakeLaunch(m.Q, db.WakeLaunch{Agent: "a2", ID: "one", Request: request, Notices: "[]"}); err != nil || !kept {
+	if kept, err := db.KeepWakeLaunch(m.Q, db.WakeLaunch{Agent: "a2", ID: "one", Request: request}); err != nil || !kept {
 		t.Fatalf("keep wake: %v %v", kept, err)
 	}
 	if _, err := db.AddEvent(m.Q, "a2", db.SessionPreparedKind, db.KV{K: "wake", V: "one"}, db.KV{K: "launch", V: "prepared"}); err != nil {

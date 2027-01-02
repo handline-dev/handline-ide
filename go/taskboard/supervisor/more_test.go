@@ -1,7 +1,6 @@
 package supervisor
 
 import (
-	"strconv"
 	"strings"
 	"testing"
 
@@ -35,78 +34,6 @@ func TestTellUndeliveredTypesWhatReachedAnAgentWhileItHadNoSession(t *testing.T)
 }
 
 func itoa(n int64) string { return string(rune('0' + n)) }
-
-func TestStartupSettlesOnlyTheSaysNothingTracksAndTypesPendingRows(t *testing.T) {
-	r := newRig(t)
-	r.agentUp(r.k("bob"))
-	owed := r.ask(r.k("alice"), r.k(("bob")), "sent minutes before the restart", "say") // never told
-	told := r.ask(r.k("alice"), r.k(("bob")), "told by the old daemon", "say")
-	db.MarkDelivered(r.DB, told)
-	tracked := r.ask(r.k("alice"), r.k(("bob")), "written to a session, the ledger holds it", "say")
-	batched := r.ask(r.k("alice"), r.k(("bob")), "written with another", "say")
-	db.MarkDelivered(r.DB, tracked)
-	db.MarkDelivered(r.DB, batched)
-	for id, op := range map[int64]string{tracked: "request:" + itoa(tracked), batched: "request:" + itoa(batched-1) + "," + itoa(batched) + ",9"} {
-		if _, err := r.DB.Exec("INSERT INTO operations(id, kind, state, agent, created_at, updated_at) VALUES(?, 'send', 'sent', ?, 1, 1)", "send:"+r.k("bob")+":"+op, r.k("bob")); err != nil {
-			t.Fatalf("%d: %v", id, err)
-		}
-	}
-	asked := r.ask(r.k("alice"), r.k(("bob")), "old ask", "ask")
-	db.MarkDelivered(r.DB, asked)
-	r.must(r.SettleInterruptedSends(r.DB))
-	state := func(id int64) string { row, _ := db.GetRequest(r.DB, id); return row.State }
-	if state(told) != "landed" || state(owed) != "queued" || state(tracked) != "queued" || state(batched) != "queued" {
-		t.Fatalf("told %s owed %s tracked %s batched %s", state(told), state(owed), state(tracked), state(batched))
-	}
-	// what is owed is told by the tick
-	r.must(r.TellUndelivered(r.DB, r.k(("bob"))))
-	if got := r.term.last(); !strings.Contains(r.named(got), "sent minutes before the restart") {
-		t.Fatalf("an undelivered say was not told after the restart: %q", got)
-	}
-	if row, _ := db.GetRequest(r.DB, asked); row.State != "queued" || !row.TypedAt.Valid {
-		t.Fatalf("an old told ask is treated as typed: %+v", row)
-	}
-}
-
-func TestStartupLeavesAReservedWakeRequestUntouched(t *testing.T) {
-	r := newRig(t)
-	agent := r.k("bob")
-	r.agentUp(agent)
-	request := r.ask(r.k("alice"), agent, "waiting in a wake", "say")
-	if _, err := db.MarkDelivered(r.DB, request); err != nil {
-		t.Fatal(err)
-	}
-	if kept, err := db.KeepWakeLaunch(r.DB, db.WakeLaunch{Agent: agent, ID: "attempt", Request: request, Notices: "[]", At: 1}); err != nil || !kept {
-		t.Fatalf("keep wake: %v %v", kept, err)
-	}
-	r.must(r.SettleInterruptedSends(r.DB))
-	row, err := db.GetRequest(r.DB, request)
-	if err != nil || row.State != "queued" || row.TypedAt.Valid {
-		t.Fatalf("wake request after startup: %+v, %v", row, err)
-	}
-}
-
-func TestWakeHidesOnlyItsOwnNotices(t *testing.T) {
-	r := newRig(t)
-	agent := r.k("bob")
-	first, err := db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: agent, Body: "first", Kind: "say", Notice: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: agent, Body: "second", Kind: "say", Notice: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.must(db.MarkLanded(r.DB, first))
-	r.must(db.MarkLanded(r.DB, second))
-	if kept, err := db.KeepWakeLaunch(r.DB, db.WakeLaunch{Agent: agent, ID: "attempt", Notices: "[" + strconv.FormatInt(first, 10) + "]", At: 1}); err != nil || !kept {
-		t.Fatalf("keep wake: %v %v", kept, err)
-	}
-	notices, err := db.PendingNotices(r.DB, agent)
-	if err != nil || len(notices) != 1 || notices[0].ID != second {
-		t.Fatalf("notices=%+v err=%v", notices, err)
-	}
-}
 
 func TestSweepNoticesRunsTheStoppedAndDigestSweeps(t *testing.T) {
 	r := newRig(t)

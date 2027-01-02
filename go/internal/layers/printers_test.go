@@ -23,6 +23,7 @@ var hashAllowed = []struct{ file, line, why string }{
 	{"taskboard/watch/hosts.go", `repo + "#" + strconv`, "a github target, owner/name#N"},
 	{"taskboard/watch/repo.go", `repo + "#" + text[`, "a github target, owner/name#N"},
 	{"internal/gates/comments.go", `fmt.Sprintf("PR #%d", n)`, "a task's PR"},
+	{"data/db/sending.go", `op += "#" + strconv`, "which try a write is"},
 }
 
 // A # before a verb (with flags, a width or an argument index: #%-5d, #%[1]d), a "#" joined by + , a "#" argument of a Sprint or Print

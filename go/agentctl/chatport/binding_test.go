@@ -56,9 +56,6 @@ func TestReaderReconnectKeepsUncertainAndHeldSends(t *testing.T) {
 	if receipt, err := p.Send("a", "held", "later", delivery.Queue); err != nil || receipt.State != delivery.Queued {
 		t.Fatal(receipt, err)
 	}
-	if _, ok, err := p.Withdraw("a", "uncertain"); ok || err != nil {
-		t.Fatal("uncertain write was withdrawn", ok, err)
-	}
 	p.mu.Lock()
 	old := p.state("a").reader
 	ctx := p.ctx
@@ -249,7 +246,7 @@ func TestReplacementDuringFirstWriteSettlesOnlyAnUncertainAttempt(t *testing.T) 
 func TestRewatchRestoresTheSavedBindingWithoutARelaySocket(t *testing.T) {
 	p := &Port{Chat: func(string) agent.Chat { return nil },
 		LoadBinding: func(string) (string, error) { return `{"instance":"holder-before-restart","node":"runner"}`, nil }}
-	if !p.Rewatch("a", "op", time.Now()) || !p.HasBinding("a") {
+	if !p.Rewatch("a", "op") || !p.HasBinding("a") {
 		t.Fatal("saved binding was lost while its runner was away")
 	}
 	p.mu.Lock()
@@ -263,7 +260,7 @@ func TestRewatchRestoresTheSavedBindingWithoutARelaySocket(t *testing.T) {
 func TestRewatchRequiresAConnectionBeforeChoosingWriteMode(t *testing.T) {
 	p := &Port{Chat: func(string) agent.Chat { return nil },
 		LoadBinding: func(string) (string, error) { return `{"instance":"old-holder","node":"runner"}`, nil }}
-	if !p.Rewatch("a", "op", time.Now()) {
+	if !p.Rewatch("a", "op") {
 		t.Fatal("legacy binding was not restored")
 	}
 	p.mu.Lock()
@@ -428,10 +425,6 @@ func TestPromoteCannotRemoveAHeldMessageDuringSettlement(t *testing.T) {
 		close(resume)
 		t.Fatal("settling without a socket did not route through the port")
 	}
-	if _, withdrawn, err := p.Withdraw("a", "held"); withdrawn || !errors.Is(err, agent.ErrWriting) {
-		close(resume)
-		t.Fatal("withdrawal succeeded while settlement held the message", withdrawn, err)
-	}
 	if _, err := p.Promote("a", "held"); err == nil {
 		close(resume)
 		t.Fatal("promoted a message after settlement started")
@@ -449,7 +442,7 @@ func TestSavedHolderNodeIsUsedWhenSessionLocationChanges(t *testing.T) {
 	p := &Port{Chat: func(string) agent.Chat { return nil }, Socket: func(string) string { return filepath.Join(t.TempDir(), "absent") },
 		Self: "new-main", LoadBinding: func(string) (string, error) { return `{"instance":"holder","node":"old-runner"}`, nil },
 		Serves: func(_, node, _ string) (bool, error) { asked <- node; return false, errors.New("offline") }}
-	if !p.Rewatch("a", "op", time.Now()) {
+	if !p.Rewatch("a", "op") {
 		t.Fatal("saved holder not watched")
 	}
 	p.Watch(ctx, "a")

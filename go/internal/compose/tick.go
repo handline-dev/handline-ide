@@ -238,8 +238,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			tick.NamedSweep{Name: "git maintenance", Run: (&housekeeping.GitMaintenance{Log: logLine, Stop: tc.Stop}).Check})
 	}
 	startup := func() {
-		runStartup(logLine, startPorts{Reconcile: reconciler.Reconcile, SettleWakes: lc.Manager.SettleWakeLaunches, StartWaiting: t.StartWaiting,
-			Settle: func() error { return env.SettleInterruptedSends(q) }})
+		runStartup(logLine, startPorts{Reconcile: reconciler.Reconcile, SettleWakes: lc.Manager.SettleWakeLaunches, StartWaiting: t.StartWaiting})
 	}
 	tk := &Tick{Tick: t, Loop: loop, dev: dev, Startup: startup, gates: &gates.Sweep{DB: q, Home: home, Tell: env, Log: cfg.Log}}
 	if tc.Terminals && p.chat != nil {
@@ -255,11 +254,9 @@ type startPorts struct {
 	Reconcile    func() ([]string, error)
 	SettleWakes  func() error
 	StartWaiting func() []string
-	Settle       func() error
 }
 
-// runStartup is the daemon's start, in this order: reconcile; settle what a send cut off by the stop left (a say marked delivered with no send
-// record, a request told but never marked typed) so that it goes first, to agents already free; start the agents with work waiting and no session.
+// runStartup is the daemon's start, in this order: reconcile; settle the starts the last daemon left; start the agents with work waiting and no session.
 // A reconcile that fails ends the start: starting agents on state it did not settle would act on a wrong picture.
 func runStartup(log func(string), s startPorts) {
 	log("daemon starting - reconciling")
@@ -276,9 +273,6 @@ func runStartup(log func(string), s startPorts) {
 			log(fmt.Sprintf("  settle wakes: %v - the rest of the start is skipped", err))
 			return
 		}
-	}
-	if err := s.Settle(); err != nil {
-		log(fmt.Sprintf("  settle interrupted sends: %v", err))
 	}
 	for _, a := range s.StartWaiting() {
 		log("  " + a)

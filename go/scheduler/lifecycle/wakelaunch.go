@@ -38,24 +38,12 @@ func (m *Manager) writeReservedWakePrompt(launch db.WakeLaunch, text string) (st
 // beginWakeLaunch reserves the exact selected work before touching a person's request store.
 // withdrawn says the selected request ceased to be queued and selection should be repeated.
 func (m *Manager) beginWakeLaunch(agent string, end *sessionstate.End, selection *supervisor.WakeSelection, move *wakeMoveRecord) (launch *db.WakeLaunch, withdrawn bool, err error) {
-	ids := make([]int64, 0)
 	launch = &db.WakeLaunch{Agent: agent, ID: rand.Text(), At: m.now()}
 	if selection != nil {
-		if selection.Request != nil {
-			launch.Request = selection.Request.ID
-			launch.ShownBefore = selection.ShownBefore
-		}
-		for _, notice := range selection.Notices {
-			ids = append(ids, notice.ID)
-		}
+		launch.Request = selection.Request.ID
 	}
-	encoded, err := json.Marshal(ids)
-	if err != nil {
-		return nil, false, err
-	}
-	launch.Notices = string(encoded)
 	if move != nil {
-		encoded, err = json.Marshal(move)
+		encoded, err := json.Marshal(move)
 		if err != nil {
 			return nil, false, err
 		}
@@ -65,12 +53,17 @@ func (m *Manager) beginWakeLaunch(agent string, end *sessionstate.End, selection
 	if err != nil || !kept {
 		return nil, false, err
 	}
-	if launch.Request != 0 {
-		marked, err := db.MarkDelivered(m.Q, launch.Request)
+	if selection != nil {
+		notices := make([]int64, len(selection.Notices))
+		for i, notice := range selection.Notices {
+			notices[i] = notice.ID
+		}
+		const sessionUnknown = ""
+		reserved, err := db.MarkSent(m.Q, db.WakeOp(selection.Request), sessionUnknown, notices)
 		if err != nil {
 			return nil, false, err
 		}
-		if !marked {
+		if !reserved {
 			_, err := db.DeleteWakeLaunch(m.Q, agent, launch.ID)
 			return nil, true, err
 		}
@@ -89,7 +82,7 @@ func (m *Manager) finishWakeLaunch(agent, id, session, resumed, account string) 
 	if err != nil || !found || !newest {
 		return false, false, err
 	}
-	notices, move, err := decodeWakeLaunch(*launch)
+	move, err := decodeWakeLaunch(*launch)
 	if err != nil {
 		return false, false, err
 	}
@@ -111,7 +104,7 @@ func (m *Manager) finishWakeLaunch(agent, id, session, resumed, account string) 
 	if err != nil {
 		return false, false, err
 	}
-	recorded, err := m.recordWakeStart(tx, *launch, notices, move, session, resumed, told)
+	recorded, err := m.recordWakeStart(tx, *launch, move, session, resumed, told)
 	if err != nil || !recorded {
 		return false, false, err
 	}
@@ -122,7 +115,6 @@ func (m *Manager) finishWakeLaunch(agent, id, session, resumed, account string) 
 	if err := tx.Commit(); err != nil {
 		return false, false, err
 	}
-	m.Delivery.WakeTyped(launch.Request)
 	if launch.Moved != "" {
 		m.Agents.MeasureBegin(m.Q, agent, move.To)
 	}
@@ -132,26 +124,20 @@ func (m *Manager) finishWakeLaunch(agent, id, session, resumed, account string) 
 	return true, stop, nil
 }
 
-func decodeWakeLaunch(launch db.WakeLaunch) (notices []int64, move wakeMoveRecord, err error) {
-	if err := json.Unmarshal([]byte(launch.Notices), &notices); err != nil {
-		return nil, move, err
-	}
+func decodeWakeLaunch(launch db.WakeLaunch) (move wakeMoveRecord, err error) {
 	if launch.Moved != "" {
 		err = json.Unmarshal([]byte(launch.Moved), &move)
 	}
-	return notices, move, err
+	return move, err
 }
 
 // recordWakeStart writes what the session took and drops the reservation; false when another finish dropped it first.
-func (m *Manager) recordWakeStart(q db.Q, launch db.WakeLaunch, notices []int64, move wakeMoveRecord, session, resumed, told string) (bool, error) {
+func (m *Manager) recordWakeStart(q db.Q, launch db.WakeLaunch, move wakeMoveRecord, session, resumed, told string) (bool, error) {
 	agent := launch.Agent
 	if launch.Request != 0 {
-		if err := db.MarkTyped(q, launch.Request, session); err != nil {
+		if err := db.MarkPrompted(q, launch.Request, session); err != nil {
 			return false, err
 		}
-	}
-	if err := db.MarkNoticesShown(q, notices, session); err != nil {
-		return false, err
 	}
 	deleted, err := db.DeleteWakeLaunch(q, agent, launch.ID)
 	if err != nil || !deleted {
@@ -205,8 +191,12 @@ func (m *Manager) returnWakeLaunch(agent, id string) error {
 	if err != nil || launch == nil || launch.ID != id {
 		return err
 	}
-	if launch.Request != 0 && !launch.ShownBefore {
-		if err := db.ClearDelivered(m.Q, launch.Request); err != nil {
+	request, err := db.GetRequest(m.Q, launch.Request)
+	if err != nil {
+		return err
+	}
+	if request != nil && request.FirstPrompt() {
+		if err := db.MarkUnsent(m.Q, request.SendOp.String); err != nil {
 			return err
 		}
 	}
@@ -304,14 +294,7 @@ func (m *Manager) settleUnseenLaunch(launch db.WakeLaunch, session, account stri
 	if !shown {
 		return m.returnWakeLaunch(launch.Agent, launch.ID)
 	}
-	var notices []int64
-	if err := json.Unmarshal([]byte(launch.Notices), &notices); err != nil {
-		return err
-	}
-	if err := db.MarkSeenLanded(m.Q, launch.Request); err != nil {
-		return err
-	}
-	if err := db.MarkNoticesShown(m.Q, notices, session); err != nil {
+	if err := db.MarkLanded(m.Q, launch.Request); err != nil {
 		return err
 	}
 	deleted, err := db.DeleteWakeLaunch(m.Q, launch.Agent, launch.ID)

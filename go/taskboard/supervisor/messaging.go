@@ -1,24 +1,14 @@
 package supervisor
 
 import (
+	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/store"
 )
 
 // A message told to an agent's session at once (TellNow). Nothing here waits for idle: the session queues a line sent mid-turn and reads it
 // once the turn ends. Only a closed or missing session holds a message, and a closed session is woken first. What is held stays owed on its
 // row, and the tick tries again. Tasks are not messages: they keep DeliverQueued's one-at-a-time rule.
-
-// FinishSay: a say is finished once it is typed. Nothing is owed on it, so it is settled quietly with no verdict (a verdict is drawn as the
-// target's reply, and nobody replied). Anything else typed for a request stays open until it is answered.
-func (e *Env) FinishSay(q db.Q, row *db.Request) {
-	if row.Kind.String == "say" {
-		if _, _, err := e.Resolve(q, ResolveIn{RID: row.ID}); err != nil {
-			e.log("  request %d: settling the say failed: %v", row.ID, err)
-		}
-	}
-}
 
 // TellNow tells an agent about request rid at once: the notice goes out even mid-turn, and only a screen
 // blocker, the wall or a closed session holds it. What is held stays on its row, undelivered, and the tick tries again (TellUndelivered); the
@@ -52,7 +42,7 @@ func (e *Env) TellNow(q db.Q, rid int64) (what string, err error) {
 	if row.State != "queued" {
 		return "answered meanwhile", nil
 	}
-	if row.DeliveredAt.Valid {
+	if row.DeliveredAt.Valid || row.OnItsWay() {
 		return "already told", nil
 	}
 	// A task handed on is marked send-now; it waits for a fresh session as a queued one does (DeliverQueued), mid-turn too.
@@ -76,7 +66,7 @@ func (e *Env) TellNow(q db.Q, rid int64) (what string, err error) {
 		}
 	}
 	if e.structuredAgent(agent) {
-		return e.tellNowStructured(q, row)
+		return e.tellStructured(q, row, delivery.Now)
 	}
 	return "queued - no live session; told when it is up", nil
 }
@@ -90,9 +80,6 @@ func (e *Env) TellUndelivered(q db.Q, agent string) (err error) {
 		return nil // starting or waking it is the supervisor's own step, with its own gates
 	}
 	for _, row := range must(db.UndeliveredFor(q, agent)) {
-		if must(db.Cursor(q, ledgerKey(agent, requestOp(row.ID)))) != 0 {
-			continue // its port already owns the send, including a queued write in progress
-		}
 		if row.Kind.String != "task" || row.SendNow.Valid {
 			if _, err := e.TellNow(q, row.ID); err != nil {
 				return err
@@ -100,25 +87,4 @@ func (e *Env) TellUndelivered(q db.Q, agent string) (err error) {
 		}
 	}
 	return nil
-}
-
-// SettleInterruptedSends runs at daemon start, for what a daemon that stopped mid-send left: a say marked delivered whose send has no
-// record (it stopped between the mark and the send's ledger row) is settled, and a request delivered but never marked typed is typed then.
-// A say the daemon has yet to tell, or whose send the session ledger tracks, is owed: the tick tells it (TellUndelivered) or the ledger
-// settles it (confirmed, lost or unknown). Settling those at every start lost the messages sent minutes before a restart.
-func (e *Env) SettleInterruptedSends(q db.Q) (err error) {
-	defer Catch(&err)
-	ids := must(db.IDs(q, "SELECT r.id FROM requests r WHERE r.state = 'queued' AND r.kind = 'say' AND NOT "+actor.PersonSQL("r.target")+" AND r.delivered_at IS NOT NULL "+
-		"AND NOT EXISTS (SELECT 1 FROM wake_launches w WHERE w.agent = r.target AND w.request = r.id) "+
-		"AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.kind = 'send' AND o.agent = r.target AND o.id LIKE 'send:' || r.target || ':request:%' "+
-		"AND ',' || substr(o.id, length('send:' || r.target || ':request:') + 1) || ',' LIKE '%,' || r.id || ',%') "+
-		"AND NOT EXISTS (SELECT 1 FROM cursors WHERE name = 'send:' || r.target || ':request:' || r.id AND row_id > 0)"))
-	for _, id := range ids {
-		if _, _, err := e.Resolve(q, ResolveIn{RID: id}); err != nil {
-			return err
-		}
-		e.log("  request %d: an old say, settled", id)
-	}
-	_, err = store.ExecRequests(q, ("UPDATE @requests SET typed_at = delivered_at WHERE state = 'queued' AND NOT " + actor.PersonSQL("target") + " AND " + db.Unreached("") + " AND id NOT IN (SELECT request FROM wake_launches WHERE request <> 0)"))
-	return err
 }

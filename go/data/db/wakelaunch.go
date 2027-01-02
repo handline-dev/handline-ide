@@ -7,17 +7,16 @@ import (
 
 // WakeLaunch is the unsettled prompt and move carried by one wake attempt.
 type WakeLaunch struct {
-	Agent, ID      string
-	Request        int64
-	ShownBefore    bool
-	Notices, Moved string
-	At             int64
+	Agent, ID string
+	Request   int64
+	Moved     string
+	At        int64
 }
 
 // KeepWakeLaunch reserves a wake attempt without replacing one not yet settled.
 func KeepWakeLaunch(q Q, launch WakeLaunch) (bool, error) {
-	result, err := q.Exec(`INSERT INTO wake_launches(agent,id,request,shown_before,notices,moved,at)
-		VALUES(?,?,?,?,?,?,?) ON CONFLICT(agent) DO NOTHING`, launch.Agent, launch.ID, launch.Request, launch.ShownBefore, launch.Notices, launch.Moved, launch.At)
+	result, err := q.Exec(`INSERT INTO wake_launches(agent,id,request,moved,at)
+		VALUES(?,?,?,?,?) ON CONFLICT(agent) DO NOTHING`, launch.Agent, launch.ID, launch.Request, launch.Moved, launch.At)
 	if err != nil {
 		return false, err
 	}
@@ -28,8 +27,8 @@ func KeepWakeLaunch(q Q, launch WakeLaunch) (bool, error) {
 // WakeLaunchOf returns the one attempt not yet settled for agent.
 func WakeLaunchOf(q Q, agent string) (*WakeLaunch, error) {
 	var launch WakeLaunch
-	err := q.QueryRow("SELECT agent,id,request,shown_before,notices,moved,at FROM wake_launches WHERE agent=?", agent).
-		Scan(&launch.Agent, &launch.ID, &launch.Request, &launch.ShownBefore, &launch.Notices, &launch.Moved, &launch.At)
+	err := q.QueryRow("SELECT agent,id,request,moved,at FROM wake_launches WHERE agent=?", agent).
+		Scan(&launch.Agent, &launch.ID, &launch.Request, &launch.Moved, &launch.At)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -38,7 +37,7 @@ func WakeLaunchOf(q Q, agent string) (*WakeLaunch, error) {
 
 // WakeLaunches lists unsettled agents for recovery.
 func WakeLaunches(q Q) ([]WakeLaunch, error) {
-	rows, err := q.Query("SELECT agent,id,request,shown_before,notices,moved,at FROM wake_launches ORDER BY at,agent")
+	rows, err := q.Query("SELECT agent,id,request,moved,at FROM wake_launches ORDER BY at,agent")
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +45,7 @@ func WakeLaunches(q Q) ([]WakeLaunch, error) {
 	var launches []WakeLaunch
 	for rows.Next() {
 		var launch WakeLaunch
-		if err := rows.Scan(&launch.Agent, &launch.ID, &launch.Request, &launch.ShownBefore, &launch.Notices, &launch.Moved, &launch.At); err != nil {
+		if err := rows.Scan(&launch.Agent, &launch.ID, &launch.Request, &launch.Moved, &launch.At); err != nil {
 			return nil, err
 		}
 		launches = append(launches, launch)

@@ -215,7 +215,7 @@ func TestTheCountIsTheTurnLessAlertsByWhatEachAsks(t *testing.T) {
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(3, 20)")
 	putProposal(t, e, "0000000a", proposalFile("0000000a", "proposed", 60, 0, ""))
 	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, edge_ok) VALUES(21, 1, 'p1', 'bob', 'ship it', 'queued', 'say', 'abc', 1)")
-	noteLost(t, e, db.LostMessagePrefix, 21, "bob", "may not have been read")
+	stays(t, e, 21)
 
 	v := requestsViewOf(t, e, nil)
 	needOf := func(rows []map[string]any) map[string]any {

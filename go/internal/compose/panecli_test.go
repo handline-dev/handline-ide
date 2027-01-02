@@ -115,7 +115,6 @@ func (d paneRestartDelivery) SelectWake(db.Q, string) (*supervisor.WakeSelection
 	return nil, nil
 }
 func (d paneRestartDelivery) RecordWakeTold(db.Q, string, int64, string) error { return nil }
-func (d paneRestartDelivery) WakeTyped(int64)                                  {}
 func (d paneRestartDelivery) WaitForSession(agent string, _ int, prompt string) bool {
 	sessiontest.TakeWake(d.q, agent, prompt, "prepared", "session", "account")
 	return true

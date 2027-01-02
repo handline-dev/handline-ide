@@ -195,29 +195,12 @@ func addSay(tx *sql.Tx, to, body string, notice bool) (int64, error) {
 
 // closeQueuedQuietly takes a still-queued request out of the queue with no verdict, because its task ended: it closes as withdrawn,
 // or as read (landed) when it has landed.
-func closeQueuedQuietly(tx *sql.Tx, r linked) (closed bool, err error) {
+func closeQueuedQuietly(tx *sql.Tx, r linked) (bool, error) {
 	state := "withdrawn"
 	if r.LandedAt.Valid {
 		state = "landed"
 	}
-	now := time.Now().Unix()
-	res, err := store.ExecRequests(tx, "UPDATE @requests SET state = ?, state_at = ?, queue_order = NULL WHERE id = ? AND state = 'queued'", state, now, r.ID)
-	if err != nil {
-		return false, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return false, nil
-	}
-	var tids []int64
-	if tids, err = db.IDs(tx, "SELECT task_id FROM task_requests WHERE request_id = ?", r.ID); err != nil {
-		return false, err
-	}
-	for _, t := range tids {
-		if err := refreshSent(tx, t); err != nil {
-			return false, err
-		}
-	}
-	return true, nil
+	return db.CloseIfQueued(tx, r.ID, state, "")
 }
 
 // endTask ends a task in the transaction: its queued deliveries close quietly, and whoever opened it and `also` are told `text` in one say each,

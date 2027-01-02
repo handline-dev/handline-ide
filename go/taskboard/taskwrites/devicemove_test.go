@@ -45,7 +45,7 @@ func TestMovingAWorkingTaskQueuesOneResumeNotice(t *testing.T) {
 				t.Fatal(err)
 			}
 			if scenario.delivered {
-				if _, err := db.MarkDelivered(q, rid); err != nil {
+				if _, err := db.MarkSent(q, db.RequestOp(rid), "", nil); err != nil {
 					t.Fatal(err)
 				}
 			}

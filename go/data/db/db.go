@@ -277,26 +277,6 @@ func RaiseCursor(q Q, name string, id int64) error {
 	return err
 }
 
-// MoveCursor sets the row id under name to to while it is still from, stamped now.
-func MoveCursor(q Q, name string, from, to int64) error {
-	_, err := moveCursor(q, name, from, to)
-	return err
-}
-
-// TryMoveCursor returns whether the cursor was still at from and was moved to to.
-func TryMoveCursor(q Q, name string, from, to int64) (bool, error) {
-	result, err := moveCursor(q, name, from, to)
-	if err != nil {
-		return false, err
-	}
-	count, err := result.RowsAffected()
-	return count > 0, err
-}
-
-func moveCursor(q Q, name string, from, to int64) (sql.Result, error) {
-	return q.Exec("UPDATE cursors SET row_id = ?, updated = ? WHERE name = ? AND row_id = ?", to, Now(), name, from)
-}
-
 // TouchCursor stamps the cursor under name at without moving its row id; a new one starts at 0.
 func TouchCursor(q Q, name string, at int64) error {
 	_, err := q.Exec("INSERT INTO cursors(name, row_id, updated) VALUES(?, 0, ?) ON CONFLICT(name) DO UPDATE SET updated = excluded.updated", name, at)
@@ -388,9 +368,6 @@ func ToldAhead(q Q, agent string, rid int64) (bool, error) {
 	id, err := Cursor(q, aheadKey(agent, rid))
 	return id == rid, err
 }
-
-// ForgetToldAhead drops the out-of-turn mark of request rid.
-func ForgetToldAhead(q Q, agent string, rid int64) error { return ClearCursor(q, aheadKey(agent, rid)) }
 
 // ForgetTold drops what agent was told, so the head is announced again to whatever session runs next.
 func ForgetTold(q Q, agent string) error {

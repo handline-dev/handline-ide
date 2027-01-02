@@ -101,7 +101,7 @@ func WithoutEndModel(q db.Q, observed End, read func(db.Q) error) error {
 
 // ApplyEndModel writes the roster and its undo record under the decision revision, once.
 func ApplyEndModel(q db.Q, observed End, apply func(db.Q) ([]EndModelChange, error)) (end *End, err error) {
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		current, err := CurrentEnd(tx, observed.Agent)
 		if err != nil || current == nil || current.ID != observed.ID || current.Rev != observed.Rev || current.Step != "starting" {
 			return err
@@ -149,7 +149,7 @@ func MarkEndLaunch(q db.Q, end End) (bool, error) {
 // BeginWakeLaunch records a prompt and fences its end in the same board transaction.
 func BeginWakeLaunch(q db.Q, launch db.WakeLaunch, end *End) (kept bool, err error) {
 	lost := errors.New("wake launch lost its claim")
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		fenced, err := fenceWakeLaunch(tx, launch.Agent, end)
 		if err != nil {
 			return err

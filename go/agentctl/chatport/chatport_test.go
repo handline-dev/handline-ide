@@ -267,8 +267,14 @@ func TestQueueWaitsForTheTurnEndAndNowJoinsIt(t *testing.T) {
 		t.Fatal(q)
 	}
 	w, _ := p.Send("a", "w", "withdrawn words", delivery.Queue)
-	if r, ok, _ := p.Withdraw("a", "w"); !ok || r.State != delivery.Withdrawn || w.State != delivery.Queued {
-		t.Fatal("not withdrawn", r)
+	if w.State != delivery.Queued {
+		t.Fatal(w)
+	}
+	p.WriteHeld = func(_, op string, write func() error) error {
+		if op == "w" { // its sender took it back
+			return nil
+		}
+		return write()
 	}
 	if _, err := p.Send("a", "now", "steer", delivery.Now); err != nil { // joins the turn, which then ends
 		t.Fatal(err)

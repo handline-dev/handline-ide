@@ -792,7 +792,7 @@
   {
    "name": "chat.send.a_terminal_agent_accepts_delivery_and_has_no_receipt",
    "spec": "chat.send",
-   "about": "An agent run as a terminal accepts delivery and ignores it: the result and the message have no receipt.",
+   "about": "An agent run as a terminal accepts delivery and ignores it: the result has no receipt.",
    "as": "founder",
    "steps": [
     {

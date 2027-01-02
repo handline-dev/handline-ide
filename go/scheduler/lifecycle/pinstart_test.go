@@ -60,7 +60,7 @@ func TestWithdrawnStartsReplaceTheQueuedMoveOutcome(t *testing.T) {
 	if err != nil || len(pending) != 1 || !strings.Contains(pending[0].Body, "came along from source") {
 		t.Fatalf("restored notice %+v: %v", pending, err)
 	}
-	if _, err := db.MarkDelivered(m.Q, third.moveSay); err != nil {
+	if _, err := db.MarkSent(m.Q, db.RequestOp(third.moveSay), "", nil); err != nil {
 		t.Fatal(err)
 	}
 	m.undoStart(third)

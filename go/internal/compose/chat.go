@@ -57,13 +57,8 @@ func (p *Parts) chatPort(tell peerDelivery) *chatport.Port {
 				}
 				return p.tell.WriteHeld(a, op, write)
 			},
-			SettleFailed: func(a, op, why string, written bool) error {
-				if durable, ok := tell.(interface {
-					SessionNotDeliveredDurable(string, string, string, bool) error
-				}); ok {
-					return durable.SessionNotDeliveredDurable(a, op, why, written)
-				}
-				return errors.New("durable delivery settlement is not available")
+			SettleFailed: func(_, op, _ string, written bool) error {
+				return tell.SessionNotDelivered(op, written)
 			},
 			SaveSession: func(a, session, start string) error {
 				account, err := team.CurrentAccount(p.db, a)

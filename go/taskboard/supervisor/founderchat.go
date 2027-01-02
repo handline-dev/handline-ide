@@ -31,7 +31,7 @@ func (e *Env) typeable(agent string) string {
 
 // TypedOp is whether the message op to agent is typed, not sent to its inbox: an op that tells it one typed row.
 func (e *Env) TypedOp(q db.Q, agent, op string) bool {
-	rids := ridsOfOp(op)
+	rids := db.OpRequests(op)
 	if len(rids) != 1 || e.sayingNow(rids[0]) {
 		return false
 	}

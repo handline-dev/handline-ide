@@ -103,10 +103,16 @@ func (p *Port) typeIn(a, op, text string) (delivery.Receipt, error) {
 			watch.from = fi.Size()
 		}
 	}
-	if err := p.env.TypeIn(a, text); err != nil {
+	if err := p.env.TypeIn(a, text); errors.Is(err, delivery.ErrNotWritten) {
 		return delivery.Receipt{}, err
+	} else if err != nil { // some of it is in the composer: it may go in yet
+		if p.env.OnFailed != nil {
+			const written = true
+			go p.env.OnFailed(a, op, err.Error(), written)
+		}
+	} else {
+		go p.confirm(a, op, text, watch)
 	}
-	go p.confirm(a, op, text, watch)
 	return delivery.Receipt{Op: op, UUID: delivery.UUIDFor(op), State: delivery.Sent}, nil
 }
 
@@ -190,6 +196,12 @@ func (p *Port) claimPrompt(a string, pl agent.Place, mark *int64, texts ...strin
 	return false
 }
 
+// ShowsTyped is whether a transcript line records text as a message the person sent.
+func ShowsTyped(line, text string) bool {
+	got, ok := userText([]byte(line))
+	return ok && strings.TrimSpace(got) == strings.TrimSpace(text)
+}
+
 // shows is whether the whole lines of file after offset from record text as a message the person sent, and the offset read up to.
 func shows(file string, from int64, text string) (bool, int64) {
 	f, err := os.Open(file)
@@ -206,28 +218,11 @@ func shows(file string, from int64, text string) (bool, int64) {
 		return false, from
 	}
 	for _, line := range bytes.Split(b[:end], []byte{'\n'}) {
-		if got, ok := userText(line); ok && strings.TrimSpace(got) == text {
+		if ShowsTyped(string(line), text) {
 			return true, from + int64(end) + 1
 		}
 	}
 	return false, from + int64(end) + 1
-}
-
-// Withdraw takes back a message that has yet to begin typing.
-func (p *Port) Withdraw(a, op string) (delivery.Receipt, bool, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	key := a + "\x00" + op
-	r := p.receipts[key]
-	if p.typing[key] {
-		return r, false, agent.ErrWriting
-	}
-	if r.State == delivery.Queued {
-		p.removeHeld(a, op)
-		r.State = delivery.Withdrawn
-		p.receipts[key] = r
-	}
-	return r, r.State == delivery.Withdrawn, nil
 }
 
 // Promote types a held message now. A failed write leaves it in the queue.

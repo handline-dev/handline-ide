@@ -4,9 +4,6 @@
 package sessionstate
 
 import (
-	"context"
-	"database/sql"
-
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/rowstate"
 	"github.com/handline/handline/go/kit/store"
@@ -26,7 +23,7 @@ func write(q db.Q, agent, state string, wakeAt int64, reason, detail string) err
 func idle(q db.Q, agent, detail string) error { return write(q, agent, rowstate.Idle, 0, "", detail) }
 
 func change(q db.Q, agent string, e event, wakeAt int64, reason, detail string) error {
-	return atomically(q, func(q db.Q) error {
+	return db.AtOnce(q, func(q db.Q) error {
 		row, err := db.GetAgentState(q, agent)
 		if err != nil {
 			return err
@@ -41,23 +38,6 @@ func change(q db.Q, agent string, e event, wakeAt int64, reason, detail string) 
 		}
 		return write(q, agent, result.state, wakeAt, reason, detail)
 	})
-}
-
-// atomically runs f in one transaction: q's own when it is one, else a new one.
-func atomically(q db.Q, f func(db.Q) error) error {
-	database, ok := q.(*sql.DB)
-	if !ok {
-		return f(q)
-	}
-	tx, err := database.BeginTx(context.Background(), nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := f(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
 }
 
 func nullInt(n int64) any {

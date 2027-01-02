@@ -231,7 +231,7 @@ func main() {
 			compose.EndActionsOfTheLastDaemon(db, log.Printf)
 			ccfg.DB, ccfg.Nodes = db, runners
 			env.Ports = parts.SupervisorPorts(parts.Lifecycle(ccfg, compose.LifecycleConfig{Env: env}))
-			parts.SettlePeerSends(env.Ports.Agents)
+			parts.SettlePeerSends()
 			if *terminalTick {
 				startTick = func(stop context.Context) <-chan struct{} {
 					compose.CheckRepos(db, homeDir, env, log.Printf) // with the tick that would start the agents

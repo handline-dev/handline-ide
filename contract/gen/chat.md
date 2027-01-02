@@ -57,7 +57,7 @@ Write a queued message now, ahead of the daemon's delivery order; the request ke
 
 ### `chat.cancel`
 
-Take back a message the person sent, delivered or not. The person's own undo. A message not yet delivered is taken back and nobody is told. To a structured agent a message whose receipt is queued is withdrawn the same way, with no confirm: it was never written to the CLI. A delivered one (receipt sent, confirmed or unknown, or a terminal agent's delivered message) is closed as rejected after confirm, its agent is told to stop and whatever queued behind it moves up. A withdrawn operation is dropped from chat.page and a chat.send of its request_id is refused (gate state). A message the person did not send, or one already closed, is refused (gate state).
+Take back a message the person sent, delivered or not. The person's own undo. A message not yet delivered is taken back and nobody is told. To a structured agent a message whose receipt is queued is withdrawn the same way, with no confirm: it was never written to the CLI. A written one not yet seen in the session (receipt sent or unknown) is closed as rejected after confirm, its agent is told to stop and whatever queued behind it moves up. A withdrawn operation is dropped from chat.page and a chat.send of its request_id is refused (gate state). A message the person did not send is refused (gate state), and so is one the session has or that closed some other way.
 
 ### `chat.seen`
 

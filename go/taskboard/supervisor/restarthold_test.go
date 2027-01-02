@@ -34,9 +34,6 @@ func TestAMessageBetweenTheHandoffDecisionAndTheCloseGoesToTheNewSession(t *test
 	if last := r.term.last(); !strings.HasPrefix(last, arrivedDuringRestart) {
 		t.Fatalf("no arrival line: %q", last)
 	}
-	if v, _ := db.Cursor(r.DB, arrivedKey(r.k("bob"), requestOp(rid))); v != 0 {
-		t.Fatal("the arrival mark is kept after the message was written")
-	}
 	later := r.founderSays(r.k("bob"), "and now?")
 	if got, _ := r.TellNow(r.DB, later); got != "sent" {
 		t.Fatal(got)
@@ -129,7 +126,7 @@ func TestAMessageWhileTheTriggerIsDeferredGoesToTheNewSession(t *testing.T) {
 	}
 }
 
-// A batch held and then told clears the mark of each of its requests, so one of them told alone later has no line.
+// A batch held and then told and seen clears the mark of each of its requests, so one of them told alone later has no line.
 func TestABatchClearsTheMarksOfEachRequestItTold(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
@@ -144,7 +141,8 @@ func TestABatchClearsTheMarksOfEachRequestItTold(t *testing.T) {
 		t.Fatal("the queue was not told")
 	}
 	for _, rid := range []int64{a, b} {
-		if v, _ := db.Cursor(r.DB, arrivedKey(r.k("bob"), requestOp(rid))); v != 0 {
+		r.must(db.MarkLanded(r.DB, rid))
+		if row := mustReq(r, rid); row.SendNote.Valid {
 			t.Fatalf("request %d keeps its arrival mark after the batch was told", rid)
 		}
 	}

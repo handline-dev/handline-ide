@@ -32,7 +32,7 @@ func TestADeliveryNamesWhoWroteItAndNeverTheSessionsOwnPerson(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return supervisor.RequestOp(rid)
+		return db.RequestOp(rid)
 	}
 	from := peerFrom(d)
 	for _, c := range []struct{ op, name string }{

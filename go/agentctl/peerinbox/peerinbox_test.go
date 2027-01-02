@@ -184,26 +184,6 @@ func TestOldTranscriptLinesDoNotConfirm(t *testing.T) {
 	}
 }
 
-// A watch an earlier process left counts only records from its write on: an older line with the same id is neither seen nor queued.
-func TestWatchReadsTheTranscriptFromWhenTheMessageWasWritten(t *testing.T) {
-	r := newRig(t)
-	written := r.s.Now()
-	at := func(d time.Duration) string { return written.Add(d).UTC().Format(time.RFC3339Nano) }
-	body := Body("hello", "id1")
-	r.append(map[string]any{"type": "user", "timestamp": at(-time.Minute), "origin": map[string]any{"kind": "peer"}, "message": map[string]any{"content": body}})
-	if seen, queued := r.s.Watch(context.Background(), r.sess, "id1", written); seen || queued {
-		t.Fatalf("a line from before the write counted: seen %v queued %v", seen, queued)
-	}
-	r.append(map[string]any{"type": "queue-operation", "operation": "enqueue", "timestamp": at(time.Second), "content": body})
-	if seen, queued := r.s.Watch(context.Background(), r.sess, "id1", written); seen || !queued {
-		t.Fatalf("queued only: seen %v queued %v", seen, queued)
-	}
-	r.append(map[string]any{"type": "user", "timestamp": at(2 * time.Second), "origin": map[string]any{"kind": "peer"}, "message": map[string]any{"content": body}})
-	if seen, _ := r.s.Watch(context.Background(), r.sess, "id1", written); !seen {
-		t.Fatal("the line after the write was not seen")
-	}
-}
-
 func TestResendWithSameIDWhenMissing(t *testing.T) {
 	r := newRig(t)
 	var n atomic.Int32

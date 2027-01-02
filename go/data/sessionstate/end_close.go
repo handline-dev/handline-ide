@@ -17,7 +17,7 @@ func PlanEndMove(q db.Q, observed End, account, model string) (end *End, err err
 	if (observed.Step != "ending" && observed.Step != "starting") || observed.PID != 0 || account == "" {
 		return nil, nil
 	}
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		current, err := CurrentEnd(tx, observed.Agent)
 		if err != nil || current == nil || current.ID != observed.ID || current.Rev != observed.Rev || current.Step != observed.Step || current.PID != 0 {
 			return err
@@ -48,7 +48,7 @@ func PlanEndMove(q db.Q, observed End, account, model string) (end *End, err err
 
 // CompleteEndStart finishes the decision that launched, or keeps a newer decision to end that session.
 func CompleteEndStart(q db.Q, agent string, launched *End, at int64, keepMove func(db.Q, End) error, session string) (stop bool, err error) {
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		end, err := CurrentEnd(tx, agent)
 		if err != nil || end == nil || end.Step != "starting" {
 			return err
@@ -167,7 +167,7 @@ func TellEndProcess(q db.Q, observed End, work func(db.Q) error) (end *End, err 
 	if observed.PID == 0 || observed.Deadline == 0 {
 		return nil, nil
 	}
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		result, err := tx.Exec(`UPDATE session_ends SET rev=rev+1, deadline=0
 			WHERE agent=? AND id=? AND rev=? AND step='ending' AND pid=? AND pid_start=?`,
 			observed.Agent, observed.ID, observed.Rev, observed.PID, observed.PIDStart)
@@ -194,7 +194,7 @@ func TellEndProcess(q db.Q, observed End, work func(db.Q) error) (end *End, err 
 // CloseEnd applies the current decision once the caller has proved its process or terminal gone.
 // A wait reading belongs to a revision: a newer wait must be measured again.
 func CloseEnd(q db.Q, proof End, at, wake int64, reason verdict.ParkReason, detail string, closeWork func(db.Q, End) error, parkWork func(db.Q, End) error) (end *End, won bool, err error) {
-	err = atomically(q, func(tx db.Q) error {
+	err = db.AtOnce(q, func(tx db.Q) error {
 		current, err := CurrentEnd(tx, proof.Agent)
 		if err != nil || current == nil || current.ID != proof.ID || current.Step != "ending" || current.PID != proof.PID || current.PIDStart != proof.PIDStart {
 			return err

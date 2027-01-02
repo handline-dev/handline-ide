@@ -376,7 +376,7 @@ func TestTheStartRunsReconcileSettleStartWaitingInThatOrder(t *testing.T) {
 	var calls []string
 	ports := startPorts{
 		Reconcile:    func() ([]string, error) { calls = append(calls, "reconcile"); return nil, nil },
-		Settle:       func() error { calls = append(calls, "settle"); return nil },
+		SettleWakes:  func() error { calls = append(calls, "settle"); return nil },
 		StartWaiting: func() []string { calls = append(calls, "start-waiting"); return nil },
 	}
 	runStartup(func(string) {}, ports)
@@ -392,7 +392,7 @@ func TestAReconcileThatFailsEndsTheStartBeforeAnyAgentIsStarted(t *testing.T) {
 			calls = append(calls, "reconcile")
 			return []string{"x: resumed"}, fmt.Errorf("database is locked")
 		},
-		Settle:       func() error { calls = append(calls, "settle"); return nil },
+		SettleWakes:  func() error { calls = append(calls, "settle"); return nil },
 		StartWaiting: func() []string { calls = append(calls, "start-waiting"); return nil },
 	}
 	runStartup(func(s string) { logs = append(logs, s) }, ports)
@@ -467,17 +467,10 @@ func TestTheNoticeSweepsRunInTheGoTick(t *testing.T) {
 	}
 }
 
-func TestTheStartupBringsUpWaitingWorkAndSettlesAnOldToldSayButNotAnOwedOneBeforeAnyTick(t *testing.T) {
+func TestTheStartupBringsUpWaitingWorkAndKeepsAnOwedSayBeforeAnyTick(t *testing.T) {
 	p, _, _, _ := wired(t)
 	alice, bob := teamtest.Key(t, p.home, "alice"), teamtest.Key(t, p.home, "bob")
 	d := p.db
-	say, err := dbpkg.AddRequest(d, dbpkg.NewRequest{Requester: "carol", Target: bob, Body: "old", Kind: "say"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := dbpkg.MarkDelivered(d, say); err != nil { // told by the daemon before
-		t.Fatal(err)
-	}
 	owed, err := dbpkg.AddRequest(d, dbpkg.NewRequest{Requester: "carol", Target: bob, Body: "sent just before the restart", Kind: "say"})
 	if err != nil {
 		t.Fatal(err)
@@ -487,24 +480,8 @@ func TestTheStartupBringsUpWaitingWorkAndSettlesAnOldToldSayButNotAnOwedOneBefor
 	if row, _ := dbpkg.GetAgentState(d, alice); row == nil || row.Terminal.String == "" {
 		t.Fatalf("alice has work waiting and no session: startup wakes her in a terminal without waiting for a tick: %+v", row)
 	}
-	if r, _ := dbpkg.GetRequest(d, say); r == nil || r.State == "queued" {
-		t.Fatalf("an old told say is settled at start: %+v", r)
-	}
 	if r, _ := dbpkg.GetRequest(d, owed); r == nil || r.State != "queued" {
 		t.Fatalf("a say not yet told is owed after a restart, not settled: %+v", r)
-	}
-}
-
-func TestStartupSettlesWakesBeforeInterruptedSends(t *testing.T) {
-	var order []string
-	runStartup(func(string) {}, startPorts{
-		Reconcile:    func() ([]string, error) { order = append(order, "reconcile"); return nil, nil },
-		SettleWakes:  func() error { order = append(order, "wakes"); return nil },
-		Settle:       func() error { order = append(order, "sends"); return nil },
-		StartWaiting: func() []string { order = append(order, "start"); return nil },
-	})
-	if got := strings.Join(order, ","); got != "reconcile,wakes,sends,start" {
-		t.Fatalf("startup order: %s", got)
 	}
 }
 

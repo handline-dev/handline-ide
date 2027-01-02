@@ -340,6 +340,11 @@ func TestMigratedPendingCloseStillBlocksASecondSession(t *testing.T) {
 				"ALTER TABLE nodes DROP COLUMN own_tasks",
 				"ALTER TABLE nodes RENAME COLUMN old_own_tasks TO own_tasks",
 				"ALTER TABLE agent_heard DROP COLUMN own_us",
+				"DROP VIEW requests",
+				"ALTER TABLE board_requests DROP COLUMN sending",
+				"ALTER TABLE board_requests DROP COLUMN send_op",
+				"ALTER TABLE board_requests DROP COLUMN send_note",
+				"ALTER TABLE board_requests DROP COLUMN send_notices",
 				"DROP TABLE session_ends",
 			} {
 				if _, err := m.Q.Exec(string(statement)); err != nil {
@@ -912,7 +917,7 @@ func TestAHolderWithItsTaskLandedIsWokenForTheTasksBehindIt(t *testing.T) {
 	// held was delivered and landed and is unfinished; other's delivery is queued behind it
 	hr, _ := db.AddRequest(m.Q, db.NewRequest{Requester: "boss", Target: "a", Body: "held", Kind: "task"})
 	db.LinkRequest(m.Q, held, hr)
-	db.MarkDelivered(m.Q, hr)
+	_, _ = db.MarkSent(m.Q, db.RequestOp(hr), "", nil)
 	if err := db.MarkLanded(m.Q, hr); err != nil {
 		t.Fatal(err)
 	}
@@ -1116,7 +1121,7 @@ func TestLoginRecoveryResumesWorkAlreadyDeliveredOnce(t *testing.T) {
 	task := must(db.NewTask(q, "work", "a", "boss", 0, 2, "", 0, ""))
 	req := must(db.AddRequest(q, db.NewRequest{Requester: "boss", Target: "a", Body: "work", Kind: "task"}))
 	check(db.LinkRequest(q, task, req))
-	must(db.MarkDelivered(q, req))
+	must(db.MarkSent(q, db.RequestOp(req), "", nil))
 	check(db.MarkLanded(q, req))
 	const current = true
 	check(db.SetCurrentTask(q, "a", task, current))

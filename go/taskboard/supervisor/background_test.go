@@ -197,8 +197,7 @@ func TestForgottenResolveUsesCurrentTaskPastQueueHead(t *testing.T) {
 	r.must(err)
 	const held = true
 	r.must(db.SetCurrentTask(r.DB, r.k("bob"), tasks[0].ID, held))
-	_, err = db.MarkDelivered(r.DB, current)
-	r.must(err)
+	r.wrote(current)
 	r.must(db.MarkLanded(r.DB, current))
 	delivery, err := db.GetRequest(r.DB, current)
 	r.must(err)

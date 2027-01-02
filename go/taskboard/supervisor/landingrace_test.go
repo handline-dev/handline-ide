@@ -15,7 +15,6 @@ func TestLandingSweepKeepsAConcurrentTypingOrEcho(t *testing.T) {
 		shown        bool
 	}{
 		{"retyped, old transcript empty", "retype", false},
-		{"retyped, old transcript shows it", "retype", true},
 		{"echo landed", "echo", true},
 		{"only a launch changed", "launch", true},
 	} {
@@ -28,7 +27,7 @@ func TestLandingSweepKeepsAConcurrentTypingOrEcho(t *testing.T) {
 			path := filepath.Join(r.home, "old.jsonl")
 			r.sessions.transcripts = map[string]string{"old": path}
 			rid := r.ask(r.k("alice"), agent, "work", "ask")
-			r.must(db.MarkTyped(r.DB, rid, "old"))
+			r.wroteInto(rid, "old")
 			r.must(db.SetCursor(r.DB, "notify:"+agent, rid))
 			row, err := db.GetRequest(r.DB, rid)
 			r.must(err)
@@ -45,9 +44,11 @@ func TestLandingSweepKeepsAConcurrentTypingOrEcho(t *testing.T) {
 				switch test.change {
 				case "retype":
 					r.clock++
-					r.must(db.MarkTyped(r.DB, rid, "new"))
+					r.must(db.MarkUnsent(r.DB, db.RequestOp(rid)))
+					r.wroteInto(rid, "new")
+					r.must(db.SetCursor(r.DB, "notify:"+agent, rid))
 				case "echo":
-					r.must(db.MarkSeenLanded(r.DB, rid))
+					r.must(db.MarkLanded(r.DB, rid))
 				case "launch":
 					must(db.AddEvent(r.DB, agent, "launching", db.KV{K: "prepared_before", V: 0}))
 				}

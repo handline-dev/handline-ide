@@ -132,7 +132,7 @@ func sendTask(t *testing.T, master *Daemon, agent string, earlier bool) {
 		err = db.LinkRequest(master.db, 1, request)
 	}
 	if err == nil {
-		_, err = db.MarkDelivered(master.db, request)
+		_, err = db.MarkSent(master.db, db.RequestOp(request), "", nil)
 	}
 	if err == nil && earlier {
 		_, err = store.ExecRequests(master.db, "UPDATE @requests SET delivered_at = 1 WHERE id = ?", request)

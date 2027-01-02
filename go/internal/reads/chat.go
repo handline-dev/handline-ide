@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/chatcontinue"
 	"github.com/handline/handline/go/internal/cmdruns"
@@ -58,7 +57,7 @@ const openedTask = "(kind = 'task' AND EXISTS (SELECT 1 FROM task_requests l JOI
 	"AND r2.id > requests.id AND r2.requester = requests.requester AND r2.kind = 'task' AND r2." + reachedSQL + ")))"
 
 const requestSelect = "SELECT id, ref, ts, state_at, requester, target, state, body, " +
-	"delivered_at, typed_at, landed_at, parent_id, quote, kind, answers_prompt, " +
+	"delivered_at, typed_at, landed_at, parent_id, quote, kind, answers_prompt, sending, send_op, send_note, " +
 	"(SELECT first_seen FROM prompt_blocks WHERE id = requests.answers_prompt) AS answers_seen, " +
 	"(SELECT group_concat(task_id) FROM task_requests WHERE request_id = requests.id) AS tasks, " +
 	"(SELECT t.title FROM tasks t JOIN task_requests q ON q.task_id = t.id WHERE q.request_id = requests.id ORDER BY t.id LIMIT 1) AS task_title, " +
@@ -112,17 +111,23 @@ func (e *Env) chatListed(id int64, agent, viewer string) (bool, error) {
 	return n > 0, err
 }
 
+// requestOf is what a message's row says of its way (db.Request.SendState).
+func requestOf(r row) *db.Request {
+	text := func(column string) sql.NullString { return sql.NullString{String: r.str(column), Valid: r.set(column)} }
+	return &db.Request{ID: r.i("id"), State: r.str("state"), Sending: db.SendState(r.str("sending")), SendOp: text("send_op"), SendNote: text("send_note")}
+}
+
+// landingOf is the word a message's line shows for where it is. A message to a person has no way: landed_at says they have it.
 func landingOf(r row) string {
-	if isNeverReached(r.str("state")) {
+	switch state := requestOf(r).SendState(); {
+	case state == db.SendWithdrawn:
 		return "withdrawn"
+	case state == db.SendArrived || r.i("landed_at") != 0:
+		return "delivered"
+	case state == db.SendSent || state == db.SendUnsure:
+		return "typed"
 	}
-	state := "queued"
-	if r.i("landed_at") != 0 {
-		state = "delivered"
-	} else if r.i("typed_at") != 0 {
-		state = "typed"
-	}
-	return state
+	return "queued"
 }
 
 func orEmpty(v any) any {
@@ -132,43 +137,13 @@ func orEmpty(v any) any {
 	return v
 }
 
-// landingIsLedger is whether a message that landed so far has a receipt to read: one never delivered has none.
-func landingIsLedger(landing string) bool {
-	return landing == "queued" || landing == "typed" || landing == "delivered"
-}
-
-// receiptIn is the receipt of a message to a structured agent, from sends: the state its session's ledger holds for the message, nil for
-// a message the session never took. Landing follows it: queued is queued, sent and unknown are typed, confirmed is delivered.
-func receiptIn(sends map[string]row, r row) (map[string]any, string) {
-	landing := landingOf(r)
-	if !landingIsLedger(landing) {
-		return nil, landing
+// receiptOf is the receipt of a message to an agent's session (supervisor.ReceiptFor); nil for one that has none.
+func receiptOf(r row) map[string]any {
+	receipt, ok := supervisor.ReceiptFor(requestOf(r))
+	if !ok || actor.IsPerson(r.str("target")) {
+		return nil
 	}
-	op := sends[sendID(r)]
-	state := op.str("state")
-	var kept struct {
-		UUID string `json:"uuid"`
-	}
-	if state == "" {
-		state = string(supervisor.SendStateFromCursor(op.i("row_id")))
-		kept.UUID = delivery.UUIDFor(supervisor.RequestOp(r.i("id")))
-	} else {
-		_ = json.Unmarshal([]byte(op.str("result_json")), &kept)
-	}
-	if state == "" || state == "withdrawn" {
-		return nil, landing
-	}
-	switch state {
-	case "queued":
-		landing = "queued"
-	case "confirmed":
-		if landing == "queued" || landing == "typed" {
-			landing = "delivered"
-		}
-	default: // sent, unknown, and a word a later daemon adds
-		landing = "typed"
-	}
-	return map[string]any{"state": state, "uuid": kept.UUID}, landing
+	return map[string]any{"state": receipt.State, "uuid": receipt.UUID}
 }
 
 // decisionActions are the one-tap buttons a message to the founder carries for its task, from the task's state alone: an open task of the
@@ -196,7 +171,7 @@ func decisionActions(id int64, t row) []any {
 }
 
 func (c *chat) messageOf(r row, f *msgFacts) map[string]any {
-	receipt, state := receiptIn(f.sends, r)
+	receipt, state := receiptOf(r), landingOf(r)
 	tasks := []any{}
 	var actions []any
 	for _, id := range linkedTasks(r) {
@@ -209,7 +184,7 @@ func (c *chat) messageOf(r row, f *msgFacts) map[string]any {
 	var why any
 	if (state == "queued" || state == "typed") && !actor.IsPerson(r.str("target")) {
 		why = f.reasons[r.i("id")]
-		if receipt != nil && receipt["state"] == "unknown" {
+		if receipt != nil && receipt["state"] == supervisor.Unknown {
 			why = "unknown"
 		}
 	}

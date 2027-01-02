@@ -122,7 +122,7 @@ var logKinds = map[string]func(logEvent) string{
 	"delivery_missed": func(v logEvent) string {
 		return v.because(v.task()+" not typed in yet", "why")
 	},
-	"delivery_unknown": func(logEvent) string { return "a message was written to its session and not confirmed" },
+	"delivery_unknown": func(logEvent) string { return "a message was written to its session and never seen there" },
 	"task_deliver_refused": func(v logEvent) string {
 		return v.because(v.task()+" not delivered", "why")
 	},

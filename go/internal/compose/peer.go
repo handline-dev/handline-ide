@@ -5,12 +5,10 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/agentctl/peerinbox"
-	"github.com/handline/handline/go/agentctl/peerport"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -20,18 +18,16 @@ import (
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
-// SettlePeerSends is the start of a daemon, run once the Env has its ports (telling a sender can start an agent): what the last daemon
-// wrote to a terminal agent and had not seen is watched for again when the agent's session outlived it (Env.ResumeSends), and is unknown
-// otherwise.
-func (p *Parts) SettlePeerSends(agents supervisor.Agents) {
+// SettlePeerSends is the start of a daemon, run once the Env has its ports: what the last daemon left on its way to each agent goes on from
+// there (Env.ResumeSends). Only a Chat session still says of an earlier daemon's message that it took it.
+func (p *Parts) SettlePeerSends() {
 	if p.db == nil || p.tell == nil {
 		return
 	}
-	r, _ := agents.(rewatcher)
 	for _, agent := range p.chatAgents() {
-		var rewatch func(op string, written time.Time) bool
-		if r != nil {
-			rewatch = func(op string, written time.Time) bool { return r.Rewatch(agent, op, written) }
+		var rewatch func(op string)
+		if p.chat != nil {
+			rewatch = func(op string) { p.chat.Rewatch(agent, op) }
 		}
 		if err := p.tell.ResumeSends(p.db, agent, rewatch); err != nil && p.log != nil {
 			p.log("  %s: settling the messages the last daemon left: %v", agent, err)
@@ -39,19 +35,10 @@ func (p *Parts) SettlePeerSends(agents supervisor.Agents) {
 	}
 }
 
-var _ rewatcher = vendorAgents{}
-var _ rewatcher = mixedAgents{}
-var _ rewatcher = (*peerport.Port)(nil)
-
-// rewatcher is the part of a port that goes on watching for a message an earlier daemon wrote (peerport.Port.Rewatch).
-type rewatcher interface {
-	Rewatch(agent, op string, written time.Time) bool
-}
-
 // peerDelivery is the Telling the peer port reports to.
 type peerDelivery interface {
 	SessionConfirmed(q db.Q, agent, op string) error
-	SessionNotDelivered(agent, op, why string, written bool) error
+	SessionNotDelivered(op string, written bool) error
 }
 
 // NewPeerPort is the Agents port of the terminal agents that peer reports through, as ag delivers: the session is the live one in the
@@ -77,7 +64,7 @@ func NewPeerEnv(home string, d *sql.DB, panePid func(handle string) int, drawn f
 		if log != nil {
 			log("  %s: %s not delivered: %s", a, op, why)
 		}
-		if err := tell.SessionNotDelivered(a, op, why, written); err != nil && log != nil {
+		if err := tell.SessionNotDelivered(op, written); err != nil && log != nil {
 			log("  %s: telling that %s was not delivered failed: %v", a, op, err)
 		}
 	}
@@ -183,14 +170,8 @@ func (m mixedAgents) Live(agent string) bool       { return m.of(agent).Live(age
 func (m mixedAgents) Send(agent, op, text string, d delivery.Delivery) (delivery.Receipt, error) {
 	return m.of(agent).Send(agent, op, text, d)
 }
-func (m mixedAgents) Withdraw(agent, op string) (delivery.Receipt, bool, error) {
-	return m.of(agent).Withdraw(agent, op)
-}
 func (m mixedAgents) Promote(agent, op string) (delivery.Receipt, error) {
 	return m.of(agent).Promote(agent, op)
-}
-func (m mixedAgents) Rewatch(agent, op string, written time.Time) bool {
-	return rewatch(m.of(agent), agent, op, written)
 }
 
 // vendorAgents is supervisor.Agents by the agent's vendor: the vendor's own port when it has one, else Claude Code's.
@@ -214,20 +195,8 @@ func (v vendorAgents) Live(agent string) bool       { return v.of(agent).Live(ag
 func (v vendorAgents) Send(agent, op, text string, d delivery.Delivery) (delivery.Receipt, error) {
 	return v.of(agent).Send(agent, op, text, d)
 }
-func (v vendorAgents) Withdraw(agent, op string) (delivery.Receipt, bool, error) {
-	return v.of(agent).Withdraw(agent, op)
-}
 func (v vendorAgents) Promote(agent, op string) (delivery.Receipt, error) {
 	return v.of(agent).Promote(agent, op)
-}
-func (v vendorAgents) Rewatch(agent, op string, written time.Time) bool {
-	return rewatch(v.of(agent), agent, op, written)
-}
-
-// rewatch is port's Rewatch, false for a port that cannot watch.
-func rewatch(port supervisor.Agents, agent, op string, written time.Time) bool {
-	r, ok := port.(rewatcher)
-	return ok && r.Rewatch(agent, op, written)
 }
 
 // peerFrom is who the message op to a session is from: whoever wrote it (the agents named in the operation, "human" for the person), else

@@ -55,9 +55,6 @@ func (f *fakeAgents) Send(a, op, text string, d delivery.Delivery) (delivery.Rec
 	return r, nil
 }
 
-func (f *fakeAgents) Withdraw(string, string) (delivery.Receipt, bool, error) {
-	return delivery.Receipt{}, false, nil
-}
 func (f *fakeAgents) Promote(string, string) (delivery.Receipt, error) {
 	return delivery.Receipt{}, nil
 }
@@ -96,7 +93,7 @@ func TestRefusedWriteWaitsForTellingRecords(t *testing.T) {
 				go func() {
 					close(started)
 					const written = false
-					finished <- r.SessionNotDelivered(r.k("bob"), requestOp(rid), "busy", written)
+					finished <- r.SessionNotDelivered(db.RequestOp(rid), written)
 				}()
 				<-started
 				time.Sleep(50 * time.Millisecond)
@@ -121,93 +118,10 @@ func TestRefusedWriteWaitsForTellingRecords(t *testing.T) {
 			}
 			row, err := db.GetRequest(r.DB, rid)
 			r.must(err)
-			cursor, err := db.Cursor(r.DB, ledgerKey(r.k("bob"), requestOp(rid)))
-			r.must(err)
-			if row.DeliveredAt.Valid || row.TypedAt.Valid || cursor != 0 {
-				t.Fatalf("request %+v, ledger %d", row, cursor)
+			if row.SendState() != db.SendWaiting {
+				t.Fatalf("request %+v", row)
 			}
 		})
-	}
-}
-
-func TestDurableSettlementWaitsForTheSendLedger(t *testing.T) {
-	r, _ := structuredRig(t)
-	agent, op := r.k("bob"), "pending"
-	tx, err := r.DB.Begin()
-	r.must(err)
-	defer func() { _ = tx.Rollback() }()
-	r.must(db.SetCursor(tx, ledgerKey(agent, op), sendWritten))
-	result := make(chan error, 1)
-	const written = true
-	go func() { result <- r.SessionNotDeliveredDurable(agent, op, "replaced", written) }()
-	var early error
-	select {
-	case early = <-result:
-		if early == nil {
-			t.Fatal("settlement accepted an uncommitted ledger")
-		}
-	case <-time.After(100 * time.Millisecond):
-	}
-	r.must(tx.Commit())
-	if early == nil {
-		select {
-		case early = <-result:
-		case <-time.After(5 * time.Second):
-			t.Fatal("settlement did not finish after commit")
-		}
-	}
-	if early != nil {
-		r.must(r.SessionNotDeliveredDurable(agent, op, "replaced", written))
-	}
-	state, err := db.Cursor(r.DB, ledgerKey(agent, op))
-	r.must(err)
-	if state != sendUnknown {
-		t.Fatalf("ledger = %d, want unknown", state)
-	}
-}
-
-func TestDurableSettlementMayRepeatAfterAHeldMessageWasOwed(t *testing.T) {
-	r, _ := structuredRig(t)
-	agent, op := r.k("bob"), "held"
-	r.must(db.SetCursor(r.DB, ledgerKey(agent, op), sendHeld))
-	const written = false
-	for range 2 {
-		r.must(r.SessionNotDeliveredDurable(agent, op, "session ended", written))
-	}
-	state, err := db.Cursor(r.DB, ledgerKey(agent, op))
-	r.must(err)
-	if state != 0 {
-		t.Fatalf("held ledger = %d, want cleared", state)
-	}
-}
-
-func TestSendOnceNeverWritesAnOperationTwice(t *testing.T) {
-	r, fa := structuredRig(t)
-	for i := 0; i < 3; i++ {
-		state, _ := r.sendOnce(r.DB, r.k(("bob")), "op1", "hi", delivery.Now)
-		if state != Written {
-			t.Fatal(state)
-		}
-	}
-	if len(fa.sent) != 1 {
-		t.Fatalf("%+v", fa.sent)
-	}
-}
-
-func TestSendOnceNotSentWhenNoSessionOrWriteFails(t *testing.T) {
-	r, fa := structuredRig(t)
-	fa.live[r.k(("bob"))] = false
-	if state, _ := r.sendOnce(r.DB, r.k(("bob")), "op1", "hi", delivery.Now); state != NotSent {
-		t.Fatal(state)
-	}
-	fa.live[r.k(("bob"))] = true
-	fa.fail = errors.New("session closed")
-	if state, why := r.sendOnce(r.DB, r.k(("bob")), "op1", "hi", delivery.Now); state != NotSent || why != "session closed" {
-		t.Fatal(state, why)
-	}
-	fa.fail = nil // a failed write left no ledger row: the same op may go out now
-	if state, _ := r.sendOnce(r.DB, r.k(("bob")), "op1", "hi", delivery.Now); state != Written {
-		t.Fatal(state)
 	}
 }
 
@@ -233,133 +147,18 @@ func TestFailedStructuredWriteLeavesTheMessageQueuedForRetry(t *testing.T) {
 	}
 }
 
-func TestAWrittenMessageThatLosesItsSessionIsUnknownAndTold(t *testing.T) {
-	r, fa := structuredRig(t)
-	rid := r.ask(r.k("alice"), r.k(("bob")), "psst", "say")
-	_, err := r.TellNow(r.DB, rid)
-	r.must(err)
-	r.must(r.ResumeSends(r.DB, r.k("bob"), nil))
-	if v, _ := db.Cursor(r.DB, ledgerKey(r.k("bob"), requestOp(rid))); v != sendUnknown {
-		t.Fatalf("ledger %d", v)
-	}
-	if state, _ := r.sendOnce(r.DB, r.k(("bob")), requestOp(rid), "psst", delivery.Now); state != Unknown || len(fa.sent) != 1 {
-		t.Fatalf("an unknown message was written again: %v %+v", state, fa.sent)
-	}
-	var n int
-	r.must(r.row("SELECT count(*) FROM requests WHERE target = 'alice' AND body LIKE '%may or may not%'").Scan(&n))
-	if n != 1 {
-		t.Fatalf("the sender was told %d times", n)
-	}
-}
-
-func TestAHeldMessageThatLosesItsSessionIsOwedAgain(t *testing.T) {
-	r, fa := structuredRig(t)
-	fa.state = delivery.Queued
-	if state, _ := r.sendOnce(r.DB, r.k(("bob")), "request:7", "hi", delivery.Queue); state != Held {
-		t.Fatal(state)
-	}
-	r.must(r.ResumeSends(r.DB, r.k("bob"), nil))
-	fa.state, fa.seen = delivery.Sent, nil // a new session knows nothing of the old one's operations
-	if state, _ := r.sendOnce(r.DB, r.k(("bob")), "request:7", "hi", delivery.Queue); state != Written {
-		t.Fatalf("never written, so it goes out again: %v", state)
-	}
-}
-
-func TestRestartWatchesAStartedHeldWrite(t *testing.T) {
-	r, _ := structuredRig(t)
-	agent, op := r.k("bob"), "pending"
-	r.must(db.SetCursor(r.DB, ledgerKey(agent, op), sendWritingHeld))
-	watched := false
-	r.must(r.ResumeSends(r.DB, agent, func(got string, _ time.Time) bool {
-		watched = got == op
-		return true
-	}))
-	state, err := db.Cursor(r.DB, ledgerKey(agent, op))
-	r.must(err)
-	if !watched || state != sendWritingHeld {
-		t.Fatalf("started write was requeued: watched=%t state=%d", watched, state)
-	}
-	const written = true
-	r.must(r.SessionNotDeliveredDurable(agent, op, "session replaced", written))
-	state, err = db.Cursor(r.DB, ledgerKey(agent, op))
-	r.must(err)
-	if state != sendUnknown {
-		t.Fatalf("started write settlement = %d, want unknown", state)
-	}
-}
-
-func TestStartedHeldWriteIsNotMistakenForAReleasedMessage(t *testing.T) {
-	r, _ := structuredRig(t)
-	agent, op := r.k("bob"), "pending"
-	r.must(db.SetCursor(r.DB, ledgerKey(agent, op), sendWritingHeld))
-	called := false
-	if err := r.WriteHeld(agent, op, func() error { called = true; return nil }); err == nil || called {
-		t.Fatal("a started write was treated as finished", called, err)
-	}
-}
-
-func TestAStoppedChatSessionOwesItsUnwrittenHeldMessageAgain(t *testing.T) {
-	r, _ := structuredRig(t)
-	agent := r.k("bob")
-	rid := r.ask(r.k("alice"), agent, "waiting", "say")
-	op := requestOp(rid)
-	r.must(db.SetCursor(r.DB, ledgerKey(agent, op), sendHeld))
-	const notWritten = false
-	r.must(r.SessionNotDelivered(agent, op, "session ended while held", notWritten))
-	state, err := db.Cursor(r.DB, ledgerKey(agent, op))
-	r.must(err)
-	if state != 0 {
-		t.Fatal("an unwritten held operation was not made eligible again", state)
-	}
-	row, err := db.GetRequest(r.DB, rid)
-	r.must(err)
-	if row.DeliveredAt.Valid {
-		t.Fatal("an unwritten held message was marked delivered")
-	}
-}
-
 func TestSessionConfirmedLandsTheRequests(t *testing.T) {
 	r, fa := structuredRig(t)
 	rid := r.ask(r.k("alice"), r.k(("bob")), "do this", "ask")
-	op := requestOp(rid)
-	if state, _ := r.sendOnce(r.DB, r.k(("bob")), op, "do this", delivery.Queue); state != Written {
-		t.Fatal(state)
-	}
-	r.must(r.SessionConfirmed(r.DB, r.k(("bob")), op))
+	_, err := r.TellNow(r.DB, rid)
+	r.must(err)
+	r.must(r.SessionConfirmed(r.DB, r.k(("bob")), db.RequestOp(rid)))
 	row, _ := db.GetRequest(r.DB, rid)
 	if !row.LandedAt.Valid {
 		t.Fatalf("%+v", row)
 	}
-	if v, _ := db.Cursor(r.DB, ledgerKey(r.k("bob"), op)); v != 0 {
-		t.Fatalf("a landed message stays on the ledger: %d", v)
-	}
 	if sent, _ := r.DeliverQueued(r.DB, r.k(("bob"))); sent || len(fa.sent) != 1 {
 		t.Fatalf("a landed message was written again: %+v", fa.sent)
-	}
-}
-
-func TestAMessageLeavesTheLedgerWhenEveryRequestItCarriedLandsOrIsClosed(t *testing.T) {
-	r, _ := structuredRig(t)
-	a, b := r.ask(r.k("alice"), r.k(("bob")), "one", "say"), r.ask(r.k("carol"), r.k(("bob")), "two", "say")
-	op := requestOp(a, b)
-	if state, _ := r.sendOnce(r.DB, r.k(("bob")), op, "one, two", delivery.Now); state != Written {
-		t.Fatal(state)
-	}
-	r.must(db.MarkLanded(r.DB, a))
-	if v, _ := db.Cursor(r.DB, ledgerKey(r.k("bob"), op)); v != sendWritten {
-		t.Fatalf("one of two landed: the message is still out (%d)", v)
-	}
-	if ok, err := db.CloseIfQueued(r.DB, b, "withdrawn", ""); !ok || err != nil {
-		t.Fatal(ok, err)
-	}
-	if v, _ := db.Cursor(r.DB, ledgerKey(r.k("bob"), op)); v != 0 {
-		t.Fatalf("both settled: the entry goes (%d)", v)
-	}
-	r.must(r.ResumeSends(r.DB, r.k("bob"), nil))
-	var n int
-	r.must(r.row("SELECT count(*) FROM requests WHERE body LIKE '%may or may not%'").Scan(&n))
-	if n != 0 {
-		t.Fatalf("%d senders told about a message whose fate was known", n)
 	}
 }
 
@@ -368,39 +167,11 @@ func TestDeliverQueuedHoldsATaskBehindTheRunningTurn(t *testing.T) {
 	rid := r.ask(r.k("human"), r.k(("bob")), "ship it", "task")
 	sent, err := r.DeliverQueued(r.DB, r.k(("bob")))
 	r.must(err)
-	if !sent || len(fa.sent) != 1 || fa.sent[0].d != delivery.Queue || fa.sent[0].op != requestOp(rid) {
+	if !sent || len(fa.sent) != 1 || fa.sent[0].d != delivery.Queue || fa.sent[0].op != db.RequestOp(rid) {
 		t.Fatalf("%v %+v", sent, fa.sent)
 	}
 	if sent, _ := r.DeliverQueued(r.DB, r.k(("bob"))); sent && len(fa.sent) != 1 {
 		t.Fatalf("a second tick wrote again: %+v", fa.sent)
-	}
-}
-
-// A vendor that keeps no transcript lands what was typed at once, so a task still held behind a turn must not count as typed.
-func TestAHeldTaskIsNotLandedUntilItIsWritten(t *testing.T) {
-	r, fa := structuredRig(t)
-	fa.state = delivery.Queued
-	bob := r.k("bob")
-	r.must(db.SetAccount(r.DB, bob, "acct", "recorded"))
-	a, b := r.ask(r.k("human"), bob, "one", "task"), r.ask(r.k("human"), bob, "two", "task")
-	_, err := r.DeliverQueued(r.DB, bob)
-	r.must(err)
-	r.must(r.LandingSweep(r.DB, bob))
-	for _, rid := range []int64{a, b} {
-		if row, _ := db.GetRequest(r.DB, rid); row.State != "queued" || row.LandedAt.Valid {
-			t.Fatalf("landed before it was written: %+v", row)
-		}
-	}
-	op := requestOp(a, b)
-	if v, _ := db.Cursor(r.DB, ledgerKey(bob, op)); v != sendHeld {
-		t.Fatalf("the held write lost its ledger entry: %d", v)
-	}
-	r.must(r.WriteHeld(bob, op, func() error { return nil }))
-	r.must(r.LandingSweep(r.DB, bob))
-	for _, rid := range []int64{a, b} {
-		if row, _ := db.GetRequest(r.DB, rid); !row.LandedAt.Valid {
-			t.Fatalf("written and not landed: %+v", row)
-		}
 	}
 }
 
@@ -411,7 +182,7 @@ func TestAHeldTaskTheEchoConfirmsIsStampedTyped(t *testing.T) {
 	rid := r.ask(r.k("human"), bob, "one", "task")
 	_, err := r.DeliverQueued(r.DB, bob)
 	r.must(err)
-	r.must(r.SessionConfirmed(r.DB, bob, requestOp(rid)))
+	r.must(r.SessionConfirmed(r.DB, bob, db.RequestOp(rid)))
 	if row, _ := db.GetRequest(r.DB, rid); !row.TypedAt.Valid || !row.LandedAt.Valid {
 		t.Fatalf("%+v", row)
 	}
@@ -448,7 +219,7 @@ func TestAHeldTaskIsToldAgainAfterADaemonRestart(t *testing.T) {
 	fa.state, fa.seen = delivery.Sent, nil // the new daemon's port holds nothing
 	_, err = r.DeliverQueued(r.DB, bob)
 	r.must(err)
-	if len(fa.sent) != 2 || fa.sent[1].op != requestOp(rid) {
+	if len(fa.sent) != 2 || fa.sent[1].op != db.RequestOp(rid)+"#2" {
 		t.Fatalf("the held task was not told again: %+v", fa.sent)
 	}
 }
@@ -467,24 +238,22 @@ func TestNoticesAndCancelsGoThroughTheSendPath(t *testing.T) {
 	}
 }
 
-func TestAnEchoThatLandsTheRequestDuringTheWriteIsStillSent(t *testing.T) {
+func TestAnEchoDuringTheWriteIsNotTakenBackToHeld(t *testing.T) {
 	r, fa := structuredRig(t)
 	rid := r.ask(r.k("alice"), r.k(("bob")), "hi", "say")
-	fa.onSend = func() { r.must(r.SessionConfirmed(r.DB, r.k(("bob")), requestOp(rid))) } // landing it takes it off the ledger
+	fa.state = delivery.Queued
+	fa.onSend = func() { r.must(r.SessionConfirmed(r.DB, r.k(("bob")), db.RequestOp(rid))) }
 	what, err := r.TellNow(r.DB, rid)
 	r.must(err)
-	if !strings.HasPrefix(what, "sent") {
-		t.Fatalf("a delivered message read as not sent: %q", what)
-	}
-	if v, _ := db.Cursor(r.DB, ledgerKey(r.k("bob"), requestOp(rid))); v != 0 {
-		t.Fatalf("ledger %d", v)
+	if row, _ := db.GetRequest(r.DB, rid); row.SendState() != db.SendArrived {
+		t.Fatalf("an answer after the echo took it back: %q, %+v", what, row)
 	}
 }
 
 func TestABatchWhoseEchoLandsItDuringTheWriteIsStillDelivered(t *testing.T) {
 	r, fa := structuredRig(t)
 	a, b := r.ask(r.k("human"), r.k(("bob")), "one", "task"), r.ask(r.k("human"), r.k(("bob")), "two", "task")
-	fa.onSend = func() { r.must(r.SessionConfirmed(r.DB, r.k(("bob")), requestOp(a, b))) }
+	fa.onSend = func() { r.must(r.SessionConfirmed(r.DB, r.k(("bob")), db.RequestOp(a, b))) }
 	sent, err := r.DeliverQueued(r.DB, r.k(("bob")))
 	r.must(err)
 	if !sent {
@@ -494,23 +263,6 @@ func TestABatchWhoseEchoLandsItDuringTheWriteIsStillDelivered(t *testing.T) {
 		if row, _ := db.GetRequest(r.DB, rid); !row.DeliveredAt.Valid || !row.LandedAt.Valid {
 			t.Fatalf("#%d: %+v", rid, row)
 		}
-	}
-}
-
-func TestAnEchoDuringTheWriteIsNotOverwrittenToHeld(t *testing.T) {
-	r, fa := structuredRig(t)
-	fa.state = delivery.Queued
-	fa.onSend = func() { r.must(r.SessionConfirmed(r.DB, r.k(("bob")), "request:7")) }
-	state, _ := r.sendOnce(r.DB, r.k(("bob")), "request:7", "hi", delivery.Queue)
-	if state != Confirmed {
-		t.Fatalf("answered %v", state)
-	}
-	if v, _ := db.Cursor(r.DB, ledgerKey(r.k("bob"), "request:7")); v != sendConfirmed {
-		t.Fatalf("ledger %d", v)
-	}
-	r.must(r.ResumeSends(r.DB, r.k("bob"), nil))
-	if v, _ := db.Cursor(r.DB, ledgerKey(r.k("bob"), "request:7")); v != sendConfirmed {
-		t.Fatalf("a lost session unsettled a confirmed message: %d", v)
 	}
 }
 
@@ -528,14 +280,14 @@ func TestOneStuckSessionDoesNotBlockAnotherAgentsSend(t *testing.T) {
 		}
 	}
 	stuck := make(chan struct{})
-	go func() { r.sendOnce(r.DB, r.k(("bob")), "op1", "stuck", delivery.Now); close(stuck) }()
+	go func() { _, _ = r.TypeNotice(r.DB, r.k("bob"), "stuck"); close(stuck) }()
 	select {
 	case <-entered:
 	case <-time.After(10 * time.Second):
 		t.Fatal("bob's write never started")
 	}
 	done := make(chan struct{})
-	go func() { r.sendOnce(r.DB, r.k(("alice")), "op2", "free", delivery.Now); close(done) }()
+	go func() { _, _ = r.TypeNotice(r.DB, r.k("alice"), "free"); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(3 * time.Second):
@@ -543,22 +295,6 @@ func TestOneStuckSessionDoesNotBlockAnotherAgentsSend(t *testing.T) {
 	}
 	close(release)
 	<-stuck
-}
-
-func TestAnUnknownPendingOrNoticeOpIsRecordedAndNotWrittenAgain(t *testing.T) {
-	r, fa := structuredRig(t)
-	for _, op := range []string{"pending:3", "notice:4"} {
-		r.sendOnce(r.DB, r.k(("bob")), op, "x", delivery.Now)
-	}
-	r.must(r.ResumeSends(r.DB, r.k("bob"), nil))
-	for _, op := range []string{"pending:3", "notice:4"} {
-		if state, _ := r.sendOnce(r.DB, r.k(("bob")), op, "x", delivery.Now); state != Unknown {
-			t.Fatalf("%s: %v", op, state)
-		}
-	}
-	if len(fa.sent) != 2 {
-		t.Fatalf("%+v", fa.sent)
-	}
 }
 
 func TestPushHereTellsALiveStructuredAgentThroughItsSessionAndStartsNothing(t *testing.T) {
@@ -606,36 +342,5 @@ func TestTheTickTellsAStructuredAgentWhatNobodyToldItAndFindsItsForgottenHead(t 
 	row, _ := db.GetAgentState(r.DB, r.k(("bob")))
 	if f := r.forgottenResolve(r.DB, r.k(("bob")), row, r.clock); f == nil || f.Head.ID != head {
 		t.Fatalf("%+v", f)
-	}
-}
-
-func TestADeliveryActedOnSinceIsNotReportedWhenItsSessionEnds(t *testing.T) {
-	r, _ := structuredRig(t)
-	read := r.ask(r.k("alice"), r.k(("bob")), "read it", "say")
-	settled := r.ask(r.k("carol"), r.k(("bob")), "settled since", "say")
-	open := r.ask(r.k("dave"), r.k(("bob")), "never seen", "say")
-	for _, rid := range []int64{read, settled, open} {
-		_, err := r.TellNow(r.DB, rid)
-		r.must(err)
-	}
-	_, _ = r.exec("UPDATE board_requests SET read_at = 1 WHERE id = ?", read)       // the agent ran hl read on it
-	_, _ = r.exec("UPDATE board_requests SET state = 'done' WHERE id = ?", settled) // what a daemon start does to an old say
-	r.must(r.ResumeSends(r.DB, r.k("bob"), nil))
-	var told []string
-	rows, _ := r.rows("SELECT target FROM requests WHERE body LIKE '%may or may not%' ORDER BY target")
-	for rows.Next() {
-		var to string
-		rows.Scan(&to)
-		told = append(told, to)
-	}
-	_ = rows.Err()
-	rows.Close()
-	if strings.Join(told, ",") != r.k(("dave")) {
-		t.Fatalf("told %v: only the sender of the one nothing says arrived", told)
-	}
-	for _, rid := range []int64{read, settled} {
-		if v, _ := db.Cursor(r.DB, ledgerKey(r.k("bob"), requestOp(rid))); v != 0 {
-			t.Fatalf("#%d still on the ledger: %d", rid, v)
-		}
 	}
 }

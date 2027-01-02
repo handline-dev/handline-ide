@@ -181,7 +181,7 @@ func setQueued(tx *sql.Tx, home string, tid int64, by string, queued bool, kept 
 		if err = takeFromPerson(tx, tid, by); err != nil {
 			return queuedSet{}, err
 		}
-		res, err = tx.Exec("UPDATE tasks SET queued_by = NULL, queued_at = NULL WHERE id = ? AND "+openSQL, tid)
+		res, err = tx.ExecContext(context.Background(), "UPDATE tasks SET queued_by = NULL, queued_at = NULL, delivered_at = NULL WHERE id = ? AND "+openSQL, tid)
 	}
 	if err != nil {
 		return queuedSet{}, err

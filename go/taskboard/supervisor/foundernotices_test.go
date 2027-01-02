@@ -3,10 +3,8 @@ package supervisor
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 	"testing"
 
-	"github.com/handline/handline/go/agentctl/peerinbox"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 )
@@ -16,48 +14,6 @@ func (r *rig) toFounder() int {
 	var n int
 	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE target = ? AND requester = ?", actor.OwnerKey, db.NoticeRequester).Scan(&n))
 	return n
-}
-
-// A message of the founder's never seen to arrive is a warning kept under its request, in no line of their inbox.
-func TestAFoundersLostMessageIsKeptAsAWarningAndSaysNothing(t *testing.T) {
-	for _, written := range []bool{false, true} {
-		r, in := peerRigHeld(t, peerinbox.Result{Kind: peerinbox.Delivered})
-		rid := r.ask(actor.OwnerKey, r.k((r.k("bob"))), "psst", "say")
-		op := requestOp(rid)
-		if state, _ := r.sendOnce(r.DB, r.k((r.k("bob"))), op, "psst", "now"); state != Written {
-			t.Fatal(state)
-		}
-		eventually(t, func() bool { return in.enteredCount() == 1 })
-		r.must(r.SessionNotDelivered(r.k(("bob")), op, "no inbox", written))
-		raw, ok, err := db.Meta(r.DB, fmt.Sprintf("%s%d", db.LostMessagePrefix, rid))
-		r.must(err)
-		if !written {
-			if ok {
-				t.Fatalf("unwritten message warned: %q", raw)
-			}
-			continue
-		}
-		var u db.Undelivered
-		if !ok || json.Unmarshal([]byte(raw), &u) != nil || u.Agent != r.k((r.k("bob"))) || u.At == 0 ||
-			strings.HasPrefix(u.Why, "was not written") == written {
-			t.Fatalf("written=%v: %q", written, raw)
-		}
-		if n := r.toFounder(); n != 0 {
-			t.Fatalf("written=%v: %d lines to the founder", written, n)
-		}
-	}
-}
-
-// Two of the founder's messages lost in one delivery each warn.
-func TestEachOfTheFoundersMessagesLostInOneOpWarns(t *testing.T) {
-	r := newRig(t)
-	one, two := r.ask(actor.OwnerKey, r.k((r.k("bob"))), "one", "say"), r.ask(actor.OwnerKey, r.k((r.k("bob"))), "two", "say")
-	r.deliveryUnknown(r.DB, r.k((r.k("bob"))), requestOp(one, two), "was not read", "send it again")
-	for _, rid := range []int64{one, two} {
-		if _, ok, _ := db.Meta(r.DB, fmt.Sprintf("%s%d", db.LostMessagePrefix, rid)); !ok {
-			t.Fatalf("no warning for %d", rid)
-		}
-	}
 }
 
 // A refused delivery of a task the founder opened is a warning under the task; the board says nothing to the founder.

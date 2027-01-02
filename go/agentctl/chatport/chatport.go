@@ -237,26 +237,6 @@ func (p *Port) Send(a, op, text string, d delivery.Delivery) (delivery.Receipt, 
 	return r, nil
 }
 
-// Withdraw takes back a held message; ok is whether it was held (also on a repeat).
-func (p *Port) Withdraw(a, op string) (delivery.Receipt, bool, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	s := p.state(a)
-	if s.settling || s.heldWrites[op] != nil {
-		return s.receipts[op], false, agent.ErrWriting
-	}
-	for i, h := range s.held {
-		if h.op == op {
-			s.held = append(s.held[:i], s.held[i+1:]...)
-			r := delivery.Receipt{Op: op, UUID: delivery.UUIDFor(op), State: delivery.Withdrawn}
-			s.receipts[op] = r
-			return r, true, nil
-		}
-	}
-	r := s.receipts[op]
-	return r, r.State == delivery.Withdrawn, nil
-}
-
 // Promote writes a held message now.
 func (p *Port) Promote(a, op string) (delivery.Receipt, error) {
 	p.mu.Lock()

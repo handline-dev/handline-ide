@@ -30,10 +30,6 @@ func (f *fakeInbox) Deliver(_ context.Context, _ peerinbox.Session, text string,
 	return peerinbox.Result{Kind: peerinbox.Delivered}
 }
 
-func (*fakeInbox) Watch(context.Context, peerinbox.Session, string, time.Time) (bool, bool) {
-	return false, false
-}
-
 func (f *fakeInbox) Type(_ context.Context, _ peerinbox.Session, text string, typeIn func(string) error) peerinbox.Result {
 	if err := typeIn(text); err != nil {
 		return peerinbox.Result{Kind: peerinbox.NotDelivered, Why: err.Error()}
@@ -111,13 +107,6 @@ func TestNothingIsWrittenToAnAgentWithoutAnInbox(t *testing.T) {
 	}
 	if len(in.texts) != 0 {
 		t.Fatal("written")
-	}
-}
-
-func TestAMessageTheInboxTookCannotBeWithdrawn(t *testing.T) {
-	_, ok, err := rigOf(&fakeInbox{}, &events{}).Withdraw("bob", "op")
-	if ok || err != nil {
-		t.Fatal(ok, err)
 	}
 }
 

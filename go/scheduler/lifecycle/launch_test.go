@@ -1817,7 +1817,7 @@ func TestPreparedLaunchNamesItsEnvironmentAndRecord(t *testing.T) {
 
 func TestPreparedLaunchNamesOnlyTheWakePromptItTook(t *testing.T) {
 	r := newLaunchRig(t)
-	wake := db.WakeLaunch{Agent: "ann", ID: "first", Notices: "[]", At: 1}
+	wake := db.WakeLaunch{Agent: "ann", ID: "first", At: 1}
 	if kept, err := db.KeepWakeLaunch(r.l.Q, wake); err != nil || !kept {
 		t.Fatalf("keep wake: %v %v", kept, err)
 	}

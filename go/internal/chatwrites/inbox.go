@@ -202,9 +202,6 @@ func (w *writes) markRead(c *rpc.Conn, p map[string]any) (any, error) {
 			said = fmt.Sprintf("%d read", read)
 		}
 		if agent {
-			if _, err := db.MarkDelivered(tx, ids[0]); err != nil {
-				return nil, err
-			}
 			if err := db.MarkLanded(tx, ids[0]); err != nil {
 				return nil, err
 			}

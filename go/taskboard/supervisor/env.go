@@ -64,15 +64,13 @@ type Env struct {
 	// said through the inbox instead (db.MarkFounderSaid).
 	Typeable func(agent string) string
 
-	mu        sync.Mutex
-	sendLocks map[string]*sync.Mutex // per agent: its send ledger is read and written under its lock, so two callers never write one operation twice
-	drawn     map[string]drawnAt
-	typedAt   map[int64]int64 // request -> when this daemon last typed it (landing)
-	saying    map[int64]bool  // founder's messages being said through the inbox by the send in hand, not yet committed (TypedOp)
-	held      map[string]string
-	noted     map[string]noted
-	failed    map[string]failure
-	bg        sync.WaitGroup // the tellings still running off the caller (background)
+	mu     sync.Mutex
+	drawn  map[string]drawnAt
+	saying map[int64]bool // founder's messages being said through the inbox by the send in hand, not yet committed (TypedOp)
+	held   map[string]string
+	noted  map[string]noted
+	failed map[string]failure
+	bg     sync.WaitGroup // the tellings still running off the caller (background)
 }
 
 type drawnAt struct {
@@ -126,7 +124,6 @@ func (e *Env) init() {
 	defer e.mu.Unlock()
 	if e.drawn == nil {
 		e.drawn = map[string]drawnAt{}
-		e.typedAt = map[int64]int64{}
 		e.saying = map[int64]bool{}
 		e.held = map[string]string{}
 		e.noted = map[string]noted{}

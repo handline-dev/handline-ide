@@ -158,12 +158,11 @@ func (p *Parts) Wait() {
 }
 
 // Telling is what the supervisor's Env does with a session's end of a send: the operation is delivered once the session showed it, and
-// what the last daemon wrote and did not see shown goes back to a watch, or is unknown (supervisor.Env).
+// what the last daemon left on its way goes on from there (supervisor.Env).
 type Telling interface {
-	SessionWritten(q db.Q, agent, op string) error
 	WriteHeld(agent, op string, write func() error) error
 	SessionConfirmed(q db.Q, agent, op string) error
-	ResumeSends(q db.Q, agent string, rewatch func(op string, written time.Time) bool) error
+	ResumeSends(q db.Q, agent string, rewatch func(op string)) error
 }
 
 // New builds the parts. The daemon fills in what only it knows when it starts (the database and the telling).

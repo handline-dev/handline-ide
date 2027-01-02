@@ -128,11 +128,9 @@ func TestCursorsMoveOnlyAsTheirWriteSays(t *testing.T) {
 	must(t, SetCursorIfNone(q, "c", 5, 1))
 	must(t, SetCursorIfNone(q, "c", 9, 1))
 	must(t, RaiseCursor(q, "c", 3))
-	must(t, MoveCursor(q, "c", 4, 8))
 	if id, _ := Cursor(q, "c"); id != 5 {
 		t.Fatal(id)
 	}
-	must(t, MoveCursor(q, "c", 5, 8))
 	must(t, RaiseCursor(q, "c", 10))
 	must(t, TouchCursor(q, "c", 77))
 	if id, _ := Cursor(q, "c"); id != 10 {
@@ -141,16 +139,10 @@ func TestCursorsMoveOnlyAsTheirWriteSays(t *testing.T) {
 	if at, _, _ := CursorUpdated(q, "c"); at != 77 {
 		t.Fatal(at)
 	}
-	if moved, err := TryMoveCursor(q, "c", 8, 11); err != nil || moved {
-		t.Fatalf("moved a cursor at a different row: %v, %v", moved, err)
-	}
-	if moved, err := TryMoveCursor(q, "c", 10, 11); err != nil || !moved {
-		t.Fatalf("did not move a cursor at the expected row: %v, %v", moved, err)
-	}
-	if cleared, err := ClearCursorAt(q, "c", 10); err != nil || cleared {
+	if cleared, err := ClearCursorAt(q, "c", 9); err != nil || cleared {
 		t.Fatalf("cleared a cursor at a different row: %v, %v", cleared, err)
 	}
-	if cleared, err := ClearCursorAt(q, "c", 11); err != nil || !cleared {
+	if cleared, err := ClearCursorAt(q, "c", 10); err != nil || !cleared {
 		t.Fatalf("did not clear a cursor at the expected row: %v, %v", cleared, err)
 	}
 }

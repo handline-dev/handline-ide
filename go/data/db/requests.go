@@ -50,15 +50,18 @@ type Request struct {
 	QueueOrder                                        sql.NullFloat64
 
 	Reason sql.NullString
+
+	Sending          SendState // where its message is on its way (sending.go)
+	SendOp, SendNote sql.NullString
 }
 
 const requestCols = "id, ts, requester, target, body, kind, chain_depth, parent_id, chain_id, state, queue_order, " +
-	"delivered_at, typed_at, typed_session, landed_at, send_now, notice, read_at, state_at, edge_ok, ref, quote"
+	"delivered_at, typed_at, typed_session, landed_at, send_now, notice, read_at, state_at, edge_ok, ref, quote, sending, send_op, send_note"
 
 func (r *Request) dest() []any {
 	return []any{&r.ID, &r.TS, &r.Requester, &r.Target, &r.Body, &r.Kind, &r.ChainDepth, &r.ParentID,
 		&r.ChainID, &r.State, &r.QueueOrder, &r.DeliveredAt, &r.TypedAt, &r.TypedSess, &r.LandedAt, &r.SendNow, &r.Notice, &r.ReadAt,
-		&r.StateAt, &r.EdgeOK, &r.Ref, &r.Quote}
+		&r.StateAt, &r.EdgeOK, &r.Ref, &r.Quote, &r.Sending, &r.SendOp, &r.SendNote}
 }
 
 func requestRows(q Q, query sqltext.SQL, args ...any) ([]*Request, error) {
@@ -225,9 +228,9 @@ func QueuedAwaiting(q Q, target string) ([]*Request, error) {
 	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE state = 'queued' AND NOT "+leftoverDelivery+" AND target = ? ORDER BY ts", target)
 }
 
-// UndeliveredFor is the queued requests the target has never been shown.
+// UndeliveredFor is the queued requests the target has never been shown and no port holds.
 func UndeliveredFor(q Q, target string) ([]*Request, error) {
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND state = 'queued' AND NOT "+leftoverDelivery+" AND delivered_at IS NULL ORDER BY queue_order, id", target)
+	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND state = 'queued' AND NOT "+leftoverDelivery+" AND delivered_at IS NULL AND sending IS NULL ORDER BY queue_order, id", target)
 }
 
 func firstOf(rows []*Request, err error, keep func(*Request) bool) (*Request, error) {
@@ -333,7 +336,7 @@ func MarkReadBy(q Q, rid int64, target string) error {
 
 // PendingNotices is the notices the target has not been shown, oldest first.
 func PendingNotices(q Q, target string) ([]*Request, error) {
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND notice >= 1 AND state = 'landed' AND delivered_at IS NULL AND NOT EXISTS (SELECT 1 FROM wake_launches w, json_each(w.notices) n WHERE w.agent = requests.target AND n.value = requests.id) ORDER BY id", target)
+	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND notice >= 1 AND state = 'landed' AND delivered_at IS NULL ORDER BY id", target)
 }
 
 // NoticeWaiting is one agent with a notice waiting and when its oldest unshown notice landed.
@@ -360,27 +363,6 @@ func AgentsWithNotices(q Q) ([]NoticeWaiting, error) {
 		out = append(out, n)
 	}
 	return out, rows.Err()
-}
-
-// MarkNoticesDigested marks these landed notices delivered, once.
-func MarkNoticesDigested(q Q, rids []int64) error {
-	for _, id := range rids {
-		if _, err := store.ExecRequests(q, "UPDATE @requests SET delivered_at = COALESCE(delivered_at, ?) WHERE id = ? AND notice >= 1 AND state = 'landed'", Now(), id); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// MarkNoticesShown records that these notices went out inside a typed delivery to session.
-func MarkNoticesShown(q Q, rids []int64, session string) error {
-	for _, id := range rids {
-		if _, err := store.ExecRequests(q, "UPDATE @requests SET delivered_at = COALESCE(delivered_at, ?), typed_at = ?, typed_session = ? WHERE id = ? AND notice >= 1 AND state = 'landed'",
-			Now(), Now(), NullStr(session), id); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // MarkFounderAuthored records that the request's words are the founder's own. Only chat.send calls it, and only for a connection whose
@@ -429,36 +411,6 @@ func FounderAuthored(q Q, rid int64) (bool, error) {
 		return false, nil
 	}
 	return v == 1, err
-}
-
-// MarkDelivered records that a queued request was shown to its target, once. False when it was withdrawn or replaced first.
-func MarkDelivered(q Q, rid int64) (bool, error) {
-	res, err := store.ExecRequests(q, "UPDATE @requests SET delivered_at = COALESCE(delivered_at, ?) WHERE id = ? AND state = 'queued'", Now(), rid)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return false, nil
-	}
-	var target string
-	if err := q.QueryRow("SELECT target FROM requests WHERE id = ?", rid).Scan(&target); err != nil {
-		return false, err
-	}
-	// Only work ends the idle spell's progress note: a task request linked to a task. A say, FYI or founder ping leaves it.
-	var linked int
-	if err := q.QueryRow("SELECT COUNT(*) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE r.id = ? AND r.kind = 'task'", rid).Scan(&linked); err != nil {
-		return false, err
-	}
-	if linked > 0 {
-		if err := SetMeta(q, AgentProgressKey(target), ""); err != nil {
-			return false, err
-		}
-	}
-	if actor.IsPerson(target) { // a person has no transcript to land in: drawn is delivered
-		return true, StampTaskDelivered(q, rid)
-	}
-	return true, holdDelivered(q, rid, target)
 }
 
 // HoldHead makes an eligible queue head current when the agent's way is free.
@@ -545,111 +497,9 @@ func holdDelivered(q Q, rid int64, agent string) error {
 	return SetCurrentTask(q, agent, tid, true)
 }
 
-// ClearDelivered undoes MarkDelivered for a request whose typing failed.
-func ClearDelivered(q Q, rid int64) error {
-	_, err := store.ExecRequests(q, "UPDATE @requests SET delivered_at = NULL WHERE id = ? AND state = 'queued'", rid)
-	return err
-}
-
-// ClearDeliveredWhileHeld clears the request's delivery stamp only while its send cursor still holds it.
-func ClearDeliveredWhileHeld(q Q, rid int64, cursor string, held, writing int64) error {
-	_, err := store.ExecRequests(q, "UPDATE @requests SET delivered_at = NULL WHERE id = ? AND state = 'queued' "+
-		"AND EXISTS (SELECT 1 FROM cursors WHERE name = ? AND row_id IN (?, ?))", rid, cursor, held, writing)
-	return err
-}
-
-// MarkTyped records that the send went through into session's terminal; not delivered until MarkLanded. The CLI's echo can land the
-// request before the send records its typing: a landed request is stamped only when it has no typing yet.
-func MarkTyped(q Q, rid int64, session string) error {
-	_, err := store.ExecRequests(q, "UPDATE @requests SET typed_at = ?, typed_session = ? WHERE id = ? AND (landed_at IS NULL OR typed_at IS NULL)", Now(), NullStr(session), rid)
-	return err
-}
-
-// MarkLanded records that the receiving session's transcript holds the request.
-func MarkLanded(q Q, rid int64) error {
-	now := Now()
-	if _, err := store.ExecRequests(q, "UPDATE @requests SET landed_at = COALESCE(landed_at, ?) WHERE id = ?", now, rid); err != nil {
-		return err
-	}
-	if err := StampTaskDelivered(q, rid); err != nil {
-		return err
-	}
-	res, err := store.ExecRequests(q, ("UPDATE @requests SET state = 'landed', state_at = ? WHERE id = ? AND state = 'queued' AND NOT " + actor.PersonSQL("target")), now, rid)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		return err
-	} else if n > 0 {
-		if err := refreshSentOfRequest(q, rid); err != nil { // no longer queued, so its task may be sent no more
-			return err
-		}
-	}
-	return settleSendLedger(q, rid)
-}
-
-// MarkSeenLanded is MarkLanded for a request whose text was seen in the session's transcript. Seen is handed over, whichever path saw it: a
-// retype clears delivered_at, and a prompt the CLI queued mid-turn lands without the delivery stamping it again. A notice waits for its
-// digest, so its delivered_at stays its own. typed_at is left to a late MarkTyped, which also records the session.
-func MarkSeenLanded(q Q, rid int64) error {
-	if err := MarkLanded(q, rid); err != nil {
-		return err
-	}
-	_, err := store.ExecRequests(q, ("UPDATE @requests SET delivered_at = COALESCE(delivered_at, ?) WHERE id = ? AND COALESCE(notice, 0) = 0 AND NOT " + actor.PersonSQL("target")), Now(), rid)
-	return err
-}
-
-// settleSendLedger drops the send ledger entry of each message that carried rid once every request it carried has landed, been read or
-// left the queue: the message's fate is known, and an entry kept until its session ends only makes that end report it as unknown.
-func settleSendLedger(q Q, rid int64) error {
-	rows, err := q.Query("SELECT name FROM cursors WHERE name LIKE 'send:%:request:%' AND "+
-		"',' || substr(name, instr(name, ':request:') + 9) || ',' LIKE '%,' || ? || ',%'", rid)
-	if err != nil {
-		return err
-	}
-	var names []string
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			rows.Close()
-			return err
-		}
-		names = append(names, n)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, n := range names {
-		ids := "," + n[strings.Index(n, ":request:")+9:] + ","
-		var open int
-		if err := q.QueryRow("SELECT count(*) FROM requests WHERE ? LIKE '%,' || id || ',%' AND state = 'queued' AND landed_at IS NULL AND read_at IS NULL",
-			ids).Scan(&open); err != nil {
-			return err
-		}
-		if open == 0 {
-			if _, err := q.Exec("DELETE FROM cursors WHERE name = ?", n); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// AwaitingLanding is the requests typed at target that its transcript has not shown yet.
-func AwaitingLanding(q Q, target string) ([]*Request, error) {
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND state = 'queued' AND typed_at IS NOT NULL AND landed_at IS NULL ORDER BY queue_order, id", target)
-}
-
-// OweAgain marks a typed line the transcript never showed as owed again.
-func OweAgain(q Q, rid int64) error {
-	_, err := store.ExecRequests(q, "UPDATE @requests SET delivered_at = NULL, typed_at = NULL, typed_session = NULL WHERE id = ? AND state = 'queued' AND landed_at IS NULL", rid)
-	return err
-}
-
 // MarkSendNow marks a request to be told as soon as the target can be typed at. False when delivered, closed or missing.
 func MarkSendNow(q Q, rid int64) (bool, error) {
-	res, err := store.ExecRequests(q, "UPDATE @requests SET send_now = COALESCE(send_now, ?) WHERE id = ? AND state = 'queued' AND delivered_at IS NULL", Now(), rid)
+	res, err := store.ExecRequests(q, "UPDATE @requests SET send_now = COALESCE(send_now, ?) WHERE id = ? AND state = 'queued' AND delivered_at IS NULL AND sending IS NULL", Now(), rid)
 	if err != nil {
 		return false, err
 	}
@@ -660,7 +510,7 @@ func MarkSendNow(q Q, rid int64) (bool, error) {
 // SendNowPending is the marked requests for target not yet shown to it, in the order pressed.
 func SendNowPending(q Q, target string) ([]*Request, error) {
 	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE target = ? AND state = 'queued' AND NOT "+leftoverDelivery+
-		" AND (send_now IS NOT NULL OR kind = 'say') AND delivered_at IS NULL ORDER BY COALESCE(send_now, ts), id", target)
+		" AND (send_now IS NOT NULL OR kind = 'say') AND delivered_at IS NULL AND sending IS NULL ORDER BY COALESCE(send_now, ts), id", target)
 }
 
 // FounderPending is people's requests to target not yet shown to it, oldest first.
@@ -702,33 +552,6 @@ func CloseIfQueued(q Q, rid int64, state, verdict string) (bool, error) {
 	return closeWhere(q, rid, state, verdict, "")
 }
 
-// closeWhere closes request rid if it is still queued and matches the condition and, which binds no parameters.
-func closeWhere(q Q, rid int64, state, verdict string, and sqltext.SQL) (bool, error) {
-	stored, err := storedState(q, rid, state)
-	if err != nil {
-		return false, err
-	}
-	// State landed carries landed_at: a typed row closed before the sweep confirmed it landed by its typing, so a reply since counts as its answer.
-	res, err := store.ExecRequests(q, ("UPDATE @requests SET state = ?1, state_at = ?2, queue_order = NULL, " +
-		"landed_at = CASE WHEN ?1 = 'landed' AND NOT " + actor.PersonSQL("target") + " THEN COALESCE(landed_at, typed_at) ELSE landed_at END " +
-		"WHERE id = ?3 AND state = 'queued'" + and), stored, Now(), rid)
-	if err != nil {
-		return false, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return false, nil
-	}
-	if err := settleSendLedger(q, rid); err != nil {
-		return false, err
-	}
-	if verdict != "" {
-		if err := addReason(q, rid, verdict); err != nil {
-			return false, err
-		}
-	}
-	return true, refreshSentOfRequest(q, rid)
-}
-
 // ClosedUnder is whether the request was closed out from under its target rather than answered by it.
 func ClosedUnder(q Q, rid int64) (bool, error) { return RequestHasEvent(q, "closed_under", rid) }
 
@@ -760,37 +583,29 @@ type Notice struct {
 	Unblocked int64 // the task an "unblocked" say is about
 }
 
-// ReopenLanded puts a landed request back to queued: the one undo of landing, for a message the person may still cancel.
-func ReopenLanded(q Q, rid int64) (bool, error) {
-	res, err := store.ExecRequests(q, "UPDATE @requests SET state = 'queued', state_at = ? WHERE id = ? AND state = 'landed'", Now(), rid)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n > 0, nil
-}
-
 // TakeBackSay takes back say rid while it is queued and undelivered: withdrawn, or, when a notice digest was folded into it
 // (SayNowWithNotices), cut to that digest, which stays queued. It answers whether it changed the request.
-func TakeBackSay(q Q, rid int64) (bool, error) {
-	var body string
-	err := q.QueryRow("SELECT body FROM requests WHERE id = ? AND state = 'queued' AND delivered_at IS NULL", rid).Scan(&body)
-	if err == sql.ErrNoRows {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	const open = "id = ? AND state = 'queued' AND delivered_at IS NULL"
-	var res sql.Result
-	if at := strings.Index(body, "\n\n"+DigestHead); at >= 0 {
-		res, err = store.ExecRequests(q, "UPDATE @requests SET body = ? WHERE "+open, body[at+2:], rid)
-	} else {
-		res, err = store.ExecRequests(q, "UPDATE @requests SET state = 'withdrawn', state_at = ?, queue_order = NULL WHERE "+open, Now(), rid)
-	}
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
+func TakeBackSay(q Q, rid int64) (took bool, err error) {
+	err = AtOnce(q, func(q Q) error {
+		r, err := GetRequest(q, rid)
+		if err != nil || r == nil || r.DeliveredAt.Valid {
+			return err
+		}
+		at := strings.Index(r.Body, "\n\n"+DigestHead)
+		if at < 0 {
+			took, err = CloseIfQueued(q, rid, "withdrawn", "")
+			return err
+		}
+		if err := MarkUnsent(q, r.SendOp.String); err != nil { // held, its port has the whole text: it drops that, and the digest goes out
+			return err
+		}
+		res, err := store.ExecRequests(q, "UPDATE @requests SET body = ? WHERE id = ? AND state = 'queued'", r.Body[at+2:], rid)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		took = n > 0
+		return err
+	})
+	return took && err == nil, err
 }

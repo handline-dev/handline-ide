@@ -378,9 +378,6 @@ func (w *writes) cancel(c *rpc.Conn, p map[string]any) (any, error) {
 		return e
 	}
 	after := &supervisor.After{}
-	if err := w.withdrawHeld(rid, c.Caller.Actor()); err != nil {
-		return nil, err
-	}
 	res, err := w.writeResult(c, refuse, func(tx *sql.Tx) (*Result, map[string]any, error) {
 		row, err := message(tx, rid)
 		if err != nil {
@@ -389,13 +386,8 @@ func (w *writes) cancel(c *rpc.Conn, p map[string]any) (any, error) {
 		if row.Requester != c.Caller.Actor() {
 			return nil, nil, rpc.Refused("that message is not one the person sent", "state", "")
 		}
-		if _, err := w.e.ReopenConfirmed(tx, row); err != nil { // rolled back with the transaction when the confirm is missing
-			return nil, nil, err
-		}
-		if now, err := message(tx, rid); err != nil {
-			return nil, nil, err
-		} else if now.State != "queued" {
-			if end := w.settledCancel(now); end != nil {
+		if row.State != "queued" {
+			if end := w.settledCancel(row); end != nil {
 				return nil, nil, end
 			}
 		}

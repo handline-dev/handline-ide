@@ -48,7 +48,6 @@ type Delivery interface {
 	SelectWake(q db.Q, agent string) (*supervisor.WakeSelection, error)
 	WakeText(q db.Q, agent string, selection *supervisor.WakeSelection) (string, error)
 	RecordWakeTold(q db.Q, agent string, request int64, session string) error
-	WakeTyped(request int64)
 	WakeShown(q db.Q, request int64, session, account string) (bool, error)
 	// BranchWait is why the task at the head of the agent's queue waits for its branch to reach the machine it runs on; "" when it does not.
 	BranchWait(q db.Q, agent string) string

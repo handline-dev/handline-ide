@@ -13,11 +13,6 @@ func FounderOpen(a sqltext.SQL) sqltext.SQL {
 	return "(" + a + "state = 'queued' OR (" + a + "kind = 'say' AND " + a + "state = 'landed' AND " + HasLanded(a) + " AND " + a + "read_at IS NULL))"
 }
 
-// NeverArrived is a request still waiting that was never seen to reach its reader: not landed, not read.
-func NeverArrived(a sqltext.SQL) sqltext.SQL {
-	return "(" + a + "state = 'queued' AND NOT " + HasLanded(a) + " AND " + a + "read_at IS NULL)"
-}
-
 // Arrived is a request seen to reach its reader: landed or read.
 func Arrived(a sqltext.SQL) sqltext.SQL {
 	return "(" + HasLanded(a) + " OR " + a + "read_at IS NOT NULL)"
@@ -41,9 +36,4 @@ func Digested(a sqltext.SQL) sqltext.SQL {
 func Settling(a sqltext.SQL) sqltext.SQL {
 	return "(" + a + "landed_at IS NULL OR " + a + "notice >= 1 AND " + a + "delivered_at IS NULL OR " + a + "typed_at IS NULL AND " +
 		a + "landed_at >= CAST(strftime('%s', 'now') AS INTEGER) - 60)"
-}
-
-// Unreached is a request handed to its reader's session that nothing says arrived: neither typed nor landed.
-func Unreached(a sqltext.SQL) sqltext.SQL {
-	return "(" + a + "delivered_at IS NOT NULL AND " + a + "typed_at IS NULL AND " + a + "landed_at IS NULL)"
 }

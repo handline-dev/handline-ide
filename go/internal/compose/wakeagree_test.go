@@ -32,7 +32,7 @@ func TestWhatWakesAClosedAgentIsWhatItsWakePromptCarries(t *testing.T) {
 	// held is a task alice was told and holds: its request has landed and stays at the head of her queue.
 	held := func(t *testing.T, d q, title string) int64 {
 		tid, rid := task(t, d, title)
-		_, err := dbpkg.MarkDelivered(d, rid)
+		_, err := dbpkg.MarkSent(d, dbpkg.RequestOp(rid), "", nil)
 		must(t, err)
 		must(t, dbpkg.MarkLanded(d, rid))
 		return tid

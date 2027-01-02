@@ -70,11 +70,6 @@ func (s sessions) LiveSession(q db.Q, agent string) string {
 	return row.ResumeSession.String
 }
 
-// KeepsTranscripts: the Claude CLI leaves a transcript under the account's config dir.
-func (s sessions) KeepsTranscripts(account string) bool {
-	return team.AccountVendor(s.p.home, account) == team.DefaultVendor
-}
-
 func (s sessions) FindTranscript(session, account string) string {
 	return s.ho.FindTranscript(session, account)
 }
@@ -182,18 +177,9 @@ func (t peerTell) SessionConfirmed(q db.Q, agent, op string) error {
 	return nil
 }
 
-func (t peerTell) SessionNotDelivered(agent, op, why string, written bool) error {
+func (t peerTell) SessionNotDelivered(op string, written bool) error {
 	if d, ok := t.p.tell.(peerDelivery); ok {
-		return d.SessionNotDelivered(agent, op, why, written)
+		return d.SessionNotDelivered(op, written)
 	}
-	return nil
-}
-
-func (t peerTell) SessionNotDeliveredDurable(agent, op, why string, written bool) error {
-	if d, ok := t.p.tell.(interface {
-		SessionNotDeliveredDurable(string, string, string, bool) error
-	}); ok {
-		return d.SessionNotDeliveredDurable(agent, op, why, written)
-	}
-	return errors.New("durable delivery settlement is not available")
+	return errors.New("what becomes of a message cannot be recorded yet")
 }

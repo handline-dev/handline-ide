@@ -53,7 +53,7 @@ export type ChatMessage = {
   }[];
   /** Only in chat.search hits: the agent whose chat shows the message. */
   agent?: AgentRef;
-  /** Only for a message to a structured agent, while it is drawn (a withdrawn one is not). Changes ride the chat event. See x-delivery. */
+  /** Only for a message to an agent, while it is drawn (a withdrawn one is not). Changes ride the chat event. See x-delivery. */
   receipt?: Receipt;
   /** Every attachment of the message (images, files, folders), in order: those the body names that are still kept, then those sent in `attachments`. Absent when it has none. */
   attachments?: Attachment[];
@@ -298,11 +298,11 @@ export type Working = {
   since: Timestamp | null;
 };
 
-/** Where a message to a structured agent is on its way into the CLI. Only for an agent whose AgentView.structured is true; see x-delivery. */
+/** Where a message to an agent is on its way into its session; see x-delivery. */
 export type Receipt = {
-  /** queued: held by the daemon behind a running turn, not written to the CLI. sent: written to the CLI, not yet echoed. confirmed: the CLI echoed the message's uuid. unknown: written, and the daemon or the CLI ended before the echo; never written again. */
+  /** queued: with the daemon, not written to the CLI. sent: written to the CLI, not yet seen in the session. confirmed: the session has it. unknown: written and never seen to arrive; not written again by itself. */
   state: "queued" | "sent" | "confirmed" | "unknown";
-  /** The message's uuid, derived by the daemon from the request_id; the id the transcript stream's turn_start carries. Read it, do not compute it. */
+  /** The uuid of the message's last write; the id the transcript stream's turn_start carries. Read it, do not compute it. */
   uuid: string;
   /** The seq of the transcript event that carries this uuid, when there is one; absent otherwise (a message that joined a running turn has no turn_start of its own). Best effort; a client does not wait for it. */
   seq?: number;

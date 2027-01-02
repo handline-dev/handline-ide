@@ -11,7 +11,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"sync"
-	"time"
 
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/agentctl/peerinbox"
@@ -20,7 +19,6 @@ import (
 // Deliverer is what the port needs of the inbox: *peerinbox.Sender.
 type Deliverer interface {
 	Deliver(ctx context.Context, sess peerinbox.Session, text string, from peerinbox.From, id string) peerinbox.Result
-	Watch(ctx context.Context, sess peerinbox.Session, id string, written time.Time) (seen, queued bool)
 	Type(ctx context.Context, sess peerinbox.Session, text string, typeIn func(text string) error) peerinbox.Result
 }
 
@@ -66,7 +64,7 @@ func (p *Port) Live(agent string) bool {
 	return err == nil
 }
 
-// Send takes the message and delivers it in the background; that an op goes out once is the ledger's (supervisor sendOnce). An error means nothing was written.
+// Send takes the message and delivers it in the background; that an op goes out once is the caller's (db.MarkSent). An error means nothing was written.
 func (p *Port) Send(agent, op, text string, _ delivery.Delivery) (delivery.Receipt, error) {
 	if _, err := p.Find(agent); err != nil {
 		return delivery.Receipt{}, errors.New(agent + " has no live session inbox: " + err.Error())
@@ -99,42 +97,9 @@ func (p *Port) Send(agent, op, text string, _ delivery.Delivery) (delivery.Recei
 	return delivery.Receipt{Op: op, State: delivery.Sent}, nil
 }
 
-// Withdraw cannot take back a message the inbox has taken: it may already be written.
-func (p *Port) Withdraw(_, op string) (delivery.Receipt, bool, error) {
-	return delivery.Receipt{Op: op, State: delivery.Sent}, false, nil
-}
-
 // Promote has nothing to promote: a message is written as soon as its turn in the agent's line comes.
 func (p *Port) Promote(_, op string) (delivery.Receipt, error) {
 	return delivery.Receipt{Op: op, State: delivery.Sent}, nil
-}
-
-// Rewatch goes on watching for op, which an earlier daemon recorded as written to agent at written and had not seen in the transcript:
-// OnDelivered once the transcript shows it, OnFailed when it neither shows nor was queued within the usual window (queued only, it is left
-// as Deliver leaves it). False, and nothing is watched, when op was typed (matched by its words, which only the writer had) or the agent has
-// no live session already running at written.
-func (p *Port) Rewatch(agent, op string, written time.Time) bool {
-	if p.Typed != nil && p.Typed(agent, op) {
-		return false
-	}
-	sess, err := p.Find(agent)
-	if err != nil || sess.StartedAt == 0 || sess.StartedAt/1000 > written.Unix() {
-		return false
-	}
-	ctx := p.Ctx
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	go func() {
-		seen, queued := p.Sender.Watch(ctx, sess, MsgID(agent, op), written)
-		switch {
-		case seen && p.OnDelivered != nil:
-			p.OnDelivered(agent, op)
-		case !seen && !queued:
-			p.failed(agent, op, "not in the receiver's transcript", true)
-		}
-	}()
-	return true
 }
 
 // MsgID is the id op is written to agent under: the same in every daemon, so the next one can find it in the transcript.

@@ -91,25 +91,6 @@ func TestWaitingPromptsToldStepReturnsItsFailure(t *testing.T) {
 	}
 }
 
-func TestFinishSayUsesTheCallersTransaction(t *testing.T) {
-	r := newRig(t)
-	r.agentUp(r.k("bob"))
-	// FinishSay settles on the transaction it is given, so a rollback leaves the say queued
-	say := r.ask(r.k("alice"), r.k(("bob")), "psst", "say")
-	row, _ := db.GetRequest(r.DB, say)
-	tx, err := r.DB.Begin()
-	r.must(err)
-	r.FinishSay(tx, row)
-	r.must(tx.Rollback())
-	if row, _ := db.GetRequest(r.DB, say); row.State != "queued" {
-		t.Fatalf("settled behind the transaction's back: %+v", row)
-	}
-	r.FinishSay(r.DB, row)
-	if row, _ := db.GetRequest(r.DB, say); row.State != "landed" {
-		t.Fatalf("%+v", row)
-	}
-}
-
 func TestNotifyCancelledNamesTheTaskStateAndReportsAFailedSend(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
