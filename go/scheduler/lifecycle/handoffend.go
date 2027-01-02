@@ -68,10 +68,15 @@ func (v *Mover) prepareMoveEnd(agent, why, by, account string, closed bool, held
 	return must(sessionstate.PlanEndMove(m.Q, *end, account, end.NextModel))
 }
 
+// owesOnlyMove is whether end is a closed agent's owed move with no launch of it under way: no session to stop or end.
+func owesOnlyMove(q db.Q, row *db.AgentState, end sessionstate.End) bool {
+	return row != nil && row.Closed() && end.OnlyNamesAccount() && must(db.WakeLaunchOf(q, end.Agent)) == nil
+}
+
 // stopHandoffForClose is called with the terminal held: a person's stop takes the end from a pending capture.
 func (m *Manager) stopHandoffForClose(agent, by string) (bool, string) {
 	current := must(sessionstate.CurrentEnd(m.Q, agent))
-	if current == nil {
+	if current == nil || owesOnlyMove(m.Q, must(db.GetAgentState(m.Q, agent)), *current) { // an owed move stays owed
 		return true, ""
 	}
 	if by == "" {

@@ -163,7 +163,8 @@ func (v *Mover) RunPendingMove(agent string) (acted bool, err error) {
 	}
 	defer m.lockAgent(agent)()
 	row := must(db.GetAgentState(m.Q, agent))
-	if must(db.HasSessionEnd(m.Q, agent)) {
+	// An owed move counts here: it already says where the agent starts next, and the kept move runs after that start.
+	if must(sessionstate.CurrentEnd(m.Q, agent)) != nil {
 		return false, nil
 	}
 	now := m.now()
@@ -319,6 +320,11 @@ func (v *Mover) replaceEndMove(current sessionstate.End, row *db.AgentState, des
 		by = must(addr.OwnerOf(v.M.Q, current.Agent))
 	}
 	requested := sessionstate.End{Agent: current.Agent, ID: sessionstate.NewEndID(), Step: current.Step, StepAt: v.M.now(), Why: "forced", AskedBy: by, Next: "fresh", NextAccount: dest, NextModel: model}
+	// No session is left to end and no start is under way: the next wake makes the move.
+	closed := row.Closed() && current.Step == "starting" && must(db.WakeLaunchOf(v.M.Q, current.Agent)) == nil
+	if current.Step == "starting" {
+		requested.Start = current.Start // a restart not yet made is still owed
+	}
 	end, outcome, err := sessionstate.ReplaceEndByIDWith(v.M.Q, current, requested, func(q db.Q) error {
 		if err := db.ClearSwitch(q, current.Agent); err != nil {
 			return err
@@ -331,7 +337,17 @@ func (v *Mover) replaceEndMove(current sessionstate.End, row *db.AgentState, des
 	if end == nil || outcome != sessionstate.EndChanged {
 		return false, "the session end changed before the move", nil
 	}
+	if closed {
+		return true, v.owedToNextWake(current.Agent, dest, by, row), nil
+	}
 	return true, fmt.Sprintf("%s moves to %s once its session ends", addr.Ref(current.Agent), v.M.name(dest)), nil
+}
+
+// owedToNextWake follows a move kept for a closed agent: it no longer waits for its old account's limit, and this is what it says.
+func (v *Mover) owedToNextWake(agent, dest, by string, row *db.AgentState) string {
+	v.wakeFromLimit(agent, row)
+	v.M.refreshView(agent)
+	return fmt.Sprintf("%s is closed: its next wake starts it on %s (moved by %s)", addr.Ref(agent), v.M.name(dest), addr.Ref(by))
 }
 
 // moveIdle moves an agent that moveRefused lets go, under its lock: a closed one owes the move to its next wake. A model it names is
@@ -355,9 +371,7 @@ func (v *Mover) moveIdle(agent, dest, model, by string, row *db.AgentState) (boo
 		if outcome != sessionstate.EndBegan {
 			return false, "the session end changed before the move"
 		}
-		v.wakeFromLimit(agent, row)
-		m.refreshView(agent)
-		return true, fmt.Sprintf("%s is closed: its next wake starts it on %s (moved by %s)", addr.Ref(agent), m.name(dest), addr.Ref(by))
+		return true, v.owedToNextWake(agent, dest, by, row)
 	}
 	if _, err := v.performHandoff(agent, HandoffTrigger{Kind: "forced", By: by, Reason: fmt.Sprintf("forced by %s: %s -> %s", by, m.name(here), m.name(dest))}, dest, model); err != nil {
 		return false, err.Error()

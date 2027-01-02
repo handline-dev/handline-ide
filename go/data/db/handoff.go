@@ -220,10 +220,14 @@ func RestartHeld(q Q, agent string, now int64) (bool, error) {
 // BookedSwitchSQL matches the session_ends row of a settings switch that has not touched its session yet (sessionstate.BookedSwitch).
 const BookedSwitchSQL = "(why = 'settings' AND step IN ('waiting_turn', 'stopping_turn', 'saving_note'))"
 
-// HasSessionEnd reports whether the agent has an end under way.
+// owedMoveSQL matches the session_ends row of a closed agent's owed move, which only names the account its next wake starts it on
+// (sessionstate.End.OnlyNamesAccount).
+const owedMoveSQL = "(step = 'starting' AND next_account != '' AND start = '' AND session_id = '' AND terminal = '')"
+
+// HasSessionEnd reports whether the agent has an end under way: a booked switch and an owed move are none.
 func HasSessionEnd(q Q, agent string) (bool, error) {
 	var found bool
-	err := q.QueryRow(string("SELECT EXISTS(SELECT 1 FROM session_ends WHERE agent = ? AND NOT "+BookedSwitchSQL+")"), agent).Scan(&found)
+	err := q.QueryRow(string("SELECT EXISTS(SELECT 1 FROM session_ends WHERE agent = ? AND NOT "+BookedSwitchSQL+" AND NOT "+owedMoveSQL+")"), agent).Scan(&found)
 	return found, err
 }
 

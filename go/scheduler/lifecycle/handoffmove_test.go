@@ -340,6 +340,80 @@ func TestAForcedMoveOfAClosedAgentIsOwedToItsNextWake(t *testing.T) {
 	}
 }
 
+// A closed agent's owed move is no end under way: a restart is owed with it, and a second move replaces it and keeps the restart.
+func TestAClosedAgentsOwedMoveTakesARestartAndASecondMove(t *testing.T) {
+	g := newTermMoveRig(t)
+	const loggedIn = true
+	g.account(t, "beta", loggedIn)
+	g.account(t, "gamma", loggedIn)
+	sessiontest.Close(g.m.Q, "a", "sess-1")
+	g.run.status = ""
+	if ok, said, err := g.v.ForceMove("a", "beta", "", "human"); !ok || err != nil {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	g.m.oweRestart("a", &owedRestart{By: "human", Cause: "restart"})
+	row := g.row(t)
+	if g.m.restartOwed("a", row) == nil || g.m.moveOwed("a", row).NextAccount != "beta" {
+		t.Fatalf("restart %v move %v", g.m.restartOwed("a", row), g.m.moveOwed("a", row))
+	}
+	ok, said, err := g.v.ForceMove("a", "gamma", "", "human")
+	if !ok || err != nil || said != "a is closed: its next wake starts it on gamma (moved by human)" {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	row = g.row(t)
+	if g.m.restartOwed("a", row) == nil || g.m.moveOwed("a", row).NextAccount != "gamma" {
+		t.Fatalf("restart %v move %v", g.m.restartOwed("a", row), g.m.moveOwed("a", row))
+	}
+}
+
+// A person's close or Stop of a closed agent finds no start under way in its owed move, which stays.
+func TestAPersonsCloseOfAClosedAgentKeepsItsOwedMove(t *testing.T) {
+	g := newTermMoveRig(t)
+	const loggedIn = true
+	g.account(t, "beta", loggedIn)
+	sessiontest.Close(g.m.Q, "a", "sess-1")
+	g.run.status = ""
+	if ok, said, err := g.v.ForceMove("a", "beta", "", "human"); !ok || err != nil {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	g.d.waitingMsg = ""
+	if stopped, err := g.m.stopStartingWake("a", "human"); err != nil || stopped {
+		t.Fatalf("stopped %v %v", stopped, err)
+	}
+	ok, said, err := g.m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{Person: true, By: "human"})
+	if ok || err != nil || said != "no session process; nothing to close" {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if owed := g.m.moveOwed("a", g.row(t)); owed == nil || owed.NextAccount != "beta" {
+		t.Fatalf("owed %v", owed)
+	}
+}
+
+// While a wake launches the moved agent its end still only names the account, and a person's Stop must be kept for that start.
+func TestAPersonsStopReachesTheStartThatTakesAnOwedMove(t *testing.T) {
+	g := newTermMoveRig(t)
+	const loggedIn = true
+	g.account(t, "beta", loggedIn)
+	sessiontest.Close(g.m.Q, "a", "sess-1")
+	g.run.status = ""
+	if ok, said, err := g.v.ForceMove("a", "beta", "", "human"); !ok || err != nil {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	end, err := sessionstate.CurrentEnd(g.m.Q, "a")
+	if err != nil || end == nil {
+		t.Fatalf("%+v %v", end, err)
+	}
+	if kept, err := sessionstate.BeginWakeLaunch(g.m.Q, db.WakeLaunch{Agent: "a", ID: "launch", At: g.m.now()}, end); err != nil || !kept {
+		t.Fatalf("%v %v", kept, err)
+	}
+	if err := sessionstate.Up(g.m.Q, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if stopped, err := g.m.stopStartingWake("a", "human"); err != nil || !stopped {
+		t.Fatalf("stopped %v %v", stopped, err)
+	}
+}
+
 // The move ends a wait at the limit: the park stands, due now, for the wake that takes the move.
 func TestAForcedMoveOfAClosedAgentParkedAtItsLimitBringsItsWakeForward(t *testing.T) {
 	g := newTermMoveRig(t)

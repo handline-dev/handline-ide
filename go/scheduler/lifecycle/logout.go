@@ -120,7 +120,7 @@ func (m *Manager) EndForLogout(agent string) (ok bool, said string, err error) {
 
 func (m *Manager) prepareLogoutEnd(agent string) (*sessionstate.End, string) {
 	end := must(sessionstate.CurrentEnd(m.Q, agent))
-	if end == nil {
+	if end == nil || owesOnlyMove(m.Q, must(db.GetAgentState(m.Q, agent)), *end) { // an owed move stays owed
 		return nil, ""
 	}
 	end = must(sessionstate.ClaimEnd(m.Q, *end))

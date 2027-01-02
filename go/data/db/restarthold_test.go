@@ -72,6 +72,23 @@ func TestARestartHoldsUntilTheEndIsSettled(t *testing.T) {
 	}
 }
 
+// A closed agent's move only names the account its next wake starts it on: nothing is held for it.
+func TestAnOwedMoveIsNoEndUnderWay(t *testing.T) {
+	q := open(t)
+	if _, err := q.Exec(`INSERT INTO session_ends(agent,id,rev,step,step_at,deadline,why,asked_by,next,next_account) VALUES('a','end',1,'starting',1,0,'forced','p1','fresh','beta')`); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := RestartHeld(q, "a", Now()); err != nil || held {
+		t.Fatalf("held %v %v", held, err)
+	}
+	if _, err := q.Exec(`UPDATE session_ends SET start='{}'`); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := RestartHeld(q, "a", Now()); err != nil || !held {
+		t.Fatalf("a restart owed with the move holds: %v %v", held, err)
+	}
+}
+
 func TestACacheExpiredStartIsDatedJustBeforeTheMessageThatWokeIt(t *testing.T) {
 	q := open(t)
 	now := Now()

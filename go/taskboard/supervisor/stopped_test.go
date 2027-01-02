@@ -4,13 +4,14 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/sessionstate/sessiontest"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/hold"
 )
 
 func TestStoppedOnTask(t *testing.T) {
-	for _, name := range []string{"open", "closed", "running", "parked", "stalled", "handoff", "in-flight", "limit", "login", "offline", "subagent", "background", "blocked", "ask", "other turn"} {
+	for _, name := range []string{"open", "closed", "owed move", "running", "parked", "stalled", "handoff", "in-flight", "limit", "login", "offline", "subagent", "background", "blocked", "ask", "other turn"} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
 			r.agentUp("bob")
@@ -24,6 +25,11 @@ func TestStoppedOnTask(t *testing.T) {
 			switch name {
 			case "closed":
 				r.must(sessiontest.Close(r.DB, r.k("bob"), ""))
+			case "owed move":
+				r.must(sessiontest.Close(r.DB, r.k("bob"), ""))
+				owed := sessionstate.End{Agent: r.k("bob"), ID: "owed", Step: "starting", StepAt: r.clock, Why: "forced", AskedBy: "p1", Next: "fresh", NextAccount: "beta"}
+				_, _, err := sessionstate.AskEnd(r.DB, owed, sessionstate.EndNow)
+				r.must(err)
 			case "running", "parked", "stalled":
 				state := map[string]string{"running": states.Running, "parked": states.Parked, "stalled": states.Stalled}[name]
 				r.must(sessiontest.Set(r.DB, r.k("bob"), state, 0, ""))
@@ -61,7 +67,7 @@ func TestStoppedOnTask(t *testing.T) {
 			}
 			got, err := r.StoppedOnTask(r.DB, r.k("bob"), r.clock+1)
 			r.must(err)
-			want := name == "open" || name == "closed"
+			want := name == "open" || name == "closed" || name == "owed move"
 			if (got != nil) != want {
 				t.Fatalf("stopped = %+v, want %v", got, want)
 			}

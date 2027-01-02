@@ -140,7 +140,9 @@ func (m *Manager) stopStartingWake(agent, by string) (bool, error) {
 	if current != nil && current.Step != "starting" && (current.Step != "ending" || current.PID == 0) {
 		return false, nil
 	}
-	if current == nil && (row == nil || !row.Closed() || !mayStart) {
+	// A move only owed is no start; one whose launch is reserved is.
+	idle := current == nil || wake == nil && row != nil && row.Closed() && current.OnlyNamesAccount()
+	if idle && (row == nil || !row.Closed() || !mayStart) {
 		return false, nil
 	}
 	if by == "" {

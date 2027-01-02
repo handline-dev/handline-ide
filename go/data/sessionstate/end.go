@@ -274,6 +274,10 @@ func AskEnd(q db.Q, requested End, now bool) (end *End, outcome string, err erro
 			return err
 		}
 		end, outcome = current, EndDropped
+		if current.OnlyNamesAccount() && restarts(requested.Why) {
+			end, outcome, err = oweStartWithMove(tx, *current, requested)
+			return err
+		}
 		if !endWins(*current, requested) {
 			return nil
 		}
@@ -305,6 +309,22 @@ func AskEnd(q db.Q, requested End, now bool) (end *End, outcome string, err erro
 		return nil
 	})
 	return end, outcome, err
+}
+
+// oweStartWithMove adds a restart to a closed agent's owed move: the wake that takes the move is the restart's too. The move keeps its
+// account, cause and asker.
+func oweStartWithMove(tx db.Q, current, requested End) (*End, string, error) {
+	result, err := tx.Exec("UPDATE session_ends SET rev = rev + 1, start = ? WHERE agent = ? AND id = ? AND rev = ?",
+		requested.Start, current.Agent, current.ID, current.Rev)
+	if err != nil {
+		return nil, "", err
+	}
+	count, err := result.RowsAffected()
+	if err != nil || count == 0 {
+		return &current, EndDropped, err
+	}
+	current.Rev, current.Start = current.Rev+1, requested.Start
+	return &current, EndChanged, writeEndStep(tx, current.Agent, current.Step, requested.Why)
 }
 
 // AskEndWith commits related database work only if this end was accepted.

@@ -89,6 +89,34 @@ func TestAccountRecoveryLeavesDeviceAndModelHoldsAlone(t *testing.T) {
 	}
 }
 
+// The daemon's own owed move whose start failed is picked again; a person's move stands.
+func TestARefusedLoginWithAnOwedMoveReplacesOnlyTheDaemonsOwn(t *testing.T) {
+	for asker, want := range map[string]string{"daemon": "other", "p1": "picked"} {
+		tk, w, _ := loginWorld(t, accountHeld, turnFailed)
+		if err := db.SetAccount(tk.Q, "a", "acct", "recorded"); err != nil {
+			t.Fatal(err)
+		}
+		supervise(tk, "a")
+		w.alive["a"] = false
+		if err := sessiontest.Close(tk.Q, "a", "session"); err != nil {
+			t.Fatal(err)
+		}
+		owed := sessionstate.End{Agent: "a", ID: "owed", Step: "starting", StepAt: 1, Why: "login", AskedBy: asker, Next: "fresh", NextAccount: "picked"}
+		if _, _, err := sessionstate.AskEnd(tk.Q, owed, sessionstate.EndNow); err != nil {
+			t.Fatal(err)
+		}
+		tk.Login.Replacement = func(string, string) string { return "other" }
+		supervise(tk, "a")
+		end, err := sessionstate.CurrentEnd(tk.Q, "a")
+		if err != nil || end == nil || end.NextAccount != want {
+			t.Fatalf("%s: %+v %v", asker, end, err)
+		}
+		if stalled := stateOf(t, tk, "a") == states.Stalled; stalled != (asker != "daemon") {
+			t.Fatalf("%s: stalled %v", asker, stalled)
+		}
+	}
+}
+
 func TestARefusedWakeRetriesAfterASuccessOnAnEligibleAccount(t *testing.T) {
 	tk, w := newWorld(t)
 	w.alive["a"] = false

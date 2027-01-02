@@ -35,6 +35,21 @@ func TestALogoutEndsASessionNoCloseWouldAndStartsNothing(t *testing.T) {
 	}
 }
 
+// A closed agent's move has no session to end: the logout records no close and the move stays owed.
+func TestALogoutKeepsTheMoveOwedToAClosedAgent(t *testing.T) {
+	m, _, _ := newManager(t)
+	check(sessiontest.Close(m.Q, "a", "sess-1"))
+	owed := sessionstate.End{Agent: "a", ID: "owed", Step: "starting", StepAt: m.now(), Why: "forced", AskedBy: "p1", Next: "fresh", NextAccount: "beta"}
+	_, _, err := sessionstate.AskEnd(m.Q, owed, sessionstate.EndNow)
+	check(err)
+	if ok, said, err := m.EndForLogout("a"); err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if end, err := sessionstate.CurrentEnd(m.Q, "a"); err != nil || end == nil || end.Why != "forced" || end.NextAccount != "beta" {
+		t.Fatalf("%+v %v", end, err)
+	}
+}
+
 // A start under way has its terminal on record while the closed mark of the last session still stands.
 func TestALogoutClosesTheTerminalOfASessionStillStarting(t *testing.T) {
 	m, _, tm := newManager(t)

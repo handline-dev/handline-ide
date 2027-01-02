@@ -21,7 +21,7 @@ func (e *Env) StoppedOnTask(q db.Q, agent string, now int64) (stopped *StoppedTa
 	if row == nil || row.State == states.Stalled || row.State == states.Parked || row.State == states.Handoff || row.StopNeeded() || e.Waits.AtLimit(q, agent) || e.liveHold(agent).Kind == hold.DeviceOffline {
 		return nil, nil
 	}
-	if must(sessionstate.CurrentEnd(q, agent)) != nil {
+	if end := must(sessionstate.CurrentEnd(q, agent)); end != nil && !end.OnlyNamesAccount() {
 		return nil, nil
 	}
 	if why, _ := e.Stuck.DeliveryBlock(q, agent); why != "" || e.Waits.WaitingOnPrompt(q, row) {

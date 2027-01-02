@@ -1,6 +1,7 @@
 package tick
 
 import (
+	"cmp"
 	"fmt"
 
 	"github.com/handline/handline/go/agentctl/verdict"
@@ -22,7 +23,13 @@ func (t *Tick) recoverAccount(a *agentTurn) {
 	}
 	q, agent := t.Q, a.agent
 	row := must(db.GetAgentState(q, agent)) // settling the terminal may have closed it
-	if row == nil || row.State != states.Stalled || row.StopKind != a.row.StopKind || must(db.HasSessionEnd(q, agent)) {
+	if row == nil || row.State != states.Stalled || row.StopKind != a.row.StopKind {
+		return
+	}
+	// The daemon's own owed move is no end under way: its start failed, and this picks again. A person's move is not the daemon's to
+	// replace.
+	owed := must(sessionstate.CurrentEnd(q, agent))
+	if owed != nil && (!owed.OnlyNamesAccount() || owed.AskedBy != "daemon") {
 		return
 	}
 	var exclude, code string
@@ -62,6 +69,11 @@ func (t *Tick) recoverAccount(a *agentTurn) {
 	changed, err := sessionstate.RetryIf(q, row, "a compatible account has room again", func(tx db.Q) error {
 		if !row.Closed() {
 			return nil
+		}
+		if owed != nil {
+			if deleted, err := sessionstate.DeleteEnd(tx, *owed); err != nil || !deleted {
+				return cmp.Or(err, fmt.Errorf("session end changed while recovering the account"))
+			}
 		}
 		end := sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: "starting", StepAt: a.now, Why: "login", AskedBy: "daemon", Next: "fresh", NextAccount: to}
 		_, outcome, err := sessionstate.AskEnd(tx, end, sessionstate.EndNow)
