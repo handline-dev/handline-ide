@@ -1,6 +1,7 @@
 // The master's sign-in for Connect a device and Add person: in the desktop app, through the system browser and the shell's loopback
 // listener, so no code shows; in a browser or on a phone, a device code.
-import { useSignIn, type BrowserCode, type Provider } from '@handline/app-data';
+import { useGithub, useRead, useSignIn, type BrowserCode, type Provider } from '@handline/app-data';
+import { useHello, useMe } from '@handline/app-react';
 import { shell } from '#src/shell.ts';
 import { Refused } from '#src/ui/toastFailed.ts';
 
@@ -19,4 +20,22 @@ const browserCode = async (p: Provider): Promise<BrowserCode> => {
 
 export function useMasterSignIn() {
   return useSignIn(shell()?.browserSignIn ? { browserCode, cancelBrowser: async () => void (await shell()?.browserSignInCancel?.()) } : {});
+}
+
+/** The Handline sign-in the account server no longer takes (ended, or the account suspended), null while it does. Owner only. */
+export function useRefusedSignIn() {
+  const owner = useHello()?.role !== 'member';
+  const status = useRead('signin.status', {}, { enabled: owner }).data;
+  if (!status?.reason) return null;
+  const email = typeof status.email === 'string' ? status.email : null;
+  const provider: Provider | null = status.provider === 'google' || status.provider === 'github' ? status.provider : null;
+  return { reason: status.reason, email, provider };
+}
+
+/** Whether Settings > Account has a sign-in to mend: the Handline one, or your GitHub on a device. */
+export function useAccountSignInEnded() {
+  const me = useMe();
+  const handline = useRefusedSignIn();
+  const github = useGithub().data?.connections.some((c) => c.person === me && c.reason === 'ended' && c.state !== 'disconnecting');
+  return !!handline || !!github;
 }

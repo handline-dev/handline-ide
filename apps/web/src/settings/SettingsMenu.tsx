@@ -29,6 +29,7 @@ import { CONTROLS_STRIP } from '#src/ui/layers.tsx';
 import { useOnboarding } from '#src/onboarding/data/progress.ts';
 import { useAlone } from '#src/settings/data/devices.ts';
 import { useMacGrants } from '#src/settings/data/macGrants.ts';
+import { useAccountSignInEnded } from '#src/settings/data/signIn.ts';
 
 const MENU: Partial<Record<Section, { word: string; icon: ReactNode }>> = {
   general: { word: 'General', icon: <Monitor size={14} /> },
@@ -66,6 +67,7 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
   const owner = useHello()?.role !== 'member';
   const grants = useMacGrants();
   const alone = useAlone();
+  const signInEnded = useAccountSignInEnded();
   const data = useServes('data.status').served;
   const item = (s: Section) => (
     <button
@@ -82,12 +84,8 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
           {onboarding.doneCount}/{onboarding.total}
         </span>
       )}
-      {s === 'permissions' && (
-        <span
-          aria-label={grants.missing.length > 0 ? 'Some off' : undefined}
-          className={`size-1.5 rounded-full ${grants.missing.length > 0 ? 'bg-danger' : ''}`}
-        />
-      )}
+      {s === 'permissions' && <Dot says={grants.missing.length > 0 ? 'Some off' : undefined} />}
+      {s === 'account' && <Dot says={signInEnded ? 'Sign-in ended' : undefined} />}
     </button>
   );
   return (
@@ -133,6 +131,11 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
     </nav>
   );
 }
+
+/** A menu row's red dot, drawn while it has something to say. */
+const Dot = ({ says }: { says: string | undefined }) => (
+  <span aria-label={says} className={`size-1.5 rounded-full ${says ? 'bg-danger' : ''}`} />
+);
 
 /** The box under Back to app: it opens the palette, which finds each setting and jumps to its row. Cmd-F does the same while Settings is up. */
 function FindSettings() {

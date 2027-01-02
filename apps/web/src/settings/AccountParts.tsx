@@ -1,8 +1,11 @@
 // Settings > Account's parts: the Handline account you signed in with under your name, Sign out (an owner) or Leave (a member); signed out,
 // Sign in with Google or GitHub, the same sign-in as Connect a device.
-import { LogOut, X } from 'lucide-react';
-import { useWrite } from '@handline/app-data';
+import { Ellipsis, LogOut, X } from 'lucide-react';
+import { useEffect, type ReactNode } from 'react';
+import { useWrite, type Provider } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
+import { IconButton } from '#src/ui/IconButton.tsx';
+import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { confirm } from '#src/ui/modal.tsx';
 import { GitHubMark, GoogleMark } from '#src/settings/SignInButtons.tsx';
@@ -10,6 +13,7 @@ import { useMasterSignIn } from '#src/settings/data/signIn.ts';
 import { useClusterName } from '#src/connection/clusters.tsx';
 import type { PersonRow } from '#src/settings/data/people.ts';
 import { uuid } from '#src/ui/uuid.ts';
+import { toast } from '#src/ui/toast.tsx';
 
 const MARK = 'inline-flex size-3.5 shrink-0';
 /** Under your name: the provider's mark and the email, or that you are not signed in. */
@@ -56,8 +60,12 @@ export function useLeave() {
     });
 }
 
-export function SignIn() {
+/** `again` signs an ended account in with its own provider, beside what else its card offers. */
+export function SignIn({ again }: { again?: { provider: Provider | null; more: ReactNode } }) {
   const signin = useMasterSignIn();
+  useEffect(() => {
+    if (signin.error) toast(signin.error, { tone: 'warning' });
+  }, [signin.error]);
   if (signin.waiting || signin.code)
     return (
       <span className="flex items-center gap-1" role="status">
@@ -71,6 +79,16 @@ export function SignIn() {
         </Button>
       </span>
     );
+  const own = again?.provider;
+  if (own)
+    return (
+      <span className="flex items-center gap-2">
+        <Button variant="primary" icon={own === 'github' ? <GitHubMark /> : <GoogleMark />} onClick={() => void signin.signIn(own)}>
+          Sign in
+        </Button>
+        {again.more}
+      </span>
+    );
   return (
     <span className="flex items-center gap-1">
       <Button size="sm" icon={<GoogleMark />} onClick={() => void signin.signIn('google')}>
@@ -79,6 +97,27 @@ export function SignIn() {
       <Button size="sm" icon={<GitHubMark />} onClick={() => void signin.signIn('github')}>
         Sign in
       </Button>
+      {again?.more}
     </span>
   );
+}
+
+/** An ended sign-in's buttons: Sign in with its own provider, Sign out in the menu beside it. With no provider told, both Sign ins. */
+export function SignInAgain({ provider, signOut }: { provider: unknown; signOut: () => void }) {
+  const own = provider === 'google' || provider === 'github' ? provider : null;
+  const more = (
+    <Menu
+      align="end"
+      trigger={
+        <IconButton label="More for you">
+          <Ellipsis size={16} />
+        </IconButton>
+      }
+    >
+      <MenuItem icon={<LogOut size={14} />} onClick={signOut}>
+        Sign out
+      </MenuItem>
+    </Menu>
+  );
+  return <SignIn again={{ provider: own, more }} />;
 }

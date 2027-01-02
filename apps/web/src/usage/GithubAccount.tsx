@@ -2,7 +2,11 @@
 // The person's own GitHub: Account's Where agents push code rows, one a device, and a device page's Connect GitHub.
 import { useGithub, useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { Download, GitBranch, Laptop, LogOut, RotateCw, Trash2 } from 'lucide-react';
+import type { Methods } from '@handline/client';
+import { Download, Ellipsis, GitBranch, Laptop, LogOut, RotateCw, Trash2, TriangleAlert } from 'lucide-react';
+import { useRef } from 'react';
+import { IconButton } from '#src/ui/IconButton.tsx';
+import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { useAlone } from '#src/settings/data/devices.ts';
 import { useMachines } from '#src/connection/PlaceWord.tsx';
 import { Section } from '#src/settings/RegistryRow.tsx';
@@ -65,8 +69,15 @@ function InstallGh() {
   );
 }
 
-/** One device of theirs on People: its GitHub login or a dash, Connect when none, Remove when one. */
-function GithubLine({ machine, name, login, alone }: { machine: string; name: string; login: string | null; alone: boolean }) {
+type Connection = Methods['github.list']['result']['connections'][number];
+
+/** One device of theirs on People: its GitHub login or a dash, Connect when none, Remove when one; a sign-in GitHub no longer takes says
+ * so, with Sign in and Sign out in its menu. */
+function GithubLine({ machine, name, link, alone }: { machine: string; name: string; link: Connection | undefined; alone: boolean }) {
+  const login = link?.login || null;
+  const leaving = link?.state === 'disconnecting';
+  const ended = !leaving && link?.reason === 'ended';
+  const more = useRef<HTMLSpanElement>(null);
   const { start, busy } = useConnectGithub({ machine });
   const state = login ? 'Signed in' : 'Not signed in';
   const aloneNote = login ? null : "Agents can't push yet";
@@ -80,6 +91,32 @@ function GithubLine({ machine, name, login, alone }: { machine: string; name: st
       icon: <Trash2 />,
       run: () => disconnect.mutateAsync({ login: gh, machine }),
     });
+  const signIn = needsGh ? (
+    <InstallGh />
+  ) : (
+    <Button size="sm" icon={<GitHubMark />} busy={busy} onClick={() => void start()}>
+      Sign in
+    </Button>
+  );
+  const detail = leaving ? (
+    <span className="truncate text-xs text-muted">Signs out when it is back online</span>
+  ) : ended ? (
+    <>
+      <span className="flex min-w-0 items-start gap-1 text-xs text-muted">
+        <TriangleAlert size={12} className="mt-0.5 shrink-0 text-warning-text" />
+        <span>
+          <span className="text-warning-text">Sign-in ended</span> · agents there can't push
+        </span>
+      </span>
+      {needsGh && <Installing tool="gh" />}
+    </>
+  ) : !login && needsGh ? (
+    <Installing tool="gh" fallback="Not signed in · needs gh, GitHub's command-line tool" />
+  ) : (
+    <span className="truncate text-xs text-muted">
+      {alone ? aloneNote : state === 'Signed in' ? state : `${state} · agents there can't push`}
+    </span>
+  );
   return (
     <li className={`flex items-center gap-2 py-2.5 pr-4 text-sm pl-4`}>
       {!alone && (
@@ -88,25 +125,33 @@ function GithubLine({ machine, name, login, alone }: { machine: string; name: st
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-fg">{alone ? state : name}</span>
-        {!login && needsGh ? (
-          <Installing tool="gh" fallback="Not signed in · needs gh, GitHub's command-line tool" />
-        ) : (
-          <span className="truncate text-xs text-muted">
-            {alone ? aloneNote : state === 'Signed in' ? state : `${state} · agents there can't push`}
-          </span>
-        )}
+        {!(alone && (ended || leaving)) && <span className="truncate text-fg">{alone ? state : name}</span>}
+        {detail}
       </span>
-      {login ? (
+      {leaving ? null : ended && login ? (
+        <>
+          {signIn}
+          <span ref={more} className="flex">
+            <Menu
+              align="end"
+              trigger={
+                <IconButton label={`More for ${name}`}>
+                  <Ellipsis size={14} />
+                </IconButton>
+              }
+            >
+              <MenuItem icon={<LogOut size={14} />} onClick={() => remove(more.current!.querySelector('button')!, login)}>
+                Sign out
+              </MenuItem>
+            </Menu>
+          </span>
+        </>
+      ) : login ? (
         <Button size="sm" variant="ghost" icon={<LogOut />} onClick={(e) => remove(e.currentTarget, login)}>
           Sign out
         </Button>
-      ) : needsGh ? (
-        <InstallGh />
       ) : (
-        <Button size="sm" icon={<GitHubMark />} busy={busy} onClick={() => void start()}>
-          Sign in
-        </Button>
+        signIn
       )}
     </li>
   );
@@ -163,7 +208,7 @@ export function YourGithub() {
             machine={n.id}
             name={machines.self(n.id) ? `${n.name} · this Mac` : n.name}
             alone={alone}
-            login={links.find((c) => c.machine === n.id)?.login ?? null}
+            link={links.find((c) => c.machine === n.id)}
           />
         ))}
       </ul>
