@@ -284,6 +284,9 @@ func (e *Env) run(prop *Prop) (bool, string, error) {
 		snap.undo(tx, e.DB, e.logf)
 		return false, "", err
 	}
+	if items, err = seatsFirst(tx, items); err != nil {
+		return fail(err)
+	}
 	for n, item := range items {
 		cur := item.clone()
 		if isBundle {

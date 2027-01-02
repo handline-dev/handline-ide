@@ -522,3 +522,78 @@ func TestAWorkspaceWithARunningMoveActionTakesNoNewFolder(t *testing.T) {
 		t.Fatalf("a move that ended holds nothing: %v", m)
 	}
 }
+
+// seatsOf adds bob/kid's temp (bob/kid-2, at work on a task), a person's seat of it and a temp of that seat, each made after what it is a
+// seat of: the retire of that one would take it along.
+func seatsOf(t *testing.T, r *rig, kid string) (temp, person string) {
+	t.Helper()
+	if _, err := r.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	temp, err := team.NewSeat(r.db, kid, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := team.SetHiredFor(r.db, temp, 7); err != nil {
+		t.Fatal(err)
+	}
+	if person, err = team.SeatFor(r.db, kid, "p2", 1); err != nil || person == kid {
+		t.Fatalf("no person's seat: %s %v", person, err)
+	}
+	if _, err := team.NewSeat(r.db, person, 1); err != nil {
+		t.Fatal(err)
+	}
+	return temp, person
+}
+
+// A workspace with seats is deleted: each seat goes by its own step before the agent it is a seat of, its held work asked about and
+// saved, whether or not a session of it runs.
+func TestWorkspaceDeleteTakesTheSeatsOfItsAgents(t *testing.T) {
+	t.Parallel()
+	for _, held := range []bool{false, true} {
+		r := newRig(t)
+		_, kid := bobWithKid(t, r)
+		temp, _ := seatsOf(t, r, kid)
+		main, wt, git := bobsWorktrees(t, r)
+		seatWt := filepath.Join(filepath.Dir(wt["done"]), "seat")
+		git(main, "worktree", "add", "-q", "-b", "seat", seatWt)
+		git(seatWt, "commit", "-q", "--allow-empty", "-m", "the seat's work")
+		if _, err := r.db.Exec("INSERT INTO agent_state(agent, state, updated, worktree) VALUES(?, 'idle', 1, ?)", temp, "repo::"+seatWt); err != nil {
+			t.Fatal(err)
+		}
+		if m := r.call("workspace.delete", `{"workspace":"bob","request_id":"d1"}`); gate(m) != "dirty" || !strings.Contains(refusalOf(m), seatWt) {
+			t.Fatalf("held %v: the seat's work is asked about: %v", held, m)
+		}
+		var m map[string]any
+		params := `{"workspace":"bob","worktree":"save","request_id":"d2"}`
+		if held {
+			m = r.heldCall("workspace.delete", params, "bob/kid-2", func(sweep func(bool)) { sweep(true) })
+		} else {
+			m = r.call("workspace.delete", params)
+		}
+		if res, _ := m["result"].(map[string]any); res == nil || !strings.HasPrefix(res["said"].(string), "workspace bob is deleted") {
+			t.Fatalf("held %v: %v", held, m)
+		}
+		if _, err := os.Stat(seatWt); !os.IsNotExist(err) || workspaceCount(r, "bob") != 0 {
+			t.Fatalf("held %v: the seat's worktree and the workspace are gone: %v", held, err)
+		}
+		if !git(main, "rev-parse", "--verify", "-q", "refs/heads/seat") {
+			t.Fatalf("held %v: the seat's branch stays", held)
+		}
+	}
+}
+
+// A team diff that retires an agent and then its seat applies.
+func TestABundleRetiresAnAgentAndItsSeat(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	_, kid := bobWithKid(t, r)
+	temp, _ := seatsOf(t, r, kid)
+	p, id := r.propose("0b01", "kind", "bundle", "agent", "bob", "i0.kind", "retire", "i0.agent", "bob/kid", "i1.kind", "retire", "i1.agent", "bob/kid-2")
+	if m := r.decide(id, "approve", p.subject(), "b1"); m["result"] == nil {
+		t.Fatalf("%v", m)
+	}
+	if everyone := paths.ListAgents(r.home); slices.Contains(everyone, kid) || slices.Contains(everyone, temp) {
+		t.Fatalf("both are retired: %v (%s)", everyone, r.state(p.id()))
+	}
+}
