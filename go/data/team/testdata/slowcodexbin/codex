@@ -1,0 +1,8 @@
+#!/bin/sh
+# A codex for tests whose `debug models` has started ($CODEX_HOME/started) and ends only with the test's folder.
+[ "$1 $2" = "debug models" ] || exit 9
+case "$CODEX_HOME" in
+""|"$HOME/.codex"|*/.handline/*) echo "codex stand-in: refused '$CODEX_HOME': a live login's folder, not a test's" >&2; exit 2 ;;
+esac
+: > "$CODEX_HOME/started"
+while [ -e "$CODEX_HOME/auth.json" ]; do sleep 0.05; done

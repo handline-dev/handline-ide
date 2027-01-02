@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/agentctl/agent"
 	_ "github.com/handline/handline/go/agentctl/agent/codex"
@@ -148,11 +149,49 @@ func TestALoggedInCodexAccountWithNoModelListGetsOne(t *testing.T) {
 		t.Fatal("codex offered models before any list was held")
 	}
 	var failed []string
-	FetchModelLists(home, LoggedInNames(home), nil, func(f string, args ...any) { failed = append(failed, f) })
+	FetchModelLists(home, LoggedInNames(home, nil), nil, func(f string, args ...any) { failed = append(failed, f) })
 	if got := ToolModels(home)["codex"]; len(failed) != 0 || len(got) != 1 || got[0].ID != "gpt-6-luna" {
 		t.Fatalf("codex models %+v, failures %q", got, failed)
 	}
 	if _, err := os.Stat(filepath.Join(out, "models_cache.json")); err == nil {
 		t.Fatal("an account that is not logged in was fetched for")
+	}
+}
+
+// A daemon's close waits for the loop, which reads the board, but not for the CLI's run.
+func TestKeepingTheModelListsEndsAtStopWithACLIStillRunning(t *testing.T) {
+	bin, err := filepath.Abs("testdata/slowcodexbin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	home := newHome(t)
+	dir, err := Accounts{Home: home}.Add("cx", "codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := filepath.Join(dir, "auth.json")
+	if err := os.WriteFile(login, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Remove(login) }) // ends the CLI
+	stop, ended := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(ended)
+		KeepModelLists(home, func() []string { return []string{"cx"} }, stop, t.Logf)
+	}()
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(dir, "started")); err == nil {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the CLI was never run")
+		}
+	}
+	close(stop)
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second): // the CLI's own limit is 30 s
+		t.Fatal("the loop waits on the CLI's run")
 	}
 }

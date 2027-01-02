@@ -141,17 +141,27 @@ func FetchModelList(home, acct string) error {
 // ModelListEvery is how often a machine fetches its accounts' model lists again, so a list follows an updated CLI or a changed plan.
 const ModelListEvery = time.Hour
 
-// LoggedInNames is each account of home's board that holds a login. A runner has no board: it names its account folders itself.
-func LoggedInNames(home string) []string {
+// LoggedInNames is each account of home's board that holds a login, asking no further account's CLI once stop is closed. A runner has no
+// board: it names its account folders itself.
+func LoggedInNames(home string, stop <-chan struct{}) []string {
 	accts := Accounts{Home: home}
-	return slices.DeleteFunc(paths.ListAccounts(home), func(acct string) bool {
-		in, known := accts.LoginState(acct)
-		return !in || !known
-	})
+	var in []string
+	for _, acct := range paths.ListAccounts(home) {
+		select {
+		case <-stop:
+			return in
+		default:
+		}
+		if accts.LoggedIn(acct) {
+			in = append(in, acct)
+		}
+	}
+	return in
 }
 
 // FetchModelLists fetches the model list of each of the logged-in accounts whose CLI can (agent.ModelFetcher), telling log one line
-// for each that fails; it stops between accounts once stop is closed.
+// for each that fails. Once stop is closed it returns without waiting for a CLI still running, so a close waits for it: it reads home's
+// board, and a read after the close would open the board again.
 func FetchModelLists(home string, accounts []string, stop <-chan struct{}, log func(format string, args ...any)) {
 	for _, acct := range accounts {
 		select {
@@ -165,7 +175,13 @@ func FetchModelLists(home string, accounts []string, stop <-chan struct{}, log f
 		}
 		dir, err := AccountConfigDir(home, acct)
 		if err == nil {
-			err = f.FetchModels(dir)
+			ran := make(chan error, 1)
+			go func() { ran <- f.FetchModels(dir) }()
+			select {
+			case <-stop:
+				return
+			case err = <-ran:
+			}
 		}
 		if err != nil {
 			log("  models: %s: %v", acct, err)

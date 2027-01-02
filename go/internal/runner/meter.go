@@ -63,8 +63,11 @@ const (
 // meter reads one due account every BeatEvery: the heartbeat after it carries the reading.
 func (r *Runner) meter() {
 	defer r.wg.Done()
-	// Out of r.wg: a close does not wait on the CLI's run.
-	go team.KeepModelLists(r.cfg.AccountsHome, func() []string { return loggedIn(r.cfg.AccountsHome) }, r.stop, r.cfg.Log)
+	r.wg.Add(1)
+	go func() {
+		defer r.wg.Done()
+		team.KeepModelLists(r.cfg.AccountsHome, func() []string { return loggedIn(r.cfg.AccountsHome) }, r.stop, r.cfg.Log)
+	}()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {

@@ -60,7 +60,7 @@ func (d *Daemon) installOwnCLI(vendor string) cliupdate.Result {
 	}
 	result := cliupdate.Install(context.Background(), tool, driver.Binary, nil)
 	if !result.Failed {
-		team.FetchModelLists(d.cfg.Home, team.LoggedInNames(d.cfg.Home), d.stop, d.cfg.Log)
+		team.FetchModelLists(d.cfg.Home, team.LoggedInNames(d.cfg.Home, d.stop), d.stop, d.cfg.Log)
 		select {
 		case d.looks.stale <- struct{}{}:
 		default:
@@ -126,7 +126,7 @@ func (d *Daemon) updateOwnCLI(vendor string) cliupdate.Result {
 	res := cliupdate.Update(context.Background(), tool, driver.Binary(), paths.UserHome(), nil)
 	if !res.Failed {
 		// The new version may offer models the lists did not: read them again now, so an agent that waited for the model starts.
-		team.FetchModelLists(d.cfg.Home, team.LoggedInNames(d.cfg.Home), d.stop, d.cfg.Log)
+		team.FetchModelLists(d.cfg.Home, team.LoggedInNames(d.cfg.Home, d.stop), d.stop, d.cfg.Log)
 		select {
 		case d.looks.stale <- struct{}{}:
 		default:
