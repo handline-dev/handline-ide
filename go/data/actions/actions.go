@@ -34,6 +34,7 @@ const (
 	KindCLIUpdate       = "cli_update"        // a vendor's CLI on a machine, updated from Handline; subject <node>:<vendor>
 	KindMakeMain        = "make_main"         // the node id of the machine that takes over
 	KindPair            = "pair"              // a pairing's id, as device.pair answers it
+	KindSettingSwitch   = "setting_switch"    // a model or effort switch that did not happen; subject the agent's key
 )
 
 // Row is one action.

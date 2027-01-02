@@ -90,11 +90,11 @@ Move an agent to another account. An idle or closed agent moves now (a closed on
 
 ### `agent.move_cancel`
 
-Drop the move an agent keeps for its turn's end (pending_move phase scheduled). Refused when it keeps none, and once agent.move_now has stopped its turn (phase stopping).
+Drop the move an agent keeps for its turn's end (pending_move phase scheduled). Refused when it keeps none, and once agent.move_now has stopped its turn (phase stopping). With no move kept, drop the settings switch that waits (setting_switch step waiting) and put the earlier settings back; past that step it is refused as too late.
 
 ### `agent.move_now`
 
-Move an agent now: to `account`, or without it to the account its kept move names. The turn under way is stopped as session.interrupt stops it, the agent is asked for its handoff note, and the move runs once the note is in (or after the daemon's own note wait, on its own record; account_moved says which). A closed agent's next wake starts on the account. An account move waiting on the agent's background work goes at once, with no note asked: its close ends the work, and the result says whether it moved.
+Move an agent now: to `account`, or without it to the account its kept move names. The turn under way is stopped as session.interrupt stops it, the agent is asked for its handoff note, and the move runs once the note is in (or after the daemon's own note wait, on its own record; account_moved says which). A closed agent's next wake starts on the account. An account move waiting on the agent's background work goes at once, with no note asked: its close ends the work, and the result says whether it moved. With no `account` or `model` and no move kept, it is the settings switch that goes now (setting_switch): the turn under way is stopped the same way, the note is written and the new session starts; a change owed to the next start switches now too.
 
 ### `agent.switch_now`
 

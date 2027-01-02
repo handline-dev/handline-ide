@@ -198,6 +198,9 @@ func (m *Manager) askClosingEnd(agent string, st SessionStatus, restart *owedRes
 	requested := sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: "ending", StepAt: m.now(), Deadline: m.now() + states.HandoffDeadlineS, Why: "idle", AskedBy: "daemon", Next: "nothing", SessionID: st.SessionID, Terminal: must(db.Terminal(m.Q, agent))}
 	if restart != nil {
 		requested.Why, requested.Start, requested.Next = "restart", string(must(json.Marshal(restart))), "resume"
+		if restart.Cause == causeSettings {
+			requested.Why = sessionstate.SettingsWhy
+		}
 		if restart.Fresh {
 			requested.Next = "fresh"
 		}
@@ -228,6 +231,9 @@ func (m *Manager) noteNoSession(agent, reason string) {
 		m.Log("  %s: no session process: %s", agent, reason)
 	}
 }
+
+// causeSettings is tick.CauseSettings: a restart that applies changed settings, whose end says so.
+const causeSettings = "settings_applied"
 
 // owedRestart is the restart a session is ended for: the payload of its restart_owed event.
 type owedRestart struct {

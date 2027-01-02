@@ -536,16 +536,19 @@ func TestASettingsRestartShowsWaitingForTheTurnThenStartingUntilTheNewSession(t 
 		return h
 	}
 	r.state(t, "a", states.Running, "")
-	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"role"}, 4980, false); err != nil {
+	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"role"}, 4980); err != nil {
 		t.Fatal(err)
 	}
 	if h := handoff(); h != nil {
 		t.Fatalf("owed until a fresh start shows a restart: %v", h)
 	}
-	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"model"}, 4990, true); err != nil {
+	if err := sessionstate.BookSwitch(r.env.Q, "a", "p1", nil, 4990); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"model"}, 4995, true); err != nil { // the same change keeps its start
+	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"model"}, 4990); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"model"}, 4995); err != nil { // the same change keeps its start
 		t.Fatal(err)
 	}
 	h := handoff()
@@ -557,6 +560,9 @@ func TestASettingsRestartShowsWaitingForTheTurnThenStartingUntilTheNewSession(t 
 		t.Fatalf("owed is only waiting while a turn runs: %v", h)
 	}
 	end := sessionstate.End{Agent: "a", ID: "restart", Step: "starting", StepAt: 5000, Why: "restart", AskedBy: "daemon", Next: "fresh", Start: `{"cause":"settings_applied","applying":["model"]}`}
+	if err := sessionstate.DropSwitch(r.env.Q, "a"); err != nil {
+		t.Fatal(err)
+	}
 	if inserted, err := sessionstate.InsertEnd(r.env.Q, end); err != nil || !inserted {
 		t.Fatalf("restart: %v %v", inserted, err)
 	}
@@ -1031,11 +1037,6 @@ func TestAPendingMoveShowsTheModelItNames(t *testing.T) {
 }
 
 // The view carries what the running session was launched with beside the configured model, and when an owed change reaches it.
-const (
-	restartAtTurnEnd = true
-	noRestart        = false
-)
-
 func TestTheViewSaysWhatTheRunningSessionRunsOnAndWhenAChangeReachesIt(t *testing.T) {
 	r := newRig(t, "a")
 	running := func() map[string]any {
@@ -1056,13 +1057,16 @@ func TestTheViewSaysWhatTheRunningSessionRunsOnAndWhenAChangeReachesIt(t *testin
 	if v["model"] != "opus" || v["effort"] != "high" || v["since"] != stamp(4000) || len(v["switches"].(map[string]any)) != 0 {
 		t.Fatalf("running as configured: %v", v)
 	}
-	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"model"}, 4990, restartAtTurnEnd); err != nil {
+	if err := sessionstate.BookSwitch(r.env.Q, "a", "p1", nil, 4990); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"model"}, 4990); err != nil {
 		t.Fatal(err)
 	}
 	if sw := running()["switches"].(map[string]any); fmt.Sprint(sw) != "map[model:turn_end]" {
 		t.Fatalf("a restart owed: %v", sw)
 	}
-	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"model"}, 4990, noRestart); err != nil {
+	if err := sessionstate.DropSwitch(r.env.Q, "a"); err != nil {
 		t.Fatal(err)
 	}
 	if sw := running()["switches"].(map[string]any); fmt.Sprint(sw) != "map[model:next_start]" {
@@ -1076,7 +1080,7 @@ func TestAChangePutBackShowsNoSwitch(t *testing.T) {
 	if err := db.SetLaunchParts(r.env.Q, "a", `{"values": {"model": "opus", "effort": "high"}}`); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"model"}, 4990, restartAtTurnEnd); err != nil {
+	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"model"}, 4990); err != nil {
 		t.Fatal(err)
 	}
 	v, err := r.env.runningView("a", "opus", "high")

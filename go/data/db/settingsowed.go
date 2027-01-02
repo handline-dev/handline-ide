@@ -5,19 +5,17 @@ import (
 	"slices"
 )
 
-// SettingsOwed is what the agent's running session lacks of its changed settings: the settings, in launch order, and since when. Restart
-// is a restart that waits for the agent's turn to end to give them; without it they wait for the session's next fresh start.
+// SettingsOwed is what the agent's running session lacks of its changed settings: the settings, in launch order, and since when. A
+// booked switch (sessionstate.BookedSwitch) gives them once the turn ends; without one they wait for the session's next fresh start.
 type SettingsOwed struct {
 	Settings []string `json:"settings"`
 	Since    int64    `json:"since"`
-	Restart  bool     `json:"restart,omitempty"`
 }
 
 func settingsOwedMeta(agent string) string { return "settings_applied:" + agent + ":owed" }
 
-// SetSettingsOwed keeps that agent owes these settings, from since, by a restart or a fresh start; the same settings keep their first
-// since, and none clears it.
-func SetSettingsOwed(q Q, agent string, settings []string, since int64, restart bool) error {
+// SetSettingsOwed keeps that agent owes these settings, from since; the same settings keep their first since, and none clears it.
+func SetSettingsOwed(q Q, agent string, settings []string, since int64) error {
 	was, err := GetSettingsOwed(q, agent)
 	if err != nil {
 		return err
@@ -29,12 +27,9 @@ func SetSettingsOwed(q Q, agent string, settings []string, since int64, restart 
 		return SetMeta(q, settingsOwedMeta(agent), "")
 	}
 	if was != nil && slices.Equal(was.Settings, settings) {
-		if was.Restart == restart {
-			return nil
-		}
-		since = was.Since
+		return nil
 	}
-	b, err := json.Marshal(SettingsOwed{Settings: settings, Since: since, Restart: restart})
+	b, err := json.Marshal(SettingsOwed{Settings: settings, Since: since})
 	if err != nil {
 		return err
 	}

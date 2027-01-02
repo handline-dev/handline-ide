@@ -190,6 +190,9 @@ func (f fakeSettings) FingerprintParts(string) ([]Part, error)                { 
 func (fakeSettings) CurrentAccount(db.Q, string) string                       { return "" }
 func (fakeSettings) RulesNote(string, *db.AgentState) (string, string, error) { return "", "", nil }
 func (fakeSettings) TellRules(string, string, string, string) error           { return nil }
+func (fakeSettings) SwitchTarget(db.Q, string, []string) (map[string]string, error) {
+	return nil, nil
+}
 
 func TestChangedSettings(t *testing.T) {
 	a := &ApplySettings{Ports: fakeSettings{[]Part{{"model", "opus"}, {"effort", float64(3)}, {"new", "x"}}}}

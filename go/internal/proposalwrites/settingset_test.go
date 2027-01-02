@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/settingsreg"
@@ -941,5 +942,57 @@ func TestAnAgentsAskForAccountSplitIsAnsweredOnlyByThePerson(t *testing.T) {
 	}
 	if it := r.item("account_split", settingsreg.Person, actor.OwnerKey); it.Value != "auto" || it.ChangedBy != actor.OwnerKey || it.ChangedAt == 0 {
 		t.Fatalf("not recorded as theirs: %+v", it)
+	}
+}
+
+// A model changed under an open session is booked to switch: the last change wins, cancelling puts back what it ran on, and setting
+// that back by hand books nothing.
+func TestAModelChangeBooksASwitchThatPutsTheEarlierOneBack(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	alice := r.who("alice")
+	if _, err := r.db.Exec("INSERT INTO agent_state(agent, state, updated) VALUES(?, 'RUNNING', 1)", alice); err != nil {
+		t.Fatal(err)
+	}
+	accepted(t, r.settingSet("", `"key":"model","agent":"alice","value":"claude-opus-5-5"`, "m0"))
+	rec := `{"values": {"model": "claude-opus-5-5", "effort": "medium", "tool": "claude"}, "model_id": "claude:claude-opus-5-5", "launched_at": 1000}`
+	if err := db.SetLaunchParts(r.db, alice, rec); err != nil {
+		t.Fatal(err)
+	}
+	change := func(model, rid string) *sessionstate.End {
+		t.Helper()
+		accepted(t, r.settingSet("", `"key":"model","agent":"alice","value":"`+model+`"`, rid))
+		booked, err := sessionstate.BookedSwitch(r.db, alice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return booked
+	}
+	first := change("claude-fable-5-2", "m1")
+	second := change("claude-sonnet-5-6", "m2")
+	if first == nil || second == nil || first.ID != second.ID {
+		t.Fatalf("not one switch: %+v %+v", first, second)
+	}
+	target, err := team.SwitchTarget(r.db, r.home, alice, nil)
+	if err != nil || target["model"] != "claude-sonnet-5-6" {
+		t.Fatalf("the last one wins: %v %v", target, err)
+	}
+	if deleted, err := sessionstate.DeleteEnd(r.db, *second); err != nil || !deleted {
+		t.Fatal(deleted, err)
+	}
+	if target, err := team.SwitchTarget(r.db, r.home, alice, nil); err != nil || len(target) != 0 {
+		t.Fatalf("cancel did not put the model back: %v %v", target, err)
+	}
+	change("claude-fable-5-2", "m3")
+	if booked := change("claude-opus-5-5", "m4"); booked != nil {
+		t.Fatalf("set back, still booked: %+v", booked)
+	}
+	// a model of another tool than the session's names the tool too
+	if err := db.SetLaunchParts(r.db, alice, strings.Replace(rec, `"claude:claude-opus-5-5"`, `"codex:gpt-5"`, 1)); err != nil {
+		t.Fatal(err)
+	}
+	change("claude-fable-5-2", "m5")
+	if target, err := team.SwitchTarget(r.db, r.home, alice, nil); err != nil || target["tool"] != "claude" {
+		t.Fatalf("the tool is not named: %v %v", target, err)
 	}
 }

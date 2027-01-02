@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // NewEndID names an end before its first durable step.
@@ -18,9 +19,14 @@ func NewEndID() string {
 	return hex.EncodeToString(b)
 }
 
-// CurrentEnd reads the end under way, or nil when there is none.
+// CurrentEnd reads the end under way, or nil when there is none; a settings switch only booked is none (BookedSwitch).
 func CurrentEnd(q db.Q, agent string) (*End, error) {
-	end, err := scanEnd(q.QueryRow("SELECT "+endColumns+" FROM session_ends WHERE agent = ?", agent))
+	return endWhere(q, agent, "NOT "+db.BookedSwitchSQL)
+}
+
+// endWhere is the agent's end row matching where.
+func endWhere(q db.Q, agent string, where sqltext.SQL) (*End, error) {
+	end, err := scanEnd(q.QueryRow(string("SELECT "+endColumns+" FROM session_ends WHERE agent = ? AND "+where), agent))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -47,7 +53,7 @@ func InsertEnd(q db.Q, requested End) (bool, error) {
 // DeleteEnd removes only the revision a caller observed.
 func DeleteEnd(q db.Q, end End) (deleted bool, err error) {
 	err = atomically(q, func(tx db.Q) error {
-		current, err := CurrentEnd(tx, end.Agent)
+		current, err := endWhere(tx, end.Agent, "1=1")
 		if err != nil || current == nil || current.ID != end.ID || current.Rev != end.Rev || current.PID != 0 {
 			return err
 		}
@@ -71,7 +77,7 @@ func DeleteEnd(q db.Q, end End) (deleted bool, err error) {
 
 // Ends reads the ends recovery must claim, oldest first.
 func Ends(q db.Q) ([]End, error) {
-	rows, err := q.Query("SELECT " + endColumns + " FROM session_ends ORDER BY step_at, agent")
+	rows, err := q.Query("SELECT " + endColumns + " FROM session_ends WHERE NOT " + db.BookedSwitchSQL + " ORDER BY step_at, agent")
 	if err != nil {
 		return nil, err
 	}

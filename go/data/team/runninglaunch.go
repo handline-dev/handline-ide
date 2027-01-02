@@ -2,9 +2,12 @@ package team
 
 import (
 	"encoding/json"
-	"github.com/handline/handline/go/data/db"
+	"errors"
 	"slices"
 	"strings"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 )
 
 // RunningLaunch is the model and effort the agent's running session was launched with, from its launch record, and when.
@@ -65,17 +68,50 @@ const (
 	SwitchNextOpen = "next_start" // its next fresh start
 )
 
-// SwitchOf is when a changed model or effort reaches the session: at its turn's end while a restart is owed or not yet owed, at its next
-// fresh start once the owed restart cannot go.
+// SwitchOf is when a changed model or effort reaches the session: at its turn's end while a switch is booked or nothing is owed yet, at
+// its next fresh start once what is owed has no switch booked.
 func SwitchOf(q db.Q, agent string) (string, error) {
-	o, err := db.GetSettingsOwed(q, agent)
-	if err != nil {
-		return "", err
+	booked, err := sessionstate.BookedSwitch(q, agent)
+	if err != nil || booked != nil {
+		return SwitchTurnEnd, err
 	}
-	if o != nil && !o.Restart {
-		return SwitchNextOpen, nil
+	o, err := db.GetSettingsOwed(q, agent)
+	if err != nil || o != nil {
+		return SwitchNextOpen, err
 	}
 	return SwitchTurnEnd, nil
+}
+
+// SwitchTarget is what a switch takes the agent's session to: the configured model, effort and tool that differ from what it was
+// launched with, "default" for one set to none. With no open session the ones named are answered.
+func SwitchTarget(q db.Q, home, agent string, names []string) (map[string]string, error) {
+	running, err := RunningLaunchOf(q, agent)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := NewRosterOn(q, home).Read(agent)
+	if unknown := (*NotRegistered)(nil); errors.As(err, &unknown) {
+		return nil, nil // an agent taken off the team switches to nothing
+	} else if err != nil {
+		return nil, err
+	}
+	tool, model, effort := Parts(cfg)
+	out := map[string]string{}
+	for key, value := range map[string]string{"model": model, "effort": effort} {
+		if running == nil && !slices.Contains(names, key) || running != nil && !running.Differs(key, value) {
+			continue
+		}
+		if value == "" {
+			value = "default"
+		}
+		out[key] = value
+	}
+	if running != nil {
+		if was, _, ok := strings.Cut(running.ModelID, ":"); ok && was != tool && out["model"] != "" {
+			out["tool"] = tool
+		}
+	}
+	return out, nil
 }
 
 // OwesSetting is whether the agent owes key (a settings name) to its running session.

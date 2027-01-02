@@ -819,6 +819,58 @@
       ],
       "description": "A person's move (agent.move on an agent mid-turn, or agent.move_now) that has not begun; once it begins it is `account_switch`. It is stored, so it outlives a daemon restart. null when none. Absent from a daemon that does not serve it."
      },
+     "setting_switch": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "step": {
+          "type": "string",
+          "enum": [
+           "waiting",
+           "stopping",
+           "handoff",
+           "starting",
+           "failed"
+          ],
+          "description": "`waiting`: it waits for the turn under way and what runs in it to end (agent.move_now goes now, agent.move_cancel drops it). `stopping`: agent.move_now stopped the turn. `handoff`: the session writes its handoff note. `starting`: the new session is starting. `failed`: it did not happen and the earlier settings are back, until action.dismiss or a new setting.set. Too late to cancel past `waiting`. A client draws a step it does not know as `waiting`."
+         },
+         "since": {
+          "$ref": "#/components/schemas/Timestamp",
+          "description": "When the switch was asked for, or for `failed` when it failed."
+         },
+         "model": {
+          "type": "string",
+          "description": "The model it switches to, `default` for none; absent when the model stays."
+         },
+         "effort": {
+          "type": "string",
+          "description": "The effort it switches to, `default` for none; absent when the effort stays."
+         },
+         "tool": {
+          "type": "string",
+          "description": "The tool it switches to, only when the model is another tool's than the session's."
+         },
+         "action": {
+          "type": "integer",
+          "description": "`failed` only: what action.dismiss takes."
+         },
+         "why": {
+          "type": "string",
+          "description": "`failed` only: the reason, one line."
+         }
+        },
+        "required": [
+         "step",
+         "since"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The switch of an open session to a changed model, effort or tool that waits or runs, or the one that failed. It is stored, so it outlives a daemon restart. null when none. Absent from a daemon that does not serve it."
+     },
      "last_to_founder": {
       "oneOf": [
        {
@@ -2664,7 +2716,7 @@
   },
   {
    "name": "agent.move_cancel",
-   "summary": "Drop the move an agent keeps for its turn's end (pending_move phase scheduled). Refused when it keeps none, and once agent.move_now has stopped its turn (phase stopping).",
+   "summary": "Drop the move an agent keeps for its turn's end (pending_move phase scheduled). Refused when it keeps none, and once agent.move_now has stopped its turn (phase stopping). With no move kept, drop the settings switch that waits (setting_switch step waiting) and put the earlier settings back; past that step it is refused as too late.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2706,7 +2758,7 @@
   },
   {
    "name": "agent.move_now",
-   "summary": "Move an agent now: to `account`, or without it to the account its kept move names. The turn under way is stopped as session.interrupt stops it, the agent is asked for its handoff note, and the move runs once the note is in (or after the daemon's own note wait, on its own record; account_moved says which). A closed agent's next wake starts on the account. An account move waiting on the agent's background work goes at once, with no note asked: its close ends the work, and the result says whether it moved.",
+   "summary": "Move an agent now: to `account`, or without it to the account its kept move names. The turn under way is stopped as session.interrupt stops it, the agent is asked for its handoff note, and the move runs once the note is in (or after the daemon's own note wait, on its own record; account_moved says which). A closed agent's next wake starts on the account. An account move waiting on the agent's background work goes at once, with no note asked: its close ends the work, and the result says whether it moved. With no `account` or `model` and no move kept, it is the settings switch that goes now (setting_switch): the turn under way is stopped the same way, the note is written and the new session starts; a change owed to the next start switches now too.",
    "paramStructure": "by-name",
    "params": [
     {

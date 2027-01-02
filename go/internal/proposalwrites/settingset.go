@@ -2,6 +2,7 @@ package proposalwrites
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/protocol/devices"
@@ -264,10 +266,49 @@ func (e *Env) fieldWrite(r *team.Roster, q db.Q, agent, key, field string, value
 			moves = "; it moves to " + team.ToolTitle(to)
 		}
 	}
-	if why, err := settingsreg.WriteField(r, q, agent, key, field, value, by, time.Now().Unix()); why != "" || err != nil {
+	if why, err := writeSwitched(r, q, agent, key, field, value, by); why != "" || err != nil {
 		return "", why, err
 	}
 	return fmt.Sprintf("%s %s%s", field, settingsreg.TextOf(value), moves), "", nil
+}
+
+var errFieldRefused = errors.New("the field was refused")
+
+// writeSwitched is settingsreg.WriteField, booking the switch an open session takes a new model or effort by, with what puts the
+// earlier values back.
+func writeSwitched(r *team.Roster, q db.Q, agent, key, field string, value any, by string) (why string, err error) {
+	write := func() (err error) {
+		why, err = settingsreg.WriteField(r, q, agent, key, field, value, by, time.Now().Unix())
+		if err == nil && why != "" {
+			return errFieldRefused
+		}
+		return err
+	}
+	if key == "" || field != "model" && field != "effort" {
+		if err := write(); !errors.Is(err, errFieldRefused) {
+			return why, err
+		}
+		return why, nil
+	}
+	changes, err := team.ModelChanges(q, key, write)
+	if errors.Is(err, errFieldRefused) {
+		return why, nil
+	}
+	if err != nil || len(changes) == 0 {
+		return "", err
+	}
+	running, err := team.RunningLaunchOf(q, key)
+	if err != nil || running == nil {
+		return "", err
+	}
+	target, err := team.SwitchTarget(q, r.Home, key, nil)
+	if err != nil {
+		return "", err
+	}
+	if len(target) == 0 { // set back to what the session runs on: nothing is left to switch
+		return "", sessionstate.DropSwitch(q, key)
+	}
+	return "", sessionstate.BookSwitch(q, key, by, changes, time.Now().Unix())
 }
 
 // toolMove is the tool model moves agent to, "" for its own or a model of no known tool (SetField refuses that); why refuses a tool agent

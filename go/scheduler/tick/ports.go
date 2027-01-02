@@ -98,6 +98,10 @@ type Lifecycle interface {
 	Relocates(agent string) bool
 	// CannotStart is why the agent's machine can start no session of its now, whatever its load; none when it can.
 	CannotStart(agent string) hold.Reason
+	// RestartNow is the fresh RestartAgent of a switch a person told to go now: it does not wait for the turn or for subagents.
+	RestartNow(q db.Q, agent string, st Status, by string, applying []string, cause string) (bool, string)
+	// ModelRefusal is why no account here can run the agent's configured model, "" when one can or the model is not what stops it.
+	ModelRefusal(agent string) string
 }
 
 // Handoff is the handoff, the move between accounts and the handoff note.

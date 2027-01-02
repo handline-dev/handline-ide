@@ -231,6 +231,23 @@ export type AgentView = {
     /** The model the move names, written when it runs; absent when it names none. */
     model?: string;
   } | null;
+  /** The switch of an open session to a changed model, effort or tool that waits or runs, or the one that failed. It is stored, so it outlives a daemon restart. null when none. Absent from a daemon that does not serve it. */
+  setting_switch?: {
+    /** `waiting`: it waits for the turn under way and what runs in it to end (agent.move_now goes now, agent.move_cancel drops it). `stopping`: agent.move_now stopped the turn. `handoff`: the session writes its handoff note. `starting`: the new session is starting. `failed`: it did not happen and the earlier settings are back, until action.dismiss or a new setting.set. Too late to cancel past `waiting`. A client draws a step it does not know as `waiting`. */
+    step: "waiting" | "stopping" | "handoff" | "starting" | "failed";
+    /** When the switch was asked for, or for `failed` when it failed. */
+    since: Timestamp;
+    /** The model it switches to, `default` for none; absent when the model stays. */
+    model?: string;
+    /** The effort it switches to, `default` for none; absent when the effort stays. */
+    effort?: string;
+    /** The tool it switches to, only when the model is another tool's than the session's. */
+    tool?: string;
+    /** `failed` only: what action.dismiss takes. */
+    action?: number;
+    /** `failed` only: the reason, one line. */
+    why?: string;
+  } | null;
   /** The agent's newest request to the founder; null when it never wrote to them. Absent from a daemon that does not serve it yet. */
   last_to_founder?: {
     /** The whole body of its newest request to the founder (a say, ask or decision), whether or not it was read. */

@@ -37,6 +37,10 @@ func (s settingsPorts) TellRules(agent, note, _, record string) error {
 	return nil
 }
 
+func (s settingsPorts) SwitchTarget(db.Q, string, []string) (map[string]string, error) {
+	return map[string]string{"model": "opus"}, nil
+}
+
 // settled is a world whose agent "a" is open and idle, launched with the model "sonnet" and now configured for "opus".
 func settled(t *testing.T) (*Tick, *world, *ApplySettings) {
 	tk, w := newWorld(t)

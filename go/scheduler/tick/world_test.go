@@ -18,6 +18,8 @@ type world struct {
 	calls []string
 	logs  []string
 
+	refusal string
+
 	agents      []string
 	alive       map[string]bool
 	idle        bool
@@ -180,6 +182,11 @@ func (l wLifecycle) RestartAgent(_ db.Q, a string, _ Status, by string, applying
 	}
 	return l.w.restartOK, l.w.restartSaid
 }
+func (l wLifecycle) RestartNow(_ db.Q, a string, _ Status, by string, applying []string, cause string) (bool, string) {
+	l.w.call("restart now %s by %s for %s (%s)", a, by, strings.Join(applying, ","), cause)
+	return l.w.restartOK, l.w.restartSaid
+}
+func (l wLifecycle) ModelRefusal(string) string { return l.w.refusal }
 func (l wLifecycle) CannotStart(string) hold.Reason {
 	if l.w.cannotStart == "" {
 		return hold.Reason{}

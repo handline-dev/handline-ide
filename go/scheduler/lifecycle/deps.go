@@ -124,6 +124,8 @@ type Launch interface {
 	CanChoose(agent, acct string) Verdict
 	// CanChooseModel is CanChoose of the agent once it runs model, a model of acct's tool; "" asks for one when acct is another tool's.
 	CanChooseModel(agent, acct, model string, was *RunsAs) Verdict
+	// ModelRefusal is why no account here can run the agent's configured model, "" when one can or something else stops it.
+	ModelRefusal(agent string) string
 	// Place is the account agent goes on, the one ranking, with the accounts this attempt found failing in exclude (name -> why); the
 	// second result says why none can take it.
 	Place(agent string, exclude map[string]string, by Asker) (account, why string)

@@ -1,6 +1,7 @@
 // The methods that act on a session, its input and its terminal, one function each.
 import type { Actor, Caller, Methods, Notifications, Role, Timestamp } from '@handline/contract';
 import { badRequest, Failure, invalidParams, orSettledGone, refused, settled } from '#src/errors.ts';
+import { cancelSwitch, switchNow } from '#src/settingswitch.ts';
 import type { Script } from '#src/script.ts';
 import { coded, snapshotOf } from '#src/bytes.ts';
 import { withStructured } from '#src/structured-controls.ts';
@@ -98,6 +99,10 @@ const BASE: Record<string, (h: Call) => unknown> = {
   'agent.move_cancel': (h) => {
     const { actor, script, agent } = h;
     const s = agent();
+    if (!s.fx.view?.pending_move && cancelSwitch(s)) {
+      script.setState(s, s.state, actor);
+      return script.accepted('Cancelled.');
+    }
     if (s.fx.view?.pending_move?.phase !== 'scheduled') throw refused({ gate: 'state', reason: `<@${s.fx.name}> has no move to cancel` });
     s.fx.view = { ...s.fx.view, pending_move: null };
     script.setState(s, s.state, actor);
@@ -109,6 +114,10 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const s = agent();
     const kept = s.fx.view?.pending_move;
     const named = typeof p.account === 'string' && p.account ? p.account : undefined;
+    if (!named && !kept && switchNow(s)) {
+      script.setState(s, s.state, actor);
+      return script.accepted('Stopping the turn.');
+    }
     const to = named ?? kept?.to;
     if (!to) throw refused({ gate: 'state', reason: 'the agent keeps no move: name an account' });
     const given = typeof p.model === 'string' ? p.model.trim() : undefined;

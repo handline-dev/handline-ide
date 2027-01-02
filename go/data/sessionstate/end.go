@@ -169,7 +169,8 @@ func AdvanceEnd(q db.Q, observed End, next string, at, deadline int64, gap *stri
 }
 
 func writeEndStep(q db.Q, agent, name, why string) error {
-	if name != "saving_note" && name != "starting" {
+	// A settings switch asks for its note with the session still open and working, so the agent's word stays what it is.
+	if name != "saving_note" && name != "starting" || booked(why, name) {
 		return nil
 	}
 	row, err := db.GetAgentState(q, agent)
@@ -246,6 +247,11 @@ func AskEnd(q db.Q, requested End, now bool) (end *End, outcome string, err erro
 		return nil, "", fmt.Errorf("session end is missing its identity or cause")
 	}
 	err = atomically(q, func(tx db.Q) error {
+		if !booked(requested.Why, requested.Step) {
+			if err := DropSwitch(tx, requested.Agent); err != nil {
+				return err
+			}
+		}
 		inserted, err := InsertEnd(tx, requested)
 		if err != nil {
 			return err
@@ -383,8 +389,11 @@ func BeginHandoffEnd(q db.Q, observed *db.AgentState, hookMark int64, requested 
 	return end, outcome, err
 }
 
+// restarts is whether why starts the session again with nothing else to settle: a Restart, or changed settings.
+func restarts(why string) bool { return why == "restart" || why == SettingsWhy }
+
 func endWins(current, requested End) bool {
-	if current.Step == "starting" && current.Next != "nothing" && requested.Why == "restart" {
+	if current.Step == "starting" && current.Next != "nothing" && restarts(requested.Why) {
 		return false
 	}
 	if requested.AskedBy != "daemon" {

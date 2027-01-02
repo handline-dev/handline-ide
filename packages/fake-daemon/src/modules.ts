@@ -32,6 +32,7 @@ import { screenCall, type FakeCaptures } from '#src/screen.ts';
 import type { FakeSandboxAlways } from '#src/sandbox-always.ts';
 import { checkConfig, regKnows, settingsRegCall } from '#src/settingsreg.ts';
 import { isAgentField, refuseAgentSetting, setAgentField } from '#src/settings.ts';
+import { dismissSwitch, noteSwitch, ranAs } from '#src/settingswitch.ts';
 import { keeperOf } from '#src/tempview.ts';
 import { toolOf, toolsOf } from '#src/toolmodels.ts';
 import { DEFAULTS } from '#src/settings-defaults.ts';
@@ -189,7 +190,9 @@ function fieldOrConfig({ d, method, p, ok }: Call): { value: unknown } | null {
   if (s && isAgentField(key)) {
     const tools = toolsOf(d.accounts.list().accounts, s.settings.vendor ?? 'claude');
     const keeper = d.sessions.get(keeperOf(d.sessions, s.fx.name, key)) ?? s;
+    const was = ranAs(s);
     setAgentField({ s, keeper, key, value, tools, defaults: d.admin.effortDefaults() });
+    if (key === 'model' || key === 'effort') noteSwitch(s, was);
     d.emit('nodes', 'nodes.changed'); // node.status lists its agents
   } else if (key in DEFAULTS) {
     if (key === 'cluster_name' && p.reset === true) throw badRequest('cluster_name is never cleared', 'reset');
@@ -269,6 +272,7 @@ function actionCancel({ d, c, method, p, ok }: Call): { value: unknown } | null 
 function actionDismiss({ d, method, p, ok }: Call): { value: unknown } | null {
   if (method !== 'action.dismiss' || typeof p.action !== 'number') return null;
   if (dismissMove(d.tasks, p.action)) return { value: ok('Done.') };
+  if (dismissSwitch(d, p.action)) return { value: ok('Done.') };
   const seen = d.admin.nodeUpdate.actions.dismiss(p.action);
   if (seen === 'none') return null;
   if (seen === 'running') throw refused({ gate: 'state', reason: 'The action is still running: it can be hidden once it has ended.' });

@@ -33,7 +33,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	lc := p.LC
 	timebox := &tick.Timebox{Ports: timeboxPorts{p: p, env: lc.Env}}
 	wait := &tick.WaitFor{Decide: waitDecider{lc: lc}, Log: func(s string) { cfg.Log("%s", s) }}
-	apply := &tick.ApplySettings{Ports: settingsPorts{launcher: lc.Launch, env: lc.Env}}
+	apply := &tick.ApplySettings{Ports: settingsPorts{launcher: lc.Launch, env: lc.Env, home: cfg.Home}}
 	modes := &tick.SessionMode{Ports: modePorts{lc: lc}}
 	updated := &tick.CLIRestarts{Ports: modePorts{lc: lc}}
 	subs := &subscriptions.Env{DB: lc.Env.DB, Home: cfg.Home, Asker: founderAsker{lc.Env}, Tasks: founderCloser{lc.Env, cfg.Home},
@@ -257,7 +257,12 @@ type settingsPorts struct {
 		RulesNote(agent string, row *db.AgentState) (string, string, error)
 		KeepRulesTold(q db.Q, agent, was, record string) error
 	}
-	env *supervisor.Env
+	env  *supervisor.Env
+	home string
+}
+
+func (s settingsPorts) SwitchTarget(q db.Q, agent string, names []string) (map[string]string, error) {
+	return team.SwitchTarget(q, s.home, agent, names)
 }
 
 func (s settingsPorts) RulesNote(agent string, row *db.AgentState) (string, string, error) {

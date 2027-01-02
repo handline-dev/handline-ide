@@ -41,6 +41,7 @@ export interface AgentFixture {
       | 'compact_waiting_since'
       | 'cache_expired'
       | 'pending_move'
+      | 'setting_switch'
       | 'move_failed'
       | 'status'
       | 'doing'

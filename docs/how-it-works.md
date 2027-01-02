@@ -78,6 +78,33 @@ Waking a closed session resumes the same session, and costs no more than keeping
 prompt cache is warm: the cache lives on the server and expires by time, not by whether the process
 stayed alive.
 
+## How a session ends
+
+A session under way to its end is one stored row per agent, so a restart of the daemon goes on
+from its step.
+
+```mermaid
+stateDiagram-v2
+  Open --> WaitingTurn: an end is asked for
+  WaitingTurn --> StoppingTurn: now, or forced
+  WaitingTurn --> SavingNote: turn and background work ended
+  WaitingTurn --> Open: Cancel, or the cause is gone
+  StoppingTurn --> SavingNote: turn stopped
+  StoppingTurn --> Ending: did not stop, terminal closed
+  SavingNote --> Ending: note saved, not needed, or time limit
+  Ending --> Closed: next is nothing
+  Ending --> Parked: next is wait until a time
+  Ending --> Starting: next is start again
+  Parked --> Starting: the time came
+```
+
+The row keeps two facts:
+
+- **Why:** a person's Restart or Stop, idle, context full, a usage limit, a new login, settings
+  applied, mode changed, hung, a chat taken over, or a move.
+- **What is next:** nothing, wait until a time, or start again (the same conversation or fresh from
+  the note, and on which account or device).
+
 ## Rules that keep it reliable
 
 - **Rules run on stored state, every tick.** If a threshold was crossed while the daemon was down,

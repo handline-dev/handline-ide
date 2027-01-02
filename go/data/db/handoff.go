@@ -207,16 +207,23 @@ func RestartHeld(q Q, agent string, now int64) (bool, error) {
 			return true, nil
 		}
 	}
-	if o, err := GetSettingsOwed(q, agent); err != nil || (o != nil && o.Restart) {
-		return o != nil, err // a settings restart waits for the turn to end: the tick gives it up when none can follow
+	var held bool
+	// A booked settings switch holds what arrives only while it can go: its agent at a turn or at rest, and no try of it given up.
+	err = q.QueryRow(string("SELECT EXISTS(SELECT 1 FROM session_ends WHERE agent = ? AND deadline >= 0 AND "+BookedSwitchSQL+
+		" AND EXISTS(SELECT 1 FROM agent_state s WHERE s.agent = session_ends.agent AND COALESCE(s.closed_at, 0) = 0 AND s.state IN ('RUNNING', 'IDLE', 'QUEUED')))"), agent).Scan(&held)
+	if err != nil || held {
+		return held, err
 	}
 	return HasSessionEnd(q, agent)
 }
 
+// BookedSwitchSQL matches the session_ends row of a settings switch that has not touched its session yet (sessionstate.BookedSwitch).
+const BookedSwitchSQL = "(why = 'settings' AND step IN ('waiting_turn', 'stopping_turn', 'saving_note'))"
+
 // HasSessionEnd reports whether the agent has an end under way.
 func HasSessionEnd(q Q, agent string) (bool, error) {
 	var found bool
-	err := q.QueryRow("SELECT EXISTS(SELECT 1 FROM session_ends WHERE agent = ?)", agent).Scan(&found)
+	err := q.QueryRow(string("SELECT EXISTS(SELECT 1 FROM session_ends WHERE agent = ? AND NOT "+BookedSwitchSQL+")"), agent).Scan(&found)
 	return found, err
 }
 

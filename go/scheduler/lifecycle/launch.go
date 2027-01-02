@@ -373,6 +373,33 @@ func (l *Launcher) mayStartOnAs(m machine, agent, model string, was ...*RunsAs) 
 	return out
 }
 
+// ModelRefusal is why no account agent may use here can run its configured model, "" when one can or the model is not what stops it (a
+// login or a limit is not).
+func (l *Launcher) ModelRefusal(agent string) string {
+	m := l.machineOf(agent)
+	tool := l.Ports.Vendors.AgentVendor(agent)
+	pin := l.PinOf(agent)
+	ours := func(a string) bool { return l.Ports.Vendors.AccountVendor(a) == tool && (pin == "" || a == pin) }
+	if slices.ContainsFunc(l.mayStartOn(m, agent), ours) {
+		return ""
+	}
+	refused := l.modelRefused(agent)
+	others := l.othersAccounts(agent)
+	allowed, _ := l.accountsRule(agent)
+	for _, a := range paths.ListAccounts(l.Home) {
+		if !ours(a) || others[a] || allowed != nil && !slices.Contains(allowed, a) || !l.loggedInOn(m, a) {
+			continue
+		}
+		if missing := l.missingModel(m, agent, "", a); missing != "" {
+			return l.Ports.Usage.Label(a) + " does not have " + missing + l.onRunner(m.node)
+		}
+		if why, out := refused[a]; out {
+			return l.Ports.Usage.Label(a) + " " + why.Words()
+		}
+	}
+	return ""
+}
+
 // missingModel is agent's model (model, "" for its own) when m's list of account acct is known and does not hold it, "" otherwise: a
 // list not read says nothing. Only an account of the model's own tool is judged.
 func (l *Launcher) missingModel(m machine, agent, model, acct string, was ...*RunsAs) string {
@@ -2204,6 +2231,8 @@ func (p LaunchPort) Standing(agent, acct string) usage.Standing {
 }
 
 func (p LaunchPort) CanChoose(agent, acct string) Verdict { return p.L.CanChoose(agent, acct) }
+func (p LaunchPort) ModelRefusal(agent string) string     { return p.L.ModelRefusal(agent) }
+
 func (p LaunchPort) CanChooseModel(agent, acct, model string, was *RunsAs) Verdict {
 	return p.L.CanChooseModel(agent, acct, model, was)
 }

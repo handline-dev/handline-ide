@@ -286,7 +286,7 @@ func releaseClosedProof(q db.Q, current *End) (bool, error) {
 // caller's decision was carried out.
 func followEndNext(q db.Q, current End, row *db.AgentState, at, wake int64, reason verdict.ParkReason, detail string, parkWork func(db.Q, End) error) (end *End, won bool, err error) {
 	if row != nil && row.State == rowstate.Stalled {
-		if current.Why != "restart" || current.AskedBy == "daemon" {
+		if !restarts(current.Why) || current.AskedBy == "daemon" {
 			won, err = DeleteEnd(q, current)
 			return nil, won, err
 		}

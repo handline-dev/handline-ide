@@ -667,7 +667,7 @@ func (e *Env) compute(agent string, facts Facts) (view map[string]any, err error
 		toolUpdate = e.ToolUpdate(agent)
 	}
 	return map[string]any{
-		"name": agent, "role": e.roleLine(agent), "model": model, "effort": effort, "running": must(e.runningView(agent, model, effort)),
+		"name": agent, "role": e.roleLine(agent), "model": model, "effort": effort, "running": must(e.runningView(agent, model, effort)), "setting_switch": must(e.settingSwitchView(agent)),
 		"state": state, "state_detail": detail, "state_since": since,
 		"wall_reason": wallBanner(must(e.WallReason(e.Q, agent, row)), st), "background_since": bg,
 		"compact_waiting_since": compactWaiting,
@@ -1010,8 +1010,12 @@ func (e *Env) restartView(agent string, row *db.AgentState, now int64) (map[stri
 	if row.State != states.Running && e.subagents(agent, now) == "" || row.Closed() {
 		return nil, nil
 	}
+	booked, err := sessionstate.BookedSwitch(e.Q, agent)
+	if err != nil || booked == nil { // owed until a fresh start is no restart to wait for
+		return nil, err
+	}
 	o, err := db.GetSettingsOwed(e.Q, agent)
-	if err != nil || o == nil || !o.Restart { // owed until a fresh start is no restart to wait for
+	if err != nil || o == nil {
 		return nil, err
 	}
 	return restartPhase("settings_applied", "waiting", o.Since, o.Settings), nil

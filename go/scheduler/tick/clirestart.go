@@ -10,6 +10,9 @@ import (
 // CauseCLIUpdated is the cause of the restart that gives a session the CLI an update put in place of the one it runs.
 const CauseCLIUpdated = "cli_updated"
 
+// CauseSettings is the cause of a restart that applies changed settings.
+const CauseSettings = "settings_applied"
+
 // CLIRestartPorts are what restarting a session after an update asks.
 type CLIRestartPorts interface {
 	CurrentAccount(q db.Q, agent string) string

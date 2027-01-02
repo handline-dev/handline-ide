@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/sysres"
+	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/taskboard/rulesfold"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
@@ -362,20 +363,47 @@ func (c controls) moveRefusal(agent, account, model string) (string, error) {
 	return c.lc.Mover.MoveRefusal(agent, account, model)
 }
 
-// moveNow is agent.move_now over the lifecycle's mover.
+// moveNow is agent.move_now over the lifecycle's mover or, naming no account or model with no move kept, over the settings switch.
 func (c controls) moveNow(call sessionrpc.Call, agent, account, model string, stop func() error) (bool, string, error) {
+	if account == "" && model == "" {
+		if switching, err := c.switching(agent); err != nil {
+			return false, "", err
+		} else if switching {
+			defer c.p.RefreshView(agent)
+			return tick.SwitchNow(c.p.db, agent, call.By, c.p.midTurn(agent), stop, db.Now())
+		}
+	}
 	if c.lc.Mover == nil {
 		return false, addr.Ref(agent) + ": the move is the handoff's, which this daemon has not built", nil
 	}
 	return c.lc.Mover.MoveNow(agent, account, model, call.By, stop)
 }
 
-// cancelMove is agent.move_cancel over the lifecycle's mover.
+// cancelMove is agent.move_cancel over the lifecycle's mover or, with no move kept, over the settings switch.
 func (c controls) cancelMove(_ sessionrpc.Call, agent string) (bool, string, error) {
+	if switching, err := c.switching(agent); err != nil {
+		return false, "", err
+	} else if switching {
+		defer c.p.RefreshView(agent)
+		return tick.CancelSwitch(c.p.db, agent)
+	}
 	if c.lc.Mover == nil {
 		return false, addr.Ref(agent) + ": the move is the handoff's, which this daemon has not built", nil
 	}
 	return c.lc.Mover.CancelMove(agent)
+}
+
+// switching is whether agent.move_now and agent.move_cancel are about agent's settings switch: it has one and no move of its account.
+func (c controls) switching(agent string) (bool, error) {
+	row, err := db.GetAgentState(c.p.db, agent)
+	if err != nil {
+		return false, err
+	}
+	move, err := db.LiveSwitch(c.p.db, row, db.Now())
+	if err != nil || move.Pending() || move != nil && move.Phase == db.SwitchSaving {
+		return false, err
+	}
+	return tick.Switching(c.p.db, agent)
 }
 
 // Context is the model id and context figures of an agent on an account (agent.strip).

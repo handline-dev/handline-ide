@@ -7,18 +7,19 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/sessionstate"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/jsontext"
 )
 
-// A running session is never restarted for changed prompt parts (the role, the standing context, team instructions): claude --resume keeps the system
-// prompt its conversation began with, so a resume would cost the turn and the cache and apply nothing. They are owed until its next
-// fresh start (a cold-cache wake, a handoff when context fills). Changed team rules are told once, in a message.
-// A launch flag a person changed (setting.set, an approved proposal; who is kept in db.SettingsByMeta) is applied at an idle
-// moment as a handoff note and a fresh start; one nobody changed is owed like the prompt parts. team.SettingsApplied is the meta key
-// prefix that keeps what a restart was for.
+// A running session is never restarted for changed prompt parts (role, standing context, team instructions): claude --resume keeps the
+// system prompt its conversation began with, so they are owed until its next fresh start. Changed team rules are told once, in a message.
+// A launch flag a person changed (who is kept in db.SettingsByMeta) is applied by a booked switch (sessionstate.BookedSwitch): it waits
+// for the turn's end, or for one told to go now stops the turn, then asks for a handoff note and starts fresh. One nobody changed is
+// owed like the prompt parts. team.SettingsApplied is the meta key prefix that keeps what a restart was for.
 
 // Part is one named setting a launch reads, in launch order.
 type Part struct {
@@ -37,6 +38,8 @@ type SettingsPorts interface {
 	RulesNote(agent string, row *db.AgentState) (note, record string, err error)
 	// TellRules sends the note as a message and puts record in place of was, both or neither, so a note is sent once.
 	TellRules(agent, note, was, record string) error
+	// SwitchTarget is the model, effort and tool a switch of these settings takes the agent's session to (team.SwitchTarget).
+	SwitchTarget(q db.Q, agent string, names []string) (map[string]string, error)
 }
 
 // RulesPart is the one setting a running session is told of rather than restarted for: its team rules (lifecycle's part name).
@@ -89,34 +92,34 @@ func (a *ApplySettings) Sweep(t *Tick, now int64) error {
 	for _, agent := range t.Host.Agents() {
 		if err := guard(func() { a.apply(t, agent, now) }); err != nil {
 			t.logf("  %s: applying changed settings failed: %v", agent, err)
-			_ = guard(func() { a.giveUpWait(t, agent) }) // a restart this tick could not ask again holds nothing
+			_ = guard(func() { a.release(t, agent) }) // a switch this tick could not carry on holds nothing
 		}
 	}
 	return nil
 }
 
-// giveUpWait ends the hold of a settings restart that waits for the turn to end (db.RestartHeld): the settings wait for the next fresh
-// start instead, until a tick finds the session at a turn's end again.
-// restartGivenUp is SetSettingsOwed's restart flag once nothing waits for a turn to end.
-const restartGivenUp = false
-
-func (a *ApplySettings) giveUpWait(t *Tick, agent string) {
-	if o := must(db.GetSettingsOwed(t.Q, agent)); o != nil && o.Restart {
-		check(db.SetSettingsOwed(t.Q, agent, o.Settings, o.Since, restartGivenUp))
+// release puts a booked switch back to waiting, holding nothing that arrives.
+func (a *ApplySettings) release(t *Tick, agent string) {
+	if booked := must(sessionstate.BookedSwitch(t.Q, agent)); booked != nil {
+		check(sessionstate.ReleaseSwitch(t.Q, *booked))
 	}
+}
+
+// nextStart leaves the settings to the session's next fresh start.
+func (a *ApplySettings) nextStart(t *Tick, agent string, names []string, now int64) {
+	check(sessionstate.DropSwitch(t.Q, agent))
+	check(db.SetSettingsOwed(t.Q, agent, names, now))
 }
 
 func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 	row := must(db.GetAgentState(t.Q, agent))
 	if row == nil || row.Closed() || !t.Host.SessionAlive(agent) {
-		// No session to wait on: a restart owed no longer holds what arrives (db.RestartHeld); the settings wait for the next fresh start.
-		a.giveUpWait(t, agent)
+		check(sessionstate.DropSwitch(t.Q, agent)) // no session to switch: its next start reads the settings
 		return
 	}
 	busy := t.Host.MidTurn(agent)
 	if !busy && row.State != states.Idle && row.State != states.Queued {
-		a.giveUpWait(t, agent) // neither mid-turn nor at rest (a permission prompt, blocked): the wait for the turn's end is over
-		return
+		return // neither mid-turn nor at rest (a permission prompt, blocked): asked again once it is one
 	}
 	names := must(a.Changed(agent, row))
 	if i := slices.Index(names, RulesPart); i >= 0 {
@@ -129,77 +132,131 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 		}
 		names = slices.Delete(names, i, i+1)
 	}
-	isFlag := func(n string) bool { return !slices.Contains(PromptParts, n) && n != RulesPart }
 	by, _ := must2(db.Meta(t.Q, db.SettingsByMeta(agent)))
 	if !slices.ContainsFunc(names, isFlag) {
 		if by != "" { // a writer keeps who with what it writes, in one write: a change of no flag is theirs no longer
 			check(db.SetMeta(t.Q, db.SettingsByMeta(agent), ""))
 		}
-		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp)) // until the session's next fresh start, which reads them
+		a.nextStart(t, agent, names, now) // until the session's next fresh start, which reads them
 		return
 	}
 	if by == "" { // nobody's change: a Handline update, or a workspace hold, which applies from the next session
-		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp))
+		a.nextStart(t, agent, names, now)
 		return
 	}
 	// What this restart is for, kept: a launch that still disagrees with the flags after it (it has happened with things a launch cannot
 	// reproduce) is not restarted again for the same change. The flags alone: a prompt part edited since is no new reason to restart.
-	flagsText := func() string {
-		obj := map[string]any{}
-		for _, p := range must(a.Ports.FingerprintParts(agent)) {
-			if isFlag(p.Name) {
-				obj[p.Name] = p.Value
-			}
-		}
-		const sortKeys, ensureASCII = true, true
-		return jsontext.Spaced(obj, sortKeys, ensureASCII)
-	}
-	text := flagsText()
+	text := a.flagsText(agent)
 	if applied, _ := must2(db.Meta(t.Q, team.SettingsApplied+agent)); applied == text {
-		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp)) // a launch cannot give it: the next fresh start tries again
+		a.nextStart(t, agent, names, now) // a launch cannot give it: the next fresh start tries again
 		return
 	}
-	const restartWaits = true // the agent view says the restart waits; the restart clears it
-	waits := func() { check(db.SetSettingsOwed(t.Q, agent, names, now, restartWaits)) }
-	if busy || !t.Delivery.SessionPresent(agent) || !t.Host.SessionIdle(agent) || t.Delivery.SubagentWait(agent, now) != "" {
-		waits()
-		return // mid-turn, waiting on a permission or for its subagents: the next tick asks again
+	booked := must(sessionstate.BookedSwitch(t.Q, agent))
+	if slices.Contains(names, "model") || slices.Contains(names, "effort") {
+		if why := t.Lifecycle.ModelRefusal(agent); why != "" { // asked first: the session must not be ended for nothing
+			a.fail(t, agent, booked, names, why, now)
+			return
+		}
+	}
+	if booked == nil {
+		check(sessionstate.BookSwitch(t.Q, agent, by, nil, now))
+		if booked = must(sessionstate.BookedSwitch(t.Q, agent)); booked == nil {
+			return // another end is under way: its start reads the settings
+		}
+	}
+	check(db.SetSettingsOwed(t.Q, agent, names, now))
+	a.carry(t, agent, *booked, names, text, by, now)
+}
+
+// fromNote has a restart open a new conversation from the handoff note.
+const fromNote = true
+
+// carry takes the booked switch as far as it goes this tick.
+func (a *ApplySettings) carry(t *Tick, agent string, booked sessionstate.End, names []string, text, by string, now int64) {
+	// One told to go now stops waiting for the turn at its deadline, and closes the session as a forced restart does.
+	toldNow := booked.Deadline > 0
+	overdue := toldNow && now >= booked.Deadline
+	resting := !t.Host.MidTurn(agent) && t.Delivery.SessionPresent(agent) && t.Host.SessionIdle(agent)
+	// A stopped turn's subagents are not waited for: a person's restart ends them.
+	if !overdue && (!resting || booked.Step == "waiting_turn" && t.Delivery.SubagentWait(agent, now) != "") {
+		return
 	}
 	st := t.Usage.ReadForAgent(agent, a.Ports.CurrentAccount(t.Q, agent))
 	if st.SessionID == "" {
 		// A Chat session opens its conversation with the first message, so until one arrives it has no id: waiting for it would hold
 		// that message back for good. The settings wait for the next fresh start instead.
-		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp))
+		a.nextStart(t, agent, names, now)
 		return
 	}
 	if why := t.Lifecycle.CannotStart(agent); !why.None() { // asked before the note, which would be written for nothing
-		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp)) // a restart that cannot go holds nothing; the next tick asks again
+		check(sessionstate.ReleaseSwitch(t.Q, booked))
 		t.sayOnce("settings:"+agent, fmt.Sprintf("  %s: changed settings (%s) not applied yet - %s", agent, strings.Join(names, ", "), why.Clause()))
 		return
 	}
-	// A session never prompted has nothing to hand off: it starts again at once, with no note asked and no wait shown.
-	unused := must(db.NeverPrompted(t.Q, agent, st.SessionID))
-	if !unused {
-		waits()
+	if booked.Step != "saving_note" {
+		next := must(sessionstate.AdvanceEnd(t.Q, booked, "saving_note", now, max(booked.Deadline, 0), nil, nil))
+		if next == nil {
+			return // a person cancelled it, or another end took it
+		}
+		booked = *next
 	}
 	// A new conversation starts from the handoff: the agent is asked for its note first, as before any other fresh start, and the
-	// restart waits for it (for at most handoff.AskWaitS). The next tick tries again.
-	if !unused && t.Handoff.NoteHold(t.Q, agent, now) {
+	// restart waits for it (for at most handoff.AskWaitS). A session never prompted has nothing to hand off.
+	if !must(db.NeverPrompted(t.Q, agent, st.SessionID)) && t.Handoff.NoteHold(t.Q, agent, now) {
 		t.logf("  %s: changed settings (%s) wait for its handoff note before a new conversation", agent, strings.Join(names, ", "))
 		return
 	}
-	ok, said := t.Lifecycle.RestartAgent(t.Q, agent, st, by, names, "settings_applied", true)
-	if ok {
-		check(db.SetMeta(t.Q, team.SettingsApplied+agent, text))
-		check(db.SetSettingsOwed(t.Q, agent, nil, 0, false))
-		// A change written while the restart was starting is not what it applied: who made it stays, so the next tick restarts for it.
-		// The flags tell it, not who: the same person changing the model twice writes the same name.
-		if flagsText() == text {
-			check(db.SetMeta(t.Q, db.SettingsByMeta(agent), ""))
-		}
-		t.logf("  %s: restarted to apply changed settings (%s), as a new conversation", agent, strings.Join(names, ", "))
+	var ok bool
+	var said string
+	if toldNow {
+		ok, said = t.Lifecycle.RestartNow(t.Q, agent, st, by, names, CauseSettings)
 	} else {
-		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp)) // a restart that failed holds nothing; the next tick asks again
-		t.sayOnce("settings:"+agent, fmt.Sprintf("  %s: changed settings (%s) not applied yet - %s", agent, strings.Join(names, ", "), said))
+		ok, said = t.Lifecycle.RestartAgent(t.Q, agent, st, by, names, CauseSettings, fromNote)
 	}
+	if !ok {
+		check(sessionstate.ReleaseSwitch(t.Q, booked)) // a restart that failed holds nothing; the next tick tries again
+		t.sayOnce("settings:"+agent, fmt.Sprintf("  %s: changed settings (%s) not applied yet - %s", agent, strings.Join(names, ", "), said))
+		return
+	}
+	check(db.SetMeta(t.Q, team.SettingsApplied+agent, text))
+	check(db.SetSettingsOwed(t.Q, agent, nil, 0))
+	// A change written while the restart was starting is not what it applied: who made it stays, so the next tick restarts for it.
+	// The flags tell it, not who: the same person changing the model twice writes the same name.
+	if a.flagsText(agent) == text {
+		check(db.SetMeta(t.Q, db.SettingsByMeta(agent), ""))
+	}
+	t.logf("  %s: restarted to apply changed settings (%s), as a new conversation", agent, strings.Join(names, ", "))
+}
+
+// fail records a switch that cannot happen, for the screens until it is dismissed or tried again, and puts the earlier settings back.
+func (a *ApplySettings) fail(t *Tick, agent string, booked *sessionstate.End, names []string, why string, now int64) {
+	facts := map[string]any{}
+	for key, value := range must(a.Ports.SwitchTarget(t.Q, agent, names)) {
+		facts[key] = value
+	}
+	if booked != nil && !must(sessionstate.DeleteEnd(t.Q, *booked)) {
+		return // changed under us: the next tick judges what is there now
+	}
+	check(actions.DismissFailures(t.Q, actions.KindSettingSwitch, agent, now))
+	record, _ := must2(actions.Begin(t.Q, actions.KindSettingSwitch, agent, "", "waiting", facts, now))
+	must(actions.End(t.Q, record.ID, actions.Failed, why, now))
+	if booked == nil || booked.Applied == "" { // nothing was put back: asked again every tick otherwise
+		check(db.SetMeta(t.Q, db.SettingsByMeta(agent), ""))
+	}
+	check(db.SetSettingsOwed(t.Q, agent, names, now))
+	t.logf("  %s: changed settings (%s) not applied - %s", agent, strings.Join(names, ", "), why)
+}
+
+func isFlag(name string) bool { return !slices.Contains(PromptParts, name) && name != RulesPart }
+
+// flagsText is the launch flags the agent is configured with, as one comparable text.
+func (a *ApplySettings) flagsText(agent string) string {
+	obj := map[string]any{}
+	for _, p := range must(a.Ports.FingerprintParts(agent)) {
+		if isFlag(p.Name) {
+			obj[p.Name] = p.Value
+		}
+	}
+	const sortKeys, ensureASCII = true, true
+	return jsontext.Spaced(obj, sortKeys, ensureASCII)
 }

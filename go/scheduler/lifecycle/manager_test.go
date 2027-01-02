@@ -188,6 +188,7 @@ func (fakeLaunch) WakeWait(db.Q, string, *db.AgentState) *WakeWait           { r
 func (fakeLaunch) WorkspaceWait(db.Q, string) *WakeWait                      { return nil }
 func (fakeLaunch) CanTake(string, string, Asker) Verdict                     { return Verdict{OK: true} }
 func (fakeLaunch) CanChoose(string, string) Verdict                          { return Verdict{OK: true} }
+func (fakeLaunch) ModelRefusal(string) string                                { return "" }
 func (fakeLaunch) CanChooseModel(string, string, string, *RunsAs) Verdict    { return Verdict{OK: true} }
 func (fakeLaunch) ChooseAccount(db.Q, string) bool                           { return true }
 func (fakeLaunch) Place(string, map[string]string, Asker) (string, string) {

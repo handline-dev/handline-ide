@@ -4,50 +4,50 @@ import (
 	"database/sql"
 	"testing"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
-func TestASettingsRestartOwedHoldsWhatArrivesUntilItIsGivenUp(t *testing.T) {
+// A booked settings switch holds what arrives while it can go: not once one try of it is given up, nor while its agent is neither at a
+// turn nor at rest. Settings only owed to the next start hold nothing.
+func TestABookedSettingsSwitchHoldsWhatArrivesWhileItCanGo(t *testing.T) {
 	q := open(t)
-	held := func() bool {
+	held := func(now int64) bool {
 		t.Helper()
-		h, err := RestartHeld(q, "a", Now())
+		h, err := RestartHeld(q, "a", now)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return h
 	}
-	owe := func(restart bool) {
+	run := func(query sqltext.SQL) {
 		t.Helper()
-		if err := SetSettingsOwed(q, "a", []string{"model"}, Now(), restart); err != nil {
+		if _, err := q.Exec(string(query)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	const waitsForTurn, givenUp = true, false
-	if held() {
-		t.Fatal("held with nothing owed")
-	}
-	owe(givenUp)
-	if held() {
-		t.Fatal("settings owed until a fresh start hold nothing")
-	}
-	owe(waitsForTurn)
-	if !held() {
-		t.Fatal("a restart waiting for the turn to end held nothing")
-	}
-	if h, _ := RestartHeld(q, "a", Now()+10*NoteWaitStaleS); !h {
-		t.Fatal("a long turn let messages through")
-	}
-	owe(givenUp) // cannot start, failed, or no session
-	if held() {
-		t.Fatal("a restart given up still holds")
-	}
-	owe(waitsForTurn)
-	if err := SetSettingsOwed(q, "a", nil, 0, givenUp); err != nil { // applied
+	run(`INSERT INTO agent_state(agent,state,updated) VALUES('a','RUNNING',1)`)
+	if err := SetSettingsOwed(q, "a", []string{"model"}, Now()); err != nil {
 		t.Fatal(err)
 	}
-	if held() {
-		t.Fatal("an applied restart still holds")
+	if held(Now()) {
+		t.Fatal("settings owed until a fresh start hold nothing")
+	}
+	run(`INSERT INTO session_ends(agent,id,rev,step,step_at,deadline,why,asked_by,next) VALUES('a','end',1,'waiting_turn',1,0,'settings','p1','fresh')`)
+	if !held(Now() + 10*NoteWaitStaleS) {
+		t.Fatal("a long turn let messages through")
+	}
+	if under, _ := HasSessionEnd(q, "a"); under {
+		t.Fatal("a switch only booked counts as an end under way")
+	}
+	run(`UPDATE session_ends SET deadline=-1`)
+	if held(Now()) {
+		t.Fatal("a switch given up still holds")
+	}
+	run(`UPDATE session_ends SET deadline=0`)
+	run(`UPDATE agent_state SET state='STALLED'`)
+	if held(Now()) {
+		t.Fatal("a stalled agent's switch holds")
 	}
 }
 

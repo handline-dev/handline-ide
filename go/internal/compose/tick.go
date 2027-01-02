@@ -726,6 +726,14 @@ func (l *tickLifecycle) RestartAgent(_ db.Q, agent string, st tick.Status, by st
 	}
 	return ok, said
 }
+func (l *tickLifecycle) RestartNow(_ db.Q, agent string, st tick.Status, by string, applying []string, cause string) (bool, string) {
+	ok, said, err := l.m.RestartAgent(agent, sessionOf(st), lifecycle.RestartOpts{Fresh: true, Force: true, Person: true, By: by, Applying: applying, Cause: cause})
+	if err != nil {
+		return false, err.Error()
+	}
+	return ok, said
+}
+func (l *tickLifecycle) ModelRefusal(agent string) string { return l.m.Launch.ModelRefusal(agent) }
 func (l *tickLifecycle) CannotStart(agent string) hold.Reason {
 	if l.m.CannotStart == nil {
 		return hold.Reason{}
