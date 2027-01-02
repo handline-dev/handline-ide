@@ -334,6 +334,7 @@ func TestMigratedPendingCloseStillBlocksASecondSession(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, statement := range []sqltext.SQL{
+				"ALTER TABLE task_change_commits DROP COLUMN release_notes",
 				"DROP INDEX nodes_one_solo_per_person",
 				"ALTER TABLE nodes ADD COLUMN old_own_tasks TEXT CHECK (old_own_tasks IS NULL OR old_own_tasks IN ('first', 'when_full', 'picked'))",
 				"UPDATE nodes SET old_own_tasks = CASE own_tasks WHEN 'standby' THEN 'picked' WHEN 'together' THEN 'when_full' END",

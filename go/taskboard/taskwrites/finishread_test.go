@@ -50,6 +50,30 @@ func TestAStackedBranchLeavesOutTheTaskBelow(t *testing.T) {
 	}
 }
 
+// A finish keeps the release notes of the task's own commits: every trailer with a sentence, not `none`, a line of another shape or a
+// line outside the trailers.
+func TestAFinishKeepsTheReleaseNotesOfItsCommits(t *testing.T) {
+	e := newScreenEnv(t)
+	e.worktree()
+	e.plainTask(1, "worker-notes", "main")
+	for i, message := range []string{
+		"one\n\nRelease-note: new: not in the last paragraph\n\nRelease-note: new: The list: sorted\n  by name\nRelease-note: fixed: No more jumps\nCo-Authored-By: a <a@a>",
+		"two\n\nRelease-note: none",
+		"three\n\nRelease-note: see the list",
+		"four",
+	} {
+		e.edit("go/a.go", i, i+1, "line")
+		e.git("commit", "-q", "-m", message)
+	}
+	if got := e.finish(1, noRecord); !strings.HasPrefix(got, "T1 handed to") {
+		t.Fatalf("%q", got)
+	}
+	notes, err := db.ReleaseNotes(e.d, []int64{1})
+	if got := fmt.Sprint(notes); err != nil || got != "map[1:[{new The list: sorted by name} {fixed No more jumps}]]" {
+		t.Fatalf("%s %v", got, err)
+	}
+}
+
 // A commit of the task's own that shares its author second and email with a commit recorded for another task is still its own: another
 // task's commit is told by its sha, or by its key and subject.
 func TestACommitSharingAnotherTasksAuthorKeyStaysOwn(t *testing.T) {

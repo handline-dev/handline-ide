@@ -152,6 +152,13 @@ export type TaskWaitCause = {
   task?: number;
 };
 
+/** A commit's `Release-note: <kind>: <sentence>` trailer. */
+export type ReleaseNote = {
+  kind: "new" | "faster" | "improved" | "fixed";
+  /** What the person who uses the product sees now, as the commit says it. */
+  sentence: string;
+};
+
 /** The fields of Task a client reads to draw a listed task's state. */
 export type TaskLook = {
   state: string;
@@ -223,7 +230,9 @@ export type TaskDetail = Task & {
   /** The task's clock; null once it is done or discarded. */
   time: TaskClock | null;
   parent_title: string | null;
-  /** The sub-tasks by number: `children` with their titles, owners and states. */
+  /** What the task changed for the person who uses the product: the release notes of the commits the daemon recorded at its finish (task.changes), oldest first, kept as they read then. Empty when no commit has one (`none` is none), before its finish, and for a change recorded before the daemon kept them. Absent from a daemon that does not send it. */
+  release_notes?: ReleaseNote[];
+  /** The sub-tasks by number, drafts and discarded ones too: `children` with their titles, owners and states. How far the task is: those done, of those not discarded (InProgressRequest.subtasks is the same two numbers). */
   subtasks: ({
     id: number;
     title: string;
@@ -275,6 +284,10 @@ export type TaskDetail = Task & {
         head: string;
       };
     } | null;
+    /** As Task.done, for the sub-task. Absent from a daemon that does not send it. */
+    done?: Timestamp | null;
+    /** As TaskDetail.release_notes, for the sub-task. */
+    release_notes?: ReleaseNote[];
     /** The lines of this task it covers, by number; present when this task has `lines`. */
     covers?: number[];
     /** True when it covers no line while this task has `lines` and it is not discarded; present with `covers`. */
@@ -958,6 +971,12 @@ export type InProgressRequest = {
   running: RequestWork[];
   stopped: RequestStoppedWork[];
   next: RequestNextWork | null;
+  /** How many sub-tasks the request's own task has (TaskDetail.subtasks: the tasks right under it, not theirs) and how many of them are done; both 0 for none. Absent from a daemon that does not send it. */
+  subtasks?: {
+    /** Drafts count; discarded ones do not. */
+    total: number;
+    done: number;
+  };
 };
 
 /** What requests.view answers at decided_limit 10. */

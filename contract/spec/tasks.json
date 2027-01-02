@@ -600,6 +600,15 @@
     },
     "required": ["kind"]
    },
+   "ReleaseNote": {
+    "type": "object",
+    "properties": {
+     "kind": { "type": "string", "enum": ["new", "faster", "improved", "fixed"] },
+     "sentence": { "type": "string", "description": "What the person who uses the product sees now, as the commit says it." }
+    },
+    "required": ["kind", "sentence"],
+    "description": "A commit's `Release-note: <kind>: <sentence>` trailer."
+   },
    "TaskLook": {
     "type": "object",
     "properties": {
@@ -967,6 +976,11 @@
          }
         ]
        },
+       "release_notes": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/ReleaseNote" },
+        "description": "What the task changed for the person who uses the product: the release notes of the commits the daemon recorded at its finish (task.changes), oldest first, kept as they read then. Empty when no commit has one (`none` is none), before its finish, and for a change recorded before the daemon kept them. Absent from a daemon that does not send it."
+       },
        "subtasks": {
         "type": "array",
         "items": {
@@ -1084,6 +1098,15 @@
              ],
              "description": "As TaskDetail.review, for the sub-task."
             },
+            "done": {
+             "oneOf": [{ "$ref": "#/components/schemas/Timestamp" }, { "type": "null" }],
+             "description": "As Task.done, for the sub-task. Absent from a daemon that does not send it."
+            },
+            "release_notes": {
+             "type": "array",
+             "items": { "$ref": "#/components/schemas/ReleaseNote" },
+             "description": "As TaskDetail.release_notes, for the sub-task."
+            },
             "covers": {
              "type": "array",
              "items": {
@@ -1109,7 +1132,7 @@
           }
          ]
         },
-        "description": "The sub-tasks by number: `children` with their titles, owners and states."
+        "description": "The sub-tasks by number, drafts and discarded ones too: `children` with their titles, owners and states. How far the task is: those done, of those not discarded (InProgressRequest.subtasks is the same two numbers)."
        },
        "timeline": {
         "type": "array",
@@ -3386,7 +3409,16 @@
      "later": { "type": "boolean", "description": "The person put the request off for later." },
      "running": { "type": "array", "items": { "$ref": "#/components/schemas/RequestWork" } },
      "stopped": { "type": "array", "items": { "$ref": "#/components/schemas/RequestStoppedWork" } },
-     "next": { "oneOf": [{ "$ref": "#/components/schemas/RequestNextWork" }, { "type": "null" }] }
+     "next": { "oneOf": [{ "$ref": "#/components/schemas/RequestNextWork" }, { "type": "null" }] },
+     "subtasks": {
+      "type": "object",
+      "properties": {
+       "total": { "type": "integer", "description": "Drafts count; discarded ones do not." },
+       "done": { "type": "integer" }
+      },
+      "required": ["total", "done"],
+      "description": "How many sub-tasks the request's own task has (TaskDetail.subtasks: the tasks right under it, not theirs) and how many of them are done; both 0 for none. Absent from a daemon that does not send it."
+     }
     },
     "required": ["task", "title", "workspace", "state", "since", "later", "running", "stopped", "next"],
     "description": "A person's request with work still given to agents. The named task supplying since comes first."

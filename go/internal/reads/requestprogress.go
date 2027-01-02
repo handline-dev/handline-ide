@@ -152,6 +152,24 @@ func (e *Env) requestProgressRoots(open []row, board *board) (map[int64]*request
 	return byRoot, selected, nil
 }
 
+// subtaskCounts is how many sub-tasks each of parents has, drafts too and discarded ones not, and how many of them are done: what
+// task.get's subtasks of that task add up to.
+func (e *Env) subtaskCounts(parents []int64) (map[int64]map[string]any, error) {
+	rows, err := query(e.DB, "SELECT parent_task, COUNT(*) AS total, SUM(done_evidence IS NOT NULL) AS done FROM tasks WHERE discarded_by IS NULL AND parent_task IN ("+
+		sqltext.Marks(len(parents))+") GROUP BY parent_task", anySlice(parents)...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]map[string]any{}
+	for _, id := range parents {
+		out[id] = map[string]any{"total": int64(0), "done": int64(0)}
+	}
+	for _, r := range rows {
+		out[r.i("parent_task")] = map[string]any{"total": r.i("total"), "done": r.i("done")}
+	}
+	return out, nil
+}
+
 // requestProgressRows reads each request through the work linked to it, not its parent tree.
 func (e *Env) requestProgressRows(board *board) ([]map[string]any, error) {
 	open, err := e.openTasks()
@@ -200,6 +218,14 @@ func (e *Env) requestProgressRows(board *board) ([]map[string]any, error) {
 		if err := inputs.add(byRoot[task.i("request")], task); err != nil {
 			return nil, err
 		}
+	}
+	roots := make([]int64, 0, len(byRoot))
+	for id := range byRoot {
+		roots = append(roots, id)
+	}
+	subtasks, err := e.subtaskCounts(roots)
+	if err != nil {
+		return nil, err
 	}
 	out := []map[string]any{}
 	spaces := map[string]space{}
@@ -250,7 +276,7 @@ func (e *Env) requestProgressRows(board *board) ([]map[string]any, error) {
 			}
 		}
 		out = append(out, map[string]any{"task": id, "title": oneline(progress.root.str("title")), "workspace": workspace, "state": progress.state,
-			"since": since, "later": later, "running": progress.running, "stopped": progress.stopped, "next": progress.next})
+			"since": since, "later": later, "running": progress.running, "stopped": progress.stopped, "next": progress.next, "subtasks": subtasks[id]})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i]["task"].(int64) < out[j]["task"].(int64) })
 	return out, nil

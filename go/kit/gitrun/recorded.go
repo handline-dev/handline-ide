@@ -23,20 +23,37 @@ type AuthoredCommit struct {
 	Parents []string
 	Key     AuthorKey
 	Subject string
+	Notes   []ReleaseNote
+}
+
+// ReleaseNote is what a commit changes for the person who uses the product, from a trailer `Release-note: <kind>: <sentence>`.
+type ReleaseNote struct{ Kind, Sentence string }
+
+// ParseReleaseNote reads a Release-note trailer's value; false for `none` and for a text of another shape.
+func ParseReleaseNote(value string) (ReleaseNote, bool) {
+	kind, sentence, _ := strings.Cut(value, ":")
+	n := ReleaseNote{strings.TrimSpace(kind), strings.TrimSpace(sentence)}
+	return n, n.Sentence != "" && slices.Contains([]string{"new", "faster", "improved", "fixed"}, n.Kind)
 }
 
 // authoredFormat is the git log format parseAuthored reads.
-const authoredFormat = "--format=%H%x1f%P%x1f%at%x1f%ae%x1f%s"
+const authoredFormat = "--format=%H%x1f%P%x1f%at%x1f%ae%x1f%s%x1f%(trailers:key=Release-note,valueonly,unfold,separator=%x1e)"
 
 func parseAuthored(out string) []AuthoredCommit {
 	var cs []AuthoredCommit
 	for _, l := range strings.Split(out, "\n") {
-		f := strings.SplitN(l, "\x1f", 5)
-		if len(f) != 5 {
+		f := strings.SplitN(l, "\x1f", 6)
+		if len(f) != 6 {
 			continue
 		}
 		at, _ := strconv.ParseInt(f[2], 10, 64)
-		cs = append(cs, AuthoredCommit{SHA: f[0], Parents: strings.Fields(f[1]), Key: AuthorKey{at, f[3]}, Subject: f[4]})
+		c := AuthoredCommit{SHA: f[0], Parents: strings.Fields(f[1]), Key: AuthorKey{at, f[3]}, Subject: f[4]}
+		for _, value := range strings.Split(f[5], "\x1e") {
+			if n, ok := ParseReleaseNote(value); ok {
+				c.Notes = append(c.Notes, n)
+			}
+		}
+		cs = append(cs, c)
 	}
 	return cs
 }

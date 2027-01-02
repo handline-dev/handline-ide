@@ -644,6 +644,21 @@ func stepBack(t *testing.T, p string) {
 		"DROP TABLE registration_removals", "DROP TABLE device_ask_rows", "DROP TABLE session_ends")
 }
 
+// dropAdded takes a column a step added off its table, when it is there.
+func dropAdded(t *testing.T, db *sql.DB, table, column sqltext.SQL) {
+	t.Helper()
+	var present int
+	if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", string(table), string(column)).Scan(&present); err != nil {
+		t.Fatal(err)
+	}
+	if present == 0 {
+		return
+	}
+	if _, err := db.Exec(string("ALTER TABLE " + table + " DROP COLUMN " + column)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // undo makes what step dropped, or drops what a later step added (the statements), and forgets the step and every one after it.
 func undo(t *testing.T, p string, step int, statements ...sqltext.SQL) {
 	t.Helper()
@@ -694,15 +709,10 @@ func undo(t *testing.T, p string, step int, statements ...sqltext.SQL) {
 		}
 	}
 	if step <= 290 {
-		var present int
-		if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('agent_heard') WHERE name='own_us'").Scan(&present); err != nil {
-			t.Fatal(err)
-		}
-		if present != 0 {
-			if _, err := db.Exec("ALTER TABLE agent_heard DROP COLUMN own_us"); err != nil {
-				t.Fatal(err)
-			}
-		}
+		dropAdded(t, db, "agent_heard", "own_us")
+	}
+	if step <= 296 {
+		dropAdded(t, db, "task_change_commits", "release_notes")
 	}
 	for _, statement := range statements {
 		if _, err := db.Exec(string(statement)); err != nil {

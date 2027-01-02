@@ -384,6 +384,7 @@ export class TaskStore {
       ...this.view(t),
       body: t.body,
       review: t.review ?? null,
+      release_notes: t.releaseNotes ?? [],
       spent_usd: t.spend?.usd ?? null,
       spend: t.spend ?? null,
       ...(bodyParts ? { body_parts: bodyParts } : {}),
@@ -409,7 +410,15 @@ export class TaskStore {
         this.rows.filter((r) => r.parent === t.id),
         this.rows
           .filter((r) => r.parent === t.id)
-          .map((r) => ({ id: r.id, title: r.title, owner: r.to, review: r.review ?? null, ...this.look(r.id) })),
+          .map((r) => ({
+            id: r.id,
+            title: r.title,
+            owner: r.to,
+            review: r.review ?? null,
+            done: r.state === 'done' ? r.done : null,
+            release_notes: r.releaseNotes ?? [],
+            ...this.look(r.id),
+          })),
       ),
       timeline: [
         ...(this.pastResults.get(t) ?? []),

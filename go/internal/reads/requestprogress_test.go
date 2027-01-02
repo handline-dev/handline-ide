@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/sqltext"
 )
 
@@ -23,6 +24,48 @@ func TestRequestProgressIncludesWorkAfterItsRootEnds(t *testing.T) {
 	}
 	if len(view["ended"].([]map[string]any)) != 0 {
 		t.Fatalf("also ended: %+v", view["ended"])
+	}
+}
+
+// A request's row counts the tasks right under it, the ones task.get lists: drafts too, a discarded one and a sub-task's own not.
+func TestRequestProgressCountsItsSubtasks(t *testing.T) {
+	e := testEnv(t)
+	run(t, e, `INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, request, parent_task, done_evidence, done_at, discarded_by, discarded_at) VALUES
+		(1, 'request', 'a1', 'p1', 1, 'p1', 1, NULL, NULL, NULL, NULL, NULL), (2, 'none under it', 'a1', 'p1', 1, 'p1', 2, NULL, NULL, NULL, NULL, NULL),
+		(3, 'done', 'a2', 'a1', 1, 'a1', 1, 1, 'ok', 50, NULL, NULL), (4, 'queued', 'a2', 'a1', 1, 'a1', 1, 1, NULL, NULL, NULL, NULL),
+		(5, 'draft', 'a2', 'a1', 1, NULL, 1, 1, NULL, NULL, NULL, NULL), (6, 'discarded', 'a2', 'a1', 1, 'a1', 1, 1, NULL, NULL, 'a1', 60),
+		(7, 'under a sub-task', 'a2', 'a2', 1, 'a2', 1, 3, 'ok', 40, NULL, NULL)`)
+	rows := requestsViewOf(t, e, nil)["in_progress"].([]map[string]any)
+	if len(rows) != 2 || fmt.Sprint(rows[0]["subtasks"]) != "map[done:1 total:3]" || fmt.Sprint(rows[1]["subtasks"]) != "map[done:0 total:0]" {
+		t.Fatalf("%+v", rows)
+	}
+	subs := taskDetail(t, e, 1)["subtasks"].([]any)
+	if len(subs) != 4 || subs[0].(map[string]any)["done"] != ts(int64(50)) || subs[1].(map[string]any)["done"] != nil {
+		t.Fatalf("%+v", subs)
+	}
+}
+
+func TestAFinishedSubtaskSaysWhatItsCommitsChanged(t *testing.T) {
+	e := testEnv(t)
+	run(t, e, `INSERT INTO tasks(id, title, owner, opened_by, created_at, parent_task, done_evidence, done_at) VALUES
+		(1, 'request', 'a1', 'p1', 1, NULL, NULL, NULL), (2, 'two commits', 'a2', 'a1', 1, 1, 'ok', 50), (3, 'no note', 'a2', 'a1', 1, 1, 'ok', 60)`)
+	change := db.RecordedChange{Task: 2, Repo: "/r", Commits: []gitrun.AuthoredCommit{
+		{SHA: "b", Key: gitrun.AuthorKey{Date: 20}, Notes: []gitrun.ReleaseNote{{Kind: "fixed", Sentence: "It ends: once"}}},
+		{SHA: "a", Key: gitrun.AuthorKey{Date: 10}, Notes: []gitrun.ReleaseNote{{Kind: "new", Sentence: "One"}, {Kind: "faster", Sentence: "Two"}}}}}
+	if err := db.RecordTaskChange(e.DB, change, 1); err != nil {
+		t.Fatal(err)
+	}
+	want := "[map[kind:new sentence:One] map[kind:faster sentence:Two] map[kind:fixed sentence:It ends: once]]"
+	task := taskDetail(t, e, 1)
+	subs := task["subtasks"].([]any)
+	if got := fmt.Sprint(subs[0].(map[string]any)["release_notes"]); got != want {
+		t.Fatalf("the sub-task's: %s", got)
+	}
+	if got := fmt.Sprint(taskDetail(t, e, 2)["release_notes"]); got != want {
+		t.Fatalf("its own page's: %s", got)
+	}
+	if fmt.Sprint(subs[1].(map[string]any)["release_notes"], task["release_notes"]) != "[] []" {
+		t.Fatalf("none: %+v", task)
 	}
 }
 

@@ -38,6 +38,8 @@ export type Row = Omit<Task, 'decided'> & {
   review?: TaskDetail['review'];
   /** The commits that name it in their subject (task.changes), oldest first; a seed sets them. */
   commits?: SeedCommit[];
+  /** The release notes of its commits (TaskDetail.release_notes); a seed sets them. */
+  releaseNotes?: TaskDetail['release_notes'];
   /** What the task and its sub-tasks cost (TaskDetail.spend); a seed sets it. Only task.get serves it: a list row and a change notice carry none. */
   spend?: TaskDetail['spend'];
   /** Its pull request as GitHub has it (task.pr); a seed sets it. Without it a task that names one reads as gh logged out. */
@@ -81,6 +83,7 @@ export function taskFields(row: Row): Task {
     history: _history,
     review: _review,
     commits: _commits,
+    releaseNotes: _releaseNotes,
     lines: _lines,
     covers: _covers,
     answers: _answers,

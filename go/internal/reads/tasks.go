@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
@@ -1087,11 +1088,21 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 	if task["gates"], err = e.openedGates(*tid); err != nil {
 		return nil, err
 	}
+	ids := []int64{*tid}
+	for _, k := range kids {
+		ids = append(ids, k.i("id"))
+	}
+	notes, err := db.ReleaseNotes(e.DB, ids)
+	if err != nil {
+		return nil, err
+	}
+	task["release_notes"] = releaseNotes(notes[*tid])
 	cs, subs := []any{}, []any{}
 	for _, k := range kids {
 		cs = append(cs, k.i("id"))
 		item := lookOf(k, b.state(k), b, looks)
 		item["id"], item["title"], item["owner"] = k.i("id"), k.str("title"), k.str("owner")
+		item["done"], item["release_notes"] = ts(k["done_at"]), releaseNotes(notes[k.i("id")])
 		if item["review"], err = e.reviewOf(k.i("id")); err != nil {
 			return nil, err
 		}
@@ -1147,6 +1158,14 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 		task["attachments"] = pictures
 	}
 	return task, nil
+}
+
+func releaseNotes(notes []gitrun.ReleaseNote) []any {
+	out := make([]any, len(notes))
+	for i, n := range notes {
+		out[i] = map[string]any{"kind": n.Kind, "sentence": n.Sentence}
+	}
+	return out
 }
 
 // taskResultOf adds what the task's end kept (its commit and screenshots) and whether it was opened as a ui task.

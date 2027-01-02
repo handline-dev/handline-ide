@@ -33,8 +33,12 @@ func RecordTaskChange(q Q, c RecordedChange, at int64) error {
 		return err
 	}
 	for _, k := range c.Commits {
-		if _, err := q.Exec("INSERT OR IGNORE INTO task_change_commits(task_id, sha, author_date, author_email, subject) VALUES(?, ?, ?, ?, ?)",
-			c.Task, k.SHA, k.Key.Date, k.Key.Email, k.Subject); err != nil {
+		notes := make([]string, len(k.Notes))
+		for i, n := range k.Notes {
+			notes[i] = n.Kind + ": " + n.Sentence
+		}
+		if _, err := q.Exec("INSERT OR IGNORE INTO task_change_commits(task_id, sha, author_date, author_email, subject, release_notes) VALUES(?, ?, ?, ?, ?, ?)",
+			c.Task, k.SHA, k.Key.Date, k.Key.Email, k.Subject, strings.Join(notes, "\n")); err != nil {
 			return err
 		}
 	}
@@ -87,6 +91,36 @@ func RecordedCommits(q Q, tids []int64) (map[int64][]gitrun.AuthoredCommit, erro
 			return nil, err
 		}
 		out[tid] = append(out[tid], c)
+	}
+	return out, rows.Err()
+}
+
+// ReleaseNotes are the release notes of each of tids' recorded commits, oldest commit first; a task with none is left out.
+func ReleaseNotes(q Q, tids []int64) (map[int64][]gitrun.ReleaseNote, error) {
+	out := map[int64][]gitrun.ReleaseNote{}
+	if len(tids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(tids))
+	for i, t := range tids {
+		args[i] = t
+	}
+	rows, err := q.Query(string("SELECT task_id, release_notes FROM task_change_commits WHERE release_notes != '' AND task_id IN ("+sqltext.Marks(len(tids))+") ORDER BY author_date, rowid"), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tid int64
+		var notes string
+		if err := rows.Scan(&tid, &notes); err != nil {
+			return nil, err
+		}
+		for _, line := range strings.Split(notes, "\n") {
+			if n, ok := gitrun.ParseReleaseNote(line); ok {
+				out[tid] = append(out[tid], n)
+			}
+		}
 	}
 	return out, rows.Err()
 }

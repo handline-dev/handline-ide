@@ -110,6 +110,12 @@ interface Read {
   workspace: (root: Task) => WorkspaceRef | null;
 }
 
+/** How many sub-tasks the request's own task has, drafts too and discarded ones not, and how many are done. */
+function subtasksOf(root: Task, tasks: Task[]): { total: number; done: number } {
+  const live = tasks.filter((t) => t.parent === root.id && t.state !== 'discarded');
+  return { total: live.length, done: live.filter((t) => t.state === 'done').length };
+}
+
 export function inProgress(d: ModuleHost, { person, tasks, later, workspace }: Read): InProgressRequest[] {
   const open = new Map(tasks.filter(openTask).map((t) => [t.id, t]));
   const alone = d.people.list().people.filter((x) => !x.removed && x.invited_until === null).length <= 1;
@@ -134,5 +140,6 @@ export function inProgress(d: ModuleHost, { person, tasks, later, workspace }: R
       running: byTime(p.running),
       stopped: byTime(p.stopped),
       next: p.state === 'up_next' ? (p.next?.item ?? null) : null,
+      subtasks: subtasksOf(p.root, tasks),
     }));
 }
