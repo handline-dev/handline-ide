@@ -24,12 +24,12 @@ func TestSessionCloseMigrationKeepsLivePidsAndRestartDebts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, statement := range []sqltext.SQL{
-		"INSERT INTO agent_state(agent,state,updated,terminal,closed_at,wake_at) VALUES('pending','IDLE',1,'pane',NULL,NULL), ('handoff','HANDOFF',1,'pane2',NULL,NULL), ('parked','PARKED',1,'',5,999), ('restart','IDLE',1,'',5,NULL), ('move','IDLE',1,'',5,NULL), ('both','IDLE',1,'',5,NULL), ('expired','IDLE',1,'',200,NULL)",
+		"INSERT INTO agent_state(agent,state,updated,terminal,closed_at,wake_at) VALUES('pending','IDLE',1,'pane',NULL,NULL), ('handoff','HANDOFF',1,'pane2',NULL,NULL), ('parked','PARKED',1,'',5,999), ('restart','IDLE',1,'',5,NULL), ('move','IDLE',1,'',5,NULL), ('both','IDLE',1,'',5,NULL), ('expired','IDLE',1,'',200,NULL), ('login','IDLE',1,'',5,NULL)",
 		"INSERT INTO session_ends(agent,id,step,step_at,why,asked_by,next,record_gap) VALUES('handoff','old','saving_note',1,'context','daemon','fresh','')",
 		"INSERT INTO cursors(name,row_id,updated) VALUES('close_pending:pending',123,10), ('close_pending:pending:start',20,10), ('close_pending:pending:since',30,10), ('close_pending:handoff',456,10), ('close_pending:handoff:start',40,10), ('close_pending:handoff:since',50,10), ('close_pending:handoff:told',60,10), ('close_pending:parked',789,10)",
 		`INSERT INTO meta(name,value,updated) VALUES('close_pending:pending:resume','session',10), ('close_pending:pending:restart','{"by":"p1","fresh":true}',10)`,
 		`INSERT INTO meta(name,value,updated) VALUES('close_pending:empty:resume','leftover',10)`,
-		`INSERT INTO events(ts,agent,kind,payload) VALUES(100,'restart','restart_owed','{"by":"p1","fresh":true}'), (101,'move','move_owed','{"by":"p1","to":"account"}'), (102,'both','move_owed','{"by":"p1","to":"account"}'), (103,'both','restart_owed','{"by":"p1","fresh":false}'), (104,'expired','move_owed','{"by":"p1","to":"account"}')`,
+		`INSERT INTO events(ts,agent,kind,payload) VALUES(100,'restart','restart_owed','{"by":"p1","fresh":true}'), (101,'move','move_owed','{"by":"p1","to":"account"}'), (102,'both','move_owed','{"by":"p1","to":"account"}'), (103,'both','restart_owed','{"by":"p1","fresh":false}'), (104,'expired','move_owed','{"by":"p1","to":"account"}'), (105,'login','move_owed','{"to":"account","trigger":"login"}')`,
 	} {
 		if _, err := old.Exec(string(statement)); err != nil {
 			t.Fatal(err)
@@ -83,6 +83,10 @@ func assertKeptDebts(t *testing.T, board queried) {
 	}
 	if err := board.QueryRow("SELECT next_account,start FROM session_ends WHERE agent='both'").Scan(&account, &start); err != nil || account != "account" || start == "" {
 		t.Fatalf("combined debts: %s %s, %v", account, start, err)
+	}
+	var moved, recovered string
+	if err := board.QueryRow("SELECT (SELECT why FROM session_ends WHERE agent='move'), (SELECT why FROM session_ends WHERE agent='login')").Scan(&moved, &recovered); err != nil || moved != "move" || recovered != "login" {
+		t.Fatalf("causes: %s %s, %v", moved, recovered, err)
 	}
 }
 

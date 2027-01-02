@@ -52,8 +52,11 @@ func (v *Mover) prepareMoveEnd(agent, why, by, account string, closed bool, held
 		if by == "" {
 			by = "daemon"
 		}
-		st := m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent))
-		requested := sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: step, StepAt: m.now(), Deadline: m.now() + states.HandoffDeadlineS, Why: why, AskedBy: by, Next: "fresh", NextAccount: account, SessionID: st.SessionID, Terminal: must(db.Terminal(m.Q, agent))}
+		session := ""
+		if !closed { // a closed agent has no session this end closes
+			session = m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent)).SessionID
+		}
+		requested := sessionstate.End{Agent: agent, ID: sessionstate.NewEndID(), Step: step, StepAt: m.now(), Deadline: m.now() + states.HandoffDeadlineS, Why: why, AskedBy: by, Next: "fresh", NextAccount: account, SessionID: session, Terminal: must(db.Terminal(m.Q, agent))}
 		var err error
 		end, _, err = sessionstate.AskEnd(m.Q, requested, sessionstate.EndNow)
 		check(err)

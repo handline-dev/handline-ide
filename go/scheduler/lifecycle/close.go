@@ -222,7 +222,7 @@ func (m *Manager) ClosedWakeCause(agent string, row *db.AgentState) (c *WakeCaus
 	if owed := m.restartOwed(agent, row); owed != nil {
 		return &WakeCause{Kind: "restart", What: "a restart that has not started it again", Task: must(db.DoingTask(m.Q, agent))}, nil
 	}
-	if end := must(sessionstate.CurrentEnd(m.Q, agent)); end != nil && end.Step == "starting" && (end.Next == "fresh" || end.Next == "resume") {
+	if end := must(sessionstate.CurrentEnd(m.Q, agent)); end != nil && end.Step == "starting" && (end.Next == "fresh" || end.Next == "resume") && !end.OnlyNamesAccount() {
 		return &WakeCause{Kind: "restart", What: "a session end that has not started it again", Task: must(db.DoingTask(m.Q, agent))}, nil
 	}
 	var waiting []*db.Request

@@ -322,12 +322,39 @@ func TestAForcedMoveOfAClosedAgentIsOwedToItsNextWake(t *testing.T) {
 	g.account(t, "beta", true)
 	sessiontest.Close(g.m.Q, "a", "sess-1")
 	g.run.status = ""
+	was := g.row(t).State
 	ok, said, err := g.v.ForceMove("a", "beta", "", "human")
 	if !ok || err != nil || said != "a is closed: its next wake starts it on beta (moved by human)" {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	if owed := g.m.moveOwed("a", g.row(t)); owed == nil || owed.NextAccount != "beta" || len(g.sp.startedIn) != 0 {
 		t.Fatalf("owed %+v opened %v", owed, g.sp.startedIn)
+	}
+	// With nothing waiting no start is owed: the agent keeps its state and the tick has nothing to try.
+	row := g.row(t)
+	if cause, err := g.m.ClosedWakeCause("a", row); err != nil || cause != nil || row.State != was {
+		t.Fatalf("cause %+v %v, state %s was %s", cause, err, row.State, was)
+	}
+	if kind, what, err := g.m.StartOrWakeNeeded("a", row); err != nil || kind != "" {
+		t.Fatalf("owed %q %q %v", kind, what, err)
+	}
+}
+
+// The move ends a wait at the limit: the park stands, due now, for the wake that takes the move.
+func TestAForcedMoveOfAClosedAgentParkedAtItsLimitBringsItsWakeForward(t *testing.T) {
+	g := newTermMoveRig(t)
+	const loggedIn = true
+	g.account(t, "beta", loggedIn)
+	sessiontest.Close(g.m.Q, "a", "sess-1")
+	g.run.status = ""
+	if err := sessionstate.HandedOff(g.m.Q, "a", g.m.now()+3600, verdict.ParkWall, "parked"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, said, err := g.v.ForceMove("a", "beta", "", "human"); !ok || err != nil {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if row := g.row(t); row.State != states.Parked || row.WakeAt.Int64 > g.m.now() {
+		t.Fatalf("%+v", row)
 	}
 }
 

@@ -33,6 +33,12 @@ type End struct {
 
 const endColumns = "agent, id, rev, step, step_at, deadline, why, asked_by, next, session_id, terminal, record_gap, pid, pid_start, start, next_account, next_device, next_model, resume_session, began, cut_off, applied, launch_rev"
 
+// OnlyNamesAccount is an end made for an agent with no session to close: it keeps the account its next wake starts it on, and owes no
+// start of its own.
+func (e End) OnlyNamesAccount() bool {
+	return e.Step == "starting" && e.NextAccount != "" && e.Start == "" && e.SessionID == "" && e.Terminal == ""
+}
+
 type endScanner interface{ Scan(...any) error }
 
 func scanEnd(row endScanner) (*End, error) {
@@ -245,8 +251,10 @@ func AskEnd(q db.Q, requested End, now bool) (end *End, outcome string, err erro
 			return err
 		}
 		if inserted {
-			if err := writeEndStep(tx, requested.Agent, requested.Step, requested.Why); err != nil {
-				return err
+			if !requested.OnlyNamesAccount() { // a kept account is no step of a session: the agent's state stays as it was
+				if err := writeEndStep(tx, requested.Agent, requested.Step, requested.Why); err != nil {
+					return err
+				}
 			}
 			requested.Rev = 1
 			if requested.Began == 0 {

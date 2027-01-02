@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"errors"
 	"github.com/handline/handline/go/agentctl/verdict"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -1613,5 +1614,39 @@ func askOwnersMove(t *testing.T, m *Manager, id, account string) {
 	requested := sessionstate.End{Agent: "a", ID: id, Step: "starting", StepAt: m.now(), Why: "forced", AskedBy: "the owner", Next: "fresh", NextAccount: account}
 	if _, _, err := sessionstate.AskEnd(m.Q, requested, sessionstate.EndNow); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The daemon's recovery off a blocked login is kept as the same owed move a person's is, and the wake says which it was.
+func TestAClosedAgentMovedOffABlockedLoginIsToldTheLoginExpired(t *testing.T) {
+	m, d, tm := newManager(t)
+	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
+	m.Launch = roomLaunch{}
+	_ = sessionstate.Terminal(m.Q, "a", "t1", "/wt")
+	sessiontest.Close(m.Q, "a", "sess-1")
+	requested := sessionstate.End{Agent: "a", ID: "recovery", Step: "starting", StepAt: m.now(), Why: "login", AskedBy: "daemon", Next: "fresh", NextAccount: "beta"}
+	if _, _, err := sessionstate.AskEnd(m.Q, requested, sessionstate.EndNow); err != nil {
+		t.Fatal(err)
+	}
+	var prompt string // the file is gone once the session has taken it
+	tm.onRelaunch = func() {
+		launch, err := db.WakeLaunchOf(m.Q, "a")
+		if err != nil || launch == nil {
+			t.Fatalf("launch: %v %v", launch, err)
+		}
+		text, err := os.ReadFile(wakePromptPath(m.Home, "a", launch.ID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		prompt = string(text)
+	}
+	if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["trigger"] != "login" || !strings.HasSuffix(p["reason"].(string), "login expired.") {
+		t.Fatalf("the move is the login's: %v %v", moved, p)
+	}
+	if !strings.Contains(prompt, "Your login expired") {
+		t.Fatalf("prompt: %s", prompt)
 	}
 }

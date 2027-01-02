@@ -579,6 +579,20 @@ func TestASettingsRestartShowsWaitingForTheTurnThenStartingUntilTheNewSession(t 
 	}
 }
 
+// A closed agent's move only names the account its next wake starts it on: nothing is restarting.
+func TestAMoveOwedToAClosedAgentShowsNoRestart(t *testing.T) {
+	r := newRig(t, "a")
+	r.state(t, "a", states.Idle, "")
+	requested := sessionstate.End{Agent: "a", ID: "owed", Step: "starting", StepAt: 4990, Why: "forced", AskedBy: "p1", Next: "fresh", NextAccount: "beta"}
+	if _, _, err := sessionstate.AskEnd(r.env.Q, requested, sessionstate.EndNow); err != nil {
+		t.Fatal(err)
+	}
+	r.env.RefreshOne("a")
+	if h := r.stored(t, "a")["handoff"]; h != nil {
+		t.Fatalf("handoff: %v", h)
+	}
+}
+
 func TestAHandoffForAUsageWindowDoesNotShowAsStartingAndAStaleNoteWaitShowsNothing(t *testing.T) {
 	r := newRig(t, "a")
 	r.state(t, "a", states.Parked, "")

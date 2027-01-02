@@ -920,7 +920,7 @@ func (e *Env) handoffView(agent string, row *db.AgentState, now int64) (any, err
 	view := func(kind, phase string, since int64) any {
 		return map[string]any{"cause": causeWord(kind), "phase": phase, "since": stamp(since)}
 	}
-	if active != nil {
+	if active != nil && !active.OnlyNamesAccount() {
 		if active.Step == "starting" && active.Start != "" {
 			return e.restartView(agent, row, now)
 		}
