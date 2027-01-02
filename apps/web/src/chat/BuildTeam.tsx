@@ -1,6 +1,6 @@
 /* eslint-disable handline/copy -- the approved words of the empty chats, which the design writes as sentences */
 // A lead alone on its team, before its first message: the ways to build the team, one card each.
-import { useFillDraft, useRead, useSuggestTeam, useWrite } from '@handline/app-data';
+import { useFillDraft, useNameOf, useRead, useSuggestTeam, useWrite } from '@handline/app-data';
 import { MessageSquarePlus, Users } from 'lucide-react';
 import { ChoiceCard } from '#src/chat/ChoiceCard.tsx';
 import { ContinueChat } from '#src/chat/ContinueChat.tsx';
@@ -13,6 +13,8 @@ export function BuildTeam({ workspace, lead }: { workspace: string; lead: string
   const templates = useRead('team.templates', {});
   const create = useWrite('agent.create', undefined, { inline: true });
   const fill = useFillDraft();
+  // Named as the sidebar names it, inside its workspace: bare.
+  const nameOf = useNameOf(workspace);
   // The template's first agent is its lead, which the workspace already has: the others are hired, no schedule turned on.
   const hire = async (key: string) => {
     const team = templates.data?.teams.find((t) => t.key === key);
@@ -35,7 +37,7 @@ export function BuildTeam({ workspace, lead }: { workspace: string; lead: string
       <ChoiceCard icon={Users} name="Browse team templates" line="Small to large, by kind of work" onClick={() => void browse()} />
       <ChoiceCard
         icon={MessageSquarePlus}
-        name="Ask lead to build a team"
+        name={`Ask ${nameOf(lead)} to build a team`}
         line="Writes the request in the box; you send it"
         onClick={ask}
       />

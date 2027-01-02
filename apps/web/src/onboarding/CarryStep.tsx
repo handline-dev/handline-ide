@@ -85,10 +85,10 @@ export function CarryStep({ path, name, onBack, inWindow = false, onSkip, onGo, 
             {onBack && <Button onClick={onBack}>Back</Button>}
             <span className="flex-1" />
             <Button icon={<User />} disabled={!on.size} onClick={() => go(false)}>
-              Just a lead
+              Just a coordinator
             </Button>
             <Button variant="primary" icon={<Users />} disabled={!on.size} onClick={() => go(true)}>
-              Lead and a team
+              Coordinator and a team
             </Button>
           </>
         }
@@ -115,7 +115,7 @@ export function CarryStep({ path, name, onBack, inWindow = false, onSkip, onGo, 
       {list}
       <div className="grid grid-cols-2 gap-3">
         <Button size="lg" icon={<User />} busy={busy && team === false} disabled={busy || !on.size} onClick={() => go(false)}>
-          Just a lead
+          Just a coordinator
         </Button>
         <Button
           variant="primary"
@@ -125,7 +125,7 @@ export function CarryStep({ path, name, onBack, inWindow = false, onSkip, onGo, 
           disabled={busy || !on.size}
           onClick={() => go(true)}
         >
-          Lead and a team
+          Coordinator and a team
         </Button>
       </div>
       <button type="button" disabled={busy} className="self-center text-sm text-muted hover:text-fg" onClick={() => onGo(null)}>

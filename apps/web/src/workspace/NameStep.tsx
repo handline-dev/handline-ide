@@ -49,7 +49,7 @@ function useCreating(operation: string | null, name: string, onMade: (m: Made) =
   useEffect(() => {
     if (!ended || !listed || !lead || fired.current) return;
     fired.current = true;
-    if (op?.state === 'failed' && !isRegistered(op)) toast(op.message ?? `${name}'s lead did not start`, { tone: 'warning' });
+    if (op?.state === 'failed' && !isRegistered(op)) toast(op.message ?? `${name}'s coordinator did not start`, { tone: 'warning' });
     onMade({ name, lead });
   });
   return {

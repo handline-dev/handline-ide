@@ -11,8 +11,7 @@ import { Button } from '#src/ui/Button.tsx';
 type Template = NonNullable<NonNullable<Methods['agents.list']['result']['agents'][number]>['template']>;
 type Suggestion = Template['suggestions'][number];
 
-const WORK_FROM: Record<Template['work_from'], string> = {
-  lead: 'lead hands it tasks. You can also ask here.',
+const WORK_FROM: Record<Exclude<Template['work_from'], 'lead'>, string> = {
   schedule: 'Its schedule. You can also ask here.',
   person: 'You. Ask here.',
 };
@@ -64,7 +63,11 @@ export function OpeningAgent({ agent, template }: { agent: string; template: Tem
   const nameOf = useNameOf();
   const now = useNow();
   const ws = d.agents.find((a) => a.key === agent)?.workspace;
-  const groups = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === ws)?.groups;
+  const workspace = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === ws);
+  const groups = workspace?.groups;
+  // The lead is named as the sidebar names it, inside its workspace: bare.
+  const nameHere = useNameOf(ws);
+  const lead = workspace?.lead ? nameHere(workspace.lead) : 'Its coordinator';
   const groupId = useRead('agents.list', {}).data?.agents.find((a) => a.key === agent)?.group;
   const group = groups?.find((t) => t.id === groupId)?.name;
   const read = useRead('schedules.list', { agent });
@@ -81,7 +84,9 @@ export function OpeningAgent({ agent, template }: { agent: string; template: Tem
       <p className="-mt-2 text-sm text-muted">{group ? `${template.title} in the ${group} group` : template.title}</p>
       <div className="w-full max-w-lg border-b border-border text-left text-sm">
         <Row label="Does">{template.does}</Row>
-        <Row label="Works from">{WORK_FROM[template.work_from]}</Row>
+        <Row label="Works from">
+          {template.work_from === 'lead' ? `${lead} hands it tasks. You can also ask here.` : WORK_FROM[template.work_from]}
+        </Row>
         {suggestions.length > 0 && (
           <Row label={allOn ? 'Schedule' : 'Could run'}>
             {suggestions.map((s) => (

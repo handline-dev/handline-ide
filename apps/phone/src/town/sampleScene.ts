@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Scene } from '#src/town/bridge.ts';
 
 // The keys pick what each looks like.
-const NAMES = { a1: 'lead', a2: 'ui', a3: 'server', a4: 'design' };
+const NAMES = { a1: 'coordinator', a2: 'ui', a3: 'server', a4: 'design' };
 const [LEAD, UI, SERVER, DESIGN] = Object.keys(NAMES);
 const [YOU, YOUR_DESK] = ['you', 'desk:you'];
 

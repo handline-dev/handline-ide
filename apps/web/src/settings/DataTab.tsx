@@ -1,9 +1,10 @@
 // Settings > Data: where each thing the cluster keeps is held. One verdict line (the worst state), then one row per item: the tasks
 // and chats, and each workspace. A row opens to where: each device holding the chats, or each folder of a workspace. A workspace with
-// something wrong has Ask lead, which opens its lead's chat with the message written and not sent.
+// something wrong has an Ask button named for its lead, which opens that chat with the message written and not sent.
 import { Box, Check, MessageSquare, Send, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { useFillDraft, useRead } from '@handline/app-data';
+import { useDirectory, useFillDraft, useRead } from '@handline/app-data';
+import { nameOf as agentName } from '@handline/app-core/shared';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { openOnScreen } from '#src/layout/openTab.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -85,6 +86,7 @@ export function DataTab() {
   const devices = useDevices();
   const workspaces = useRead('workspaces.list', {}).data?.workspaces ?? [];
   const fill = useFillDraft();
+  const directory = useDirectory();
   const [open, setOpen] = useState('');
   const keepPlace = useKeepPlace(open);
   const nameOf = (node: string) => devices.rows.find((r) => r.node?.id === node)?.name ?? node;
@@ -97,6 +99,17 @@ export function DataTab() {
     const draft = askDraft(item, nameOf(item.node));
     fill(lead, draft);
     openOnScreen(chatOf(lead));
+  };
+  const askButton = (item: Extract<Item, { kind: 'workspace' }>) => {
+    const lead = workspaces.find((w) => w.key === item.key)?.lead;
+    return (
+      lead && (
+        <Button size="sm" icon={<Send />} onClick={() => askLead(item)}>
+          {/* Named as the sidebar names it, inside its workspace: bare. */}
+          Ask {agentName(directory, lead, item.key)}
+        </Button>
+      )
+    );
   };
   return (
     <SettingsPage keep="settings-data" title="Data">
@@ -115,15 +128,7 @@ export function DataTab() {
                 keep={keepPlace}
                 open={open === item.key}
                 toggle={() => setOpen(open === item.key ? '' : item.key)}
-                ask={
-                  item.kind === 'workspace' &&
-                  item.tone !== 'green' &&
-                  workspaces.find((w) => w.key === item.key)?.lead && (
-                    <Button size="sm" icon={<Send />} onClick={() => askLead(item)}>
-                      Ask lead
-                    </Button>
-                  )
-                }
+                ask={item.kind === 'workspace' && item.tone !== 'green' && askButton(item)}
               >
                 {item.kind === 'chats' ? (
                   <ChatsPanel item={item} rows={devices.rows} nameOf={nameOf} />

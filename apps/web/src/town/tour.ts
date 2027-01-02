@@ -38,7 +38,7 @@ const person = ({
   motion: motionOf(activity, doing),
 });
 
-const lead = person({ key: 'lead', look: 12, activity: 'working', doing: 'Edit plan.md', queue: 2 });
+const lead = person({ key: 'coordinator', look: 12, activity: 'working', doing: 'Edit plan.md', queue: 2 });
 const people = [
   lead,
   person({ key: 'builder', look: 7, activity: 'working', doing: 'Bash pnpm test', queue: 1, steps: { done: 2, total: 5 } }),

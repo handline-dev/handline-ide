@@ -199,7 +199,7 @@ function Start({ title, close }: { title: string; close: Close<Made> }) {
   return (
     <StepModal
       title={title}
-      size="md"
+      size="lg"
       onClose={() => close()}
       step={trail.length - 1}
       steps={trail.map((page) => ({ body: body(page), own: page.kind !== 'choose', title: titles[page.kind] }))}
