@@ -80,7 +80,7 @@ export class FakeAgentContext {
 
   /** workspace.create's role and base on its lead; a lead newly made starts with the catalogue's lead role, which a given one replaces. */
   keepLead(name: string, texts: Partial<Record<Part, string>>, { by, made }: { by: string; made: boolean }): void {
-    if (made) this.keep(name, { role: `# ${name}/lead\n\nYou are the lead.` }, 'Handline');
+    if (made) this.keep(name, { role: `# ${name}/coordinator\n\nYou are the coordinator.` }, 'Handline');
     this.keep(name, texts, by);
   }
 

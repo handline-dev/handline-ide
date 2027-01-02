@@ -7,7 +7,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/chatcarry"
-	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -64,7 +63,7 @@ func (e *Env) keepCarry(ws string, ask *carryAsk) error {
 	if ask == nil {
 		return nil
 	}
-	lead, err := paths.AgentKeyIn(e.DB, ws+"/"+names.Lead)
+	lead, err := paths.AgentKeyIn(e.DB, ws) // the workspace's first agent, whatever it is called
 	if err != nil {
 		return err
 	}

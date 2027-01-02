@@ -15,7 +15,7 @@ const BUILDER = 'myapp.builder';
 const LEAD_TEMPLATE: Template = {
   team: 'solo-app',
   job: 'lead',
-  title: 'Lead',
+  title: 'Coordinator',
   does: 'Takes every request, splits it into tasks and hands each to whoever it fits.',
   work_from: 'person',
   suggestions: [],

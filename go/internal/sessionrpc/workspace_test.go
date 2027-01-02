@@ -270,7 +270,7 @@ func TestWorkspaceCreateGivesItsLeadARoleBeforeItStarts(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the lead's start never came")
 	}
-	lead := paths.AgentKey(r.e.Home, "shop/lead")
+	lead := paths.AgentKey(r.e.Home, "shop/coordinator")
 	for part, want := range map[string]string{db.PartRole: "You write the docs.", db.PartBase: "Keep it short."} {
 		if in, err := db.CurrentInstruction(r.e.DB, lead, part); err != nil || in == nil || in.Text != want {
 			t.Errorf("the lead's %s as it starts: %+v %v", part, in, err)
@@ -282,8 +282,8 @@ func TestWorkspaceCreateGivesItsLeadARoleBeforeItStarts(t *testing.T) {
 	r.ctl.hold, r.ctl.entered = nil, nil
 	result(t, c.call("workspace.create", map[string]any{"name": "web", "folder": t.TempDir(), "request_id": rid("wn")}))
 	job, ok := teamcatalogue.Shipped().Job("lead")
-	in, err := db.CurrentInstruction(r.e.DB, paths.AgentKey(r.e.Home, "web/lead"), db.PartRole)
-	if !ok || err != nil || in == nil || in.Actor != "Handline" || in.Text != "# web/lead\n\n"+job.Role {
+	in, err := db.CurrentInstruction(r.e.DB, paths.AgentKey(r.e.Home, "web/coordinator"), db.PartRole)
+	if !ok || err != nil || in == nil || in.Actor != "Handline" || in.Text != "# web/coordinator\n\n"+job.Role {
 		t.Fatalf("a lead made without a role has not the catalogue's lead role: %+v %v", in, err)
 	}
 }
@@ -320,8 +320,12 @@ func TestWorkspaceCreateTriesAFailedFirstStartAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A workspace made when its first agent was still called lead is tried again with the role given now.
+	if _, err := r.e.DB.Exec("UPDATE agents SET name = 'lead' WHERE name = 'coordinator'"); err != nil {
+		t.Fatal(err)
+	}
 	r.ctl.ok, r.ctl.said = true, "done"
-	if got := result(t, c.call("workspace.create", map[string]any{"name": "shop", "request_id": rid("wf5")})); got["said"] != "done" {
+	if got := result(t, c.call("workspace.create", map[string]any{"name": "shop", "role": "plans", "request_id": rid("wf5")})); got["said"] != "done" {
 		t.Fatalf("the retry starts it on its folder: %v", got)
 	}
 	startedByKey(t, r, "shop", repo)
@@ -451,7 +455,7 @@ func TestWorkspaceCreateKeepsTheChatsItsLeadCarriesOn(t *testing.T) {
 	}
 	result(t, c.call("workspace.create", map[string]any{"name": "shop", "folder": testfiles.GitCheckout(t), "request_id": rid("wd"),
 		"carry": map[string]any{"chats": []any{"c2", "c1", "c2"}, "team": true}}))
-	got, found, err := db.CarryOf(r.e.DB, paths.AgentKey(r.e.Home, "shop/lead"))
+	got, found, err := db.CarryOf(r.e.DB, paths.AgentKey(r.e.Home, "shop/coordinator"))
 	if err != nil || !found || !got.Team || !slices.Equal(got.Chats, []string{"c2", "c1"}) {
 		t.Fatalf("the lead's carry: %+v %v %v", got, found, err)
 	}

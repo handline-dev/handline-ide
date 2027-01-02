@@ -78,7 +78,7 @@ func TestProposeATeamChecksItsNamesAsTheRosterWill(t *testing.T) {
 	for _, c := range []struct{ name, members, want string }{
 		{"keep", `["keep"]`, "keep/keep: an agent may not have its workspace's name"},
 		{"keep", `["alice"]`, `"alice" is already the name of a workspace`},
-		{"keep", `["lead"]`, "keep/lead: the team's lead is made with it"},
+		{"keep", `["coordinator"]`, "keep/coordinator: the team's first agent is made with it"},
 		{"a12", `["sea"]`, `"a12" reads as a key`},
 	} {
 		m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"team","args":{"name":%q,"repo":%q,"members":%s},"why":"w","request_id":%q}`, c.name, repo, c.members, c.want[:8]))

@@ -232,7 +232,7 @@ func (e *Env) leadTexts(ws string, texts map[string]string, who string) error {
 	if len(texts) == 0 {
 		return nil
 	}
-	lead, err := paths.AgentKeyIn(e.DB, ws+"/"+names.Lead)
+	lead, err := paths.AgentKeyIn(e.DB, ws) // the workspace's first agent, whatever it is called
 	if err != nil {
 		return err
 	}

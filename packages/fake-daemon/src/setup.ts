@@ -54,7 +54,7 @@ const schedule = {
 };
 const lead = {
   job: 'lead',
-  title: 'Lead',
+  title: 'Coordinator',
   name: '',
   owns: 'The front door: every request comes here',
   does: 'Takes every request, splits it into tasks and hands each to whoever it fits.',
@@ -97,7 +97,7 @@ const TEMPLATES: Templates = {
       key: 'solo-app',
       picture: 'solo-app',
       title: 'Solo app',
-      line: "One person's app, built by a lead and one builder. The smallest team that works.",
+      line: "One person's app, built by a coordinator and one builder. The smallest team that works.",
       text: 'The default when nothing else fits.',
       tags: ['web', 'builds', 'solo'],
       agents: [lead, builder],

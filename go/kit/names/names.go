@@ -32,7 +32,7 @@ func (k Kind) String() string {
 }
 
 // Lead is the name a new workspace's first agent gets.
-const Lead = "lead"
+const Lead = "coordinator"
 
 // Reserved are the words no workspace, agent or person may take.
 var Reserved = []string{"human", "me", "all", "everyone", "sys", "gate"}

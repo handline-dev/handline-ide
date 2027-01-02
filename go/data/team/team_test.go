@@ -77,7 +77,7 @@ func TestRegisterMakesTheWorkspaceAndItsLeadAndReadsBack(t *testing.T) {
 		Scan(&ws, &folder, &lead, &owner, &machine); err != nil {
 		t.Fatal(err)
 	}
-	if ws != "shop" || folder != repo || lead != names.Lead || owner != "p1" || machine != "m0" { // on this machine, the master
+	if ws != "shop" || folder != repo || lead != "lead" || owner != "p1" || machine != "m0" { // on this machine, the master
 		t.Fatalf("workspace %s at %s on %s led by %s, owned by %s", ws, folder, machine, lead, owner)
 	}
 	cfg, err := r.Read("shop/ui")

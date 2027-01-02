@@ -26,4 +26,4 @@ agents:
 ---
 One person's product built daily by many agents. Work is a task with a stated end. A screen change is a designer task first, a problem goes to the architect before anyone fixes it, and only the researcher studies other tools.
 
-Start smaller: a small repository needs a lead and two builders. Add an agent only when a kind of work has no owner.
+Start smaller: a small repository needs a coordinator and two builders. Add an agent only when a kind of work has no owner.

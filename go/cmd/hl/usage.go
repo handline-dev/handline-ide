@@ -111,7 +111,7 @@ var usages = map[string][2]string{
 	"workspace":        {`hl workspace <new|rename|delete|add-folder|remove-folder|move> ... (an agent's change the owner must OK is a card: the call says "Waiting for the owner" and its card)`, `hl workspace new shop --folder ~/code/shop`},
 	"workspace new":    {`hl workspace new [<name>] [--folder PATH] (default: this folder's git checkout; no name: the folder's)`, `hl workspace new shop --folder ~/code/shop`},
 	"workspace rename": {`hl workspace rename <workspace> <new name>`, `hl workspace rename shop store`},
-	"workspace delete": {`hl workspace delete <workspace> [--worktree save|force] (retires its agents, lead last; the project folder stays)`, `hl workspace delete shop --worktree save`},
+	"workspace delete": {`hl workspace delete <workspace> [--worktree save|force] (retires its agents, its first agent last; the project folder stays)`, `hl workspace delete shop --worktree save`},
 	"dev":              {`hl dev cluster up|down|status [--runners N] [--worktree PATH]`, `hl dev cluster up --runners 2`},
 	"dev cluster":      {`hl dev cluster up|down|status [--runners N] [--worktree PATH]`, `hl dev cluster up --runners 2`},
 	"office":           {`hl office [show|kinds|history|place|move|turn|remove|hang|unhang|undo] ...   (show and history take --json; a change takes --say "<why>" and --dry-run; the founder adds --workspace w<n>)`, `hl office show`},

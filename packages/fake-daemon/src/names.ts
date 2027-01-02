@@ -60,10 +60,18 @@ export const workspaceKey = (seg: string) => {
   return k;
 };
 
+/** The workspaces made in this run, whose first agent is a coordinator; a seeded team keeps its lead. */
+export const madeHere = new Set<string>();
+
 /** An agent's identity fields of AgentView; a temp is in the workspace of the agent it was hired from, as the daemon copies it. */
 export function identOf(key: string, hiredFrom = ''): { key: string; name: string; workspace: string; owner: string } {
   const seg = segment(key);
-  return { key, name: key === seg ? 'lead' : key.slice(seg.length + 1), workspace: workspaceKey(segment(hiredFrom || key)), owner: OWNER };
+  return {
+    key,
+    name: key !== seg ? key.slice(seg.length + 1) : madeHere.has(seg) ? 'coordinator' : 'lead',
+    workspace: workspaceKey(segment(hiredFrom || key)),
+    owner: OWNER,
+  };
 }
 
 /** workspaces.list over the agents' keys, oldest first; a workspace renamed or made at a folder has its name, folder or added folders

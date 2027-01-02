@@ -2,6 +2,7 @@ import { SETTINGS, type Account, type Repo, type Settings } from '@handline/cont
 import { VENDORS } from '#src/accounts.ts';
 import { Failure, invalidParams, refused } from '#src/errors.ts';
 import { AGENTS, type AgentFixture } from '#src/fixtures.ts';
+import { madeHere } from '#src/names.ts';
 import { SELF_NODE } from '#src/usage.ts';
 
 export function optionalLeadAccount(value: unknown): string {
@@ -35,6 +36,7 @@ function leadAccount({ pin, owner, node, accounts }: LeadPlacement): { account: 
 export function newWorkspaceLead(input: LeadPlacement & { name: string; repo: Repo; settings: Settings['values'] }): AgentFixture {
   const { name, owner, repo, settings } = input;
   const { account, vendor } = leadAccount(input);
+  madeHere.add(name);
   const defaults: Record<string, { model: string; effort: string }> = {
     claude: {
       model: settings.default_model_claude ?? SETTINGS.model.default,

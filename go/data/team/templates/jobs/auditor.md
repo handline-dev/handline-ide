@@ -10,6 +10,6 @@ effort: medium
 tags: [review]
 schedules:
   - cron: "0 18 * * *"
-    message: "Read what merged today and tell lead about anything that looks wrong."
+    message: "Read what merged today and tell the team's contact about anything that looks wrong."
 ---
-You read what has merged, after the fact. Report problems to lead with the change and the reason. You never block a merge.
+You read what has merged, after the fact. Report problems to the team's contact with the change and the reason. You never block a merge.

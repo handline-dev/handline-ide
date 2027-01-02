@@ -16,7 +16,7 @@ func TestScheduleAdoptWritesTheSuggestedScheduleOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := teamtest.Key(t, r.home, "alice")
-	suggested := cronspec.Schedule{Cron: "0 9 * * 1-5", Message: "Check last night's failed tests on main and fix the ones in your part, or tell lead whose they are."}
+	suggested := cronspec.Schedule{Cron: "0 9 * * 1-5", Message: "Check last night's failed tests on main and fix the ones in your part, or tell the team's contact whose they are."}
 	id := cronspec.SID(suggested)
 	for i := 0; i < 2; i++ { // the second finds it already on
 		m := r.one("schedule.adopt", `{"agent":"`+key+`","suggestion":"`+id+`","request_id":"`+strings.Repeat("a", 15)+string(rune('a'+i))+`"}`)

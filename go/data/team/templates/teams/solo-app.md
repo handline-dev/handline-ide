@@ -1,7 +1,7 @@
 ---
 key: solo-app
 title: "Solo app"
-line: "One person's app, built by a lead and one builder. The smallest team that works."
+line: "One person's app, built by a coordinator and one builder. The smallest team that works."
 tags: [web, ios, android, desktop]
 agents:
   - job: lead

@@ -7,14 +7,13 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/teamcatalogue"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // workspaceLead selects settings for a new lead. A retry of a failed start keeps the lead already registered.
 func (e *Env) workspaceLead(params map[string]any, by, machine, retake string) (team.RegisterOpts, error) {
-	job, _ := teamcatalogue.Shipped().Job(names.Lead)
+	job, _ := teamcatalogue.Shipped().Job("lead")               // the job's key, which hired agents' rows hold, not the agent's name
 	lead := team.RegisterOpts{Machine: machine, Role: job.Role} // a role given to the call is kept over it (leadTexts)
 	account, err := createText(params, "account", optionalField)
 	if err != nil || retake != "" {

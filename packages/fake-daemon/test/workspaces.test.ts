@@ -28,6 +28,7 @@ test('workspace.create starts its lead as agent.create does, and the workspace i
   const op = await client.call('operation.get', { operation: r.operation });
   assert.deepEqual([op.kind, op.agent, op.state], ['workspace.create', 'garden', 'done']);
   assert.equal(daemon.sessions.get('garden')?.state, 'idle');
+  assert.equal((await client.call('agent.get', { agent: 'garden' })).name, 'coordinator');
   const ws = await named(client, 'garden');
   assert.deepEqual([ws.folder, ws.lead], ['/Users/me/code/garden', 'garden']);
   // Once its lead is registered the workspace is listed by its agents alone: with its lead gone, it goes.
@@ -229,7 +230,7 @@ test('a folder another workspace has fails the operation, and the name stays fre
   const op = await client.call('operation.get', { operation: r.operation });
   assert.deepEqual(
     [op.message, op.result],
-    ['/Users/me/code/garden is the folder of workspace garden', { agent: 'garden-two/lead', registered: false }],
+    ['/Users/me/code/garden is the folder of workspace garden', { agent: 'garden-two/coordinator', registered: false }],
   );
   assert.equal(daemon.sessions.has('garden-two'), false);
   const seeded = await client.call('workspace.create', { name: 'again', folder: '/work/handline', request_id: 'wc-3' });

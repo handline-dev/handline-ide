@@ -9,7 +9,6 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/testfiles"
@@ -26,7 +25,7 @@ func TestCreateMakesTheWorkspaceItsLeadAndItsRules(t *testing.T) {
 	d, _ := store.Shared(paths.DBFile(home))
 	var folder, lead string
 	d.QueryRow("SELECT w.folder, a.name FROM workspaces w JOIN agents a ON a.id = w.lead WHERE w.name = 'shop'").Scan(&folder, &lead)
-	if folder != repo || lead != names.Lead {
+	if folder != repo || lead != "coordinator" {
 		t.Fatalf("at %s, led by %s", folder, lead)
 	}
 	if in, err := db.CurrentInstruction(d, key, db.PartRules); err != nil || in == nil || in.Text != strings.TrimSpace(DefaultRules) || in.Actor != SeedActor {
@@ -106,7 +105,7 @@ func TestAFolderSharedWithAnotherWorkspaceIsRefused(t *testing.T) {
 	if _, err := r.CreateOn("blog", RegisterOpts{Repo: other}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Register("blog/lead", RegisterOpts{Repo: repo}); err == nil || !strings.Contains(err.Error(), "shares it") {
+	if _, err := r.Register("blog/coordinator", RegisterOpts{Repo: repo}); err == nil || !strings.Contains(err.Error(), "shares it") {
 		t.Fatalf("a lead moved onto shop's folder: %v", err)
 	}
 }
@@ -137,7 +136,7 @@ func TestAWorkspaceHoldsSeveralFoldersAndEachAgentWorksInOne(t *testing.T) {
 	if _, err := r.CreateOn("blog", RegisterOpts{Repo: testfiles.GitCheckout(t)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Register("blog/lead", RegisterOpts{Repo: api}); err == nil || !strings.Contains(err.Error(), "shares it") {
+	if _, err := r.Register("blog/coordinator", RegisterOpts{Repo: api}); err == nil || !strings.Contains(err.Error(), "shares it") {
 		t.Fatalf("an added folder is the workspace's too: %v", err)
 	}
 	if _, err := r.Register("shop/server", RegisterOpts{Repo: api}); err != nil {

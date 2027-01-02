@@ -16,8 +16,8 @@ func TestWorkspaceNewRenameDeleteCallTheOwnersMethods(t *testing.T) {
 		args []string
 		out  string
 	}{
-		{[]string{"workspace", "new", "shop", "--folder", "sub"}, "workspace shop: making it on the git checkout of " + filepath.Join(root, "sub") + " and starting its lead (operation op1)\n"},
-		{[]string{"workspace", "new", "here"}, "workspace here: making it on the git checkout of " + root + " and starting its lead (operation op1)\n"},
+		{[]string{"workspace", "new", "shop", "--folder", "sub"}, "workspace shop: making it on the git checkout of " + filepath.Join(root, "sub") + " and starting its coordinator (operation op1)\n"},
+		{[]string{"workspace", "new", "here"}, "workspace here: making it on the git checkout of " + root + " and starting its coordinator (operation op1)\n"},
 		{[]string{"workspace", "rename", "shop", "--to", "store"}, "Done: workspace shop is store"},
 		{[]string{"workspace", "rename", "shop", "store"}, "Done: workspace shop is store"},
 		{[]string{"workspace", "delete", "store", "--worktree", "save"}, "Done: workspace store deleted"},

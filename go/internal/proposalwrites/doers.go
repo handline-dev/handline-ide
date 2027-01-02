@@ -176,7 +176,7 @@ func (e *Env) doTeam(p step) (bool, string, error) {
 	for _, n := range everyone {
 		repo, who := p.str("repo."+n), n
 		if n == name {
-			repo, who = p.str("repo"), name+"/"+names.Lead // the workspace's first agent, its lead
+			repo, who = p.str("repo"), name+"/"+names.Lead // the workspace's first agent
 		} else if err := e.addFolder(p, name, repo); err != nil {
 			return false, "", err
 		}

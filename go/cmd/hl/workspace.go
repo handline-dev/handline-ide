@@ -67,7 +67,7 @@ func workspaceCmd(c *hlclient.Client, args []string) (int, bool) {
 	}
 	ok, text, got := c.Written(method, params)
 	if ok && sub == "new" {
-		text = fmt.Sprintf("workspace %s: making it on the git checkout of %s and starting its lead (operation %s)", params["name"], params["folder"], line(got["operation"]))
+		text = fmt.Sprintf("workspace %s: making it on the git checkout of %s and starting its coordinator (operation %s)", params["name"], params["folder"], line(got["operation"]))
 		return said(ok, text), true
 	}
 	return askSaid(ok, text, got), true

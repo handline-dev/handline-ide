@@ -156,7 +156,7 @@ func (e *Env) teamNames(name string, members []string, repos map[string]string, 
 			return nil, fmt.Sprintf("%s: an agent may not have its workspace's name", n)
 		}
 		if bare == names.Lead {
-			return nil, fmt.Sprintf("%s: the team's lead is made with it, so a member is not named %s", n, names.Lead)
+			return nil, fmt.Sprintf("%s: the team's first agent is made with it, so a member is not named %s", n, names.Lead)
 		}
 		if err := names.Check(e.DB, names.Agent, bare, 0); err != nil {
 			return nil, err.Error()
@@ -281,7 +281,7 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 		return nil, fmt.Sprintf("%s needs a repo: --repo <path>, as its workspace has no folder. Its worktree is made there; without one it never starts.", name)
 	}
 	if kind == "team" && repo == "" {
-		return nil, fmt.Sprintf("workspace %s needs --repo <path>: its default folder, where its lead and every member that names no folder of its own work.", name)
+		return nil, fmt.Sprintf("workspace %s needs --repo <path>: its default folder, where its coordinator and every member that names no folder of its own work.", name)
 	}
 	if kind == "add" || kind == "team" {
 		var why string
