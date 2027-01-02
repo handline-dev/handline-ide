@@ -390,8 +390,9 @@ async function route(all: WebMachines, arg: unknown): Promise<ShellRoute> {
   if (typeof cluster !== 'string' || typeof node !== 'string') return bad('a cluster and a node');
   if (running && !validRunning(running, node)) return bad('a recorded listener');
   try {
-    const partition = await all.route(cluster, node, running as { id: string; address: string; port: number } | undefined);
-    return { ok: true, partition, sameNetworkOnly: all.sameNetworkOnly(cluster, node) };
+    const target = running as { id: string; address: string; port: number } | undefined;
+    const partition = await all.route(cluster, node, target);
+    return { ok: true, partition, sameNetworkOnly: all.sameNetworkOnly(cluster, node, target) };
   } catch (err) {
     return { ok: false, code: 'unavailable', message: err instanceof Error ? err.message : String(err) };
   }

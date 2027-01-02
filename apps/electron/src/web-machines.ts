@@ -97,8 +97,9 @@ export class WebMachines {
   }
 
   /** Whether pages on (cluster, node) were refused as same network only, at the last connection. */
-  sameNetworkOnly(cluster: string, node: string): boolean {
-    return this.machines.get(partitionOf(cluster, node))?.sameNetworkOnly ?? false;
+  sameNetworkOnly(cluster: string, node: string, running?: RunningTarget): boolean {
+    const partition = running ? runningPartition(cluster, running) : partitionOf(cluster, node);
+    return this.machines.get(partition)?.sameNetworkOnly ?? false;
   }
 
   /** Whether a web tab's page may load in `partition`: the own one, or a machine's readied one. */

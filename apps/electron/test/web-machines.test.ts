@@ -114,6 +114,36 @@ test('a machine whose pages are refused as same network only says so until a con
   assert.deepEqual(said, [true, false, true, false]);
 });
 
+test('a recorded listener reports its own network refusal independently of other sessions', async () => {
+  const target = { id: 'mini/123.456', address: '127.0.0.1', port: 8080 };
+  const other = { ...target, id: 'mini/789.456' };
+  const dials: ((port: number) => Promise<unknown>)[] = [];
+  let refuse = true;
+  const m = new WebMachines({
+    self: () => '',
+    dial: () => Promise.reject(new Error('unused')),
+    dialRunning: async () => {
+      if (refuse) throw new Error('403: same network only');
+      return new net.Socket();
+    },
+    listen: async (dial) => {
+      dials.push(dial);
+      return { port: 9000 + dials.length, close: () => undefined };
+    },
+    session: () => ({ setProxy: async () => undefined, clearStorageData: async () => undefined }),
+  });
+  await m.route('c1', 'mini', target);
+  await m.route('c1', 'mini', other);
+  await assert.rejects(dials[0](8080));
+  assert.equal(m.sameNetworkOnly('c1', 'mini', target), true);
+  assert.equal(m.sameNetworkOnly('c1', 'mini', other), false);
+  assert.equal(m.sameNetworkOnly('c1', 'mini'), false);
+  refuse = false;
+  const socket = (await dials[0](8080)) as net.Socket;
+  socket.destroy();
+  assert.equal(m.sameNetworkOnly('c1', 'mini', target), false);
+});
+
 test('the proxy sends only loopback addresses through the forwarder', () => {
   assert.deepEqual(proxyOf(5), { mode: 'fixed_servers', proxyRules: 'socks5://127.0.0.1:5', proxyBypassRules: '*;<-loopback>' });
 });
