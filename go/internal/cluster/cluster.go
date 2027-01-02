@@ -350,29 +350,6 @@ func (n *Node) signal(sig syscall.Signal) error {
 // Stop ends the daemon as a quit does (SIGTERM) and waits for it.
 func (n *Node) Stop() error { return n.end(syscall.SIGTERM) }
 
-// end signals the daemon's process group (its own, so what it started goes too) and waits for it to go, killing it past StopWait.
-func (n *Node) end(sig syscall.Signal) error {
-	pid := n.pid()
-	if pid != 0 {
-		if err := syscall.Kill(-pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
-			return err
-		}
-		if !n.gone(pid) {
-			syscall.Kill(-pid, syscall.SIGKILL)
-			if !n.gone(pid) {
-				return fmt.Errorf("%s (pid %d) did not stop", n.Name, pid)
-			}
-		}
-	}
-	if n.lifeline != nil {
-		n.lifeline.Close()
-	}
-	n.cmd, n.lifeline = nil, nil
-	os.Remove(n.pidFile())
-	exec.Command("tmux", "-L", n.tmux(), "kill-server").Run() // none runs unless a terminal was opened
-	return nil
-}
-
 // gone is whether pid ended within StopWait.
 func (n *Node) gone(pid int) bool {
 	if n.cmd != nil {

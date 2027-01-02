@@ -21,7 +21,7 @@ var hostAllowed = []struct{ file, line, why string }{
 	{"internal/compose/termport.go", "&term.Machines{Local: agenthost.Dynamic(home)", "the Term the lifecycle drives"},
 	{"internal/daemon/daemon.go", "&term.Machines{Local: agenthost.Dynamic(d.cfg.Home)", "the Term the typing methods drive"},
 	{"internal/daemon/runnerhandover.go", "host = agenthost.Dynamic(d.cfg.Home)", "handover records only sessions open on this machine"},
-	{"internal/cluster/cluster.go", `exec.Command("tmux", "-L", n.tmux(), "kill-server")`, "the test rig ends its nodes' tmux servers"},
+	{"internal/cluster/terminalstop.go", `exec.CommandContext(ctx, "tmux",`, "the test rig stops its nodes' tmux servers and waits for their panes"},
 }
 
 var hostCall = regexp.MustCompile(`exec\.Command(Context)?\([^)]*"tmux"|\[\]string\{"tmux"|agenthost\.(Tmux|Current|Dynamic)\(`)
