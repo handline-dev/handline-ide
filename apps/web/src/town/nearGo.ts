@@ -46,9 +46,12 @@ export function useNearGo({
   };
   const follow: Open = (opens, how, made) => {
     // What a tab holds already comes up where it is.
-    const held = keeps(opens);
+    const held = keeps(opens, made?.running);
     goOn(({ pane, root, dispatch, focus }) => {
-      if (held) return dispatch({ type: 'show', opens, from: made?.from ?? askedIn(opens, agent).from, title: labelOf(opens, nameOf) });
+      if (held) {
+        const from = made?.from ?? askedIn(opens, agent).from;
+        return dispatch({ type: 'show', opens, from, running: made?.running, title: labelOf(opens, nameOf) });
+      }
       openFrom({ root, agent, dispatch, nameOf, focus }, { from: pane, bare: opens, how, made });
     });
   };

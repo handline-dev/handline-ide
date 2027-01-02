@@ -243,7 +243,8 @@ function change(w: Windows, a: WindowAction): Windows {
       }
       // Nothing is open twice in the town: what a tab bar asks to show or open comes up wherever it is open already, a tab by its id first.
       const held = act.type === 'open' && (holdsOpen(w, act) || (!!act.id && allPanes(w).some((p) => p.tabs.some((t) => t.id === act.id))));
-      if (act.type === 'show' || held) return change(w, { type: 'show', opens: act.opens, from: act.from, title: act.title, id: act.id });
+      if (act.type === 'show' || held)
+        return change(w, { type: 'show', opens: act.opens, from: act.from, running: act.running, title: act.title, id: act.id });
       if (act.type === 'move') {
         const from = sideHolding(w, act.from);
         if (from && !holds(w[from]!.root, act.to.pane))
@@ -256,7 +257,7 @@ function change(w: Windows, a: WindowAction): Windows {
       return onTree(at ? inView(w, at) : w, id, (n) => reduce(n, act));
     }
     case 'show': {
-      const asked = { opens: a.opens, from: a.from };
+      const asked = { opens: a.opens, from: a.from, running: a.running };
       const at = allPanes(w).find((p) => p.tabs.some((t) => t.id === a.id)) ?? allPanes(w).find((p) => p.tabs.some((t) => isTab(t, asked)));
       if (at)
         return onTree(inView(w, sideHolding(w, at.id)!), at.id, (n) => reduce(n, { type: 'show', ...asked, title: a.title, id: a.id }));
@@ -359,8 +360,9 @@ function closedTabs(w: Windows, pane: string, ids: string[]): ClosedWin | null {
 /** `w` with a close opened again: what is open already comes up where it is; the rest goes back where it stood in its window, or into a
  *  window of its own at its side when that window is gone. */
 function reopenIn(w: Windows, c: ClosedWin): Windows {
-  const open = c.closed.tabs.filter(({ tab }) => holdsOpen(w, { opens: tab.opens!, from: tab.from }));
-  const shown = open.reduce((v, { tab }) => change(v, { type: 'show', opens: tab.opens!, from: tab.from, title: tab.title }), w);
+  const asked = (tab: Tab): Asked => ({ opens: tab.opens!, from: tab.from, running: tab.running });
+  const open = c.closed.tabs.filter(({ tab }) => holdsOpen(w, asked(tab)));
+  const shown = open.reduce((v, { tab }) => change(v, { type: 'show', ...asked(tab), title: tab.title }), w);
   const tabs = c.closed.tabs.filter((t) => !open.includes(t));
   if (!tabs.length) return shown;
   const v = inView(shown, c.side);

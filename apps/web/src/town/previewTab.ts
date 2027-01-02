@@ -71,7 +71,10 @@ export function throughPreview(w: Windows, a: WindowAction, p: Preview): { act: 
     return { act: { ...a, tab: { pane: p.pane, tab: id, made: { opens: p.tab.opens, title: p.tab.title } } }, shut: false };
   // A link followed in it opens in a tab of its own there, as one followed in the floating window does.
   if (t?.type === 'navigate' && t.pane === p.pane)
-    return { act: tree({ type: 'open', opens: t.opens, from: t.from, title: t.title, to: { pane: p.pane } }), shut: true };
+    return {
+      act: tree({ type: 'open', opens: t.opens, from: t.from, running: t.running, title: t.title, to: { pane: p.pane } }),
+      shut: true,
+    };
   // Its page moved on (another of the page's own tabs, a row chosen) makes it a tab that stays, there, the page it was on behind it.
   if (t?.type === 'choose' && t.tab === id && t.opens !== p.tab.opens) {
     const past = t.replace ? undefined : [{ id, title: p.tab.title, opens: p.tab.opens }];

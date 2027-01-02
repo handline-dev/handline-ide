@@ -10,7 +10,7 @@ import { opensIn } from '#src/connection/clusters.tsx';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { useOpensOver } from '#src/layout/openTab.tsx';
 import { openTabsOf, useCarryOut } from '#src/layout/carry.ts';
-import type { Asked } from '#src/layout/webFrom.ts';
+import type { Asked, RecordedServer } from '#src/layout/webFrom.ts';
 import { PANE_PLACE, type Widen } from '#src/layout/paneGrip.tsx';
 import { fitsOnScreen, paneMin } from '#src/layout/paneMin.ts';
 import { CLOSED_KEPT, panes, type Action, type Edge } from '#src/layout/tree.ts';
@@ -65,14 +65,14 @@ const NEAR_KEYS = 'near';
  *  is as narrow as a phone. */
 type Shown = {
   /** `tab`: the IDE's id of the tab, which it keeps here (layout/carry.ts). */
-  show: (opens: string, title: string, at?: { side?: Side; from?: string | null; tab?: string }) => void;
+  show: (opens: string, title: string, at?: { side?: Side; from?: string | null; running?: RecordedServer; tab?: string }) => void;
   /** `id`: the tab it is already, in the nearby window. */
   pin: (opens: string, title: string, at?: { side?: Side; id?: string }) => void;
   /** Pins what the nearby window shows and goes on in the window it became (pinThen.ts). */
   pinThen: PinThen;
   shows: (opens: string) => boolean;
   paneOf: (opens: string) => string | undefined;
-  keeps: (opens: string) => boolean;
+  keeps: (opens: string, running?: RecordedServer) => boolean;
   narrow: boolean;
   /** Where the nearby window goes (nearIn): floating `width` px wide, or as a preview tab in tab bar `pane`. */
   nearBox: { side: Side; width: number; pane?: string; align: Side; inset: number };
@@ -122,7 +122,7 @@ export function ShownIn({ cluster, children }: { cluster: string; children: Reac
     pinThen: (what, side, then) => up.pinThen({ ...what, opens: at(what.opens) }, side, then),
     shows: (opens) => up.shows(at(opens)),
     paneOf: (opens) => up.paneOf(at(opens)),
-    keeps: (opens) => up.keeps(at(opens)),
+    keeps: (opens, running) => up.keeps(at(opens), running),
     nearUp: (near) => up.nearUp(near && { ...near, opens: at(near.opens) }),
   };
   return <TownShown.Provider value={shown}>{children}</TownShown.Provider>;
@@ -155,9 +155,9 @@ export function TownWindows({
     setOnMap(false);
   };
   /** The keys go to the window what is asked comes up in, from the nearby window too. */
-  const keysTo = ({ opens, from }: Asked) => {
+  const keysTo = ({ opens, from, running }: Asked) => {
     leaving();
-    setWant({ opens, from });
+    setWant({ opens, from, running });
     nearHold(false);
     setOnMap(false);
   };
@@ -201,7 +201,7 @@ export function TownWindows({
     setClosed((c) => c.slice(0, -1));
     act({ type: 'reopen', closed: last });
     const first = last.closed.tabs[0]?.tab;
-    if (first?.opens) keysTo({ opens: first.opens, from: first.from });
+    if (first?.opens) keysTo({ opens: first.opens, from: first.from, running: first.running });
   };
   // A preview tab holding the keys has them in its window, which reopens a close itself.
   useLooseKeys({ reopen, on: !panesFocus || (nearKeys && !nearTab.preview) });
@@ -246,18 +246,21 @@ export function TownWindows({
   };
   /** Opens a tab: in the tab bar with the keys, else (the nearby window holding them) in a new window at `side`, or in the place
    *  openSide.ts picks. */
-  const open: Shown['show'] = (opens, title, { side, from, tab } = {}) =>
+  const open: Shown['show'] = (opens, title, { side, from, running, tab } = {}) =>
     act({
       type: 'show',
       opens,
       from,
+      running,
       title,
       id: tab,
       pane: nearKeys ? undefined : panesFocus,
-      side: narrow ? 'right' : (side ?? placing.sideFor(w, (s) => placedWidth({ width, w, min, side: s, what: { opens, title } }))),
+      side: narrow
+        ? 'right'
+        : (side ?? placing.sideFor(w, (s) => placedWidth({ width, w, min, side: s, what: { opens, title, from, running } }))),
     });
   // What opens from outside a tab bar (the status row's bell) opens here, not in the IDE behind.
-  useOpensOver((opens, _how, made) => open(opens, labelOf(opens), { from: made?.from, tab: made?.id }));
+  useOpensOver((opens, _how, made) => open(opens, labelOf(opens), { from: made?.from, running: made?.running, tab: made?.id }));
   // Gone to the IDE, the windows' tabs open there as its own.
   useCarryOut('town', () => openTabsOf(SIDES.flatMap((s) => w[s]?.root ?? [])));
   const place = (what: Moving, side: Side) => act({ type: 'place', what, side: narrow ? 'right' : side });
@@ -325,7 +328,7 @@ export function TownWindows({
     pinThen,
     shows: (opens) => !!paneShowing(w, { opens }),
     paneOf: (opens) => paneShowing(w, { opens })?.id,
-    keeps: (opens) => holdsOpen(w, { opens }),
+    keeps: (opens, running) => holdsOpen(w, { opens, running }),
     narrow,
     nearBox: { side: nearSide, width: nearWidth, pane: narrow ? undefined : near.pane, align: placed.align, inset: placed.inset },
     nearMove: placed.move,

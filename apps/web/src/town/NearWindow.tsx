@@ -11,6 +11,7 @@ import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
 import { agentOf, askedIn } from '#src/layout/screenLayout.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { useNearGo } from '#src/town/nearGo.ts';
+import type { From } from '#src/layout/webFrom.ts';
 import { PaneAgent, PaneFocused, TabClose, type Open } from '#src/layout/openTab.tsx';
 import { PANE_BAR, PANE_BODY, PaneGrip, CARRIED, type At } from '#src/layout/paneGrip.tsx';
 import { hideZone, showBox, showZone } from '#src/ui/dnd.tsx';
@@ -183,8 +184,8 @@ export function NearWindow({
     );
   if (!open || tabbed || !shown) return framed(null);
   const p = near.person;
-  const openHere = (opens: string, title: string, from?: string | null) => {
-    show(opens, title, { side: nearBox.side, from });
+  const openHere = (opens: string, title: string, { from, running }: From = {}) => {
+    show(opens, title, { side: nearBox.side, from, running });
     setShut(near.key);
   };
   const look = p && looks.get(p.key);
@@ -198,7 +199,10 @@ export function NearWindow({
     if (listed && how === 'here' && !keeps(opens)) return setPicked({ key: near.key, opens, title: labelOf(opens) });
     const to = opensIn(cluster, opens);
     // Only a plain press pins: what opens beside (by a key, or by itself) leaves no window behind.
-    if (how && how !== 'here') return openHere(to, labelOf(opens), made?.from === undefined ? askedIn(to, agent).from : made.from);
+    if (how && how !== 'here') {
+      const from = made?.from === undefined ? askedIn(to, agent).from : made.from;
+      return openHere(to, labelOf(opens), { from, running: made?.running });
+    }
     follow(to, how, made);
   };
   // A route replaced is the page's own doing, not a press.

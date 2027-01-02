@@ -64,6 +64,24 @@ describe('town windows', () => {
     expect([w.right, w.left].map((x) => first(x!.root).tabs.map((t) => t.from))).toEqual([['bob'], [null]]);
   });
 
+  it('keeps the recorded server of a page it opens, brings up, closes and opens again, and carries to the other window', () => {
+    const opens = 'web:http://localhost:8731/';
+    const running = { node: 'mini', id: 'row', address: '127.0.0.1', port: 8731 };
+    const at = (w: Windows) => first(w.right!.root);
+    const w = run(NONE, { type: 'show', opens, title: 'Web', running }, { type: 'show', opens, title: 'Web', from: null });
+    // The recorded server's page and this Mac's page on the same address are two tabs.
+    expect([at(w), first(w.left!.root)].map((p) => p.tabs[0].running)).toEqual([running, undefined]);
+    expect([holdsOpen(w, { opens, running }), holdsOpen(w, { opens, running: { ...running, node: 'other' } })]).toEqual([true, false]);
+    const close: WindowAction = { type: 'closeTabs', pane: at(w).id, tabs: [at(w).tabs[0].id] };
+    const again = run(w, close, { type: 'reopen', closed: closedIn(w, close)! });
+    expect(at(again).tabs[0].running).toEqual(running);
+    // A tab bar's own show of it, as a link pressed in the page asks.
+    const shown = run(NONE, { type: 'show', opens: 'chat:api', title: 'api' });
+    const asked: WindowAction = { type: 'tree', action: { type: 'open', opens, title: 'Web', running, to: { pane: at(shown).id } } };
+    const moved = run(run(shown, asked), { type: 'place', what: { opens, title: 'Web', running }, side: 'left' });
+    expect(first(moved.left!.root).tabs[0].running).toEqual(running);
+  });
+
   it('a tab the IDE carries over is the same tab here, by its id, on what the IDE has it on now', () => {
     const page = (opens: string): WindowAction => ({ type: 'show', opens, title: 'Web', id: 'ide-tab' });
     const w = run(NONE, page('web:https://a.dev/'));
