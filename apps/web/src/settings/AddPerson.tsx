@@ -3,13 +3,12 @@
 import { useKept } from '@handline/app-react';
 import type { Person } from '@handline/client';
 import { ArrowRight, Check, Copy, Link2, ShieldCheck, User } from 'lucide-react';
-import { useEffect, useState, type SubmitEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { ChoiceList } from '#src/ui/ChoiceList.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { openModal } from '#src/ui/modal.tsx';
 import { StepModal, StepPart } from '#src/ui/StepModal.tsx';
-import { toast } from '#src/ui/toast.tsx';
 import { useCopy } from '#src/ui/copy.ts';
 import { useFirstInvite } from '#src/settings/FirstInvite.tsx';
 import { useMasterSignIn } from '#src/settings/data/signIn.ts';
@@ -113,9 +112,6 @@ function Sheet({ named, close }: { named: boolean; close: () => void }) {
   const signin = useMasterSignIn();
   const [hasName, setHasName] = useState(named);
   const [link, setLink] = useState<string | null>(null);
-  useEffect(() => {
-    if (signin.error) toast(signin.error, { tone: 'warning' });
-  }, [signin.error]);
   const signInBody =
     signin.state === 'checking' ? null : (
       <div className="flex flex-col gap-3">

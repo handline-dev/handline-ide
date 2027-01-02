@@ -162,9 +162,6 @@ function Sheet({ close }: { close: () => void }) {
   useEffect(() => {
     make();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- one code on opening
-  useEffect(() => {
-    if (signin.error) toast(signin.error, { tone: 'warning' });
-  }, [signin.error]);
 
   useEffect(() => {
     if (!invite) return;

@@ -1,6 +1,7 @@
 // The master's sign-in through a shell's browser: the provider pressed gets a code and its verifier, which signin.start takes; no
 // device code shows.
 import { act } from 'react';
+import { RpcError } from '@handline/client';
 import { afterEach, expect, it } from 'vitest';
 import { useSignIn, type Provider } from '#src/index.ts';
 import { opened } from '#test/port.ts';
@@ -63,6 +64,22 @@ it('a browser code the master could not redeem shows the browser the error page 
   await act(() => v.get().signIn('google'));
   await until(() => v.get().error === 'invalid_grant', 'the reason');
   expect(finished).toEqual([false]);
+});
+
+it("a refused signin.start is said once, as the screen's error, not by the store too", async () => {
+  const c = stubClient((m) => {
+    if (m === 'signin.start') throw new RpcError('refused', 'no more codes');
+    return m === 'signin.status' ? status(false) : {};
+  });
+  const store = openStore(c);
+  const notices: string[] = [];
+  store.onNotice((n) => notices.push(n.text));
+  const v = probe(() => useSignIn());
+  await mount(store, v.node);
+  await until(() => v.get().state === 'out', 'signed out');
+  await act(() => v.get().signIn());
+  await until(() => v.get().error === 'no more codes', 'the reason');
+  expect(notices).toEqual([]);
 });
 
 it("with no browser sign-in of the app's own, the code's page opens outside the app", async () => {

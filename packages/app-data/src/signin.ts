@@ -10,7 +10,7 @@ import { port } from '#src/port.ts';
 import { useData } from '#src/data-context.ts';
 import { useRead } from '#src/read.ts';
 import { keyOf } from '#src/reads.ts';
-import { useWrite } from '#src/write.ts';
+import { useWrite, wasSaid } from '#src/write.ts';
 
 type Pending = { user_code: string; verify_url: string; expires_at: string };
 /** signin.status as the contract says it; its pending's fields are described, not typed, in the generated types. */
@@ -44,8 +44,9 @@ export type BrowserCode = { code: string; verifier: string; finish?: (ok: boolea
 /** `browserCode` signs in with a provider in the system browser and resolves its one-time code; without it, a device code. */
 export function useSignIn(o: { browserCode?: (p: Provider) => Promise<BrowserCode>; cancelBrowser?: () => Promise<unknown> } = {}) {
   const store = useStore();
-  const start = useWrite('signin.start');
-  const cancelCode = useWrite('signin.cancel');
+  // The screen says a failure itself (`error`), so the store does not say it a second time.
+  const start = useWrite('signin.start', undefined, { inline: true });
+  const cancelCode = useWrite('signin.cancel', undefined, { inline: true });
   const cancelled = useRef(false);
   const qc = useQueryClient();
   const { daemon } = useData();
@@ -108,7 +109,10 @@ export function useSignIn(o: { browserCode?: (p: Provider) => Promise<BrowserCod
         await follow(Date.parse(s.pending.expires_at) || Date.now() + 15 * 60_000);
       }
     } catch (e) {
-      if (alive.current && !cancelled.current) setError(why(e));
+      if (cancelled.current || wasSaid(e)) return;
+      // With the screen gone there is nobody to say it but the store.
+      if (alive.current) setError(why(e));
+      else store.reportError('Sign in', e);
     } finally {
       busy.current = false;
       if (alive.current) setWaiting(null);

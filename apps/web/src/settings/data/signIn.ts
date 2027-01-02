@@ -1,8 +1,10 @@
 // The master's sign-in for Connect a device and Add person: in the desktop app, through the system browser and the shell's loopback
 // listener, so no code shows; in a browser or on a phone, a device code.
+import { useEffect } from 'react';
 import { useGithub, useRead, useSignIn, type BrowserCode, type Provider } from '@handline/app-data';
 import { useHello, useMe } from '@handline/app-react';
 import { shell } from '#src/shell.ts';
+import { toast } from '#src/ui/toast.tsx';
 import { Refused } from '#src/ui/toastFailed.ts';
 
 const browserCode = async (p: Provider): Promise<BrowserCode> => {
@@ -18,8 +20,22 @@ const browserCode = async (p: Provider): Promise<BrowserCode> => {
   return { code, verifier: r.verifier, finish };
 };
 
+// Takes the last failure's toast away; signing in again does, from whichever screen.
+let dismissFailure = () => {};
+
+/** The sign-in, with its failure on a toast that stays: the person is in the browser when it happens. */
 export function useMasterSignIn() {
-  return useSignIn(shell()?.browserSignIn ? { browserCode, cancelBrowser: async () => void (await shell()?.browserSignInCancel?.()) } : {});
+  const signin = useSignIn(
+    shell()?.browserSignIn ? { browserCode, cancelBrowser: async () => void (await shell()?.browserSignInCancel?.()) } : {},
+  );
+  useEffect(() => {
+    if (signin.error) dismissFailure = toast(signin.error, { tone: 'warning', ms: null });
+  }, [signin.error]);
+  const signIn = (p?: Provider) => {
+    dismissFailure();
+    return signin.signIn(p);
+  };
+  return { ...signin, signIn };
 }
 
 /** The Handline sign-in the account server no longer takes (ended, or the account suspended), null while it does. Owner only. */
