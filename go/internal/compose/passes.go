@@ -32,7 +32,7 @@ import (
 func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	lc := p.LC
 	timebox := &tick.Timebox{Ports: timeboxPorts{p: p, env: lc.Env}}
-	wait := &tick.WaitFor{Decide: waitDecider{lc: lc}, Log: func(s string) { cfg.Log("%s", s) }}
+	wait := &tick.WaitFor{Ports: waitPorts{env: lc.Env, home: cfg.Home, log: cfg.Log}, Log: func(s string) { cfg.Log("%s", s) }}
 	apply := &tick.ApplySettings{Ports: settingsPorts{launcher: lc.Launch, env: lc.Env, home: cfg.Home}}
 	modes := &tick.SessionMode{Ports: modePorts{lc: lc}}
 	updated := &tick.CLIRestarts{Ports: modePorts{lc: lc}}
@@ -223,14 +223,6 @@ func heldPorts(tk *tick.Tick, q db.Q, h healPorts) proposalwrites.HeldPorts {
 			return ok, why
 		},
 	}
-}
-
-// waitDecider raises a stuck wait to the founder as a decision.
-type waitDecider struct{ lc *Lifecycle }
-
-func (w waitDecider) RaiseDecision(q db.Q, who, text, source string) error {
-	_, err := w.lc.Env.RaiseDecision(q, who, text, source, "", 0, 0)
-	return err
 }
 
 // settingsPorts is tick.SettingsPorts: what the next launch would read, named, in the order a person reads them.

@@ -1,28 +1,36 @@
 package tick
 
 import (
-	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/paths"
 )
 
-// The wait-for graph over task_blocks: what can never finish, told to the human once. A task waits on the tasks in task_blocks (a
-// blocked-by, or the block a child task gives its parent). Two shapes are stuck for good, both read from the db every tick, not caught at
-// the moment they arise: a cycle (add_block refuses one, but a merge or a reopen can still close a loop), and a wait on a blocker that was
-// discarded, which stops blocking, so the waiter quietly proceeds without what it waited for. Each goes to the founder once, as a decision,
-// and is remembered by a cursor until the shape is gone. Nothing is fixed and no agent is told: which edge to drop is the founder's call.
-const waitforPrefix = "waitfor:"
+// The wait-for graph over task_blocks: what can never finish, told once. A task waits on the tasks in task_blocks (a blocked-by, or the
+// block a child task gives its parent). Two shapes are stuck for good, both read from the db every tick, not caught at the moment they
+// arise: a cycle (add_block refuses one, but a merge or a reopen can still close a loop), and a wait on a blocker that was discarded, which
+// stops blocking, so the waiter quietly proceeds without what it waited for. Each is told once to the agent holding the waiting task, or,
+// when a person holds it or no agent can take it, raised to the founder as a decision card. It is remembered by a cursor (the card's
+// request, 0 for an agent's notice) until the shape is gone, and then the card closes. No wait is dropped here.
+const (
+	waitforPrefix = "waitfor:"
+	waitforMark   = "[wait-for] "
+)
 
-// Decider raises a decision for the founder.
-type Decider interface {
-	RaiseDecision(q db.Q, who, text, source string) error
+// WaitPorts is what a stuck wait is told with.
+type WaitPorts interface {
+	Agents() ([]string, error)
+	Tell(q db.Q, agent, text string) error
+	// Raise puts a decision card in front of the founder and answers its request.
+	Raise(q db.Q, who, text, source string) (int64, error)
+	// Close marks a card's task done, why being what it says.
+	Close(q db.Q, tid int64, why string) error
 }
 
 // StuckWait is the task to name the decision after and the text, under the fingerprint that tells one shape from another.
@@ -256,71 +264,104 @@ func StuckWaits(q db.Q) ([]StuckWait, error) {
 	return found.list, nil
 }
 
-// WaitFor raises each stuck wait to the founder once and forgets the ones that are gone.
+// WaitFor tells each stuck wait once and forgets the ones that are gone.
 type WaitFor struct {
-	Decide Decider
-	Log    func(string)
+	Ports WaitPorts
+	Log   func(string)
 }
 
-// Sweep raises each stuck wait not raised yet and forgets the ones that are gone.
+// Sweep closes the cards of the waits that are gone and tells each stuck wait not told yet.
 func (w *WaitFor) Sweep(q db.Q, now int64) error {
 	current, err := StuckWaits(q)
 	if err != nil {
 		return err
 	}
-	rows, err := q.Query("SELECT name FROM cursors WHERE name LIKE ? ESCAPE '\\'", sqltext.LikePrefix(waitforPrefix))
+	told, err := db.CursorsWithPrefix(q, waitforPrefix)
 	if err != nil {
-		return err
-	}
-	told := map[string]bool{}
-	var toldNames []string
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			rows.Close()
-			return err
-		}
-		told[n] = true
-		toldNames = append(toldNames, n)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
 	present := map[string]bool{}
 	for _, s := range current {
-		present[s.FP] = true
-		fp := s.FP
-		if told[waitforPrefix+fp] {
+		present[waitforPrefix+s.FP] = true
+	}
+	for name, card := range told {
+		if present[name] {
 			continue
 		}
-		task, err := db.GetTask(q, s.Task)
-		if err != nil {
+		if err := w.closeCard(q, card); err != nil {
 			return err
 		}
-		who, err := addr.Decider(q, task.ID)
-		if err != nil {
+		if err := db.ClearCursor(q, name); err != nil {
 			return err
 		}
-		for _, o := range []string{task.Acting, task.OpenedBy} {
-			if !actor.IsPerson(o) {
-				who = o
-				break
-			}
-		}
-		if err := w.Decide.RaiseDecision(q, who, "[wait-for] "+s.Text, "wait-for graph"); err != nil {
-			return err
-		}
-		if err := db.SetCursor(q, waitforPrefix+fp, 1); err != nil {
-			return err
-		}
-		w.Log(fmt.Sprintf("  wait-for: %s raised to the owner", fp))
 	}
-	for _, name := range toldNames {
-		if !present[name[len(waitforPrefix):]] {
-			if err := db.ClearCursor(q, name); err != nil {
-				return err
-			}
+	for _, s := range current {
+		if _, ok := told[waitforPrefix+s.FP]; ok {
+			continue
+		}
+		card, err := w.tell(q, s)
+		if err != nil {
+			return err
+		}
+		if err := db.SetCursor(q, waitforPrefix+s.FP, card); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// tell tells s to the agent that takes the waiting task, answering 0, or else raises it to the founder, answering the card's request.
+func (w *WaitFor) tell(q db.Q, s StuckWait) (int64, error) {
+	task, err := db.GetTask(q, s.Task)
+	if err != nil {
+		return 0, err
+	}
+	agents, err := w.Ports.Agents()
+	if err != nil {
+		return 0, err
+	}
+	// an ended temp's word goes to the agent behind it
+	holder, err := paths.Reaches(q, task.Acting)
+	if err != nil {
+		return 0, err
+	}
+	if slices.Contains(agents, holder) {
+		if err := w.Ports.Tell(q, holder, waitforMark+s.Text); err != nil {
+			return 0, err
+		}
+		w.Log(fmt.Sprintf("  wait-for: %s told to %s", s.FP, holder))
+		return 0, nil
+	}
+	who := ""
+	if slices.Contains(agents, task.OpenedBy) {
+		who = task.OpenedBy
+	} else if who, err = addr.Decider(q, task.ID); err != nil {
+		return 0, err
+	}
+	card, err := w.Ports.Raise(q, who, waitforMark+s.Text, "wait-for graph")
+	if err != nil {
+		return 0, err
+	}
+	w.Log(fmt.Sprintf("  wait-for: %s raised to the owner", s.FP))
+	return card, nil
+}
+
+// closeCard closes the card of request card while it is still open.
+func (w *WaitFor) closeCard(q db.Q, card int64) error {
+	if card == 0 {
+		return nil
+	}
+	request, err := db.GetRequest(q, card)
+	if err != nil || request == nil || !strings.HasPrefix(request.Body, waitforMark) {
+		return err
+	}
+	tid, err := db.TaskOfRequest(q, card)
+	if err != nil || tid == 0 {
+		return err
+	}
+	task, err := db.GetTask(q, tid)
+	if err != nil || task == nil || !open(task) {
+		return err
+	}
+	return w.Ports.Close(q, tid, "closed by the daemon: that wait is no longer stuck")
 }
