@@ -3,7 +3,7 @@ import { AppState, Linking } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import Storage from 'expo-sqlite/kv-store';
 import type { FileData, Port } from '@handline/app-data/port';
-import { show } from '#src/ui/toasts.ts';
+import { offerUndo } from '#src/ui/toasts.ts';
 
 const read = <T>(name: string, fallback: T): T => {
   try {
@@ -111,14 +111,5 @@ export const phonePort: Port = {
     return () => sub.remove();
   },
   // app-data closes the offer itself once its time is over.
-  offerUndo: ({ label, undo }) => {
-    const close = show({
-      label,
-      undo: () => {
-        close();
-        undo();
-      },
-    });
-    return close;
-  },
+  offerUndo,
 };

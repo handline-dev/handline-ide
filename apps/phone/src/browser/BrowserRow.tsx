@@ -18,7 +18,11 @@ export function BrowserRow({ agent, source }: { agent: string; source: Shown }) 
   const theme = useTheme();
   const screen = useAgentScreen(agent, source);
   const opened = useOpenedPage();
-  const shown = !!screen && (screen.in_use || screen.holder?.kind === 'device' || (source === 'browser' && opened.page?.agent === agent));
+  // in_use lingers for a while after a stop.
+  const shown =
+    !!screen &&
+    !screen.stopped &&
+    (screen.in_use || screen.holder?.kind === 'device' || (source === 'browser' && opened.page?.agent === agent));
   const watched = useScreen(agent, shown ? source : null);
   if (!shown) return null;
   const relay = watched.failed === SAME_NETWORK_ONLY;

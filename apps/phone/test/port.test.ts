@@ -3,7 +3,6 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const disk = vi.hoisted(() => new Set<string>());
 vi.mock('react-native', () => ({ AppState: {}, Linking: {} }));
 vi.mock('expo-sqlite/kv-store', () => ({ default: {} }));
-vi.mock('#src/ui/toasts.ts', () => ({ show: () => () => undefined }));
 vi.mock('expo-file-system', () => {
   class Entry {
     uri: string;

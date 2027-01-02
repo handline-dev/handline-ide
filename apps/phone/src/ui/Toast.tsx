@@ -4,7 +4,7 @@ import { Animated, Pressable, StyleSheet, Text, useAnimatedValue, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { motion } from '@handline/tokens';
 import { useSelected } from '@handline/app-react';
-import { toasts } from '#src/ui/toasts.ts';
+import { toasts, type Toast } from '#src/ui/toasts.ts';
 import { useIsFocused } from '@react-navigation/native';
 
 const Raise = createContext<(px: number) => void>(() => {});
@@ -24,9 +24,9 @@ export function WithToast({ children }: { children: ReactNode }) {
   const toast = useSyncExternalStore(toasts.subscribe, toasts.get);
   const refusal = useSelected((x) => x.client.refusal?.reason ?? x.client.refusal?.message ?? (x.conn === 'closed' ? x.error : null));
   const insets = useSafeAreaInsets();
-  const line = toast ?? (refusal ? { label: refusal } : null);
+  const line: Toast | null = toast ?? (refusal ? { label: refusal } : null);
   const [last, setLast] = useState(line);
-  if (line && (line.label !== last?.label || line.check !== last?.check)) setLast(line);
+  if (line && (line.who !== last?.who || line.label !== last?.label || line.check !== last?.check)) setLast(line);
   const shown = useAnimatedValue(0);
   const on = !!line;
   useEffect(() => {
@@ -45,10 +45,21 @@ export function WithToast({ children }: { children: ReactNode }) {
           { transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] },
         ]}
       >
-        {drawn && 'check' in drawn && drawn.check && <Check size={18} color="#6fcf97" />}
-        <Text style={s.words} numberOfLines={1}>
-          {drawn?.label}
-        </Text>
+        {drawn?.check && <Check size={18} color="#6fcf97" />}
+        {drawn?.who ? (
+          <View accessible style={s.about}>
+            <Text style={[s.text, s.who]} numberOfLines={1}>
+              {drawn.who}
+            </Text>
+            <Text style={[s.text, s.what]} numberOfLines={1}>
+              {` ${drawn.label}`}
+            </Text>
+          </View>
+        ) : (
+          <Text style={[s.text, s.words]} numberOfLines={1}>
+            {drawn?.label}
+          </Text>
+        )}
         {toast?.undo && (
           <Pressable accessibilityRole="button" hitSlop={14} onPress={toast.undo}>
             <Text style={s.undo}>Undo</Text>
@@ -76,6 +87,10 @@ const s = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: '#ffffff2e',
   },
-  words: { flex: 1, color: '#ffffff', fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  text: { color: '#ffffff', fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  words: { flex: 1 },
+  about: { flex: 1, flexDirection: 'row' },
+  who: { flexShrink: 1 },
+  what: { flexShrink: 0, maxWidth: '100%' }, // the largest text: cut too, before it reaches Undo
   undo: { color: '#86a6f5', fontSize: 15, fontWeight: '700' },
 });
