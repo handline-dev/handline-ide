@@ -100,6 +100,11 @@ func (p *Parts) newMover(m *lifecycle.Manager, uenv *usage.Env, env *supervisor.
 			if err != nil {
 				return nil, "", err
 			}
+			// A helper with no tool, model or effort of its own follows its agent's, and the write gives it its own.
+			keeper, err := team.SettingTarget(q, settingsreg.Agent, agent, "model")
+			if err != nil {
+				return nil, "", err
+			}
 			var was []yamlcompat.Pair // what a model write may change, as the row kept it: nil is none of its own
 			for _, k := range []string{"model", "vendor", "effort"} {
 				was = append(was, yamlcompat.Pair{Key: k, Val: cfg[k]})
@@ -112,10 +117,25 @@ func (p *Parts) newMover(m *lifecycle.Manager, uenv *usage.Env, env *supervisor.
 			if err != nil {
 				return nil, why, err
 			}
+			keeps, err := team.SettingTarget(q, settingsreg.Agent, agent, "model")
+			if err != nil {
+				return nil, why, err
+			}
+			// A person's seat writes to its agent's row before and after, so only a helper that now holds its own follows again.
+			follows := keeper != agent && keeps == agent
+			if follows {
+				was = nil
+			}
 			if now["account"] != kept["account"] { // the write took the pin
 				was = append(was, yamlcompat.Pair{Key: "account", Val: kept["account"]})
 			}
-			return func() error { return r.SetKeys(agent, was) }, why, nil
+			return func() error {
+				if err := r.SetKeys(agent, was); err != nil || !follows {
+					return err
+				}
+				_, err := team.ClearToolOwn(q, agent)
+				return err
+			}, why, nil
 		},
 	}}
 }
