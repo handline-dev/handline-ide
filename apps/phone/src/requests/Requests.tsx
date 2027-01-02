@@ -2,7 +2,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useEffect, useMemo, useState } from 'react';
 import { KeyRound } from 'lucide-react-native';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from 'react-native-reanimated';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { askerName, foldTurn, GROUP_LABEL, turnKey, waitingMark } from '@handline/app-core/requests';
 import { agoOrDate, count, findImageRefs, laterWhen, promptHead, previewText, YOUR_TURN, type LaterAt } from '@handline/app-core/shared';
 import {
@@ -14,6 +14,7 @@ import {
   useProposalWords,
   useRequests,
   useTask,
+  useWrite,
   type LoginNeed,
 } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
@@ -70,6 +71,7 @@ export function Requests() {
   const shares = useSharesWaiting();
   const devicesWait = macs.waiting.length + shares.length;
   const [workspace, setWorkspace] = useState<string | null>(null);
+  const readAll = useWrite('requests.seen_all');
   const inWorkspace = (agent: string | undefined, key?: string) =>
     !workspace || (key ?? dir.agents.find((a) => a.key === agent)?.workspace) === workspace;
   const progress = requestsInProgress(r.inProgress).filter((o) => inWorkspace(undefined, o.workspace ?? undefined));
@@ -101,7 +103,26 @@ export function Requests() {
   useEffect(() => {
     setRequestsBar({ workspaces, workspace, pickWorkspace: setWorkspace });
   }, [workspaces, workspace]);
-  const head = (section: Section) => <SectionHead section={section} count={counts[section]} onPress={() => goTo(section)} />;
+  const confirmReadAll = () =>
+    // eslint-disable-next-line handline/copy -- the agreed words
+    Alert.alert(`Mark ${ended.length} ${ended.length === 1 ? 'request' : 'requests'} read?`, 'They move to Decided.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Mark all read',
+        onPress: () => {
+          readAll.mutate(workspace ? { workspace } : {});
+        },
+      },
+    ]);
+  const head = (section: Section) => (
+    <SectionHead
+      section={section}
+      count={counts[section]}
+      onPress={() => goTo(section)}
+      onReadAll={confirmReadAll}
+      reading={readAll.isPending}
+    />
+  );
   const renderItem = ({ item }: { item: Listed }) => {
     if (item === MARK.progress) return head('progress');
     if (item === MARK.turn) return head('turn');
@@ -152,7 +173,7 @@ export function Requests() {
             onScrollToIndexFailed={near}
           />
         </LayoutAnimationConfig>
-        <PinnedHeads places={places} counts={counts} goTo={goTo} />
+        <PinnedHeads places={places} counts={counts} goTo={goTo} onReadAll={confirmReadAll} reading={readAll.isPending} />
       </View>
     </Marked.Provider>
   );

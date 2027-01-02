@@ -1,7 +1,8 @@
 // The section headers that stay in view (pinnedPlaces says where). They are drawn over the list, from where the list is, so nothing about
 // the list's own cells has to move. An arrow points to a section's rows while none is in view.
 import { StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
+import { useState } from 'react';
+import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
 import type { Places } from '#src/requests/pinnedPlaces.ts';
 import { SectionHead, type Section } from '#src/requests/SectionHead.tsx';
 
@@ -10,12 +11,23 @@ function PinnedHead({
   places,
   count,
   goTo,
+  onReadAll,
+  reading,
 }: {
   section: Section;
   places: SharedValue<Places>;
   count: number;
   goTo: (section: Section) => void;
+  onReadAll: () => void;
+  reading: boolean;
 }) {
+  const [arrowVisible, setArrowVisible] = useState(false);
+  useAnimatedReaction(
+    () => places.value[section].arrow !== 'none',
+    (visible, previous) => {
+      if (visible !== previous) runOnJS(setArrowVisible)(visible);
+    },
+  );
   const place = useAnimatedStyle(() => ({
     position: 'absolute',
     left: 0,
@@ -31,7 +43,20 @@ function PinnedHead({
   });
   return (
     <Animated.View style={place}>
-      <SectionHead section={section} count={count} arrow={arrow} onPress={() => goTo(section)} />
+      <SectionHead
+        section={section}
+        count={count}
+        arrow={section !== 'done' || arrowVisible ? arrow : undefined}
+        onPress={() => goTo(section)}
+        onReadAll={
+          arrowVisible
+            ? undefined
+            : () => {
+                if (places.get()[section].arrow === 'none') onReadAll();
+              }
+        }
+        reading={reading}
+      />
     </Animated.View>
   );
 }
@@ -40,16 +65,24 @@ export function PinnedHeads({
   places,
   counts,
   goTo,
+  onReadAll,
+  reading,
 }: {
   places: SharedValue<Places>;
   counts: Record<Section, number>;
   goTo: (section: Section) => void;
+  onReadAll: () => void;
+  reading: boolean;
 }) {
   return (
     <View style={s.layer} pointerEvents="box-none">
-      {counts.progress > 0 && <PinnedHead section="progress" places={places} count={counts.progress} goTo={goTo} />}
-      <PinnedHead section="turn" places={places} count={counts.turn} goTo={goTo} />
-      {counts.done > 0 && <PinnedHead section="done" places={places} count={counts.done} goTo={goTo} />}
+      {counts.progress > 0 && (
+        <PinnedHead section="progress" places={places} count={counts.progress} goTo={goTo} onReadAll={onReadAll} reading={reading} />
+      )}
+      <PinnedHead section="turn" places={places} count={counts.turn} goTo={goTo} onReadAll={onReadAll} reading={reading} />
+      {counts.done > 0 && (
+        <PinnedHead section="done" places={places} count={counts.done} goTo={goTo} onReadAll={onReadAll} reading={reading} />
+      )}
     </View>
   );
 }

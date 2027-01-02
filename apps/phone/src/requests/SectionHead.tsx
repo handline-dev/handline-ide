@@ -1,6 +1,6 @@
 // The three section headers of Requests (In progress, Your turn, Done): an icon, the name and a count, the same look each.
-import { ArrowUp, Check, Hand, LoaderCircle } from 'lucide-react-native';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ArrowUp, Check, CheckCheck, Hand, LoaderCircle } from 'lucide-react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { type AnimatedStyle } from 'react-native-reanimated';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { Spinning } from '#src/ui/Spinning.tsx';
@@ -18,11 +18,15 @@ export function SectionHead({
   count,
   arrow,
   onPress,
+  onReadAll,
+  reading,
 }: {
   section: Section;
   count: number;
   arrow?: StyleProp<AnimatedStyle<ViewStyle>>;
   onPress: () => void;
+  onReadAll?: () => void;
+  reading?: boolean;
 }) {
   const theme = useTheme();
   return (
@@ -58,6 +62,14 @@ export function SectionHead({
           </Animated.View>
         )}
       </Pressable>
+      {section === 'done' && onReadAll && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Mark all read" disabled={reading} onPress={onReadAll} style={s.action}>
+          {reading ? <ActivityIndicator size="small" /> : <CheckCheck size={16} color={theme.link} />}
+          <Txt kind="sub" style={{ color: theme.link }}>
+            Mark all read
+          </Txt>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -75,4 +87,5 @@ const s = StyleSheet.create({
   title: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: '100%' },
   fill: { flex: 1 },
   figures: { fontVariant: ['tabular-nums'] },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 6, height: '100%' },
 });
