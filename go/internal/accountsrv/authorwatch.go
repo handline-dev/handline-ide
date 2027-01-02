@@ -15,7 +15,7 @@ func OwnAuthor(home string) (CommitAuthor, bool) {
 	if !ok {
 		return CommitAuthor{}, false
 	}
-	account, err := New(key.Server).AppAccount(key.Key)
+	account, err := Stored(home, key.Server, nil).AppAccount(key.Key)
 	if err != nil {
 		return CommitAuthor{}, false
 	}

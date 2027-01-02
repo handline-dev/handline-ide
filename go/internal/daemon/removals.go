@@ -36,15 +36,16 @@ func (d *Daemon) removalsLoop() {
 	}
 }
 
-// settleRemovals makes one pass over what the account server is yet to take out: the people who are removing and the registrations of
-// revoked devices. It answers how long to wait for the next.
+// settleRemovals makes one pass over what waits on the account server: the sign-in itself, then the people who are removing and the
+// registrations of revoked devices. It answers how long to wait for the next.
 func (d *Daemon) settleRemovals() time.Duration {
+	wait := d.settleSignIn()
 	k, ok := accountsrv.Load(d.cfg.Home)
 	if !ok || !k.Owner {
-		return removalRefusedAfter // a sign-in wakes it
+		return max(wait, time.Second) // a sign-in wakes it
 	}
-	c := accountsrv.New(k.Server)
-	wait := min(d.settlePeople(k, c), d.settleRegistrations(k, c))
+	c := d.account(k.Server)
+	wait = min(wait, d.settlePeople(k, c), d.settleRegistrations(k, c))
 	return max(wait, time.Second)
 }
 

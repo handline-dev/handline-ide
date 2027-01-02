@@ -118,6 +118,7 @@ func (e *Env) allFounderWarnings() ([]founderWarning, error) {
 		return nil, err
 	}
 	out = append(out, gitHub...)
+	out = append(out, e.signInWarnings()...)
 	lost, err := e.lostMessages()
 	if err != nil {
 		return nil, err

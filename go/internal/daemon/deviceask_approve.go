@@ -33,7 +33,7 @@ func (d *Daemon) askEligible(peer, publicKey, node string) (eligibleAsk, error) 
 	if !ok || !grant.Owner {
 		return eligibleAsk{}, askRefused()
 	}
-	client := accountsrv.New(grant.Server)
+	client := d.account(grant.Server)
 	registrations, err := client.Devices(grant.Key)
 	if err != nil {
 		return eligibleAsk{}, err

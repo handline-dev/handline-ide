@@ -43,7 +43,7 @@ func (n *netDoors) startRelay() {
 		return
 	}
 	k, ok := accountsrv.Load(n.cfg.Home)
-	if !ok || !k.Owner {
+	if !ok || !k.Owner || accountsrv.GrantStanding(n.cfg.Home).Reason == accountsrv.Ended {
 		return
 	}
 	key, err := accountsrv.StaticKey(n.cfg.Home)
@@ -65,7 +65,7 @@ func (n *netDoors) startRelay() {
 	mux.HandleFunc("/direct", n.serveDirect(direct))
 	l.srv = &http.Server{Handler: mux, ReadHeaderTimeout: rpc.RecvTimeout}
 	stop := make(chan struct{})
-	tokens := &accountsrv.Tokens{C: accountsrv.New(k.Server), Key: k.Key}
+	tokens := &accountsrv.Tokens{C: n.d.account(k.Server), Key: k.Key}
 	kept := make(chan struct{})
 	go func() {
 		defer close(kept)
@@ -140,7 +140,7 @@ func (d *Daemon) relayLink() (url.Values, bool) {
 		d.cfg.Log("relay: %v - the pairing link carries no relay", err)
 		return nil, false
 	}
-	tk, err := accountsrv.New(k.Server).Ticket(k.Key)
+	tk, err := d.account(k.Server).Ticket(k.Key)
 	if err != nil {
 		d.cfg.Log("relay: no ticket for the pairing link: %v", err)
 		return nil, false
@@ -172,7 +172,7 @@ func (d *Daemon) relayEnroll(dv devices.Device, encPub string, renew bool) (map[
 	if _, err := relay.DecodeKey(encPub); err != nil {
 		return nil, rpc.BadRequestError("enc_pub is the device's public key, 32 bytes in base64url", "enc_pub", rpc.InvalidParams)
 	}
-	c := accountsrv.New(k.Server)
+	c := d.account(k.Server)
 	out := map[string]any{"server": k.Server}
 	before := d.accountDevice(dv.ID)
 	d.enrollMu.Lock()
@@ -343,7 +343,7 @@ func (d *Daemon) relayKeys() []string {
 	if !ok || !k.Owner {
 		return nil
 	}
-	c := accountsrv.New(k.Server)
+	c := d.account(k.Server)
 	ds, err := c.Devices(k.Key)
 	if err == nil {
 		var keys []string

@@ -70,7 +70,7 @@ func (d *Daemon) checkInvites() (bool, error) {
 	if len(pending) == 0 && len(joinedThere) == 0 {
 		return false, nil
 	}
-	members, err := accountsrv.New(grant.Server).Members(grant.Key)
+	members, err := d.account(grant.Server).Members(grant.Key)
 	if err != nil {
 		return len(pending) > 0, err
 	}

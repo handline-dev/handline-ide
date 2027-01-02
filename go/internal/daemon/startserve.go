@@ -195,6 +195,7 @@ func (d *Daemon) wirePush() {
 		return k, ok && k.Owner
 	})
 	d.push.Log = d.cfg.Log
+	d.push.Client = d.account
 	d.push.Owner = func() (string, error) { return actor.Owner(d.db) }
 }
 
@@ -354,7 +355,7 @@ func (d *Daemon) firstLook() *watcher.Watcher {
 		d.dev.Held = batches.Held
 	}
 	w := &watcher.Watcher{DB: db, Emit: d.push.Tee(d.hub.Append), Log: cfg.Log, Signature: func() string {
-		return proposalSignature() + "/" + watcher.ForYouSignature(db) + "/" + d.offlineSignature()
+		return proposalSignature() + "/" + watcher.ForYouSignature(db) + "/" + d.offlineSignature() + "/" + d.signInSignature()
 	},
 		Detectors: []watcher.Detector{&watcher.Tasks{Reads: &reads.Env{DB: db, Home: cfg.Home, AgentAway: d.agentAway}}, &watcher.Agents{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, Headless: d.headless, Views: &d.views}}, &watcher.AgentDetails{Reads: &reads.Env{DB: db, Home: cfg.Home}}, watcher.People(), watcher.Workspaces(), watcher.Nodes(), &watcher.Notifications{Reads: &reads.Env{DB: db, Home: cfg.Home, OfflineDevices: d.offlineDevices}}, &watcher.Inbox{Reads: &reads.Env{DB: db, Home: cfg.Home}},
 			&watcher.Proposals{Reads: &reads.Env{DB: db, Home: cfg.Home}},

@@ -69,6 +69,8 @@ type Sender struct {
 	now     func() time.Time
 	Log     func(format string, args ...any)
 	Owner   func() (string, error) // the install's owner, whose a device with no person is; nil is the first owner
+	// Client is the client of server a push is sent with.
+	Client func(server string) *accountsrv.Client
 }
 
 // queued is how many notes wait for Run before more are dropped.
@@ -76,7 +78,7 @@ const queued = 256
 
 // New is a sender to store's phones as the owner machine account names; account is false while this master is not signed in as one.
 func New(store devices.Store, account func() (accountsrv.Kept, bool)) *Sender {
-	return &Sender{store: store, account: account, notes: make(chan Note, queued), retry: 15 * time.Second, now: time.Now}
+	return &Sender{store: store, account: account, notes: make(chan Note, queued), retry: 15 * time.Second, now: time.Now, Client: accountsrv.New}
 }
 
 // Platforms is the platforms a notice can be sent to now: none while this master is not signed in.
@@ -185,7 +187,7 @@ func (s *Sender) push(stop <-chan struct{}, k accountsrv.Kept, p accountsrv.Push
 			return true, nil
 		default:
 		}
-		err := accountsrv.New(k.Server).Push(k.Key, p)
+		err := s.Client(k.Server).Push(k.Key, p)
 		var answer *accountsrv.Error
 		if err == nil || errors.As(err, &answer) && answer.Code != "rate_limited" {
 			return false, err

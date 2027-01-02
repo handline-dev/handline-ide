@@ -41,7 +41,7 @@ func (d *Daemon) invitePerson(person, inviter, role string, inviterID int64) (st
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	ticket, exp, err := accountsrv.New(k.Server).Invite(k.Key, person)
+	ticket, exp, err := d.account(k.Server).Invite(k.Key, person)
 	if err != nil {
 		return "", time.Time{}, rpc.Refused("the account server made no invite: "+err.Error(), "signin", "")
 	}
@@ -217,7 +217,7 @@ func (d *Daemon) invited(peer, key string) (accountsrv.Kept, accountsrv.Device, 
 	if !ok || !k.Owner {
 		return k, accountsrv.Device{}, notInvited()
 	}
-	ds, err := accountsrv.New(k.Server).Devices(k.Key)
+	ds, err := d.account(k.Server).Devices(k.Key)
 	if err != nil {
 		return k, accountsrv.Device{}, rpc.Refused("the account server did not answer: try again", "signin", "")
 	}
