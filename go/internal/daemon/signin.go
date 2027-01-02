@@ -44,10 +44,14 @@ func (s *signIn) moved() {
 // maxSignInWait bounds signin.status's wait_s.
 const maxSignInWait = 120
 
-// registerSignIn adds the owner's sign-in at the account server, which the first device elsewhere needs.
-func (d *Daemon) registerSignIn(s *rpc.Server) {
+// seeSignIn takes where the sign-in stands as what the apps know already. Once per start, before anything reads it.
+func (d *Daemon) seeSignIn() {
 	d.signin.seen = accountsrv.GrantStanding(d.cfg.Home)
 	d.signin.seen.RetryAt = 0
+}
+
+// registerSignIn adds the owner's sign-in at the account server, which the first device elsewhere needs.
+func (d *Daemon) registerSignIn(s *rpc.Server) {
 	s.Register("signin.status", rpc.Method{Waits: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		wait := int64(0)
 		if v, has := p["wait_s"]; has {
