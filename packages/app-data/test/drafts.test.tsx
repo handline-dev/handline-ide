@@ -3,27 +3,9 @@ import { afterEach, expect, it } from 'vitest';
 import { setup } from '@handline/fake-daemon/helpers';
 import { Store } from '@handline/app-core/shared';
 import { DataScope, makeQueryClient, useDraft } from '#src/index.ts';
-import { readDrafts } from '#src/drafts.ts';
-import { port } from '#src/port.ts';
 import { mount, probe, unmount } from '#test/harness.tsx';
 
 afterEach(unmount);
-
-it.each([
-  [/^(.+):(proposal:\d+)$/, 'test-cluster:proposal:1', ['test-cluster', 'proposal:1']],
-  [/^([a-f0-9]{16})\/(.+)$/, '0123456789abcdef/task:1', ['0123456789abcdef', 'task:1']],
-] as const)('reads old scoped drafts matching %s until drafts have been stored in the new namespace', (pattern, key, clusterAndBox) => {
-  const storage = port();
-  storage.legacyDraftKey = pattern;
-  try {
-    storage.kept.write('drafts', { [key]: 'Scoped draft', 'task:1': 'Unknown cluster', agent: 'Unknown cluster' });
-    expect(readDrafts()).toEqual({ [JSON.stringify(clusterAndBox)]: 'Scoped draft' });
-    storage.kept.write('cluster-drafts', {});
-    expect(readDrafts()).toEqual({});
-  } finally {
-    delete storage.legacyDraftKey;
-  }
-});
 
 it.each(['task:1', 'agent', 'proposal:1'])('keeps drafts for %s in their own cluster', async (box) => {
   const store = new Store(setup().client);

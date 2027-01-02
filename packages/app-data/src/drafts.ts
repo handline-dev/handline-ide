@@ -5,22 +5,8 @@ import { useData } from '#src/data-context.ts';
 const STORAGE = 'cluster-drafts';
 const draftKey = (daemon: string, box: string) => JSON.stringify([daemon, box]);
 
-export function readDrafts() {
-  const { kept, legacyDraftKey } = port();
-  const stored = kept.read<Record<string, string> | undefined>(STORAGE, undefined);
-  if (stored) return stored;
-  const drafts: Record<string, string> = {};
-  if (!legacyDraftKey) return drafts;
-  for (const [key, text] of Object.entries(kept.read<Record<string, string>>('drafts', {}))) {
-    // Only import drafts that already identify their cluster.
-    const [, daemon, box] = key.match(legacyDraftKey) ?? [];
-    if (daemon && box) drafts[draftKey(daemon, box)] = text;
-  }
-  return drafts;
-}
-
 let held: Record<string, string> | undefined;
-const all = () => (held ??= readDrafts());
+const all = () => (held ??= port().kept.read<Record<string, string>>(STORAGE, {}));
 const keep = (key: string, text: string) => {
   const drafts = all();
   if (text) drafts[key] = text;

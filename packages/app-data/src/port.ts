@@ -14,8 +14,6 @@ export interface Picture {
 }
 
 export interface Port {
-  /** Matches previously cluster-scoped composer keys, with cluster and box as the two captures. */
-  legacyDraftKey?: RegExp;
   /** Small values kept on the device, by name; what cannot be read is the fallback, and undefined removes a value. */
   kept: {
     read: <T>(name: string, fallback: T) => T;
