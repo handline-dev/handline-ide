@@ -24,7 +24,7 @@ func founderRig(t *testing.T) *rig {
 	return r
 }
 
-// device pair makes a code through the daemon; listing and revoking are the app's, so they are not understood here.
+// device pair makes a code through the daemon; a device verb hl does not have, and a flag pair does not take, are not understood.
 func TestDevicePairGoesThroughTheDaemonAndNothingElseIsADeviceVerb(t *testing.T) {
 	r := founderRig(t)
 	calls := r.daemon(map[string]string{
@@ -34,7 +34,7 @@ func TestDevicePairGoesThroughTheDaemonAndNothingElseIsADeviceVerb(t *testing.T)
 	if code != 0 || out != "code: 123456   (one time, expires 2026-10-17T10:05:00Z)\nlink: http://mac.tail1.ts.net:7443/#pair=123456\n" {
 		t.Errorf("pair: %q %d", out, code)
 	}
-	for _, args := range [][]string{{"device", "list"}, {"device", "pair", "--host", "1.2.3.4"}} {
+	for _, args := range [][]string{{"device", "forget", "dev_1"}, {"device", "pair", "--host", "1.2.3.4"}} {
 		if _, _, code := r.run(nil, args...); code != 2 {
 			t.Errorf("%v: %d", args, code)
 		}
