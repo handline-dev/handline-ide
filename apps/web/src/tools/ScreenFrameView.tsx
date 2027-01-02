@@ -58,15 +58,24 @@ export function ScreenFrameView({
   const input = useScreenInput(agent, source);
   // Input from the press that takes it waits for the take, so it lands after it in order.
   const taking = useRef<Promise<unknown> | null>(null);
-  const send = (i: Parameters<typeof input>[0]) => (taking.current ? void taking.current.then(() => input(i)) : input(i));
+  // A take that fails drops what waited for it: its refusal is said by the take itself.
+  const send = (i: Parameters<typeof input>[0]) =>
+    taking.current
+      ? void taking.current.then(
+          () => input(i),
+          () => {},
+        )
+      : input(i);
   const own = () => {
     if (holds || !frame || locked || watchOnly) return holds;
     taking.current ??= take().finally(() => setTimeout(() => (taking.current = null)));
     return true;
   };
-  // A press that takes it only takes: it is not sent to the page, and the first key or text after it is not either.
+  // A press that takes a page or a window only takes: it is not sent on. One on a simulator goes on after the take, so one click is a
+  // tap there, as in a simulator's own window: the hold goes back to the agent soon after the last input.
   const takeOnly = (e: PointerEvent) => {
-    if (holds || !frame || locked || watchOnly) return false;
+    const untaken = !holds && !!frame && !locked && !watchOnly;
+    if (!untaken || source === 'sim') return false;
     e.preventDefault();
     tookPress.current = true;
     field.current?.focus({ preventScroll: true });
@@ -84,6 +93,11 @@ export function ScreenFrameView({
       return;
     }
     if (action === 'down' ? !own() : !holds && !taking.current) return;
+    // A press beside the picture still gives the keys to the field: on a simulator it may have just taken it.
+    if (action === 'down') {
+      e.preventDefault(); // the field keeps the focus
+      field.current?.focus({ preventScroll: true });
+    }
     const p = at(e, action === 'up'); // a release past the edge still lets go of the button
     if (!p) return;
     if (action === 'move') {
@@ -91,8 +105,6 @@ export function ScreenFrameView({
       lastMove.current = e.timeStamp;
     }
     if (action === 'down') {
-      e.preventDefault(); // the field keeps the focus
-      field.current?.focus({ preventScroll: true });
       e.currentTarget.setPointerCapture(e.pointerId); // its release comes here even outside the view
     }
     send(mouseOf(action, p, e)); // a touch's down and up are a click
