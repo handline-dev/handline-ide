@@ -40,9 +40,9 @@ export function OfficeHistory({
   const group = useGroupsUndo(workspace);
   const owner = useHello()?.role === 'owner' && !narrow;
   useLayer({ close: onClose });
-  // A daemon that keeps no groups' changes has none to show.
-  const groupChanges = groups.isError ? [] : groups.data?.changes;
-  const all = read.data?.changes && groupChanges && historyOf(read.data.changes, groupChanges);
+  const all = read.data?.changes && groups.data?.changes && historyOf(read.data.changes, groups.data.changes);
+  const failed = read.isError ? read : groups.isError ? groups : null;
+  const retry = () => Promise.all([read, groups].filter((r) => r.isError).map((r) => r.refetch()));
   return (
     <div
       className={`pointer-events-none absolute top-3 z-10 flex flex-col ${narrow ? 'left-3' : 'w-96'}`}
@@ -58,8 +58,8 @@ export function OfficeHistory({
           </IconButton>
         </div>
         <div className="flex min-h-0 flex-col overflow-y-auto">
-          {!all && !read.isError && <ListLoading rows={3} />}
-          {!all && read.isError && <LoadFailed what="History" retry={read.refetch} error={read.error} className="px-3" />}
+          {!all && !failed && <ListLoading rows={3} />}
+          {!all && failed && <LoadFailed what="History" retry={retry} error={failed.error} className="px-3" />}
           {all?.length === 0 && <Empty text="No changes" />}
           {all?.map((entry) => {
             const { busy, undo } = entry.of === 'office' ? office : group;
