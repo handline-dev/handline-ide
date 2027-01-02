@@ -123,7 +123,7 @@ async function putChunks(
 }
 
 /** A dropped folder as one attachment: attachment.folder opens it, then each file goes in at its path inside it, one after another.
- * `onProgress` counts bytes over all its files. Resolves with the folder once its last file is in; on a failure the opened folder is removed. */
+ * `onProgress` counts bytes over all its files. Resolves with the folder once its last file is in; what a failed upload left is given up by its `draft`. */
 export async function uploadFolder({
   call,
   name,
@@ -146,29 +146,23 @@ export async function uploadFolder({
   };
   let folder = opened.attachment;
   let done = 0;
-  try {
-    for (const f of files) {
-      // The dropped path starts with the folder's own name; inside the folder it is the rest.
-      const rel = f.path.split('/').slice(1).join('/') || f.path;
-      const base = done;
-      folder = await uploadImage({
-        call,
-        file: f.file,
-        name: rel.split('/').pop()!,
-        mime: f.mime,
-        onProgress: (sent) => onProgress(base + sent, total),
-        signal,
-        into: {
-          folder: folder.id,
-          rel_path: rel,
-        },
-      });
-      done += f.file.size;
-    }
-  } catch (e) {
-    // A failed folder is not kept half full: a retry opens a fresh one.
-    if (!draft) await call('attachment.remove', { id: folder.id, request_id: newOperationId() }).catch(() => {});
-    throw e;
+  for (const f of files) {
+    // The dropped path starts with the folder's own name; inside the folder it is the rest.
+    const rel = f.path.split('/').slice(1).join('/') || f.path;
+    const base = done;
+    folder = await uploadImage({
+      call,
+      file: f.file,
+      name: rel.split('/').pop()!,
+      mime: f.mime,
+      onProgress: (sent) => onProgress(base + sent, total),
+      signal,
+      into: {
+        folder: folder.id,
+        rel_path: rel,
+      },
+    });
+    done += f.file.size;
   }
   return folder;
 }

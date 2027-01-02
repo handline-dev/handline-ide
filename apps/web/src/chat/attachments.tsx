@@ -59,15 +59,13 @@ export function useAttachments(agent: string) {
   const takes = useServes('attachment.folder').served;
   const put = useWrite('attachment.put');
   const open = useWrite('attachment.folder');
-  const drop = useWrite('attachment.remove');
   const patch = (key: number, p: Partial<FolderDraft>) =>
     held.set((s) => ({ folders: s.folders.map((f) => (f.key === key ? { ...f, ...p } : f)) }));
   const send = async (d: FolderDraft) => {
     const signal = { aborted: false };
     live.set(d.key, signal);
     patch(d.key, { state: 'uploading', progress: 0, error: undefined });
-    const call = (m: string, p: unknown) =>
-      (m === 'attachment.folder' ? open : m === 'attachment.remove' ? drop : put).mutateAsync(p as never);
+    const call = (m: string, p: unknown) => (m === 'attachment.folder' ? open : put).mutateAsync(p as never);
     const files = d.files.map((f) => ({ path: f.path, file: f.file, mime: (f.file.type || 'application/octet-stream') as never }));
     let entry: string | undefined;
     let draft: string | undefined;
