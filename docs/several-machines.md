@@ -326,3 +326,17 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   back-dial, a token not that runner's), 404 no agent's server on that port, a machine not in the
   team, or a back-dial id nobody waits for, 409 another program on that port and address, 502 nothing answers at the
   port, 503 the runner is offline, 504 no back-dial in time.
+
+- **Recorded running servers:** an owner's paired device opens `/running?id=<node>/<thing>&address=<address>&port=<n>`
+  as one binary WebSocket. The id, address and port come from the same `running.list` row. The node holding that tree
+  verifies the listener, connects using a local source address, then reads sockets and process identities again before
+  the WebSocket opens. A runner uses `runner.running.open` and the same one-use `/port?back=` connection. An older runner
+  refuses the new method rather than opening a port by itself.
+- **Recorded-server refusals:** 400 invalid id, address or port; 401 no live device; 403 not an owner, wrong origin or
+  same-network-only; 410 the recorded tree or listener is gone; 409 it changed or another process may answer; 501 the
+  runner needs an update; 502 no server answered; 503 the device or process check is unavailable; 504 the runner did
+  not answer or connect back in time. The client treats a missing door as a main-computer update. Link-local IPv6 has no
+  interface in the recorded row and is refused. Only TCP is carried; the server need not speak HTTP.
+- **Limits:** checks bracket the TCP connection but cannot prove which process accepted it. A hostile local process could
+  temporarily take and return the address between reads. Socket listings may omit other users' processes, and a process id
+  reused within its recorded start second cannot be distinguished.

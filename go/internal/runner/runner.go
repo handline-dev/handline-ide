@@ -22,7 +22,6 @@ import (
 	"github.com/handline/handline/go/scheduler/procload"
 	"maps"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -33,7 +32,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gorilla/websocket"
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/agent"
@@ -847,10 +845,8 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 			return r.attach(p, l.Notify)
 		case "runner.chat.read":
 			return r.chatRead(p, l.Notify)
-		case "runner.port.open":
-			return r.portOpen(p, func(path string, header http.Header) (*websocket.Conn, error) {
-				return r.dialDoorOn(onPath, relayed, path, header)
-			})
+		case "runner.port.open", "runner.running.open":
+			return r.openPortOnLink(method, p, onPath, relayed)
 		}
 		if method == "runner.screen.attach" {
 			id, _ := p["stream"].(string)

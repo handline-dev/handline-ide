@@ -37,6 +37,11 @@ func (r *Runner) portOpen(p map[string]any, dial func(string, http.Header) (*web
 	if err != nil {
 		return nil, fmt.Errorf("nothing answers at port %d: %w", port, err)
 	}
+	r.returnPort(id, int(port), tcp, dial)
+	return map[string]any{"accepted": true}, nil
+}
+
+func (r *Runner) returnPort(id string, port int, tcp net.Conn, dial func(string, http.Header) (*websocket.Conn, error)) {
 	m := r.master()
 	go func() {
 		ws, err := dial("/port?back="+url.QueryEscape(id), http.Header{"Authorization": {"Bearer " + m.Token}})
@@ -57,5 +62,4 @@ func (r *Runner) portOpen(p map[string]any, dial func(string, http.Header) (*web
 		}()
 		portpipe.Splice(ws, tcp, closeBoth, portpipe.Meter{})
 	}()
-	return map[string]any{"accepted": true}, nil
 }

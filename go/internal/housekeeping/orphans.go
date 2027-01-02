@@ -2,6 +2,7 @@ package housekeeping
 
 import (
 	"cmp"
+	"context"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -87,6 +88,11 @@ type Orphans struct {
 
 	rowsMu sync.Mutex // never held while the system is asked or anything is ended: a runner's heartbeat reads Rows
 	rows   []Row
+
+	freshMu sync.Mutex
+	fresh   *networkRead
+	// ReadNetwork is a fresh socket and process read. Nil uses the system readers.
+	ReadNetwork func(context.Context) ([]procload.Listener, []procload.Raw, error)
 }
 
 // Check ends each thing that is left over at now, and keeps what runs for Rows.

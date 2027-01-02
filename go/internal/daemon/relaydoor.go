@@ -59,6 +59,7 @@ func (n *netDoors) startRelay() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/rpc", n.serveRPC(l, &up, rpc.RelayDoor))
 	mux.HandleFunc("/port", l.pages.serve(func(w http.ResponseWriter, r *http.Request) { n.servePort(l, &up, w, r) }))
+	mux.HandleFunc("/running", l.pages.serve(func(w http.ResponseWriter, r *http.Request) { n.serveRunning(l, &up, w, r) }))
 	mux.HandleFunc("/webtab", l.pages.serve(func(w http.ResponseWriter, r *http.Request) { n.backWebTab(l, &up, w, r) }))
 	direct := n.openDirect()
 	mux.HandleFunc("/direct", n.serveDirect(direct))

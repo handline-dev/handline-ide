@@ -31,6 +31,7 @@ func (n *netDoors) openDirect() *directDoor {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/rpc", n.serveRPC(l, &up, rpc.DirectDoor))
 	mux.HandleFunc("/port", func(w http.ResponseWriter, r *http.Request) { n.servePort(l, &up, w, r) })
+	mux.HandleFunc("/running", func(w http.ResponseWriter, r *http.Request) { n.serveRunning(l, &up, w, r) })
 	mux.HandleFunc("/webtab", func(w http.ResponseWriter, r *http.Request) { n.backWebTab(l, &up, w, r) })
 	l.srv = &http.Server{Handler: mux, ReadHeaderTimeout: rpc.RecvTimeout}
 	go func() { _ = l.srv.Serve(ln) }()
