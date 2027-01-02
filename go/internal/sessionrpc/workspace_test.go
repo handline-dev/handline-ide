@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/projectdir"
+	"github.com/handline/handline/go/internal/teamcatalogue"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
@@ -246,7 +247,7 @@ func TestWorkspaceCreateMakesNoFolderItCannotUse(t *testing.T) {
 }
 
 // A role and standing context given to workspace.create are the lead's before it starts, so its first session reads them; a bad one is
-// refused before any operation starts, and without them the lead starts with the role it is seeded with.
+// refused before any operation starts, and without them the lead starts with the catalogue's lead role.
 func TestWorkspaceCreateGivesItsLeadARoleBeforeItStarts(t *testing.T) {
 	r, sn, c := createRig(t)
 	for i, bad := range []map[string]any{{"role": "  "}, {"base": "a\x01b"}} {
@@ -280,8 +281,10 @@ func TestWorkspaceCreateGivesItsLeadARoleBeforeItStarts(t *testing.T) {
 
 	r.ctl.hold, r.ctl.entered = nil, nil
 	result(t, c.call("workspace.create", map[string]any{"name": "web", "folder": t.TempDir(), "request_id": rid("wn")}))
-	if in, err := db.CurrentInstruction(r.e.DB, paths.AgentKey(r.e.Home, "web/lead"), db.PartRole); err != nil || in == nil || in.Actor != "Handline" {
-		t.Fatalf("a lead made without a role has another than its seed: %+v %v", in, err)
+	job, ok := teamcatalogue.Shipped().Job("lead")
+	in, err := db.CurrentInstruction(r.e.DB, paths.AgentKey(r.e.Home, "web/lead"), db.PartRole)
+	if !ok || err != nil || in == nil || in.Actor != "Handline" || in.Text != "# web/lead\n\n"+job.Role {
+		t.Fatalf("a lead made without a role has not the catalogue's lead role: %+v %v", in, err)
 	}
 }
 

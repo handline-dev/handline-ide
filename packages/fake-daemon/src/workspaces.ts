@@ -1,7 +1,7 @@
 // The fake daemon's workspaces: workspaces.list, and the owner's workspace.create, workspace.set and workspace.delete. A workspace is the
 // first segment of its agents' keys (names.ts); a rename or a folder is kept here by segment, so keys never change.
 import type { Actor, Repo, Topic, Workspace } from '@handline/contract';
-import { textRefusal } from '#src/agentcontext.ts';
+import { textRefusal, type FakeAgentContext } from '#src/agentcontext.ts';
 import { Failure, invalidParams, orSettledGone, refused } from '#src/errors.ts';
 import { identOf, PEOPLE, PLAIN_NAMES, segment, workspaceKey, workspacesOf } from '#src/names.ts';
 import { carryOf } from '#src/wscarry.ts';
@@ -29,7 +29,7 @@ interface Host {
   proposals: Pick<FakeProposals, 'hold'>;
   groups: Pick<FakeGroups, 'of'>;
   admin: Pick<FakeAdmin, 'worktrees' | 'projectsFolder' | 'reach' | 'moveSide' | 'settings'>;
-  context: { keep(agent: string, texts: Record<string, string>, by: string): unknown; texts: Map<string, unknown> };
+  context: Pick<FakeAgentContext, 'keepLead' | 'texts'>;
   emit(topic: Topic, type: string, f?: { agent?: string; actor?: Actor; data?: Record<string, unknown> }): void;
 }
 type Ok = (said: string, extra?: object) => object;
@@ -334,7 +334,7 @@ export class FakeWorkspaces {
       }
       this.added.set(name, [...new Set([...(retry ? (this.added.get(name) ?? []) : []), ...extra])]);
       for (const [path, s] of setups) this.host.admin.worktrees.keepSetup(path, s);
-      this.host.context.keep(name, texts, actor.name);
+      this.host.context.keepLead(name, texts, { by: actor.name, made: !retry });
     }
     const fails = other && `${clash} is the folder of workspace ${other}`;
     const id = this.host.work.launch({ kind: 'workspace.create', fx, base: repo.default_branch, repo, fails, retry: retry?.lead });

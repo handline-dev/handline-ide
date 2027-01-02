@@ -337,7 +337,7 @@ func (r *Roster) CreateOn(name string, lead RegisterOpts) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := r.folders(name+"/"+names.Lead, RegisterOpts{}); err != nil {
+	if _, err := r.folders(name+"/"+names.Lead, lead); err != nil {
 		return "", err
 	}
 	key := actor.Key(actor.Workspace, ws)
