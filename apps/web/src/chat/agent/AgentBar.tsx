@@ -1,6 +1,6 @@
 // Over the message box: the one bar for whatever stops or holds the agent (what it says is app-core's agentBarOf, shared with the phone).
 import { agentBarOf, type AgentBar as Bar, type BarAction, type BarContext } from '@handline/app-core/agents';
-import { activityOf } from '@handline/app-core/shared';
+import { activityOf, standbyOf } from '@handline/app-core/shared';
 import {
   useAgentDevice,
   useAgentDevicePick,
@@ -10,6 +10,7 @@ import {
   unlessTooLate,
   usePending,
   useHelperStart,
+  useHoldNames,
   useNameOf,
   useRead,
   useTask,
@@ -43,6 +44,8 @@ import { SetGoingButton, useLimitContext } from '#src/chat/agent/SetGoing.tsx';
 import { DeviceCliInstall } from '#src/chat/agent/DeviceCliInstall.tsx';
 import { vendorOf } from '#src/onboarding/vendors.tsx';
 import { openSettings } from '#src/settings/open.ts';
+import { useDevices } from '#src/settings/data/devices.ts';
+import { ModeMenu } from '#src/settings/ThisMacMode.tsx';
 import { useLost } from '#src/connection/lost.ts';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
@@ -92,10 +95,15 @@ export function useAgentBar(agent: string) {
   const { at, loginOn, task: ownTask } = useAgentPlace(agent);
   const own = useTask(ownTask ?? 0, { enabled: ownTask !== undefined }).data;
   const pick = useAgentDevicePick(agent);
+  // Start now on a Standby bar sends the task its hold names, which need not be the one the agent works on.
+  const held = useTask(a?.status?.standby?.task ?? 0, { enabled: !!a?.status?.standby }).data;
   const sending = at?.place.state?.kind === 'starting' || at?.place.state?.kind === 'unstarted';
   const [dismissedTaskMove, dismissTaskMove] = useDismissedTaskMove(agent);
   const [dismissedMove, dismissMove] = usePersisted(`bar/dismissed-move/${agent}`, '');
   const loginExpired = useNeedsLogin(a);
+  const hereNode = useDevices().rows.find((r) => r.here)?.node?.id ?? null;
+  const names = useHoldNames();
+  const hold = a?.status?.standby;
   const context: BarContext = {
     ...limit,
     toolUpdateAllowed: !!devices?.find((device) => device.id === a?.tool_update?.device)?.may?.includes('update'),
@@ -109,6 +117,7 @@ export function useAgentBar(agent: string) {
     // A waiting task's send says itself where it starts.
     deviceMove: sending ? null : (pick?.deviceMove ?? null),
     loginOn,
+    standby: hold ? standbyOf(hold, { here: hereNode, device: names.device }) : null,
     helperStart: starting.start,
     dismissedTaskMove: dismissedTaskMove ? Number(dismissedTaskMove) : null,
     pausedTitle: null,
@@ -130,17 +139,18 @@ export function useAgentBar(agent: string) {
     };
   const move = context.deviceMove ?? at?.place.state;
   const failed = move?.kind === 'failed' ? move.action : null;
+  const bar =
+    a === helper && !starting.start && !a.tool_update && a.needs_you?.source !== 'daemon'
+      ? null
+      : agentBarOf(a, { ...context, pausedTitle });
   return {
     a,
-    bar:
-      a === helper && !starting.start && !a.tool_update && a.needs_you?.source !== 'daemon'
-        ? null
-        : agentBarOf(a, { ...context, pausedTitle }),
+    bar,
     at,
     moveTo: move?.kind === 'moving' ? move.to : null,
     moveEdits: at?.runOn.edits ?? pick?.edits ?? null,
     retryMove: pick && { run: pick.retry, busy: pick.retrying },
-    startTask: starting.task ?? own,
+    startTask: starting.task ?? (bar?.kind === 'standby' ? held : own),
     dismissMove: () => dismissMove(a.move_failed?.at ?? ''),
     dismissTaskMove: () => dismissTaskMove(String(failed ?? '')),
   };
@@ -169,6 +179,7 @@ export function BarView({ agent, state }: { agent: string; state: ReturnType<typ
               <Action
                 key={action}
                 action={action}
+                lone={bar.actions.length === 1}
                 kind={bar.kind}
                 agent={agent}
                 view={a}
@@ -208,6 +219,7 @@ function StepSegments({ step, steps }: { step: number; steps: number }) {
 
 function Action({
   action,
+  lone,
   kind,
   agent,
   view,
@@ -219,6 +231,8 @@ function Action({
   dismiss,
 }: {
   action: BarAction;
+  /** It is the bar's only button. */
+  lone: boolean;
   kind: string;
   agent: string;
   view: AgentView;
@@ -331,7 +345,15 @@ function Action({
         Start now
       </Button>
     ) : action === 'start_on' ? (
-      <StartNow task={startTask} side="top" primary offline={kind === 'device_offline'} />
+      <StartNow task={startTask} side="top" primary={kind !== 'standby' || lone} offline={kind === 'device_offline'} />
+    ) : action === 'change_mode' ? (
+      <ModeMenu
+        trigger={
+          <Button variant="primary" size="sm" icon={<ArrowLeftRight />}>
+            Change mode
+          </Button>
+        }
+      />
     ) : action === 'resume_all' ? (
       <Button
         busy={all || resumeAll.busy}

@@ -4,7 +4,7 @@ import { useData, useDeviceAgentPlaces, usePending, useRead, useWrite } from '@h
 import { ArrowRightLeft, ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { deviceSelectionChoices, selectableAgents } from '#src/settings/data/deviceSelection.ts';
-import { beginAgentMoveBatch, finishAgentMove, settleAgentSend, trackAgentMove } from '#src/settings/data/agentMoveBatches.ts';
+import { sendAgentMoves } from '#src/settings/data/agentMoveSend.ts';
 import { DeviceMenu } from '#src/tools/RunsOn.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { failureOf } from '#src/ui/toastFailed.ts';
@@ -46,24 +46,12 @@ export function useDeviceSelection(keys: readonly string[], current: string, nam
     if (!choice) return;
     const targets = choice.agents;
     done();
-    const batch = to === 'automatic' ? null : beginAgentMoveBatch(daemon, targets.length);
-    const results = await Promise.allSettled(
-      targets.map(async (agent) => {
-        try {
-          const result = await write.mutateAsync({ agent, from: places.get(agent)?.current ?? '', to });
-          if (batch !== null) {
-            if (result.action.state === 'running') trackAgentMove(batch, agent, { name: nameOf(agent), id: result.action.id });
-            else if (result.action.state === 'failed') finishAgentMove(batch, agent, { name: nameOf(agent), reason: result.action.said });
-          }
-          return result;
-        } catch (error) {
-          if (batch !== null) finishAgentMove(batch, agent, { name: nameOf(agent), reason: failureOf(error).line });
-          throw error;
-        } finally {
-          if (batch !== null) settleAgentSend(batch);
-        }
-      }),
-    );
+    const results = await sendAgentMoves({
+      daemon,
+      targets: targets.map((agent) => ({ agent, name: nameOf(agent), from: places.get(agent)?.current ?? '', to })),
+      send: (move) => write.mutateAsync(move),
+      watch: to !== 'automatic',
+    });
     const failed = [
       ...results.flatMap((result, index) =>
         result.status === 'rejected'

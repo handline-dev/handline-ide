@@ -18,6 +18,10 @@ type Options = {
   danger?: boolean;
   /** The call the confirm makes: the popover stays, its button turning, until it ends; a refusal keeps it open. */
   run?: () => Promise<unknown>;
+  /** Room for a list, each line of it on one line. */
+  wide?: boolean;
+  /** A second way to say yes, between Cancel and the confirm; it resolves true as the confirm does. */
+  also?: { text: string; icon: ReactNode; run: () => Promise<unknown> };
   /** Closes the popover unanswered: what it asked about is gone. */
   signal?: AbortSignal;
 };
@@ -57,9 +61,11 @@ export function ConfirmAtHost() {
 
 function ConfirmAt({ entry: e }: { entry: Entry }) {
   const call = useAction();
+  const second = useAction();
+  const busy = call.busy || second.busy;
   const cancel = () => close(e.id, 'no');
   const yes = () => (e.run ? void call.go(e.run).then((ok) => ok && close(e.id, 'yes')) : close(e.id, 'yes'));
-  const dismiss = () => !call.busy && cancel();
+  const dismiss = () => !busy && cancel();
   const root = useRef<HTMLDivElement>(null);
   const [back] = useState(focusBack);
   useLayer({ on: e.open, close: dismiss, root });
@@ -91,14 +97,32 @@ function ConfirmAt({ entry: e }: { entry: Entry }) {
           // Closing as its control leaves, it would jump to the window's corner: it is not drawn there.
           className={e.open ? 'z-50' : 'z-50 data-[anchor-hidden]:invisible'}
         >
-          <P.Popup ref={root} finalFocus={back} className={`${floatingSurface} flex w-max max-w-80 min-w-60 flex-col gap-1 p-3 text-sm`}>
+          <P.Popup
+            ref={root}
+            finalFocus={back}
+            className={`${floatingSurface} flex w-max min-w-60 flex-col gap-1 p-3 text-sm ${e.wide ? 'max-w-104' : 'max-w-80'}`}
+          >
             <P.Title className="font-semibold">{e.title}</P.Title>
-            {e.message && <P.Description className="text-muted">{e.message}</P.Description>}
+            {e.message && (
+              <P.Description render={<div />} className="text-muted">
+                {e.message}
+              </P.Description>
+            )}
             <div className="flex justify-end gap-2 pt-2">
-              <Button disabled={call.busy} onClick={cancel}>
+              <Button disabled={busy} onClick={cancel}>
                 {e.cancelText ?? modalText.cancel}
               </Button>
-              <Button variant={e.danger ? 'danger' : 'primary'} icon={icon} autoFocus busy={call.busy} onClick={yes}>
+              {e.also && (
+                <Button
+                  icon={e.also.icon}
+                  busy={second.busy}
+                  disabled={call.busy}
+                  onClick={() => void second.go(e.also!.run).then((ok) => ok && close(e.id, 'yes'))}
+                >
+                  {e.also.text}
+                </Button>
+              )}
+              <Button variant={e.danger ? 'danger' : 'primary'} icon={icon} autoFocus busy={call.busy} disabled={second.busy} onClick={yes}>
                 {e.confirmText ?? modalText.ok}
               </Button>
             </div>

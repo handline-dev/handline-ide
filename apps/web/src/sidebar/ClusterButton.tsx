@@ -2,7 +2,7 @@
 import { Laptop, MoreHorizontal, Network, TriangleAlert } from 'lucide-react';
 import { useRef, useState, type RefObject } from 'react';
 import { InCluster, useClusterName, useJoined, useOnline, useOwnJoined, type Joined } from '#src/connection/clusters.tsx';
-import { useAlone, useDevices } from '#src/settings/data/devices.ts';
+import { useDevices } from '#src/settings/data/devices.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { SharedMark } from '#src/settings/SharedMark.tsx';
 import { DeviceList } from '#src/sidebar/DeviceList.tsx';
@@ -13,13 +13,14 @@ import { Popover } from '#src/ui/Popover.tsx';
 /** `host` is this device's name; `dot` the status dot's colour. */
 export function ClusterButton({ host, dot, bar }: { host: string; dot: string; bar: RefObject<HTMLDivElement | null> }) {
   const joined = useJoined();
-  const alone = useAlone();
   const here = useDevices().rows.find((r) => r.here);
   const [open, setOpen] = useState(false);
   const name = here?.name ?? host;
+  const button = useRef<HTMLButtonElement>(null);
   const inOwn = useOwnJoined(); // the board shown is the cluster this Mac's own home joined: it is left from here too
   const chip = (
     <button
+      ref={button}
       type="button"
       title={name}
       aria-label={joined.length > 0 ? `${name}, ${joined.length} joined` : name}
@@ -39,10 +40,9 @@ export function ClusterButton({ host, dot, bar }: { host: string; dot: string; b
       )}
     </button>
   );
-  if (alone) return null;
   return (
     <Popover side="top" align="start" corner={bar} open={open} onOpenChange={setOpen} trigger={chip}>
-      <DeviceList close={() => setOpen(false)} />
+      <DeviceList close={() => setOpen(false)} chip={() => button.current} />
       {(inOwn || joined.length > 0) && (
         <div className="mt-1 flex flex-col gap-0.5 border-t border-border pt-1">
           {inOwn && (

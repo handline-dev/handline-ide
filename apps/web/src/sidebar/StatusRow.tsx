@@ -23,6 +23,7 @@ import { clockOrDay } from '@handline/app-core/shared';
 import { UsageNotice } from '#src/usage/UsageNotice.tsx';
 import { useMainUpdating } from '#src/connection/mainUpdating.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
+import { StandbyWait } from '#src/settings/ThisMacMode.tsx';
 
 // The bar's words give way to their icons in a window under 640 px: 38.5rem is that less the bar's side padding.
 
@@ -77,6 +78,7 @@ export function StatusRow() {
               <UsageNotice bar={bar} weeks={s.weeks} />
             </span>
             <span className="flex-1" />
+            <StandbyWait />
             <Reason level={s.level} text={s.text} machine={s.machine} need={s.need} />
             <LimitMark bar={bar} />
           </span>

@@ -68,6 +68,8 @@ export * from '#src/lease-wait.ts';
 export * from '#src/unshared-preview.ts';
 export * from '#src/task-place.ts';
 export { useTaskBar } from '#src/task-bar.ts';
+export { useModeReads } from '#src/mode-reads.ts';
+export { useHoldNames } from '#src/hold-names.ts';
 export * from '#src/facts/account.ts';
 export * from '#src/facts/comment-reach.ts';
 export * from '#src/facts/people.ts';

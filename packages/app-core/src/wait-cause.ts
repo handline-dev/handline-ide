@@ -1,5 +1,5 @@
 // Why a task waits: the daemon's words cut to the cause itself, as the line they stand on says the rest, and its typed cause in one line.
-import type { Task } from '@handline/client';
+import type { AgentView, Task } from '@handline/client';
 
 const LEAD = /^(could not be woken - |waiting: )+/i;
 /** The agent that has no time for it, before why no helper takes it. */
@@ -37,3 +37,22 @@ export function heldBy(cause: Cause | undefined, names: { device: (node: string)
       return null;
   }
 }
+
+export type StandbyHold = NonNullable<NonNullable<AgentView['status']>['standby']>;
+
+/** Work that waits because a Mac is on Standby, in the words of its bar. `here`: this is the Mac in front of the person, where its
+ *  mode is changed. */
+export function standbyOf(hold: StandbyHold, o: { here: string | null; device: (node: string) => string }) {
+  const here = hold.device === o.here;
+  const other = hold.other ? o.device(hold.other) : 'every other device';
+  return {
+    here,
+    subject: `${here ? 'This Mac' : o.device(hold.device)} is on Standby`,
+    reason: hold.others === 'none' ? 'no other device to work' : `${other} is ${hold.others}`,
+    /** What gets past it: a start by hand elsewhere, where another device could be given it, and the mode, changed only here. */
+    start: !here || hold.others !== 'none',
+    change: here,
+  };
+}
+
+export type StandbyWait = ReturnType<typeof standbyOf>;

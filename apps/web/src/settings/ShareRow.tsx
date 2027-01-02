@@ -5,10 +5,10 @@ import { clockOrDay, clockTime, day } from '@handline/app-core/shared';
 import { Clock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { DeviceRow } from '#src/settings/data/devices.ts';
-import { OwnTasksRow } from '#src/settings/OwnTasksRow.tsx';
 import { Row } from '#src/settings/RegistryRow.tsx';
 import { useShare } from '#src/settings/data/share.ts';
 import { openShareAsk } from '#src/requests/shareAsk.ts';
+import { ThisMacMode } from '#src/settings/ThisMacMode.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
@@ -39,10 +39,10 @@ export function ShareRow({ row }: { row: DeviceRow }) {
   else if (!approval) control = <span className="text-muted">{on ? 'On' : 'Off'}</span>;
   return (
     <>
+      {row.here && row.mine && <ThisMacMode page />}
       <Row label="Share this Mac" note={note}>
         {control}
       </Row>
-      <OwnTasksRow row={row} />
     </>
   );
 }

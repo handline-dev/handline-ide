@@ -100,3 +100,4 @@ export { type HeldWorktree, type WorktreeAnswer, deleteSaid, heldFromData, heldW
 export { tintOf } from '#src/workspace-tint.ts';
 export { pageServersOf } from '#src/page-servers.ts';
 export { machineOf } from '#src/agent-machine.ts';
+export { standbyOf } from '#src/wait-cause.ts';

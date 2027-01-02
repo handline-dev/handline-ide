@@ -4,7 +4,7 @@ import { activityOf } from '#src/activity.ts';
 import { limitLine } from '#src/limit-wait.ts';
 import { setGoingOf } from '#src/set-going.ts';
 import { canLogIn, MOVE_STEPS, moveStage, type TaskPlace } from '#src/task-place.ts';
-import type { HeldBy } from '#src/wait-cause.ts';
+import type { HeldBy, StandbyWait } from '#src/wait-cause.ts';
 
 export type BarTone = 'stop' | 'wait' | 'busy';
 export type BarAction =
@@ -25,6 +25,7 @@ export type BarAction =
   | 'dismiss_task_move'
   | 'start_now'
   | 'start_on'
+  | 'change_mode'
   | 'try_move'
   | 'run_one'
   | 'resume_all';
@@ -91,6 +92,8 @@ export type BarContext = {
   place?: TaskPlace | null;
   /** The machine its login is missing on, and how many other agents wait for that login; left out as `place` is. */
   loginOn?: { device: string; others: number } | null;
+  /** Its work waits because a Mac is on Standby (standbyOf); left out by a screen that does not say it. */
+  standby?: StandbyWait | null;
   /** Where the start of a helper's own task stands, while it has not started. */
   helperStart?: HelperStart | null;
   /** The move of the agent's device under way or failed (agent.places.last_action), with a task or without. */
@@ -291,7 +294,14 @@ const NO_DEVICE: Partial<Record<NonNullable<AgentView['status']>['reason'], stri
   devices_closed: 'no device is open to you',
 };
 
+/** Start now where another device could be given the work by hand; the mode only on the Mac that is on Standby. */
+function standbyBar(wait: StandbyWait, task: number | null): AgentBar {
+  const actions: BarAction[] = [...(wait.start ? ['start_on' as const] : []), ...(wait.change ? ['change_mode' as const] : [])];
+  return bar('wait', 'standby', wait.subject, { reason: wait.reason, actions, task });
+}
+
 function waitOf(a: AgentView, c: BarContext): AgentBar | null {
+  if (c.standby) return standbyBar(c.standby, a.status?.standby?.task ?? null);
   if (a.status?.reason === 'devices_busy')
     return bar('wait', 'load', 'Every device is busy', { actions: ['start_on'], task: a.status.tasks?.[0] ?? null });
   const noDevice = a.status && NO_DEVICE[a.status.reason];

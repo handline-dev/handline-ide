@@ -9,9 +9,11 @@ import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { SharedMark } from '#src/settings/SharedMark.tsx';
 import { ShareWaiting } from '#src/settings/ShareRow.tsx';
 import { useShare } from '#src/settings/data/share.ts';
+import { ThisMacMode } from '#src/settings/ThisMacMode.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
-export function DeviceList({ close }: { close: () => void }) {
+/** `chip`: the control that opened the list, where a mode change asks. */
+export function DeviceList({ close, chip }: { close: () => void; chip: () => HTMLElement | null }) {
   const q = useDevices();
   const rows = q.rows.filter((r) => r.runner);
   const alone = rows.length <= 1;
@@ -24,22 +26,25 @@ export function DeviceList({ close }: { close: () => void }) {
     close();
     openSettings({ section: 'devices' });
   };
+  const machine = (r: DeviceRow) => (
+    <Machine
+      key={r.id}
+      r={r}
+      q={q}
+      alone={alone}
+      open={() => {
+        close();
+        openSettings({ section: 'devices', device: r.id });
+      }}
+    />
+  );
   return (
     <div className="flex w-88 flex-col text-sm">
-      {rows.map((r) => (
-        <Machine
-          key={r.id}
-          r={r}
-          q={q}
-          alone={alone}
-          open={() => {
-            close();
-            openSettings({ section: 'devices', device: r.id });
-          }}
-        />
-      ))}
-      {!alone && here?.node && here.mine && <ShareHere row={here} close={close} />}
+      {here && machine(here)}
+      {here?.mine && <ThisMacMode anchor={chip} done={close} />}
+      {here?.node && here.mine && <ShareHere row={here} close={close} />}
       <div className="my-1 border-t border-border" />
+      {rows.filter((r) => r !== here).map(machine)}
       <button type="button" onClick={connect} className="flex h-8 items-center gap-2 rounded-md px-2 text-left text-fg hover:bg-hover/30">
         <Plus size={14} className="shrink-0 text-muted" />
         Connect a device
