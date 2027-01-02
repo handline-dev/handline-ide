@@ -1,13 +1,11 @@
 // While the agent uses a screen (its browser, a simulator), a small live picture of it, as a task page shows it. Watch only: taking it over is the Agent screen tab's.
-import { useState } from 'react';
-import { useScreen } from '@handline/app-data';
+import { actWord, useScreen } from '@handline/app-data';
 import type { AgentScreen } from '@handline/client';
 import { KeyRound, SquareArrowOutUpRight } from 'lucide-react';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { screenName } from '#src/chat/agent/ScreenJump.tsx';
 import { pickScreen } from '#src/tools/screenPick.ts';
 import { ScreenMarks } from '#src/tools/ScreenMarks.tsx';
-import { actWord } from '#src/ui/AgentHold.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -24,9 +22,8 @@ export function useLiveScreen(agent: string): AgentScreen | null {
 export function ScreenRow({ agent, screen }: { agent: string; screen: AgentScreen }) {
   const watched = useScreen(agent, screen.source);
   const tab = useOpenable('screen', { focus: () => pickScreen(agent, screen.source) });
-  const { frame, action } = watched;
-  const act = actWord(action?.kind);
-  const since = useActedAt(action?.n);
+  const { frame, action, actedAt: since } = watched;
+  const word = screen.in_use ? actWord(watched.act?.kind) : 'idle';
   const login = screen.needs === 'login';
   const head = (
     <div className="flex min-w-0 flex-1 flex-col">
@@ -34,7 +31,7 @@ export function ScreenRow({ agent, screen }: { agent: string; screen: AgentScree
       <span className={`flex items-center gap-1 truncate text-xs ${login ? 'font-medium text-warning-text' : 'text-muted'}`}>
         {login && <KeyRound size={12} aria-hidden />}
         {/* eslint-disable-next-line handline/copy -- the owner-approved words */}
-        {login ? 'Needs you: log in' : act}
+        {login ? 'Needs you: log in' : word}
         {!login && since && ' · '}
         {!login && since && <Ago at={since} />}
       </span>
@@ -70,11 +67,4 @@ export function ScreenRow({ agent, screen }: { agent: string; screen: AgentScree
       {buttons}
     </div>
   );
-}
-
-/** When the agent's latest act (number `n`) came in, null before any. */
-function useActedAt(n: number | undefined) {
-  const [seen, setSeen] = useState<{ n: number; at: string } | null>(null);
-  if (n !== undefined && n !== seen?.n) setSeen({ n, at: new Date().toISOString() });
-  return seen?.at ?? null;
 }

@@ -1,4 +1,4 @@
-// One agent's screen source, watched (screen.attach until unmounted): its newest frame, who holds it, whether the agent uses it, and its last action.
+// One agent's screen source, watched (screen.attach until unmounted): its newest frame, who holds it, whether the agent uses it, and what it last did.
 import { useEffect, useState } from 'react';
 import { useStore } from '@handline/app-react';
 import { newOperationId } from '#src/send-ops.ts';
@@ -11,13 +11,26 @@ import {
   type ScreenSource,
 } from '@handline/client';
 
-export type Action = { kind: string; box: ScreenBox; n: number };
-export type Watched = { frame: ScreenFrame | null; holder: ScreenHolder | null; action: Action | null; ended: boolean; failed: string };
+/** The latest act with a box; `over` once an act without one came after it. */
+export type Action = { kind: string; box: ScreenBox; n: number; over?: boolean };
+export type Watched = {
+  frame: ScreenFrame | null;
+  holder: ScreenHolder | null;
+  action: Action | null;
+  /** The latest act, with a box or without one; null once it is ACT_MS old. */
+  act: { kind: string; n: number } | null;
+  /** When the latest act came in, null before any. */
+  actedAt: string | null;
+  ended: boolean;
+  failed: string;
+};
+
+const ACT_MS = 10_000;
 
 /** Views open per source on this client: the daemon is told to stop only when the last one closes. */
 const views = new Map<string, number>();
 
-const EMPTY: Watched = { frame: null, holder: null, action: null, ended: false, failed: '' };
+const EMPTY: Watched = { frame: null, holder: null, action: null, act: null, actedAt: null, ended: false, failed: '' };
 
 /** `attempt`: a new number watches afresh, from nothing. */
 export function useScreen(agent: string, source: ScreenSource | null, attempt = 0): Watched {
@@ -29,6 +42,7 @@ export function useScreen(agent: string, source: ScreenSource | null, attempt = 
     if (!source) return;
     let live = true;
     let n = 0;
+    let aging: ReturnType<typeof setTimeout> | undefined;
     const set = (f: (w: Watched) => Partial<Watched>) =>
       live &&
       setW((p) => {
@@ -40,8 +54,15 @@ export function useScreen(agent: string, source: ScreenSource | null, attempt = 
       if (e.kind === 'screen_frame') set(() => ({ frame: { data: e.data, width: e.width, height: e.height } }));
       else if (e.kind === 'screen_holder') set(() => ({ holder: e.holder }));
       else if (e.kind === 'screen_ended') set(() => ({ ended: true }));
-      else if (e.box) set(() => ({ action: { kind: e.act, box: e.box!, n: ++n } }));
+      else acted(e.act, e.box);
     });
+    function acted(kind: string, box: ScreenBox | null) {
+      const act = { kind, n: ++n };
+      const actedAt = new Date().toISOString();
+      set((p) => ({ act, actedAt, action: box ? { ...act, box } : p.action && { ...p.action, over: true } }));
+      clearTimeout(aging);
+      aging = setTimeout(() => set(() => ({ act: null })), ACT_MS);
+    }
     const attach = () =>
       store.client
         .call('screen.attach', { agent, source })
@@ -58,6 +79,7 @@ export function useScreen(agent: string, source: ScreenSource | null, attempt = 
     const back = store.client.onResume(() => void attach()); // a new connection watches nothing yet
     return () => {
       live = false;
+      clearTimeout(aging);
       off();
       back();
       const left = (views.get(key) ?? 1) - 1;

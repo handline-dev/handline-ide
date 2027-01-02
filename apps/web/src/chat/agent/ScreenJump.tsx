@@ -1,6 +1,6 @@
 // Under the message box: what the agent is looking at (its browser, simulator, the window it captured), each a click away.
 import { hostOf } from '@handline/app-core/shared';
-import { useAgents, useRead, useReadScreenPicture, useScreen, useWrite } from '@handline/app-data';
+import { actWord, useAgents, useRead, useReadScreenPicture, useScreen, useWrite } from '@handline/app-data';
 import type { AgentScreen, ScreenSource } from '@handline/client';
 import { AppWindow, ChevronDown, Globe, KeyRound, LoaderCircle, Monitor, Smartphone, X } from 'lucide-react';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
@@ -14,7 +14,6 @@ import { useWebTabsHere } from '#src/tools/webHere.ts';
 import { webAsked } from '#src/tools/webPages.tsx';
 import { WORD } from '#src/tools/ScreenTab.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
-import { actWord } from '#src/ui/AgentHold.tsx';
 import { blobOf } from '#src/ui/blob.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -145,7 +144,7 @@ function LiveChip({
   className: string;
   tab: ReturnType<typeof useOpenable>;
 }) {
-  const { frame, action } = useScreen(agent, screen.source);
+  const { frame, act } = useScreen(agent, screen.source);
   const SourceIcon = ICON[screen.source];
   const login = screen.needs === 'login';
   return (
@@ -163,7 +162,7 @@ function LiveChip({
       <span className="max-w-40 truncate">{screenName(screen)}</span>
       <span className={`flex items-center gap-1 ${login ? 'font-medium' : 'text-muted'}`}>
         {login && <KeyRound size={12} aria-hidden />}
-        {login ? 'Needs you: log in' /* copy-ok: the owner-approved words */ : `· ${actWord(action?.kind)}`}
+        {login ? 'Needs you: log in' /* copy-ok: the owner-approved words */ : `· ${actWord(act?.kind)}`}
       </span>
     </button>
   );

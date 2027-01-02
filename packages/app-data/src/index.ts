@@ -21,6 +21,7 @@ export * from '#src/write-lists.ts';
 export * from '#src/attachments.ts';
 export * from '#src/thumbnail.ts';
 export * from '#src/screen-picture.ts';
+export * from '#src/screen-act.ts';
 export * from '#src/screen-live.ts';
 export * from '#src/office-shown.ts';
 export * from '#src/phone-view.ts';

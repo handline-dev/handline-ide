@@ -171,26 +171,6 @@ function Label({
   );
 }
 
-/** What the label calls the agent's last act; unknown acts read as using it. */
-const ACT: Record<string, string> = {
-  button: 'pressing',
-  click: 'clicking',
-  download: 'downloading',
-  drag: 'dragging',
-  hover: 'hovering',
-  launch: 'launching',
-  open: 'opening',
-  press: 'pressing',
-  rotate: 'rotating',
-  scroll: 'scrolling',
-  select: 'selecting',
-  swipe: 'swiping',
-  tap: 'tapping',
-  type: 'typing',
-  upload: 'uploading',
-};
-export const actWord = (act: string | undefined) => (act && ACT[act]) || 'using it';
-
 const KEYS = new Set(['typing', 'selecting', 'pressing']);
 const WHEEL = new Set(['scrolling', 'rotating', 'swiping', 'dragging']);
 
@@ -201,7 +181,7 @@ function Act({ act }: { act: string | undefined }) {
   return (
     <span className="flex items-center gap-1">
       <Icon size={12} aria-hidden />
-      <span className="inline-block w-16 truncate">{word}</span>
+      <span className="inline-block w-18 truncate">{word}</span>
     </span>
   );
 }

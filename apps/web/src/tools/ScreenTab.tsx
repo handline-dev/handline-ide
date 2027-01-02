@@ -1,5 +1,5 @@
 // An agent's screen (its browser, its simulator), live beside its chat: watch what it clicks and types; a press in it takes it over.
-import { useAgents, useNameOf, useScreen, useScreenPress, useWrite, wasSaid, why } from '@handline/app-data';
+import { actWord, useAgents, useNameOf, useScreen, useScreenPress, useWrite, wasSaid, why } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
 import { SAME_NETWORK_ONLY, type AgentScreen, type ScreenInput, type ScreenSource } from '@handline/client';
 import { Monitor, MonitorDown } from 'lucide-react';
@@ -19,7 +19,7 @@ import { ScreenShotSend } from '#src/tools/ScreenShotSend.tsx';
 import { useCanBringHere, useOpenHere } from '#src/tools/bringHere.ts';
 import { RemoteWhere } from '#src/tools/RemoteWhere.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { actWord, AgentHold, type Holder } from '#src/ui/AgentHold.tsx';
+import { AgentHold, type Holder } from '#src/ui/AgentHold.tsx';
 import { screenName } from '#src/chat/agent/ScreenJump.tsx';
 import { markScreenOpen } from '#src/tools/screenOpen.ts';
 import { useStopUse } from '#src/tools/useStopUse.ts';
@@ -165,7 +165,7 @@ function Source({
             <AgentHold
               agent={agent}
               holder={shown}
-              act={actWord(w.action?.kind)}
+              act={actWord(w.act?.kind)}
               idle={inUse ? null : {}}
               onTake={source === 'window' ? undefined : () => void takeIt()}
               stopWord={source === 'window'}

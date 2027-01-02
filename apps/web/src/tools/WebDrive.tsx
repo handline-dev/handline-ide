@@ -1,9 +1,9 @@
 // What a web tab shows over its page while an agent holds it: who uses it (AgentHold), the agent's cursor where it last pressed or
 // typed, and the outline of what it looks at. Drawn in the page's marks layer, which takes no click but the label's.
-import { useNameOf, useWrite } from '@handline/app-data';
+import { actWord, useNameOf, useWrite } from '@handline/app-data';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { IDLE_MS, LOOK_MS, webAgents, type Driven, type Look } from '#src/tools/webAgents.ts';
-import { actWord, AgentHold, useIdleSince } from '#src/ui/AgentHold.tsx';
+import { AgentHold, useIdleSince } from '#src/ui/AgentHold.tsx';
 import { useStopUse } from '#src/tools/useStopUse.ts';
 import { useHeldByPhone } from '#src/tools/phoneHold.ts';
 import { uuid } from '#src/ui/uuid.ts';

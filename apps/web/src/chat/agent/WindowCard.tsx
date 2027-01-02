@@ -1,6 +1,6 @@
 // While an agent controls a Mac app's window: its small live view in the chat, the glow of the agent screen tab on its edge, one line under
 // it with what the agent does and Open large and Stop. With the large tab open it folds to one line; once stopped its last picture stays dimmed.
-import { useNameOf, useScreen } from '@handline/app-data';
+import { actWord, useNameOf, useScreen } from '@handline/app-data';
 import { Check, Maximize2, Square } from 'lucide-react';
 import { screenName } from '#src/chat/agent/ScreenJump.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -9,7 +9,6 @@ import { useScreenOpen } from '#src/tools/screenOpen.ts';
 import { ScreenMarks } from '#src/tools/ScreenMarks.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
 import { useStopUse } from '#src/tools/useStopUse.ts';
-import { actWord } from '#src/ui/AgentHold.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useAgents } from '@handline/app-data';
@@ -25,13 +24,13 @@ export function WindowCard({ agent }: { agent: string }) {
 }
 
 function Card({ agent, title, ended }: { agent: string; title: string; ended?: string }) {
-  const { frame, action } = useScreen(agent, 'window');
+  const { frame, action, act: latest } = useScreen(agent, 'window');
   const stopUse = useStopUse(agent, 'window');
   const tab = useOpenable('screen', { focus: () => pickScreen(agent, 'window') });
   const beside = useScreenOpen(agent) && !ended;
   const name = useNameOf()(agent);
   const scale = frame ? Math.min(WIDE / frame.width, 1) : 1;
-  const act = actWord(action?.kind);
+  const act = actWord(latest?.kind);
   return (
     <div className="flex min-w-0 flex-col gap-1.5 pb-3 text-xs">
       {!beside && (

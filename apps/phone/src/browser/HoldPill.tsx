@@ -1,8 +1,8 @@
-import { newOperationId, useTagOf, useWrite, type Watched } from '@handline/app-data';
+import { actWord, newOperationId, useTagOf, useWrite, type Watched } from '@handline/app-data';
 import type { AgentScreen } from '@handline/client';
 import { Hand, Undo2 } from 'lucide-react-native';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { actWord, type Shown } from '#src/browser/useAgentScreen.ts';
+import type { Shown } from '#src/browser/useAgentScreen.ts';
 import { Face } from '#src/ui/Face.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -55,7 +55,7 @@ export function HoldPill({
         {name}
       </Txt>
       <Txt tone="muted" numberOfLines={1}>
-        {other ? 'is held' : waits ? 'waits for you' : actWord(watched.action?.kind)}
+        {other ? 'is held' : waits ? 'waits for you' : actWord(watched.act?.kind)}
       </Txt>
       <Pressable
         accessibilityRole="button"

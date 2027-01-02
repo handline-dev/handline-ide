@@ -3,8 +3,8 @@ import { Image } from 'expo-image';
 import { ChevronRight, Globe, Smartphone } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SAME_NETWORK_ONLY } from '@handline/client';
-import { useOpenedPage, useScreen } from '@handline/app-data';
-import { actWord, nameOf, useAgentScreen, type Shown } from '#src/browser/useAgentScreen.ts';
+import { actWord, useOpenedPage, useScreen } from '@handline/app-data';
+import { nameOf, useAgentScreen, type Shown } from '#src/browser/useAgentScreen.ts';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -31,7 +31,8 @@ export function BrowserRow({ agent, source }: { agent: string; source: Shown }) 
     if (relay) nav.navigate('Relay');
     else nav.navigate('Browser', { agent, source });
   };
-  const by = watched.holder?.kind === 'device' ? 'You have it' : actWord(watched.action?.kind);
+  const doing = screen.in_use ? actWord(watched.act?.kind) : 'waits for you';
+  const by = watched.holder?.kind === 'device' ? 'You have it' : doing;
   const frame = watched.frame;
   const name = nameOf(source, screen);
   const Icon = source === 'sim' ? Smartphone : Globe;
