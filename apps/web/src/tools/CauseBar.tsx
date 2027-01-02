@@ -1,6 +1,7 @@
 // What holds a task, on its own page: the cause in one line and the button that gets past it, in the chat's bar.
 import { standbyOf } from '@handline/app-core/shared';
-import { useHoldNames, useRead, useTaskBar, useTaskPlace, useWrite } from '@handline/app-data';
+import { sendOfTask } from '@handline/app-core/tasks';
+import { useHoldNames, useRead, useSentTask, useTaskBar, useTaskPlace, useWrite } from '@handline/app-data';
 import type { TaskDetail } from '@handline/client';
 import { ArrowLeftRight, Clock, CloudOff, Gauge, Hourglass, KeyRound, Play } from 'lucide-react';
 import { ChangeAccount } from '#src/chat/agent/SwitchPick.tsx';
@@ -24,8 +25,10 @@ const MARK = { busy: Hourglass, offline: CloudOff, limit: Gauge, failed: Clock, 
 export function useCause(t: TaskDetail | undefined, mine: boolean) {
   const { bar: other, behind } = useTaskBar(t);
   const standby = useStandbyCause(t);
-  // A start that failed and a device that is offline say more than the mode does.
-  const bar: Cause | null = other?.kind === 'failed' || other?.kind === 'offline' ? other : (standby ?? other);
+  const sentTask = useSentTask(t);
+  const sent = !!sentTask && !!sendOfTask(sentTask);
+  // Once sent to a device it waits for none. A start that failed and a device that is offline say more than the mode does.
+  const bar: Cause | null = sent || other?.kind === 'failed' || other?.kind === 'offline' ? other : (standby ?? other);
   const shown = !mine || bar?.kind === 'offline' || bar?.kind === 'failed';
   return { bar: shown ? bar : null, behind };
 }
