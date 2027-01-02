@@ -25,15 +25,20 @@ export function lineUp<T>(
     else rows.push([l]);
   }
   const gap = font * GAP;
+  const size = (l: (typeof labels)[number]) => width(l.text) + (l.lead ?? 0);
+  const clear = (left?: (typeof labels)[number], right?: (typeof labels)[number]) =>
+    !left || !right || right.x - left.x >= (size(left) + size(right)) / 2 + (left.after ?? 0) + gap;
   for (const row of rows) {
     row.sort((a, b) => a.x - b.x);
     // Where each line's last name ends.
     const ends = [-Infinity, -Infinity];
     for (const [i, l] of row.entries()) {
-      // No wider than reaches halfway to the seat after next, so two lines always have room for every name.
+      // No wider than reaches halfway to the seat after next, so two lines always have room for every name; whole all the same
+      // when it clears the names of both seats after next, which share its line, even with those whole.
       const near = Math.min(l.x - (row[i - 1]?.x ?? -Infinity), (row[i + 1]?.x ?? Infinity) - l.x);
       const lead = l.lead ?? 0;
-      const whole = cut(l, 2 * near - gap - lead, width);
+      const free = clear(row[i - 2], l) && clear(l, row[i + 2]);
+      const whole = free ? l.text : cut(l, 2 * near - gap - lead, width);
       const w = width(whole) + lead;
       const line = ends.findIndex((end) => end + gap <= l.x - w / 2);
       if (line >= 0) {

@@ -64,8 +64,27 @@ describe('lineUp', () => {
       width,
     );
     expect(out[1].y).toBeGreaterThan(out[0].y);
-    const cutShort = lineUp([{ item: 0, x: 0, y: 0, text: 'helper-name', lead: 8 }, ...bench(['a', 'b'], 6).slice(1)], 2, width);
+    const cutShort = lineUp(
+      [{ item: 0, x: 0, y: 0, text: 'helper-name', lead: 8 }, ...bench(['x', 'a', 'a-long-name-too'], 6).slice(1)],
+      2,
+      width,
+    );
     expect(cutShort[0].text.endsWith('…')).toBe(true);
+  });
+
+  it('gives a long name the room a short one on its line leaves', () => {
+    const out = lineUp(bench(['coordinator', 'architect', 'ui'], 5), 2, width);
+    expect(out[0].text).toBe('coordinator');
+    expect(overlap(out)).toBe(false);
+    // A mark right of the long one takes that room back.
+    const marked = bench(['coordinator', 'architect', 'ui'], 5).map((l, i) => ({ ...l, after: i ? 0 : 4 }));
+    expect(lineUp(marked, 2, width)[0].text.endsWith('…')).toBe(true);
+  });
+
+  it('keeps a name whole beside one neighbour: the other takes the second line', () => {
+    const out = lineUp(bench(['coordinator', 'writer'], 4), 2, width);
+    expect(out.map((l) => l.text)).toEqual(['coordinator', 'writer']);
+    expect(out[1].y).toBeGreaterThan(out[0].y);
   });
 
   it('lays out each bench on its own', () => {
