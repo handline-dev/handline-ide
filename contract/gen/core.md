@@ -38,7 +38,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `secret.set` | owner (only owner) | yes | `name`, `value`, `agent?`, `workspace?`, `runs_only?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: save secret |
 | `secret.remove` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `runs_only?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: remove secret |
 | `secret.mode` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `runs_only`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role, state | authored: change secret mode |
-| `warning.dismiss` | owner | yes | `id`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | authored: dismiss a warning |
+| `warning.dismiss` | member | yes | `id`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | authored: dismiss a warning |
 | `screen.list` | agent (only agent) |  | `agent` | `{windows}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.shot` | agent (only agent) |  | `agent`, `app?`, `window?`, `why`, `ask`, `full?` | `{path, app, title, window}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.see` | agent (only agent) |  | `agent`, `app?`, `window?`, `why`, `ask`, `full?` | `{path, app, title, window, scale, tree, elements}` | `refused`, `bad_request` | not_self | not cached |
@@ -185,7 +185,7 @@ Move a kept secret between the agents' sessions and runs only at its scope (on a
 
 ### `warning.dismiss`
 
-Dismiss one of the daemon's warnings to the founder (a requests.view alert, a row whose source is machine) for as long as its cause lasts. requests.view leaves it out until its cause ends and begins again, or a login warning grows worse (cannot be used); daemon.status needs_you is unaffected. A warning the founder does not have now is not_found, data.what `warning`.
+Dismiss one of the daemon's warnings to the founder (a requests.view alert, a row whose source is machine) for as long as its cause lasts. requests.view leaves it out until its cause ends and begins again, or a login warning grows worse (cannot be used); daemon.status needs_you is unaffected. A person dismisses only a warning of their own: the machine's are an owner's, and a member has their own GitHub ones. A warning the caller does not have now is not_found, data.what `warning`.
 
 ### `screen.list`
 

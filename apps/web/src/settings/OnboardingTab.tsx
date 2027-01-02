@@ -69,7 +69,7 @@ function Items({ go }: { go: (s: Page) => void }) {
   const save = useSetLook();
   const { mine } = usePeople();
   const me = useMe();
-  const login = useGithub().data?.connections.find((c) => c.person === me)?.login;
+  const login = useGithub().data?.connections.find((c) => c.person === me && c.state !== 'disconnecting')?.login;
   const tools = useToolsNote();
   const grants = useMacGrants();
   const { walk, allowAll } = useGrantWalk(grants);

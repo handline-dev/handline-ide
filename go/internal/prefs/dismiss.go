@@ -5,24 +5,32 @@ import (
 	"fmt"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// RegisterDismiss adds warning.dismiss. sinces is the since of each warning the founder has now, by id, as reads.Env.WarningSinces gives
-// it; about is what the record of the answer keeps of warning id, as reads.Env.WarningAbout gives it.
-func RegisterDismiss(s *rpc.Server, sinces func() (map[string]string, error), about func(id string) (map[string]any, error)) {
+// Warnings is one person's warnings, as reads.Env gives them: the since of each they have now, by id, and what the record of an answer
+// keeps of warning id.
+type Warnings interface {
+	WarningSinces() (map[string]string, error)
+	WarningAbout(id string) (map[string]any, error)
+}
+
+// RegisterDismiss adds warning.dismiss, which dismisses only a warning of the calling person's, as of gives them.
+func RegisterDismiss(s *rpc.Server, of func(person string) Warnings) {
 	s.Register("warning.dismiss", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		id, _ := p["id"].(string)
 		if id == "" {
 			return nil, rpc.BadParam("id is a warning's id (a machine item's id)", "id")
 		}
-		now, err := sinces()
+		mine := of(devices.PersonOf(c))
+		now, err := mine.WarningSinces()
 		if err != nil {
 			return nil, fmt.Errorf("warning.dismiss: %w", err)
 		}
 		var was map[string]any
 		if _, ok := now[id]; ok {
-			if was, err = about(id); err != nil {
+			if was, err = mine.WarningAbout(id); err != nil {
 				return nil, fmt.Errorf("warning.dismiss: %w", err)
 			}
 		}

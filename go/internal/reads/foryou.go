@@ -2,7 +2,6 @@ package reads
 
 import (
 	"fmt"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -175,16 +174,9 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 	}
 
 	// What the daemon needs and cannot do itself.
-	var warnings []founderWarning
-	if owner {
-		if warnings, err = e.founderWarnings(); err != nil {
-			return nil, 0, err
-		}
-	} else {
-		if warnings, err = e.founderWarnings(); err != nil {
-			return nil, 0, err
-		}
-		warnings = slices.DeleteFunc(warnings, func(w founderWarning) bool { return w.view["kind"] != "github" })
+	warnings, err := e.founderWarnings()
+	if err != nil {
+		return nil, 0, err
 	}
 	for _, w := range warnings {
 		it := forYouItem("machine", w.id, w.task, nil, w.title, w.need(), w.since)

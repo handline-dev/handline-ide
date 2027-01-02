@@ -1761,7 +1761,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "secret.set": { role: "owner", callers: ["owner"], write: true, since: 1 },
   "secret.remove": { role: "owner", callers: ["owner"], write: true, since: 1 },
   "secret.mode": { role: "owner", callers: ["owner"], write: true, since: 1 },
-  "warning.dismiss": { role: "owner", callers: null, write: true, since: 1 },
+  "warning.dismiss": { role: "member", callers: null, write: true, since: 1 },
   "screen.list": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "screen.shot": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "screen.see": { role: "agent", callers: ["agent"], write: false, since: 1 },

@@ -20,3 +20,21 @@ func TestGitHubConnectPrintsTheCodeAndTheAccount(t *testing.T) {
 		t.Fatalf("sent %v", got)
 	}
 }
+
+// hl github says of each connection that is not plainly connected what it is instead.
+func TestGitHubListSaysAConnectionThatIsNotUsable(t *testing.T) {
+	r := newRig(t)
+	r.daemon(map[string]string{"github.list": `{"connections":[` +
+		`{"person":"p1","login":"a","machine":"n1","state":"connected"},` +
+		`{"person":"p1","login":"a","machine":"n2","state":"refused"},` +
+		`{"person":"p1","login":"a","machine":"n3","state":"disconnecting"},` +
+		`{"person":"p1","login":"a","machine":"n4","state":"connecting"}]}`})
+	out, errs, code := r.run(nil, "github")
+	want := "p1  a  on n1\n" +
+		"p1  a  on n2  (sign-in ended)\n" +
+		"p1  a  on n3  (disconnecting: agents there cannot push)\n" +
+		"p1  a  on n4  (signing in)\n"
+	if code != 0 || out != want {
+		t.Fatalf("exit %d, out %q, err %q", code, out, errs)
+	}
+}

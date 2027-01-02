@@ -659,7 +659,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) {
 			founder := &reads.Env{DB: d.db, Home: d.cfg.Home, LoginNeedFor: d.cfg.LoginNeedFor, OfflineDevices: d.offlineDevices}
 			prefs.Register(s, d.cfg.Home, founder.Waiting)
-			prefs.RegisterDismiss(s, founder.WarningSinces, founder.WarningAbout)
+			prefs.RegisterDismiss(s, func(person string) prefs.Warnings { return founder.For(person) })
 			groups.Register(s)
 		},
 		func(s *rpc.Server) {

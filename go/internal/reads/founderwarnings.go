@@ -85,8 +85,16 @@ func (e *Env) WarningSinces() (map[string]string, error) {
 	return out, nil
 }
 
-// allFounderWarnings is every warning the state holds now.
+// allFounderWarnings is every warning the state holds now for the person the reads are for: the machine's are an owner's, and anyone
+// else has only their own GitHub ones.
 func (e *Env) allFounderWarnings() ([]founderWarning, error) {
+	owner, err := e.personIsOwner()
+	if err != nil {
+		return nil, err
+	}
+	if !owner {
+		return e.gitHubWarnings()
+	}
 	var out []founderWarning
 	for _, n := range e.machineNeeds() {
 		need := n.(map[string]any)

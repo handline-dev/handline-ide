@@ -87,7 +87,7 @@ export function useOnboarding() {
   const me = useMe();
   const people = useRead('people.list', {});
   const github = useGithub().data;
-  const signedIn = (github?.connections ?? []).some((c) => c.person === me);
+  const signedIn = (github?.connections ?? []).some((c) => c.person === me && c.state !== 'disconnecting');
   const ghMissing = useMissing('gh') !== null;
   // Read until the step is passed; once passed nothing scans the person's folders again.
   const scan = useSetupScan({ enabled: !k.bringPassed });

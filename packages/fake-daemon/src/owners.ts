@@ -2,7 +2,7 @@
 // a seat of their own, which the daemon shows them under the agent's name; the fake does not tell that seat apart from the agent.
 
 import type { Prompt, Role } from '@handline/contract';
-import { refused } from '#src/errors.ts';
+import { Failure, refused } from '#src/errors.ts';
 import type { Session } from '#src/session.ts';
 
 const HIRES = new Set(['agent.create', 'workspace.create']);
@@ -11,6 +11,8 @@ const HIRES = new Set(['agent.create', 'workspace.create']);
 export function refuseMember(role: string, method: string): void {
   if (role === 'member' && HIRES.has(method))
     throw refused({ gate: 'role', reason: 'a member hires agents only on a machine of their own' });
+  // A member dismisses only their own GitHub warning, and the fake raises none.
+  if (role === 'member' && method === 'warning.dismiss') throw new Failure('not_found', 'no such warning', { what: 'warning' });
 }
 
 /** Throws for a member typing into or resizing terminal s, a shell: only the owner types into one. */

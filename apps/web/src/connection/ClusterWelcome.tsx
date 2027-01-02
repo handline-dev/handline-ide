@@ -23,7 +23,7 @@ export function ClusterWelcome() {
   const claude = useMyClaude(cluster);
   const github = useConnectGithub();
   const me = useMe();
-  const hasGithub = (useGithub().data?.connections ?? []).some((c) => c.person === me);
+  const hasGithub = (useGithub().data?.connections ?? []).some((c) => c.person === me && c.state !== 'disconnecting');
   const ws = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.lead);
   const lead = ws?.lead ?? null;
   // Named as the sidebar names it, inside its workspace: bare.

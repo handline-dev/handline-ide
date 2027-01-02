@@ -72,6 +72,19 @@ func githubConnect(c *hlclient.Client, params map[string]any, out io.Writer) int
 	}
 }
 
+// githubState is what hl github adds to a connection that is not plainly connected.
+func githubState(state string) string {
+	switch state {
+	case "refused":
+		return "  (sign-in ended)"
+	case "disconnecting":
+		return "  (disconnecting: agents there cannot push)"
+	case "connecting":
+		return "  (signing in)"
+	}
+	return ""
+}
+
 func githubList(c *hlclient.Client, out io.Writer) int {
 	got, err := c.Call("github.list", map[string]any{})
 	if err != nil {
@@ -84,7 +97,8 @@ func githubList(c *hlclient.Client, out io.Writer) int {
 	}
 	for _, x := range list {
 		m, _ := x.(map[string]any)
-		fmt.Fprintf(out, "%v  %v  on %v\n", m["person"], m["login"], cmp.Or(m["machine_name"], m["machine"]))
+		state, _ := m["state"].(string)
+		fmt.Fprintf(out, "%v  %v  on %v%s\n", m["person"], m["login"], cmp.Or(m["machine_name"], m["machine"]), githubState(state))
 	}
 	return 0
 }

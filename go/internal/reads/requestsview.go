@@ -228,7 +228,7 @@ func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool, fres
 		for _, x := range all {
 			out = append(out, map[string]any{"proposal": x.wireID, "state": x.state, "settled": x.settled})
 		}
-		answers, err := query(e.DB, "SELECT id FROM events WHERE kind = ? ORDER BY ts DESC, id DESC LIMIT ?", db.WarningAnswerKind, limit)
+		answers, err := query(e.DB, "SELECT id FROM events WHERE kind = ? AND agent = ? ORDER BY ts DESC, id DESC LIMIT ?", db.WarningAnswerKind, e.person(), limit)
 		if err != nil {
 			return nil, false, err
 		}
@@ -312,9 +312,9 @@ func (e *Env) RequestsNow(forYou []map[string]any) (map[string]any, error) {
 	return e.oneAnswer().view(decidedPage, forYou, light)
 }
 
-// warningAnswers is the founder's newest limit answers to warnings on their turn (db.WarningAnswerKind), as decisions.
+// warningAnswers is the person's newest limit answers to warnings on their turn (db.WarningAnswerKind), as decisions.
 func (e *Env) warningAnswers(limit int64) ([]map[string]any, error) {
-	rows, err := query(e.DB, "SELECT ts, payload FROM events WHERE kind = ? AND json_valid(payload) ORDER BY ts DESC, id DESC LIMIT ?", db.WarningAnswerKind, limit)
+	rows, err := query(e.DB, "SELECT ts, payload FROM events WHERE kind = ? AND agent = ? AND json_valid(payload) ORDER BY ts DESC, id DESC LIMIT ?", db.WarningAnswerKind, e.person(), limit)
 	if err != nil {
 		return nil, err
 	}

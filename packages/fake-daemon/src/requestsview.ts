@@ -142,7 +142,8 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>, person: 
     .filter((x: Proposal) => SETTLED.has(x.state) && x.settled && x.run?.state !== 'running')
     .map((x: Proposal) => ({ kind: 'proposal', at: x.settled!, task: null, proposal: x, warning: null, new: false }));
   // newest first, so answers at one time keep the daemon's order
-  const answered = [...d.tasks.answers]
+  // The answers are the owner's: a member has none in the fake.
+  const answered = (person && person !== OWNER ? [] : [...d.tasks.answers])
     .reverse()
     .map((w) => ({ kind: 'warning', at: w.at, task: null, proposal: null, warning: w, new: false }));
   const all = [...decided, ...settled, ...answered].sort((a, b) => b.at.localeCompare(a.at));

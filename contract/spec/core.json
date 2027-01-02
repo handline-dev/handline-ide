@@ -7104,7 +7104,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": true,
    "x-app-write": {
     "kind": "authored",
@@ -7119,7 +7119,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "requests.view leaves it out until its cause ends and begins again, or a login warning grows worse (cannot be used); daemon.status needs_you is unaffected. A warning the founder does not have now is not_found, data.what `warning`."
+   "description": "requests.view leaves it out until its cause ends and begins again, or a login warning grows worse (cannot be used); daemon.status needs_you is unaffected. A person dismisses only a warning of their own: the machine's are an owner's, and a member has their own GitHub ones. A warning the caller does not have now is not_found, data.what `warning`."
   },
   {
    "name": "screen.list",
