@@ -44,11 +44,11 @@ export function TasksButton({ agent }: { agent: string }) {
   const theme = useTheme();
   const turn = useYourTurn(agent);
   return (
-    <BarButton label="Tasks" onPress={() => nav.navigate('AgentTasks', { agent })}>
+    <BarButton label="Tasks" onPress={() => nav.navigate('AgentTasks', { agent })} style={s.button}>
       <ListChecks size={24} color={theme.ink} />
       {turn > 0 && (
         <View style={[s.badge, { backgroundColor: theme.block }]}>
-          <Txt kind="meta" bold style={{ color: theme.onFill }}>
+          <Txt kind="meta" bold allowFontScaling={false} style={[s.count, { color: theme.onFill }]}>
             {turn > 99 ? '99+' : turn}
           </Txt>
         </View>
@@ -194,14 +194,17 @@ const s = StyleSheet.create({
     borderBottomColor: 'rgba(128,128,128,0.35)',
   },
   fill: { flex: 1 },
+  // The bar cuts off what is drawn outside the button, so the count's corner is inside it.
+  button: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   badge: {
     position: 'absolute',
-    top: -6,
-    right: -8,
+    top: 0,
+    right: 0,
     minWidth: 16,
     height: 16,
     borderRadius: 8,
     paddingHorizontal: 4,
     alignItems: 'center',
   },
+  count: { fontSize: 11, lineHeight: 16 },
 });
