@@ -10,6 +10,7 @@ import { MASTER_NODE } from '#src/lentnode.ts';
 import { TERMINAL_CAPS, TEXT_CAPS, viewerOf, type Conn } from '#src/conn.ts';
 import { healthWith } from '#src/disklow.ts';
 import { loginNeedFor } from '#src/loginneeds.ts';
+import { loginPath, whoami } from '#src/loginpath.ts';
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
 import type { Knobs } from '#src/knobs.ts';
@@ -99,7 +100,7 @@ export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown
     },
     transport: c.network ? 'network' : 'local',
     methods: Object.entries(METHODS)
-      .filter(([name]) => d.served.every((m) => m.lists(name)))
+      .filter(([name]) => !(c.network && name === 'daemon.login_path') && d.served.every((m) => m.lists(name)))
       .map(([name, m]) => ({ name, since: m.since, role: m.role, allowed: mayCall(c.role, m.role) })),
   };
 }
@@ -221,12 +222,10 @@ export function coreCall({
 }): unknown {
   if (method.startsWith('signin.')) return d.pairing.signin.call(method, p, () => ok('Signed out.'));
   switch (method as MethodName) {
+    case 'daemon.login_path':
+      return loginPath(d, c, p);
     case 'whoami':
-      return {
-        caller: c.caller,
-        role: c.role,
-        methods: Object.entries(METHODS).map(([name, m]) => ({ name, since: m.since, role: m.role, allowed: mayCall(c.role, m.role) })),
-      };
+      return whoami(c);
     case 'daemon.status':
       return daemonStatus(d);
     case 'load.get':
