@@ -204,10 +204,10 @@ function endedRequests(d: ModuleHost, tasks: Task[], { going, person }: { going:
 }
 
 /** Marks exactly the ended rows shown to this person, optionally in the workspace of their last agent. */
-export function markEndedRequestsSeen(d: ModuleHost, p: Record<string, unknown>, person: string): void {
+export function markEndedRequestsSeen(d: ModuleHost, p: Record<string, unknown>, person: string): { task: number; at: string }[] {
   if (p.workspace !== undefined && (typeof p.workspace !== 'string' || !/^w[1-9]\d*$/.test(p.workspace)))
     throw invalidParams('workspace is a workspace key', 'workspace');
-  const view = requestsView(d, {}, person) as { ended: { task: number; by: string }[] };
+  const view = requestsView(d, {}, person) as { ended: { task: number; by: string; at: string }[] };
   const tasks = view.ended.filter((row) => {
     if (p.workspace === undefined) return true;
     return d.sessions.has(row.by) && identOf(row.by, hiredFrom(d.sessions, row.by)).workspace === p.workspace;
@@ -216,6 +216,7 @@ export function markEndedRequestsSeen(d: ModuleHost, p: Record<string, unknown>,
     tasks.map((row) => row.task),
     person,
   );
+  return tasks.map(({ task, at }) => ({ task, at }));
 }
 
 /** RequestsViewRow.workspace: the key of the workspace of the first known of the row's task's owner, the agent that asks and the

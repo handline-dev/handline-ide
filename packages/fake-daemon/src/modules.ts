@@ -377,8 +377,8 @@ const AREAS: Area[] = [
   ({ d, c, method, p, ok }) => {
     if (method === 'requests.view') return { value: requestsView(d, p, viewerOf(c)) };
     if (method === 'requests.seen_all') {
-      markEndedRequestsSeen(d, p, viewerOf(c));
-      return { value: ok('ended requests are marked seen') };
+      const marked = markEndedRequestsSeen(d, p, viewerOf(c));
+      return { value: { ...ok('ended requests are marked seen'), marked } };
     }
     return null;
   },

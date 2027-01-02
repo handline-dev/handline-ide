@@ -34,7 +34,8 @@ test('marks only ended requests in the chosen workspace, then all, leaving a lat
   }
   const ids = async () => new Set((await client.call('requests.view', {})).ended.map((row) => row.task));
   assert.ok((await ids()).has(9701) && (await ids()).has(9702));
-  await client.call('requests.seen_all', { workspace: workspaceKey('demo'), request_id: 'one' });
+  const marked = await client.call('requests.seen_all', { workspace: workspaceKey('demo'), request_id: 'one' });
+  assert.deepEqual(marked.marked, [{ task: 9701, at }]);
   assert.ok(!(await ids()).has(9701) && (await ids()).has(9702));
   await client.call('requests.seen_all', { request_id: 'all' });
   assert.ok(!(await ids()).has(9702));

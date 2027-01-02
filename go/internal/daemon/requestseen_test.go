@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -50,8 +51,13 @@ func TestMarkEndedRequestsSeenUsesTheLastAgentsWorkspace(t *testing.T) {
 		t.Fatalf("initial ended requests: %v", got)
 	}
 	before := view()["counts"].(map[string]any)["new"].(float64)
-	if result := rpcAs(owner, "requests.seen_all", `{"workspace":"w81","request_id":"one"}`); result["error"] != nil {
-		t.Fatal(result)
+	first := rpcAs(owner, "requests.seen_all", `{"workspace":"w81","request_id":"one"}`)
+	if first["error"] != nil {
+		t.Fatal(first)
+	}
+	marked := first["result"].(map[string]any)["marked"].([]any)
+	if len(marked) != 1 || marked[0].(map[string]any)["task"] != float64(82) || marked[0].(map[string]any)["at"] != time.Unix(now-20, 0).UTC().Format(time.RFC3339) {
+		t.Fatalf("marked requests: %v", marked)
 	}
 	if got := ended(); !got[81] || got[82] || got[83] {
 		t.Fatalf("workspace selection: %v", got)
@@ -66,7 +72,7 @@ func TestMarkEndedRequestsSeenUsesTheLastAgentsWorkspace(t *testing.T) {
 	if _, err := d.db.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, request, done_evidence, done_at) VALUES(87, 'newer', 'a81', 'p1', 1, 87, 'done', ?)", now); err != nil {
 		t.Fatal(err)
 	}
-	if result := rpcAs(owner, "requests.seen_all", `{"workspace":"w81","request_id":"one"}`); result["error"] != nil || !ended()[87] {
+	if result := rpcAs(owner, "requests.seen_all", `{"workspace":"w81","request_id":"one"}`); result["error"] != nil || !ended()[87] || result["result"].(map[string]any)["marked"].([]any)[0].(map[string]any)["task"] != float64(82) {
 		t.Fatalf("replaying the same request marked a later end: %v", result)
 	}
 	var events int
@@ -103,11 +109,17 @@ func TestBulkMarkDoesNotLowerANewerResultMarker(t *testing.T) {
 	if err := db.SetCursor(database, key, 100); err != nil {
 		t.Fatal(err)
 	}
-	if err := markEndedRequests(database, "p1", map[int64]int64{1: 99}); err != nil {
+	if marked, err := markEndedRequests(database, "p1", map[int64]reads.EndedMark{1: {At: 99, LastTask: 1}}); err != nil || len(marked) != 0 {
 		t.Fatal(err)
 	}
 	if got, err := db.Cursor(database, key); err != nil || got != 100 {
 		t.Fatalf("marker = %d, %v", got, err)
+	}
+	if err := db.SetCursor(database, db.ResultSeenKey("p1", 2), 100); err != nil {
+		t.Fatal(err)
+	}
+	if marked, err := markEndedRequests(database, "p1", map[int64]reads.EndedMark{3: {At: 100, LastTask: 2}}); err != nil || len(marked) != 0 {
+		t.Fatalf("last task already seen: %v, %v", marked, err)
 	}
 }
 

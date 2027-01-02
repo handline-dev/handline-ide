@@ -10,8 +10,12 @@ import (
 	"github.com/handline/handline/go/kit/sqltext"
 )
 
+type EndedMark struct {
+	At, LastTask int64
+}
+
 // UnseenEnded is the person's Done section with each end time captured; a repeat end in the same second shares the old marker.
-func (e *Env) UnseenEnded(person, workspace string) (map[int64]int64, error) {
+func (e *Env) UnseenEnded(person, workspace string) (map[int64]EndedMark, error) {
 	view := e.For(person).oneAnswer()
 	board, err := view.loadBoard()
 	if err != nil {
@@ -22,7 +26,7 @@ func (e *Env) UnseenEnded(person, workspace string) (map[int64]int64, error) {
 		return nil, err
 	}
 	spaces := map[string]string{}
-	marks := map[int64]int64{}
+	marks := map[int64]EndedMark{}
 	for _, request := range ended {
 		if !request.unseen {
 			continue
@@ -36,7 +40,7 @@ func (e *Env) UnseenEnded(person, workspace string) (map[int64]int64, error) {
 				continue
 			}
 		}
-		marks[request.root] = request.at
+		marks[request.root] = EndedMark{At: request.at, LastTask: request.lastTask}
 	}
 	return marks, nil
 }

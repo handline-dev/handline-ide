@@ -1299,7 +1299,16 @@ export interface TasksMethods {
   /** Only requests whose last agent belongs to this workspace; absent means every workspace. */
   workspace?: string;
   request_id: RequestId;
-}; result: Accepted };
+}; result: {
+    accepted: boolean;
+    said: string;
+    replayed?: boolean;
+    /** The request roots and end times marked by this call. Absent on a replay recorded before this field existed. */
+    marked?: {
+      task: number;
+      at: Timestamp;
+    }[];
+  } };
   "settled.get": { params: { [key: string]: unknown }; result: {
     /** No agent works or is about to, held for two minutes. */
     settled: boolean;

@@ -5273,7 +5273,7 @@
      "schema": {"$ref": "#/components/schemas/RequestId"}
     }
    ],
-   "result": {"name": "result", "schema": {"$ref": "#/components/schemas/Accepted"}},
+   "result": {"name": "result", "schema": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "said": {"type": "string"}, "replayed": {"type": "boolean"}, "marked": {"type": "array", "description": "The request roots and end times marked by this call. Absent on a replay recorded before this field existed.", "items": {"type": "object", "properties": {"task": {"type": "integer"}, "at": {"$ref": "#/components/schemas/Timestamp"}}, "required": ["task", "at"]}}}, "required": ["accepted", "said"]}},
    "x-role": "member",
    "x-callers": ["member", "owner"],
    "x-write": true,
