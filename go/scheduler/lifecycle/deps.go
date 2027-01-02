@@ -293,6 +293,16 @@ func (m *Manager) waitIfHeld(agent, why string) string {
 	return why
 }
 
+// lastRefusal is the id and reason of agent's latest refused launch, 0 and "" when none was.
+func (m *Manager) lastRefusal(agent string) (int64, string) {
+	id, payload, ok := must3(db.LastEvent(m.Q, agent, LaunchRefusedKind))
+	if !ok {
+		return 0, ""
+	}
+	why, _ := payload["why"].(string)
+	return id, why
+}
+
 // refusedForAccount is whether the launch just tried was refused for want of an account (launch_refused with no_account, within the minute).
 func (m *Manager) refusedForAccount(agent string) bool {
 	at, ok, err := db.LastEventTS(m.Q, agent, LaunchRefusedKind)

@@ -254,6 +254,7 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 	// ok is StartIn/Spawn's own answer, not re-derived from the row: they confirm a session actually started now, so a terminal left
 	// standing with nothing in it counts as the failed wake it is.
 	var ok bool
+	refusedBefore, _ := m.lastRefusal(agent)
 	switch {
 	case gone != "":
 		said = gone
@@ -270,6 +271,9 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 		m.undoStart(started)
 	}
 	if !ok {
+		if id, refusal := m.lastRefusal(agent); id > refusedBefore {
+			said = refusal
+		}
 		said = m.waitIfHeld(agent, said)
 	}
 	first := strings.SplitN(said, "\n", 2)[0]
@@ -989,6 +993,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 			cmd += " -- --resume " + session
 		}
 		var launched bool
+		refusedBefore, _ := m.lastRefusal(agent)
 		launched, why = m.launchInPane(agent, handle, wt, cmd, func() bool { return m.tookPrompt(agent, pf) })
 		if launched {
 			resumed, ok, waiting.given = resume, true, false
@@ -1040,11 +1045,16 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 				m.wakeDropped(agent, w) // its slot hold goes with it
 				return false, w
 			}
-			if !paneGone && m.dropGonePane(agent, wt, why) {
-				paneGone = true
-				i--
-				continue
-			}
+		}
+		// hl launch said no: that is why, and a fresh start or a new terminal would be told the same.
+		if id, said := m.lastRefusal(agent); id > refusedBefore {
+			why = said
+			break
+		}
+		if !taken && !paneGone && m.dropGonePane(agent, wt, why) {
+			paneGone = true
+			i--
+			continue
 		}
 	}
 	if !ok {

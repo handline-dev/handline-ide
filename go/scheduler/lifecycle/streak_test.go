@@ -121,3 +121,49 @@ func TestAWakeRefusedForWantOfAnAccountWaitsAndStallsNothing(t *testing.T) {
 		t.Fatalf("a failure with no refusal is still a wake stop: %+v", row)
 	}
 }
+
+// A launch hl launch refused is told in its words, on a wake and on a start for waiting work: no fresh start is tried over a refused
+// resume, and the stall that follows carries the refusal.
+func TestARefusedLaunchIsTheReasonAndNotALostStart(t *testing.T) {
+	const refusal = "a sandboxed Codex needs a newer version"
+	refuse := func(m *Manager) {
+		if _, err := db.AddEvent(m.Q, "a", LaunchRefusedKind, db.KV{K: "why", V: refusal}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stalledOn := func(m *Manager, kind verdict.StuckKind) {
+		t.Helper()
+		if row, _ := db.GetAgentState(m.Q, "a"); row.State != states.Stalled || row.StopKind.String != string(kind) || row.StopFactsMap()["why"] != refusal {
+			t.Fatalf("%+v", row)
+		}
+	}
+
+	m, d, tm := newManager(t)
+	d.waitingMsg = "Here is your request."
+	tm.onRelaunch = func() { refuse(m) }
+	ok(t, sessionstate.Terminal(m.Q, "a", "t1", "/wt"))
+	ok(t, sessiontest.Close(m.Q, "a", "sess-1"))
+	_, err := db.AddEvent(m.Q, "a", "Stop") // its cache lives: a resume is tried
+	ok(t, err)
+	for range verdict.MaxTries {
+		if woke, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || woke || said != refusal {
+			t.Fatalf("%v %q %v", woke, said, err)
+		}
+	}
+	if len(tm.relaunched) != verdict.MaxTries {
+		t.Fatalf("one launch a wake: %q", tm.relaunched)
+	}
+	stalledOn(m, verdict.StuckWake)
+
+	m2, _, _ := newManager(t)
+	m2.Agents = fakeAgents{repo: "/repo"}
+	m2.Spawn = &fakeSpawn{refuse: func(string) string { refuse(m2); return "no session is running in it" }}
+	ok(t, sessionstate.Terminal(m2.Q, "a", "", "/wt"))
+	sayTo(t, m2.Q, "a", "x")
+	for range verdict.MaxTries {
+		if _, err := m2.StartForWork("a"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stalledOn(m2, verdict.StuckStart)
+}
