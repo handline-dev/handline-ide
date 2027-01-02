@@ -13,12 +13,14 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { agentBarOf, type AgentBar as Said, type BarAction, type BarContext } from '@handline/app-core/agents';
 import { clockOrDay, loginExpired, standbyOf } from '@handline/app-core/shared';
 import { accountLabel } from '@handline/app-core/usage';
 import {
   moveConfirmOf,
+  switchConfirmOf,
+  switchSaid,
   toolName,
   useAccounts,
   useAgentDevice,
@@ -30,6 +32,7 @@ import {
   useNameOf,
   usePending,
   useRead,
+  useSettingSwitch,
   useStartNow,
   useTask,
   useUnstall,
@@ -60,12 +63,17 @@ const WAIT_MARK: Record<string, LucideIcon> = {
   task_move_failed: ArrowRightLeft,
   task_move_waiting: ArrowRightLeft,
   pending_move: ArrowRightLeft,
+  pending_switch: ArrowRightLeft,
+  switch_failed: ArrowRightLeft,
   paused: Pause,
   tool_old: TriangleAlert,
 };
 
-/** How a task's move stands, why it did not move or start, which limit holds the agent and which Mac is on Standby, are read whole. */
-const WHOLE = new Set(['task_moving', 'task_move_waiting', 'task_move_failed', 'start_failed_on', 'limit', 'standby']);
+/** A change of model or effort: the agent's page shows these bars too. */
+export const SWITCH_BARS = new Set(['pending_switch', 'switching', 'switch_failed']);
+
+/** How a move or a switch stands, why one or a start failed, which limit holds the agent and which Mac is on Standby, are read whole. */
+const WHOLE = new Set(['task_moving', 'task_move_waiting', 'task_move_failed', 'start_failed_on', 'limit', 'standby', ...SWITCH_BARS]);
 
 /** The bar to show for `agent`; null when nothing stops or holds it. `moves` false: without a task's move or a missing login, which the
  *  chat may have dismissed. */
@@ -85,6 +93,7 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
   const own = useTask(ownTask ?? 0, { enabled: ownTask !== undefined }).data;
   const pick = useAgentDevicePick(agent);
   const names = useHoldNames();
+  const change = useSettingSwitch(agent);
   const hold = a?.status?.standby;
   // Start now on a Standby bar sends the task its hold names, which need not be the one the agent works on.
   const held = useTask(hold?.task ?? 0, { enabled: !!hold }).data;
@@ -94,6 +103,7 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
     toolUpdateAllowed: !!devices?.find((item) => item.id === a?.tool_update?.device)?.may?.includes('update'),
     account: (name) => accountLabel(accounts, name),
     tool: toolName,
+    switchSaid: switchSaid(a?.setting_switch, change.names),
     loginExpired: !!a && loginExpired(a, accounts),
     dismissedMove: dismissed || null,
     place: moves ? at?.place : null,
@@ -119,6 +129,7 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
       bar: null,
       at: null,
       pick: null,
+      change,
       startTask: undefined,
       dismiss: () => undefined,
       dismissTaskMove: () => undefined,
@@ -133,6 +144,7 @@ export function useAgentBar(agent: string, { moves = true } = {}) {
     bar,
     at,
     pick,
+    change,
     startTask: starting.task ?? (bar?.kind === 'standby' ? held : own),
     dismiss: () => setDismissed(a.move_failed?.at ?? ''),
     dismissTaskMove: () => setDismissedTask(moved?.kind === 'failed' ? moved.action : null),
@@ -144,7 +156,7 @@ const atLimit = (bar: Said) => bar.kind === 'limit';
 
 export type BarState = ReturnType<typeof useAgentBar>;
 
-export function BarView({ agent, state }: { agent: string; state: BarState }) {
+export function BarView({ agent, state, style = s.bar }: { agent: string; state: BarState; style?: StyleProp<ViewStyle> }) {
   const { bar } = state;
   const offered = useStartNow(state.startTask) !== null;
   // A start the reader is not offered draws nothing, so it takes no room beside the words.
@@ -164,12 +176,12 @@ export function BarView({ agent, state }: { agent: string; state: BarState }) {
       mark={bar.tone === 'stop' ? AlertCircle : (WAIT_MARK[bar.kind] ?? Clock)}
       below={below}
       buttons={buttons.length > 0 && buttons}
-      style={s.bar}
+      style={style}
     >
       {bar.tasks.length > 0 ? (
         <HeldLine agent={agent} bar={bar} />
       ) : (
-        <View {...words} style={s.fill}>
+        <View {...words} style={s.words}>
           <Txt kind="sub" numberOfLines={whole ? undefined : 2}>
             {bar.subject}
             {reason && <Txt kind="sub" tone="muted">{` · ${reason}`}</Txt>}
@@ -181,7 +193,7 @@ export function BarView({ agent, state }: { agent: string; state: BarState }) {
   );
 }
 
-/** How far a device move has got; the words beside it say the step. */
+/** How far a device move or a switch has got; the words beside it say the step. */
 function Segments({ step, of }: { step: number; of: number }) {
   const theme = useTheme();
   return (
@@ -203,7 +215,7 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
   const updateTool = useWrite('device.update_cli');
   const devices = useRead('devices.list', {}).data?.devices;
   const unstalling = usePending('agent.unstall').some((w) => w.agent === agent);
-  const { a, at, pick, startTask, dismiss, dismissTaskMove } = state;
+  const { a, at, pick, change, startTask, dismiss, dismissTaskMove } = state;
   const login = a?.needs_login;
   if (!a) return null;
   if (action === 'update_tool' && a.tool_update && devices?.find((item) => item.id === a.tool_update?.device)?.may?.includes('update')) {
@@ -250,6 +262,16 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
   if (action === 'cancel_device_move' && pick) return <CancelDeviceMove agent={agent} pick={pick} />;
   if (action === 'take_over' && at && a.task) return <TakeOverPill task={a.task.id} place={at.place} runOn={at.runOn} />;
   if (action === 'try_move' && pick) return <Pill primary label="Try again" busy={pick.retrying} onPress={pick.retry} />;
+  if (action === 'switch_now') return <SwitchNow agent={agent} change={change} />;
+  if (action === 'cancel_switch')
+    return <Pill label="Cancel" busy={change.cancelBusy} disabled={change.nowBusy} onPress={() => void change.cancel(uuid())} />;
+  const failed = change.switch;
+  if (action === 'try_switch' && failed)
+    return <Pill primary label="Try again" busy={change.held} disabled={change.dismissBusy} onPress={() => change.again(failed)} />;
+  if (action === 'dismiss_switch' && failed?.action !== undefined) {
+    const id = failed.action;
+    return <Pill label="Dismiss" busy={change.dismissBusy} disabled={change.held} onPress={() => change.dismiss(id)} />;
+  }
   if (action === 'dismiss_task_move') return <Pill label="Dismiss" onPress={dismissTaskMove} />;
   if (action === 'dismiss_move') return <Pill label="Dismiss" onPress={dismiss} />;
   if (action === 'run_one' && bar.task !== null) {
@@ -266,6 +288,22 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
   if (action === 'resume_all')
     return <Pill label="Resume all" busy={resume.isPending} disabled={sendNow.isPending} onPress={() => resume.mutate({})} />;
   return null;
+}
+
+/** Asks first: it ends the conversation, and the turn it waits for. */
+function SwitchNow({ agent, change }: { agent: string; change: BarState['change'] }) {
+  const name = useNameOf()(agent);
+  const ask = () => askSwitch({ agent: name, to: change.to, turn: change.turn }, () => void change.now(uuid()));
+  return <Pill primary label="Switch now" busy={change.nowBusy} disabled={change.cancelBusy} onPress={ask} />;
+}
+
+/** The question before a switch goes now, from its bar or from the pick itself. */
+export function askSwitch(to: Parameters<typeof switchConfirmOf>[0], go: () => void) {
+  const { title, message, confirmText } = switchConfirmOf(to);
+  Alert.alert(title, message, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: confirmText, isPreferred: true, onPress: go },
+  ]);
 }
 
 type Pick = NonNullable<BarState['pick']>;
@@ -304,5 +342,6 @@ const s = StyleSheet.create({
   segment: { width: 14, height: 6, borderRadius: 3 },
   now: { opacity: 0.4 },
   bar: { marginHorizontal: SIDE, marginBottom: 8 },
-  fill: { flex: 1 },
+  // Words that large buttons leave no width would have no height to measure, and the buttons would not go under them.
+  words: { flex: 1, minWidth: 1 },
 });
