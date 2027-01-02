@@ -40,7 +40,7 @@ export function useScreen(agent: string, source: ScreenSource | null, attempt = 
       if (e.kind === 'screen_frame') set(() => ({ frame: { data: e.data, width: e.width, height: e.height } }));
       else if (e.kind === 'screen_holder') set(() => ({ holder: e.holder }));
       else if (e.kind === 'screen_ended') set(() => ({ ended: true }));
-      else if (e.box) set(() => ({ action: { kind: e.kind, box: e.box!, n: ++n } }));
+      else if (e.box) set(() => ({ action: { kind: e.act, box: e.box!, n: ++n } }));
     });
     const attach = () =>
       store.client
