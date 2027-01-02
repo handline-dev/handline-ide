@@ -1,9 +1,12 @@
 // The person's requests with work still given to agents: the In progress section above Your turn.
+import type { MouseEvent } from 'react';
 import type { InProgressRequest } from '@handline/client';
 import { agoOrDate } from '@handline/app-core/shared';
 import { progressLine, progressMark, useNameOf, useRead } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import { LoaderCircle } from 'lucide-react';
+import { taskOf } from '#src/layout/kinds.tsx';
+import { useOpenable } from '#src/layout/openable.tsx';
 import { STATE } from '#src/ui/taskLook.tsx';
 import { RowBox, useApart } from '#src/requests/SelectBox.tsx';
 import { Section } from '#src/requests/Sections.tsx';
@@ -44,13 +47,20 @@ function Line({ r, painted, onPick }: { r: InProgressRequest; painted: boolean; 
   const { text, stop } = progressLine(r, nameOf);
   const row = { key: `progress:${r.task}`, scope: 'progress' as const, task: r.task };
   const apart = useApart(row);
+  const open = useOpenable(taskOf(r.task));
   return (
     <div
       data-pick-key={row.key}
       className={`flex min-w-0 items-start gap-2.5 px-2 py-2 text-sm hover:bg-hover/30 ${painted ? 'bg-selected' : ''} ${apart ? 'opacity-40' : ''}`}
     >
       <RowBox row={row} label={r.title} className="mt-1.5" />
-      <button type="button" data-enter-row onClick={onPick} className="flex min-w-0 flex-1 gap-2.5 text-left">
+      <button
+        type="button"
+        data-enter-row
+        {...open}
+        onClick={(e: MouseEvent) => (!e.metaKey && !e.ctrlKey && !e.altKey ? onPick() : open.onClick(e))}
+        className="flex min-w-0 flex-1 gap-2.5 text-left"
+      >
         <span role="img" aria-label={s.word} className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-md ${s.tone}`}>
           <s.icon size={12} strokeWidth={3} />
         </span>
