@@ -256,6 +256,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
             {r.loaded && (
               <Done
                 items={ended}
+                workspace={workspace}
                 shows={(x) => inWorkspace(x.r.by)}
                 painted={(cluster, id) => isPainted(chosenKey, `${cluster}/decided:${id}`)}
                 onPick={(cluster, id) => pickDecided(cluster)(id)}

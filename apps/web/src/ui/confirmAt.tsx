@@ -82,7 +82,15 @@ function ConfirmAt({ entry: e }: { entry: Entry }) {
       onOpenChangeComplete={(open) => !open && set(entries.filter((x) => x.id !== e.id))}
     >
       <P.Portal>
-        <P.Positioner anchor={e.anchor} side="top" align="end" sideOffset={10} collisionPadding={8} className="z-50">
+        <P.Positioner
+          anchor={e.anchor}
+          side="top"
+          align="end"
+          sideOffset={10}
+          collisionPadding={8}
+          // Closing as its control leaves, it would jump to the window's corner: it is not drawn there.
+          className={e.open ? 'z-50' : 'z-50 data-[anchor-hidden]:invisible'}
+        >
           <P.Popup ref={root} finalFocus={back} className={`${floatingSurface} flex w-max max-w-80 min-w-60 flex-col gap-1 p-3 text-sm`}>
             <P.Title className="font-semibold">{e.title}</P.Title>
             {e.message && <P.Description className="text-muted">{e.message}</P.Description>}
