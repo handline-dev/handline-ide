@@ -14,8 +14,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.pair` | member | yes | `name?`, `ttl_s?`, `host?`, `request_id` | `Accepted & {code, pairing, expires_at, expires_in_s, fingerprint, web_link, relay, candidates}` | `refused` | network | decided: pair |
 | `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `machine?`, `replaces?`, `enc_pub?`, `request_id` | `Accepted & {token, device, node, login_owner, relay}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
 | `device.redeem_failed` | anonymous | yes | `code`, `reason`, `request_id` | `Accepted` | `refused` | pairing_code, attempt_limit | not from the app |
-| `signin.status` | owner |  | `wait_s?` | `{signed_in, email, owner, pending, error}` |  |  | `signin`, snapshot |
-| `signin.start` | owner | yes | `code?`, `code_verifier?`, `request_id` | `{signed_in, email, owner, pending, error}` | `refused` | signin | decided: sign in |
+| `signin.status` | owner |  | `wait_s?` | `{signed_in, state, reason, email, provider, owner, pending, error}` |  |  | `signin`, snapshot |
+| `signin.start` | owner | yes | `code?`, `code_verifier?`, `request_id` | `{signed_in, state, reason, email, provider, owner, pending, error}` | `refused` | signin | decided: sign in |
 | `signin.cancel` | owner | yes | `request_id` | `{accepted, replayed}` |  |  | decided: cancel sign-in |
 | `signin.out` | owner | yes | `request_id` | `Accepted` |  |  | decided: sign out |
 | `device.relay` | member | yes | `enc_pub`, `renew?`, `request_id` | `{relay}` | `refused`, `not_found` | device | not from the app |
@@ -94,11 +94,11 @@ Tell the main computer that a device could not use its pairing code, and why. An
 
 ### `signin.status`
 
-Whether this master is signed in at the account server, which a device on another network needs, and a sign-in in progress. Read only. With wait_s the answer comes when the state moves (signed in, refused, expired, cancelled, signed out) or the wait ends, so the app follows a sign-in without polling.
+Whether this master is signed in at the account server, which a device on another network needs, and a sign-in in progress. Read only. With wait_s the answer comes when the state moves (signed in, refused, expired, cancelled, signing out, signed out) or the wait ends, so the app follows a sign-in without polling.
 
 ### `signin.start`
 
-Sign this master in at the account server: Connect a device, the first time a device elsewhere is connected. With code it finishes at once. Without, it answers pending (a device code the person approves on any screen) and the daemon polls the account server until it is approved, refused or expired; a device code in progress is answered again. Once signed in as an owner machine the master keeps a link to its team's relay and pairing links carry it (device.pair relay). The grant is kept where no agent reads it. A refusal from the account server is gate `signin`.
+Sign this master in at the account server: Connect a device, the first time a device elsewhere is connected. With code it finishes at once. Without, it answers pending (a device code the person approves on any screen) and the daemon polls the account server until it is approved, refused or expired; a device code in progress is answered again. Once signed in as an owner machine the master keeps a link to its team's relay and pairing links carry it (device.pair relay). The grant is kept where no agent reads it. A master signed in already starts no device code. A refusal from the account server is gate `signin`, as is starting one while the account is suspended (the message begins `suspended`) or while a sign-out the server does not take is still owed (`signing_out`).
 
 ### `signin.cancel`
 
@@ -106,7 +106,7 @@ Cancel this master's pending account device-code sign-in. Clears the pending dev
 
 ### `signin.out`
 
-Sign this master out of the account server: it leaves the relay and is removed from the account's devices. Owners only (gate `role` for a member). The devices joined over the relay reach this master only on the same network until it signs in again. Nothing here is deleted: agents, tasks and AI accounts keep running, and the owner's People row carries no account until the next sign-in. A member leaves with person.leave instead.
+Sign this master out of the account server: it leaves the relay and is removed from the account's devices. Owners only (gate `role` for a member). The sign-in is not used again from this answer on; signin.status reads signing_out until the account server has taken this machine off, which is asked again until it has. The devices joined over the relay reach this master only on the same network until it signs in again. Nothing here is deleted: agents, tasks and AI accounts keep running, and the owner's People row carries no account until the next sign-in. A member leaves with person.leave instead.
 
 ### `device.relay`
 

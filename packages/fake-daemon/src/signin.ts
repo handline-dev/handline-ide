@@ -25,7 +25,16 @@ export class FakeSignIn {
   }
 
   status() {
-    return { signed_in: this.signedIn, email: this.signedIn ? EMAIL : null, owner: this.signedIn, pending: this.pending, error: null };
+    return {
+      signed_in: this.signedIn,
+      state: this.signedIn ? 'signed_in' : this.pending ? 'waiting' : 'signed_out',
+      reason: null,
+      email: this.signedIn ? EMAIL : null,
+      provider: null,
+      owner: this.signedIn,
+      pending: this.pending,
+      error: null,
+    };
   }
 
   call(method: string, p: Record<string, unknown>, accepted: () => unknown): unknown {

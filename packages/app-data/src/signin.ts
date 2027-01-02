@@ -20,7 +20,16 @@ export type SignInState = 'checking' | 'out' | 'waiting' | 'in';
 
 const WAIT_S = 60;
 
-const SIGNED_IN: Status = { signed_in: true, email: null, owner: false, pending: null, error: null };
+const SIGNED_IN: Status = {
+  signed_in: true,
+  state: 'signed_in',
+  reason: null,
+  provider: null,
+  email: null,
+  owner: false,
+  pending: null,
+  error: null,
+};
 
 const stateOf = (s: Status | null): SignInState => (!s ? 'checking' : s.signed_in ? 'in' : s.pending ? 'waiting' : 'out');
 

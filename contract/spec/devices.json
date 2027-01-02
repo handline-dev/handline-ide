@@ -1673,14 +1673,30 @@
      "additionalProperties": false,
      "properties": {
       "signed_in": {
-       "type": "boolean"
+       "type": "boolean",
+       "description": "state is signed_in or refused, which an app that predates state reads. Read state."
+      },
+      "state": {
+       "type": "string",
+       "enum": ["signed_out", "waiting", "signed_in", "refused", "signing_out"],
+       "description": "Where the sign-in stands: waiting for the person to approve a device code, refused by the account server for reason, or signing_out while the server has yet to take this machine off."
+      },
+      "reason": {
+       "type": ["string", "null"],
+       "enum": ["ended", "suspended", null],
+       "description": "Why it is refused: ended, the key is gone and only a new sign-in helps; suspended, the server may take the same key again. ended also while waiting to sign in again after that. null otherwise."
       },
       "email": {
        "type": [
         "string",
         "null"
        ],
-       "description": "The account's email, on the machine that signed in."
+       "description": "The account's email, on the machine that signed in; kept while waiting, refused and signing_out."
+      },
+      "provider": {
+       "type": ["string", "null"],
+       "enum": ["google", "github", null],
+       "description": "The sign-in it went through; null when the account server did not say."
       },
       "owner": {
        "type": "boolean",
@@ -1714,7 +1730,10 @@
      },
      "required": [
       "signed_in",
+      "state",
+      "reason",
       "email",
+      "provider",
       "owner",
       "pending",
       "error"
@@ -1725,7 +1744,7 @@
    "x-write": false,
    "x-since": 1,
    "errors": [],
-   "description": "Read only. With wait_s the answer comes when the state moves (signed in, refused, expired, cancelled, signed out) or the wait ends, so the app follows a sign-in without polling.",
+   "description": "Read only. With wait_s the answer comes when the state moves (signed in, refused, expired, cancelled, signing out, signed out) or the wait ends, so the app follows a sign-in without polling.",
    "x-app-cache": {
     "resource": "signin",
     "feed": null
@@ -1767,14 +1786,30 @@
      "additionalProperties": false,
      "properties": {
       "signed_in": {
-       "type": "boolean"
+       "type": "boolean",
+       "description": "state is signed_in or refused, which an app that predates state reads. Read state."
+      },
+      "state": {
+       "type": "string",
+       "enum": ["signed_out", "waiting", "signed_in", "refused", "signing_out"],
+       "description": "Where the sign-in stands: waiting for the person to approve a device code, refused by the account server for reason, or signing_out while the server has yet to take this machine off."
+      },
+      "reason": {
+       "type": ["string", "null"],
+       "enum": ["ended", "suspended", null],
+       "description": "Why it is refused: ended, the key is gone and only a new sign-in helps; suspended, the server may take the same key again. ended also while waiting to sign in again after that. null otherwise."
       },
       "email": {
        "type": [
         "string",
         "null"
        ],
-       "description": "The account's email, on the machine that signed in."
+       "description": "The account's email, on the machine that signed in; kept while waiting, refused and signing_out."
+      },
+      "provider": {
+       "type": ["string", "null"],
+       "enum": ["google", "github", null],
+       "description": "The sign-in it went through; null when the account server did not say."
       },
       "owner": {
        "type": "boolean",
@@ -1808,7 +1843,10 @@
      },
      "required": [
       "signed_in",
+      "state",
+      "reason",
       "email",
+      "provider",
       "owner",
       "pending",
       "error"
@@ -1830,7 +1868,7 @@
    "x-gates": [
     "signin"
    ],
-   "description": "With code it finishes at once. Without, it answers pending (a device code the person approves on any screen) and the daemon polls the account server until it is approved, refused or expired; a device code in progress is answered again. Once signed in as an owner machine the master keeps a link to its team's relay and pairing links carry it (device.pair relay). The grant is kept where no agent reads it. A refusal from the account server is gate `signin`."
+   "description": "With code it finishes at once. Without, it answers pending (a device code the person approves on any screen) and the daemon polls the account server until it is approved, refused or expired; a device code in progress is answered again. Once signed in as an owner machine the master keeps a link to its team's relay and pairing links carry it (device.pair relay). The grant is kept where no agent reads it. A master signed in already starts no device code. A refusal from the account server is gate `signin`, as is starting one while the account is suspended (the message begins `suspended`) or while a sign-out the server does not take is still owed (`signing_out`)."
   },
   {
    "name": "signin.cancel",
@@ -1901,7 +1939,7 @@
    },
    "x-since": 1,
    "errors": [],
-   "description": "Owners only (gate `role` for a member). The devices joined over the relay reach this master only on the same network until it signs in again. Nothing here is deleted: agents, tasks and AI accounts keep running, and the owner's People row carries no account until the next sign-in. A member leaves with person.leave instead."
+   "description": "Owners only (gate `role` for a member). The sign-in is not used again from this answer on; signin.status reads signing_out until the account server has taken this machine off, which is asked again until it has. The devices joined over the relay reach this master only on the same network until it signs in again. Nothing here is deleted: agents, tasks and AI accounts keep running, and the owner's People row carries no account until the next sign-in. A member leaves with person.leave instead."
   },
   {
    "name": "device.relay",

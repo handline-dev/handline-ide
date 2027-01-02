@@ -357,9 +357,16 @@ export interface DevicesMethods {
   "signin.status": { params: {
   wait_s?: number;
 }; result: {
+    /** state is signed_in or refused, which an app that predates state reads. Read state. */
     signed_in: boolean;
-    /** The account's email, on the machine that signed in. */
+    /** Where the sign-in stands: waiting for the person to approve a device code, refused by the account server for reason, or signing_out while the server has yet to take this machine off. */
+    state: "signed_out" | "waiting" | "signed_in" | "refused" | "signing_out";
+    /** Why it is refused: ended, the key is gone and only a new sign-in helps; suspended, the server may take the same key again. ended also while waiting to sign in again after that. null otherwise. */
+    reason: "ended" | "suspended" | null;
+    /** The account's email, on the machine that signed in; kept while waiting, refused and signing_out. */
     email: unknown;
+    /** The sign-in it went through; null when the account server did not say. */
+    provider: "google" | "github" | null;
     /** Whether this machine is an owner machine of the account's team, which keeps the master on the relay. */
     owner: boolean;
     /** A sign-in waiting for the person: they open verify_url on any screen, check user_code and press Sign in. */
@@ -372,9 +379,16 @@ export interface DevicesMethods {
   code_verifier?: string;
   request_id: RequestId;
 }; result: {
+    /** state is signed_in or refused, which an app that predates state reads. Read state. */
     signed_in: boolean;
-    /** The account's email, on the machine that signed in. */
+    /** Where the sign-in stands: waiting for the person to approve a device code, refused by the account server for reason, or signing_out while the server has yet to take this machine off. */
+    state: "signed_out" | "waiting" | "signed_in" | "refused" | "signing_out";
+    /** Why it is refused: ended, the key is gone and only a new sign-in helps; suspended, the server may take the same key again. ended also while waiting to sign in again after that. null otherwise. */
+    reason: "ended" | "suspended" | null;
+    /** The account's email, on the machine that signed in; kept while waiting, refused and signing_out. */
     email: unknown;
+    /** The sign-in it went through; null when the account server did not say. */
+    provider: "google" | "github" | null;
     /** Whether this machine is an owner machine of the account's team, which keeps the master on the relay. */
     owner: boolean;
     /** A sign-in waiting for the person: they open verify_url on any screen, check user_code and press Sign in. */
