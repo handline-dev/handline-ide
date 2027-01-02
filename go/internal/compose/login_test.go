@@ -152,8 +152,8 @@ func TestRunnerLoginRecoveryUsesAFreshHeartbeatForTheFailedFolder(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if registry.LoginRecovered("runner", "acct", "", failureID) {
-		t.Fatal("a positive heartbeat from an old runner with no failed folder lifted the stall")
+	if registry.LoginRecovered("runner", "acct", "session-folder", failureID) {
+		t.Fatal("a positive heartbeat from a runner too old to report logins lifted the stall")
 	}
 	addEvent(t, board, now.Unix(), "a", "UserPromptSubmit", `{}`)
 	beat(runner.Wire, loginFailed)

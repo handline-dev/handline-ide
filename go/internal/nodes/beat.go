@@ -150,7 +150,7 @@ func (r *Registry) LoginRecovered(node, acct, folder string, failureID int64) bo
 // AccountLoginFailed reports the refused login of the folder that the session uses.
 func (r *Registry) AccountLoginFailed(node, acct, folder string, failureID int64) bool {
 	const failed = true
-	return folder != "" && r.loginReported(node, acct, folder, failureID, failed)
+	return r.loginReported(node, acct, folder, failureID, failed)
 }
 
 func (r *Registry) loginReported(node, acct, folder string, failureID int64, failed bool) bool {
@@ -162,7 +162,7 @@ func (r *Registry) loginReported(node, acct, folder string, failureID int64, fai
 	}
 	accounts := heartbeat.live(r.accountKeys())
 	for _, login := range heartbeat.beat.Accounts {
-		if (folder == "" || login.Name == folder) && accounts[login.Name] == acct && login.LoginFailed == failed {
+		if login.Name == folder && accounts[login.Name] == acct && login.LoginFailed == failed {
 			return true
 		}
 	}
