@@ -722,6 +722,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 	}
 	again := r.noteWorks(c, node, b.Sessions)
+	r.endUnnamed(c, node, b.Sessions, before.at)
 	if r.CopiesChanged != nil && r.PullReach(node) != "" && !slices.Equal(commitsOf(before.beat), commitsOf(b)) {
 		r.CopiesChanged() // after noteWorks: a re-read must find the work
 	}

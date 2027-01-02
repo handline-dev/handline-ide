@@ -43,7 +43,7 @@ func (m *Manager) deviceWait(agent string) string {
 const StillDrawn = "the process table lists no session, but one is drawn on the terminal's screen; typed nothing"
 
 // dropGonePane forgets a runner terminal a launch found gone (its pane or the runner's tmux server), so the next attempt opens a new one
-// where placement puts it; the session stays placed on the runner, its conversation there.
+// where placement puts it; agent_state.node still names the runner, its conversation there.
 func (m *Manager) dropGonePane(agent, wt, why string) bool {
 	handle := must(db.Terminal(m.Q, agent))
 	if _, _, ok := term.OnRunner(handle); !ok || !(strings.Contains(why, "is not alive") || strings.Contains(why, "no server running")) {

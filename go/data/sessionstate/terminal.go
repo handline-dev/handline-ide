@@ -1,7 +1,9 @@
 package sessionstate
 
 import (
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/nodesessions"
 	"github.com/handline/handline/go/data/rowstate"
 )
 
@@ -14,7 +16,10 @@ func Terminal(q db.Q, agent, terminal, worktree string) error {
 		}
 		_, err = q.Exec("INSERT INTO agent_state(agent, state, updated, terminal, worktree) VALUES(?,?,?,?,?) ON CONFLICT(agent) DO UPDATE SET terminal=excluded.terminal, worktree=excluded.worktree, updated=excluded.updated",
 			agent, rowstate.Idle, db.Now(), db.NullStr(terminal), db.NullStr(worktree))
-		if err != nil || terminal == "" {
+		if err != nil {
+			return err
+		}
+		if err := unplace(q, agent, terminal); err != nil || terminal == "" {
 			return err
 		}
 		return db.RecordTerminal(q, terminal, agent)
@@ -28,9 +33,18 @@ func TerminalMoved(q db.Q, agent, handle string) error {
 		if err != nil || !ok {
 			return err
 		}
-		_, err = q.Exec("UPDATE agent_state SET terminal = NULLIF(?, '') WHERE agent = ?", handle, agent)
-		return err
+		if _, err := q.Exec("UPDATE agent_state SET terminal = NULLIF(?, '') WHERE agent = ?", handle, agent); err != nil {
+			return err
+		}
+		return unplace(q, agent, handle)
 	})
+}
+
+// unplace forgets the session agent had on a runner its terminal is no longer on, handle being the terminal it has now ("" for none).
+// A handle on a runner keeps that runner's row, which its opening writes.
+func unplace(q db.Q, agent, handle string) error {
+	node, _, _ := term.OnRunner(handle)
+	return nodesessions.Unplace(q, agent, node)
 }
 
 // Dropped is a session taken off its machine: its terminal goes, and so does the turn it was in.

@@ -24,7 +24,7 @@ var sharedTables = map[string]struct {
 	"accounts":           {"data/team", []string{"accounts/usage", "data/team/teamtest"}},
 	"agent_state":        {"data/sessionstate", []string{"data/db", "data/sessionstate/sessiontest"}},
 	"agents":             {"data/team", []string{"data/team/teamtest"}},
-	"node_sessions":      {"internal/nodes", []string{"internal/daemon"}},
+	"node_sessions":      {"internal/nodes", []string{"data/nodesessions", "internal/daemon"}},
 	"operations":         {"data/db", []string{"internal/sessionrpc"}},
 	"people":             {"kit/actor", []string{"data/team"}},
 	"task_blocks":        {"data/db", []string{"taskboard/taskwrites"}},

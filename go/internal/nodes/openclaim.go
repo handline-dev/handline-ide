@@ -2,7 +2,6 @@ package nodes
 
 import (
 	"context"
-	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/nodesessions"
@@ -56,7 +55,7 @@ func (r *Registry) keepSession(agent, node, handle, session string, c openClaim)
 	res, err := tx.ExecContext(context.Background(), `INSERT INTO node_sessions(agent, node, handle, opened_at, session)
 		SELECT ?, ?, ?, ?, ? WHERE ? = 0 OR EXISTS (SELECT 1 FROM tasks WHERE id = ? AND claim = ? AND (device IS NULL OR device = ?))
 		ON CONFLICT(agent) DO UPDATE SET node = excluded.node, handle = excluded.handle, opened_at = excluded.opened_at, session = excluded.session`,
-		agent, node, handle, time.Now().Unix(), session, c.task, c.task, c.claim, node)
+		agent, node, handle, r.Now().Unix(), session, c.task, c.task, c.claim, node)
 	if err != nil {
 		return false, err
 	}

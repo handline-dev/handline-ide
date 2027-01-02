@@ -29,8 +29,12 @@ func RegisterIfMissing(q db.Q, agent string) (created bool, err error) {
 
 // Removed drops the row of an agent that is gone from the team.
 func Removed(q db.Q, agent string) error {
-	_, err := q.Exec("DELETE FROM agent_state WHERE agent = ?", agent)
-	return err
+	return atomically(q, func(q db.Q) error {
+		if _, err := q.Exec("DELETE FROM agent_state WHERE agent = ?", agent); err != nil {
+			return err
+		}
+		return unplace(q, agent, "")
+	})
 }
 
 // WakeDue is a wake time reached: unreached says something has not reached the agent. It returns the

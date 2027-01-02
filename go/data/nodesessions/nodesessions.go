@@ -1,5 +1,5 @@
-// Package nodesessions is the statements on session_claims, the claim each session on a runner works on, and the read of the session an
-// agent has there. It imports nothing of the daemon's own, so data/db can call it as well as what stands above data/db.
+// Package nodesessions is the statements on session_claims, the claim each session on a runner works on, and the read and the forgetting of
+// the session an agent has there. It imports nothing of the daemon's own, so data/db can call it as well as what stands above data/db.
 package nodesessions
 
 import (
@@ -17,6 +17,12 @@ type Q interface {
 func Placed(q Q, agent string) (node, handle, session string, err error) {
 	err = q.QueryRow("SELECT node, handle, session FROM node_sessions WHERE agent = ?", agent).Scan(&node, &handle, &session)
 	return
+}
+
+// Unplace forgets the session agent had on a runner other than node, "" for any runner.
+func Unplace(q Q, agent, node string) error {
+	_, err := q.Exec("DELETE FROM node_sessions WHERE agent = ? AND node != ?", agent, node)
+	return err
 }
 
 // SetClaim records the claim a runner's unique session is working on.
