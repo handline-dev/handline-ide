@@ -32,7 +32,6 @@ import (
 	"sync/atomic"
 	"time"
 
-
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
@@ -125,9 +124,9 @@ type Config struct {
 // Waits are a runner's waits, each 0 for its own: how long a heartbeat waits for its answer before the link is ended (hlclient.Quick),
 // how long after a direct link ended only the direct door is dialled (DirectFirst), how often a relayed runner asks the direct
 // doors (AskDirectEvery), how often one with no place on the relay asks for it (AskPlaceEvery), and how long asking xcode-select or simctl
-// what the machine has may take (ProbeWait). Forward is the deadline override for forwarding to older masters, and Sample how often its
+// what the machine has may take (ProbeWait). Sample is how often its
 // processes are read (procload.Every). MasterGone is how long the master goes unseen before this machine may take over (MasterGoneAfter).
-type Waits struct{ Beat, DirectFirst, AskDirect, AskPlace, Probe, Forward, Sample, MasterGone time.Duration }
+type Waits struct{ Beat, DirectFirst, AskDirect, AskPlace, Probe, Sample, MasterGone time.Duration }
 
 // Runner is one runner daemon.
 type Runner struct {
@@ -164,9 +163,8 @@ type Runner struct {
 	conversations map[string]conversationAge
 	cleaner       *housekeeping.Orphans // of what agents left running; nil for a home that is not this user's own
 
-	forwardCancel bool          // the link's master supports caller cancellation (under mu)
-	linkedTo      joined.Master // the master the link was made to (under mu); cfg.Master may name a later one before the link ends
-	linkReady     chan struct{} // closed when a new link is published (under mu)
+	linkedTo  joined.Master // the master the link was made to (under mu); cfg.Master may name a later one before the link ends
+	linkReady chan struct{} // closed when a new link is published (under mu)
 
 	seenAt       time.Time // when the master last answered (under mu)
 	takeoverSaid string    // why this machine last said it does not take over; only keepLinked's goroutine reads it
@@ -483,7 +481,6 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 	}
 	r.mu.Lock()
 	l := r.link
-	cancelable := r.forwardCancel
 	r.mu.Unlock()
 	if l == nil {
 		return nil, rpc.Refused("the main computer cannot be reached now", "master", "")
@@ -492,13 +489,13 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 	case "session.launch_prepare":
 		return r.launch(l, c.Caller.Key, params)
 	case "lease.take":
-		return r.takeLease(l, cancelable, c, params)
+		return r.takeLease(l, c, params)
 	}
 	params, err := r.uploadNamed(l, c.Caller.Key, name, params)
 	if err != nil {
 		return nil, err
 	}
-	res, err := r.forwardOn(l, cancelable, c, name, params, 0)
+	res, err := r.forwardOn(l, c, name, params, 0)
 	if err != nil {
 		return res, err
 	}
@@ -881,7 +878,6 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 	r.wakeHandoffCleanup()
 	r.linkedTo = m
 	r.seenAt = time.Now() // it answered the hello
-	r.forwardCancel, _ = got[ForwardCancelCapability].(bool)
 	r.wakeForwarders()
 	agents := make([]string, 0, len(r.sessions))
 	for a := range r.sessions {
@@ -911,7 +907,6 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 	close(over)
 	r.mu.Lock()
 	r.link, r.relayed, r.onPath = nil, false, nil
-	r.forwardCancel = false
 	if !relayed {
 		r.directUntil = time.Now().Add(r.cfg.Waits.DirectFirst)
 	}

@@ -31,7 +31,6 @@ func forwardTestLink(t *testing.T, handler func(*rpc.Conn, map[string]any) (any,
 }
 
 func TestForwardedCallsRetryOnlyWithAnAskKey(t *testing.T) {
-	const cancelable = true
 	for _, test := range []struct {
 		name, method, key string
 		retry, hangUp     bool
@@ -53,10 +52,10 @@ func TestForwardedCallsRetryOnlyWithAnAskKey(t *testing.T) {
 				replayed <- params
 				return map[string]any{"behavior": "allow"}, nil
 			})
-			r := &Runner{link: first, forwardCancel: true, stop: make(chan struct{})}
+			r := &Runner{link: first, stop: make(chan struct{})}
 			local := rpc.NewServer(fakeAuth{}, "", 0, "local", t.Logf)
 			local.Fallback = func(c *rpc.Conn, method string, params map[string]any) (any, error) {
-				return r.forwardOn(first, cancelable, c, method, params, 0)
+				return r.forwardOn(first, c, method, params, 0)
 			}
 			ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
 			defer stop()

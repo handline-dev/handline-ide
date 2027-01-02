@@ -10,7 +10,7 @@ import (
 func forwardContext(c *rpc.Conn, hasAsk bool) (context.Context, context.CancelFunc) {
 	caller := c.CallContext()
 	if caller == nil {
-		return context.WithCancel(context.Background()) // older runners do not retry a lost call
+		return context.WithCancel(context.Background()) // a call that did not ask to be canceled runs to its end
 	}
 	return untilLinkEnds(caller, c.Done(), hasAsk)
 }

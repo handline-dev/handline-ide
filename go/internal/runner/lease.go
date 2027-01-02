@@ -14,9 +14,9 @@ const leaseWatch = 2 * time.Second
 
 // takeLease is a command's lease.take (hl use <run> -- <cmd>): the master cannot see a process here, so the runner holds the lease
 // for it. It is asked as a hold, and given back once the command's process (the caller) is gone, if hl use has not given it back first.
-func (r *Runner) takeLease(l *rpc.Link, cancelable bool, c *rpc.Conn, params map[string]any) (any, error) {
+func (r *Runner) takeLease(l *rpc.Link, c *rpc.Conn, params map[string]any) (any, error) {
 	if hold, _ := params["hold"].(bool); hold {
-		return r.forwardOn(l, cancelable, c, "lease.take", params, 0)
+		return r.forwardOn(l, c, "lease.take", params, 0)
 	}
 	pid := c.Pid
 	began, ok := peer.Started(pid)
@@ -30,7 +30,7 @@ func (r *Runner) takeLease(l *rpc.Link, cancelable bool, c *rpc.Conn, params map
 	}
 	asked["hold"] = true
 	// A grant may already be on its way when the caller exits. Collect its ID so the process watch can give it back.
-	got, err := r.forwardOn(l, cancelable, c, "lease.take", asked, hlclient.Quick)
+	got, err := r.forwardOn(l, c, "lease.take", asked, hlclient.Quick)
 	if err != nil {
 		return got, err
 	}

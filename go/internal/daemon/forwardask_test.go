@@ -8,18 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
 func TestAForwardedPermissionWaitsForTheOwnerAndClosesWhenTheHookGoes(t *testing.T) {
 	t.Parallel()
-	const previousDeadline = 50 * time.Millisecond
 	const plainScreen = false
 	const pressEnter = true
-	master, node, home, hl, _ := masterWithRunnerAs(t, nil, func(cfg *runner.Config) {
-		cfg.Waits.Forward = previousDeadline
-	})
+	master, node, home, hl, _ := masterWithRunner(t, nil)
 	remote, err := master.nodes.Runner(node)
 	if err != nil {
 		t.Fatal(err)
@@ -58,11 +54,6 @@ func TestAForwardedPermissionWaitsForTheOwnerAndClosesWhenTheHookGoes(t *testing
 
 	output := filepath.Join(home, "permission.out")
 	_, prompt := start(output)
-	delay := 4 * previousDeadline
-	if os.Getenv("HANDLINE_TEST_FORWARD_75S") == "1" {
-		delay = 75 * time.Second
-	}
-	time.Sleep(delay)
 	owner := rpc.Caller{Kind: "person", Key: "p1", Role: "owner"}
 	if _, err := master.local.Dispatch(owner, "test", "", "prompt.answer",
 		map[string]any{"agent": "bob", "prompt": prompt, "choice": "allow", "request_id": "forwarded-permission-allow"}); err != nil {
@@ -72,7 +63,6 @@ func TestAForwardedPermissionWaitsForTheOwnerAndClosesWhenTheHookGoes(t *testing
 		result, _ := os.ReadFile(output)
 		return strings.Contains(string(result), `"behavior": "allow"`)
 	})
-	t.Logf("Allow after %s reached the original hook", delay)
 
 	id, _ := start(filepath.Join(home, "withdrawn.out"))
 	if err := remote.Keys(pane, "kill $hook_pid", pressEnter); err != nil {
