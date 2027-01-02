@@ -5,6 +5,7 @@ import { useMe } from '@handline/app-react';
 import type { Task } from '@handline/client';
 import type { ComponentProps, MouseEvent } from 'react';
 import { taskOf } from '#src/layout/kinds.tsx';
+import { useOpenable } from '#src/layout/openable.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { grouped, look } from '#src/ui/taskLook.tsx';
 import { queueOf, stepsOf } from '#src/town/marks.ts';
@@ -14,17 +15,20 @@ import { useTownShown } from '#src/town/Windows.tsx';
 /** The most rows the card lists; the rest are counted under them. */
 const MOST = 8;
 
-/** `trigger` (the papers of `person`) with the card over them; `onMore` opens the whole list. */
+/** `trigger` (the papers of `person`) with the card over them; `list` and `title` are the whole list and its tab's name. */
 export function PapersCard({
   person,
   trigger,
-  onMore,
+  list,
+  title,
 }: {
   person: Pick<Person, 'key' | 'task' | 'steps'>;
   trigger: ComponentProps<typeof HoverCard>['trigger'];
-  onMore: (e: MouseEvent) => void;
+  list: string;
+  title: string;
 }) {
   const open = useTasks({ state: 'open' }).data?.items;
+  const opensList = useCardOpen(list, title);
   const tasks = queueOf(open ?? [], person.key);
   // The first MOST rows, group by group.
   const groups = grouped(tasks).reduce<{ title: string; items: Task[]; of: number }[]>((out, g) => {
@@ -47,7 +51,7 @@ export function PapersCard({
           </section>
         ))}
         {more > 0 && (
-          <button type="button" onClick={onMore} className="px-3 py-1.5 text-left text-xs text-muted hover:bg-hover/30">
+          <button type="button" {...opensList} className="px-3 py-1.5 text-left text-xs text-muted hover:bg-hover/30">
             +{more} more
           </button>
         )}
@@ -56,16 +60,32 @@ export function PapersCard({
   );
 }
 
+/** Opens `opens` as any row does by a drag and from its menu; a click, a middle click and Enter are the town's, where Cmd or the middle
+ *  button pins. */
+function useCardOpen(opens: string, title: string) {
+  const { show, pin } = useTownShown();
+  return {
+    ...useOpenable(opens),
+    // Enter on a button is a click of its own, with Cmd or without.
+    onKeyDown: undefined,
+    onClick: (e: MouseEvent) => (e.metaKey || e.ctrlKey ? pin : show)(opens, title),
+    onAuxClick: (e: MouseEvent) => {
+      if (e.button !== 1) return;
+      e.preventDefault();
+      pin(opens, title);
+    },
+  };
+}
+
 /** A task as the Tasks panel's rows draw one, on a line: its state's square, number, title and, the one being done, its steps done. */
 function Row({ t, ruled, steps }: { t: Task; ruled: boolean; steps: ReturnType<typeof stepsOf> }) {
   const me = useMe();
-  const { show, pin } = useTownShown();
   const s = look(t, me);
-  const opens = taskOf(t.id);
+  const open = useCardOpen(taskOf(t.id), `T${t.id}`);
   return (
     <button
       type="button"
-      onClick={(e) => (e.metaKey || e.ctrlKey ? pin : show)(opens, `T${t.id}`)}
+      {...open}
       className={`flex items-center gap-2.5 px-3 py-1.5 text-left text-sm hover:bg-hover/30 ${ruled ? 'border-t border-border' : ''}`}
     >
       <span className={`grid size-5 shrink-0 place-items-center rounded-md ${s.tone}`}>

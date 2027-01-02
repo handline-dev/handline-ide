@@ -264,7 +264,8 @@ export function Targets({
           <PapersCard
             key={`papers-${p.person.key}`}
             person={house.people.find((q) => q.key === p.person.key) ?? p.person}
-            onMore={openTasks}
+            list={opens}
+            title={title}
             trigger={
               <button
                 type="button"

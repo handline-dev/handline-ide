@@ -44,6 +44,8 @@ export function PieceItems({ a, more }: { a: Arranging; more: boolean }) {
 /** A press of the right button, or of the left with Control, on something laid over the picture (a person or a desk to click): sent on to
  *  the picture's canvas at the same point, so the piece under it is picked as it is anywhere else. */
 function forwardSecondary(e: PointerEvent<HTMLElement>) {
+  // A press in a card drawn outside the office (a portal bubbles here too) is not on the picture.
+  if (!e.currentTarget.contains(e.target as Node)) return;
   const canvas = e.currentTarget.querySelector('canvas[data-office]');
   if (!canvas || e.target === canvas || !(e.button === 2 || (e.button === 0 && e.ctrlKey))) return;
   canvas.dispatchEvent(new CustomEvent(PICK_AT, { detail: { clientX: e.clientX, clientY: e.clientY } }));
