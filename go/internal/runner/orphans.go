@@ -180,11 +180,10 @@ func (r *Runner) orphans() *housekeeping.Orphans {
 		Holds:  (&sim.Env{Home: r.cfg.Home}).Holds,
 		Pinned: func() ([]string, error) { return nil, nil },
 	}
-	o.End = housekeeping.ListOnly(func(t housekeeping.Thing) error {
+	o.Ended = func(t housekeeping.Thing) {
 		top := t.Procs[0]
-		r.cfg.Log("runner: orphans: would stop %d (%s, %d processes, %d MB): %s", top.PID, t.Agent, len(t.Procs), t.Memory()>>20, top.Cmd)
-		return nil
-	})
+		r.cfg.Log("runner: orphans: stopped %d (%s, %d processes, %d MB): %s", top.PID, t.Agent, len(t.Procs), t.Memory()>>20, top.Cmd)
+	}
 	return o
 }
 

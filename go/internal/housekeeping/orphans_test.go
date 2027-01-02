@@ -285,20 +285,7 @@ func TestStillThoseDropsAReusedPID(t *testing.T) {
 	}
 }
 
-func TestListOnlyReportsEachTreeOnce(t *testing.T) {
-	told := 0
-	end := ListOnly(func(Thing) error { told++; return nil })
-	for range 3 {
-		if err := end(Thing{Procs: []procload.Proc{proc(100, 1, "a1", "node")}}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if told != 1 {
-		t.Errorf("told %d times", told)
-	}
-}
-
-// A row says how a thing stands, and a person's Stop ends it whatever that is, through neither the wait nor the list-only end.
+// A row says how a thing stands, and a person's Stop ends it whatever that is, through neither the wait nor the sweep's end.
 func TestRunningRowsAndStop(t *testing.T) {
 	w := newWorld()
 	var killed []int

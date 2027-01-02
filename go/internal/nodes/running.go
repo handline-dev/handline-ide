@@ -2,10 +2,8 @@ package nodes
 
 import (
 	"encoding/json"
-	"time"
 
 	"github.com/handline/handline/go/data/db"
-
 	"github.com/handline/handline/go/internal/housekeeping"
 )
 
@@ -15,22 +13,6 @@ func (r *Registry) logRunningCounts(node string, before, after []housekeeping.Ro
 	if oldTotal != total || oldLeft != left {
 		r.log("nodes: %s running: %d total, %d left over", node, total, left)
 	}
-}
-
-// recordRunnerLeftovers keeps each due runner tree once, even across a master restart.
-func recordRunnerLeftovers(q db.Q, node string, rows []housekeeping.Row, now time.Time) error {
-	for _, row := range rows {
-		if row.ID == "" || row.State != housekeeping.RunningLeft || row.StopsAt <= 0 || row.StopsAt > now.Unix() {
-			continue
-		}
-		_, err := db.AddEventDeduped(q, row.Agent, "orphan_would_stop", "runner-orphan:"+node+"/"+row.ID,
-			db.KV{K: "node", V: node}, db.KV{K: "id", V: row.ID}, db.KV{K: "name", V: row.Name},
-			db.KV{K: "folder", V: row.Folder}, db.KV{K: "memory", V: row.Memory}, db.KV{K: "since", V: row.Since})
-		if err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func runningCounts(rows []housekeeping.Row) (total, left int) {

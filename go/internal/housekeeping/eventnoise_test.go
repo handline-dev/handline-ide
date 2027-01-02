@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -53,23 +52,5 @@ func TestEventNoiseGoesOldAndKeepsHistoryAndTheNewestOfAnAgent(t *testing.T) {
 	}
 	if err := n.Check(q, now+eventNoiseEveryS); err != nil || count("Stop") != 2 {
 		t.Fatalf("the old Stop of a, now not its newest, goes: %d (%v)", count("Stop"), err)
-	}
-}
-
-func TestEventNoiseKeepsOtherKindsWithARunnerOrphanKey(t *testing.T) {
-	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer q.Close()
-	if _, err := q.Exec("INSERT INTO events(ts, agent, kind, dedup_key) VALUES(?, ?, ?, ?)", 1, "a", "Stop", "runner-orphan:test"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.DeleteEventNoise(q, 2, 100); err != nil {
-		t.Fatal(err)
-	}
-	var count int
-	if err := q.QueryRow("SELECT count(*) FROM events WHERE kind = 'Stop'").Scan(&count); err != nil || count != 1 {
-		t.Fatalf("newest Stop was removed: count=%d error=%v", count, err)
 	}
 }
