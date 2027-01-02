@@ -19,7 +19,7 @@ var usages = map[string][2]string{
 	"settings": {`hl settings [list] [--changed]   |   hl settings set <key> <value>   |   hl settings reset <key>; each with at most one of --agent <name>, --workspace <name>, --device <node id>, --account <name> (none: the team); an agent's change is asked of the owner and waits for their OK`, `hl settings set effort high --agent ui`},
 	"team":     {`hl team [--agent <name>]   (who you may reach, under the groups your workspace puts its agents in)   |   hl team templates [<key>]   (the shipped team templates to read before proposing agents: a key and one line each, or the one named whole)`, `hl team`},
 	"group":    {`hl group <new|move|rename|remove|undo|history> ...   (the groups your workspace's agents are put in; a change takes --say "<why>", history --json; the founder adds --workspace w<n>)`, `hl group history`},
-	"agent":    {`hl agent <name|workspace/name>`, `hl agent ui-2`},
+	"agent":    {`hl agent <name|workspace/name> [--log [--since <span>]]   (what it does now, its device, what its account has left and the tasks that wait for it; --log: what happened to it, oldest first: sessions, work delivered, why it waited, failures; the last 40 lines, or those of --since)`, `hl agent ui-2 --log --since 2h`},
 	"browser": {`hl browser <verb>, a target being a ref from read --tree (e12) or a CSS selector:
   open <url> [--show|--own]            load a page; --show shows your own window when no web tab; --own is your own headless Chrome
   read [--tree]                        the visible text, or the elements with their refs

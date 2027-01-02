@@ -340,6 +340,30 @@
       ],
       "description": "Only with agents.list `status: true` (what `hl team` draws): what holds back a wake that is due (set only while would_wake is true)."
      },
+     "session_on": {
+      "oneOf": [
+       {
+        "type": "string",
+        "x-ref": "node"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Only with agents.list `status: true` (what `hl agent` and `hl device list` draw): the machine its open session's terminal is on; null with no session open."
+     },
+     "recorded_on": {
+      "oneOf": [
+       {
+        "type": "string",
+        "x-ref": "node"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Only with agents.list `status: true`: the machine the daemon records its session on, when that is not session_on; null when the two agree."
+     },
      "structured": {
       "type": "boolean",
       "description": "The agent is set up to run as a structured session, whether its session is live or closed: chat.send returns a receipt for it, and it has no terminal to watch. Absent means false (a terminal agent). Sent in agent.changed too."

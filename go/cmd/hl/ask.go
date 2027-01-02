@@ -464,7 +464,7 @@ func doing(line map[string]any) string {
 		state += fmt.Sprintf(" · %d waiting", n)
 	}
 	if waits := list(line, "task_waits"); len(waits) > 0 {
-		state += fmt.Sprintf(" · T%d waits: %s", num(waits[0], "task"), textsafe.Oneline(str(waits[0], "words")))
+		state += " · " + waitWords(waits[0])
 		if len(waits) > 1 {
 			state += fmt.Sprintf(" (+%d more)", len(waits)-1)
 		}

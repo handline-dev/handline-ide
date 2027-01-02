@@ -12,6 +12,7 @@ import (
 
 // agentCmd is `hl agent <name>`: what one agent is doing now, from agent.get, for any agent the caller can name (a teammate, another
 // workspace's as workspace/name, a seat). With --log it is what happened to it instead. It reads only.
+// Without --log the answer ends with its device, what is left of its account and what waits for it (whereLines).
 func agentCmd(c *hlclient.Client, args []string) (int, bool) {
 	p, ok := parse(args, []string{"--since"}, []string{"--log"}, nil)
 	if !ok || len(p.pos) != 1 {
@@ -37,20 +38,28 @@ func agentCmd(c *hlclient.Client, args []string) (int, bool) {
 	if err != nil {
 		return readFailed(err, name), true
 	}
+	var agents []obj
+	if got, err := c.Call("agents.list", obj{"status": true}); err == nil {
+		agents = list(got, "agents")
+	}
 	if from := str(v, "hired_from"); from != "" { // a key: name the agent the seat is of, or say nothing of it
 		v["hired_from"] = nil
-		if got, err := c.Call("agents.list", nil); err == nil {
-			for _, a := range list(got, "agents") {
-				if str(a, "key") == from {
-					ws, _, _ := strings.Cut(name, "/") // a seat is of its own workspace's agent
-					if ws == name {
-						ws = ""
-					} else {
-						ws += "/"
-					}
-					v["hired_from"] = ws + str(a, "name")
+		for _, a := range agents {
+			if str(a, "key") == from {
+				ws, _, _ := strings.Cut(name, "/") // a seat is of its own workspace's agent
+				if ws == name {
+					ws = ""
+				} else {
+					ws += "/"
 				}
+				v["hired_from"] = ws + str(a, "name")
 			}
+		}
+	}
+	var row obj // its agents.list status row, nil when not listed
+	for _, a := range agents {
+		if str(a, "key") == str(v, "key") {
+			row = a
 		}
 	}
 	turn := ""
@@ -61,7 +70,8 @@ func agentCmd(c *hlclient.Client, args []string) (int, bool) {
 			}
 		}
 	}
-	fmt.Println(textsafe.Text(strings.Join(agentLines(name, v, turn, time.Now().Unix()), "\n")))
+	lines := append(agentLines(name, v, turn, time.Now().Unix()), whereLines(c, v, row)...)
+	fmt.Println(textsafe.Text(strings.Join(lines, "\n")))
 	return 0, true
 }
 

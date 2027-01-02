@@ -214,6 +214,9 @@ func (e *Env) addStatusLine(x *viewCtx, name string, view map[string]any) error 
 	cfg, _ := x.roster.Read(name) // unreadable settings are doctor's to report
 	view["started"], view["has_repo"], view["has_terminal"] = row != nil, truthy(cfg["repo"]), row != nil && row.Terminal.String != ""
 	view["unreached"], view["task_waits"], view["wake_wait_reason"] = 0, []any{}, nil
+	if err := e.addPlaces(x, name, row, view); err != nil {
+		return err
+	}
 	if row == nil {
 		return nil
 	}

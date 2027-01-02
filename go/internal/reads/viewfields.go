@@ -156,6 +156,9 @@ type viewCtx struct {
 	delivery Delivery
 	// taskWaits is taskWaits, read at the first status line.
 	taskWaits map[string][]any
+	// placed is the node_sessions rows by agent and self this machine's node id, read at the first status line (addPlaces).
+	placed map[string]string
+	self   string
 }
 
 func (e *Env) viewCtx() (*viewCtx, error) {

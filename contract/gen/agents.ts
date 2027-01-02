@@ -121,6 +121,10 @@ export type AgentView = {
   }[];
   /** Only with agents.list `status: true` (what `hl team` draws): what holds back a wake that is due (set only while would_wake is true). */
   wake_wait_reason?: string | null;
+  /** Only with agents.list `status: true` (what `hl agent` and `hl device list` draw): the machine its open session's terminal is on; null with no session open. */
+  session_on?: NodeRef | null;
+  /** Only with agents.list `status: true`: the machine the daemon records its session on, when that is not session_on; null when the two agree. */
+  recorded_on?: NodeRef | null;
   /** The agent is set up to run as a structured session, whether its session is live or closed: chat.send returns a receipt for it, and it has no terminal to watch. Absent means false (a terminal agent). Sent in agent.changed too. */
   structured?: boolean;
   /** What the agent is, for a column (agents.kind): the model and its effort as `<model> <effort>`, effort one of low, mid, high, xhi, max (any other effort is shown whole), with the vendor in front as `<vendor> <model> <effort>` only when it is not claude. Absent from a daemon that does not serve it yet. */
