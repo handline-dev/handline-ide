@@ -165,6 +165,7 @@ const rules: Record<string, Rule> = {
   'people.changed': ({ qc, d }) => {
     reread(qc, { queryKey: qk.resource(d, 'people.list') });
     reread(qc, { queryKey: qk.resource(d, 'github.list') });
+    reread(qc, { queryKey: qk.resource(d, 'signin.status') });
   },
   'workspaces.changed': ({ qc, d }) => {
     reread(qc, { queryKey: qk.resource(d, 'workspaces.list') });

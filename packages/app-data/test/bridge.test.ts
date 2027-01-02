@@ -320,6 +320,12 @@ describe('accounts, status, operations, devices, prompts', () => {
     apply('for_you.opened', { item: { kind: 'task', id: '7', agent: 'a' }, count: 1 }, { topic: 'for_you' });
     expect(stale(qk.prompts(D, 'a'))).toBe(false);
   });
+  it('people changing reads the sign-in again, which has no event of its own', () => {
+    const signin = keyOf(D, 'signin.status');
+    qc.setQueryData(signin, { state: 'refused' });
+    apply('people.changed', {}, { topic: 'people' });
+    expect(stale(signin)).toBe(true);
+  });
   it('a pairing or a revoke reads the device list again', () => {
     qc.setQueryData(['d', D, 'devices'], { devices: [] });
     apply('device.paired', {}, { topic: 'devices' });
