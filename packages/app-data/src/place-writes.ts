@@ -28,6 +28,9 @@ export const placeWrites: Record<string, Patch> = {
     asks: tooLate,
     confirm: (d, p) => [keyOf(d, 'agent.places', { agent: (p as { agent: string }).agent })],
   },
+  // A press that came too late says nothing: the bar goes on with the steps. The account move and the settings switch share both.
+  'agent.move_now': { asks: tooLate },
+  'agent.move_cancel': { asks: tooLate },
   'agent.device.move_cancel': {
     asks: tooLate,
     confirm: (d, p) => [keyOf(d, 'agent.places', { agent: (p as { agent: string }).agent })],

@@ -66,6 +66,8 @@ export * from '#src/kept-files.ts';
 export { useDraftOwnership } from '#src/attachment-drafts/ownership.ts';
 export * from '#src/lease-wait.ts';
 export * from '#src/unshared-preview.ts';
+export * from '#src/setting-switch.ts';
+export * from '#src/switch-words.ts';
 export * from '#src/task-place.ts';
 export { useTaskBar } from '#src/task-bar.ts';
 export { useModeReads } from '#src/mode-reads.ts';

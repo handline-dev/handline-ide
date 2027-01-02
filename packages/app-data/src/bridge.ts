@@ -56,6 +56,7 @@ const besideRow = (detail: AgentDetail) =>
 const rules: Record<string, Rule> = {
   'agent.changed': ({ qc, d }, e) => {
     const a = data<AgentView>(e);
+    const switched = qc.getQueryData<{ agents: AgentView[] }>(qk.agents(d))?.agents.find((x) => x.key === a.key)?.setting_switch;
     edit<{ agents: AgentView[] }>({
       qc,
       key: qk.agents(d),
@@ -66,6 +67,9 @@ const rules: Record<string, Rule> = {
     edit<AgentDetail>({ qc, key: qk.agent(d, a.key), fn: (old) => ({ ...besideRow(old), ...a }), cursor: e.cursor });
     // The strip (model, context) is read once and kept: a new session or a change of model shows only when it is read again.
     reread(qc, { queryKey: keyOf(d, 'agent.strip', { agent: a.key }) });
+    // A switch cancelled or failed puts the earlier settings back with no event of their own.
+    const step = a.setting_switch?.step;
+    if (switched && (!step || step === 'failed') && switched.step !== step) reread(qc, { queryKey: qk.resource(d, 'settings.list') });
   },
   'agent.detail': ({ qc, d }, e) => {
     const { key, ...extra } = data<AgentDetailExtra & { key: string }>(e);

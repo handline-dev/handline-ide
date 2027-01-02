@@ -17,6 +17,10 @@ export type BarAction =
   | 'switch'
   | 'switch_tool'
   | 'move_now'
+  | 'switch_now'
+  | 'cancel_switch'
+  | 'try_switch'
+  | 'dismiss_switch'
   | 'cancel_move'
   | 'move_device_now'
   | 'cancel_device_move'
@@ -46,9 +50,9 @@ export type AgentBar = {
   title: string | null;
   /** Every task the pause or the busy device holds, the one that starts first on top. */
   tasks: number[];
-  /** Of a device move under way, the step it is at, 0 to 3 of MOVE_STEPS; else null. */
+  /** Of a device move or a switch of model under way, the step it is at, from 0; else null. */
   step: number | null;
-  /** How many steps that move has in all. */
+  /** How many steps that has in all. */
   steps: number;
   /** The stop a move's bar stands over: the agent is still stopped. */
   over?: AgentBar;
@@ -77,6 +81,8 @@ export type BarContext = {
   /** A person's name for an account, and for a tool. */
   account: (name: string) => string;
   tool: (vendor: string) => string;
+  /** The switch of model, effort or tool as it is said, from app-data's switchSaid; without it no bar says one. */
+  switchSaid?: { to: string; says: string | null; step: number | null; steps: number } | null;
   /** The agent's own account needs a login. */
   loginExpired: boolean;
   /** The tool an account runs, undefined until the accounts are read. */
@@ -323,11 +329,24 @@ function waitOf(a: AgentView, c: BarContext): AgentBar | null {
     return bar('wait', 'seat_machine', `${c.device ?? 'Device'} unavailable`, { reason: 'starts when it is back' });
   if (a.seat_wait === 'not_allowed')
     return bar('wait', 'seat_allowed', `None of your accounts allowed ${c.workspace ? `in ${c.workspace}` : 'here'}`);
-  const move = accountMoveOf(a, c);
+  // A move of its account waiting or under way comes first: both buttons would act on it, not on the switch.
+  const move = a.pending_move ? accountMoveOf(a, c) : (switchOf(a, c) ?? accountMoveOf(a, c));
   if (move) return move;
   if (a.limit_wait) return limitOf(a.limit_wait, c);
   if (a.held_on && a.held_on.silent_since !== null) return bar('wait', 'machine_silent', `${a.held_on.machine} is offline`);
   return null;
+}
+
+/** The switch of model, effort or tool: waiting for the turn's end, under way, or failed. */
+function switchOf(a: AgentView, c: BarContext): AgentBar | null {
+  const now = a.setting_switch;
+  const said = c.switchSaid;
+  if (!now || !said) return null;
+  const subject = now.step === 'failed' ? `Did not switch to ${said.to}` : `Switching to ${said.to}`;
+  if (now.step === 'failed')
+    return bar('wait', 'switch_failed', subject, { reason: now.why ? plain(now.why) : null, actions: ['try_switch', 'dismiss_switch'] });
+  if (said.says !== null) return bar('busy', 'switching', subject, { reason: said.says, step: said.step, steps: said.steps });
+  return bar('wait', 'pending_switch', subject, { reason: 'when this turn ends', actions: ['switch_now', 'cancel_switch'] });
 }
 
 /** The move to another account, waiting, under way or failed and not dismissed. */
