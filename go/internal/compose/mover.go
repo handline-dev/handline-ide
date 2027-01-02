@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/words"
 	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/scheduler/lifecycle"
@@ -90,12 +91,31 @@ func (p *Parts) newMover(m *lifecycle.Manager, uenv *usage.Env, env *supervisor.
 			if err != nil {
 				return nil, "", err
 			}
+			// The pin is on the row of the agent a seat is of, and a seat's read leaves out one it cannot use: put back what that row holds.
+			holder, err := paths.KnowsAs(q, agent)
+			if err != nil {
+				return nil, "", err
+			}
+			kept, err := r.Read(holder)
+			if err != nil {
+				return nil, "", err
+			}
 			var was []yamlcompat.Pair // what a model write may change, as the row kept it: nil is none of its own
-			for _, k := range []string{"model", "vendor", "effort", "account"} {
+			for _, k := range []string{"model", "vendor", "effort"} {
 				was = append(was, yamlcompat.Pair{Key: k, Val: cfg[k]})
 			}
 			why, err := settingsreg.WriteField(r, q, agent, agent, "model", model, by, time.Now().Unix())
-			return func() error { return r.SetKeys(agent, was) }, why, err
+			if err != nil {
+				return nil, why, err
+			}
+			now, err := r.Read(holder)
+			if err != nil {
+				return nil, why, err
+			}
+			if now["account"] != kept["account"] { // the write took the pin
+				was = append(was, yamlcompat.Pair{Key: "account", Val: kept["account"]})
+			}
+			return func() error { return r.SetKeys(agent, was) }, why, nil
 		},
 	}}
 }
