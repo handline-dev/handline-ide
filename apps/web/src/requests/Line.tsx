@@ -42,7 +42,7 @@ export function Line({
 }: {
   /** In a popover for noticing: no new-tab button. */
   peek?: boolean;
-  /** In a popover: a button under the text, which keeps the row's width; `trailing` then sits at the title's end. */
+  /** In a popover: a button at the row's end, before `trailing`. */
   action?: ReactNode;
   /** Under the row's text, outside its button: links of its own. */
   below?: ReactNode;
@@ -175,7 +175,7 @@ export function Line({
                 {mark && <UnreadDot className="absolute -top-0.5 -right-0.5" />}
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className={`flex min-w-0 items-baseline gap-2 ${action ? 'pr-7' : ''}`}>
+                <span className="flex min-w-0 items-baseline gap-2">
                   <span className={`text-fg ${peek ? 'line-clamp-3 break-words' : 'truncate'}`}>{title}</span>
                   {who && <span className="shrink-0 text-muted">{who}</span>}
                   {wait && <span className="ml-auto shrink-0 pl-3 text-xs text-muted tabular-nums">{wait}</span>}
@@ -185,12 +185,16 @@ export function Line({
             </>
           )}
         </button>
-        {action && <span className="flex pr-2 pb-1.5 pl-8.5">{action}</span>}
         {below}
       </div>
       {answers && <span className="absolute right-2 bottom-2 flex items-center gap-2">{answers}</span>}
       {/* In a popover there is no hover to find them by: the answers stay in view, beside the text. */}
-      {peek && trailing && <span className={action ? 'absolute top-0.5 right-1.5' : 'flex shrink-0 items-center pr-1.5'}>{trailing}</span>}
+      {peek && (action || trailing) && (
+        <span className="flex shrink-0 items-center gap-1 pr-1.5">
+          {action}
+          {trailing}
+        </span>
+      )}
       {covered && (
         <span className="absolute top-1.5 right-1.5 hidden items-center gap-1 rounded-md bg-surface group-hover/line:flex group-focus-within/line:flex">
           {trailing}

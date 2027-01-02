@@ -20,6 +20,7 @@ import { instant, spring } from '#src/motion.ts';
 import { Sidebar, SidebarControls, sidebarWidth } from '#src/Sidebar.tsx';
 import { ModalHost } from '#src/ui/modal.tsx';
 import { ConfirmAtHost } from '#src/ui/confirmAt.tsx';
+import { SignInHost } from '#src/settings/data/sharedSignIn.tsx';
 import { Navigations, useNavigationsUp } from '#src/layout/Navigations.tsx';
 import { ZoneHighlight } from '#src/ui/dnd.tsx';
 import { OpenMenuHost } from '#src/layout/openable.tsx';
@@ -258,22 +259,24 @@ createRoot(document.getElementById('root')!).render(
   ) : (
     <>
       <Connect>
-        <Boundary loading={null} failed={brokenView('Handline')}>
-          <App />
-          <WebPages />
-          <InstallPoll />
-          <Onboarding />
-        </Boundary>
-        <OpenMenuHost />
-        <ZoneHighlight />
-        <Navigations />
-        <ModalHost />
-        <NewMacAsk />
-        <ShareAsk />
-        <ConfirmAtHost />
-        <StoreToasts />
-        <ToastNames />
-        <OlderBuild />
+        <SignInHost>
+          <Boundary loading={null} failed={brokenView('Handline')}>
+            <App />
+            <WebPages />
+            <InstallPoll />
+            <Onboarding />
+          </Boundary>
+          <OpenMenuHost />
+          <ZoneHighlight />
+          <Navigations />
+          <ModalHost />
+          <NewMacAsk />
+          <ShareAsk />
+          <ConfirmAtHost />
+          <StoreToasts />
+          <ToastNames />
+          <OlderBuild />
+        </SignInHost>
       </Connect>
       <ShellNotes />
       <ToastHost />

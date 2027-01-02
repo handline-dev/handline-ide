@@ -5,12 +5,13 @@ import { useNameOf, useProposalWords, useRead, useWrite } from '@handline/app-da
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { askerName, turnRow } from '@handline/app-core/requests';
 import { type ReactNode } from 'react';
-import { DismissWarning, TurnQuick, WarningButton } from '#src/requests/TurnQuick.tsx';
+import { DismissWarning, TurnQuick } from '#src/requests/TurnQuick.tsx';
 import { agoOrDate, promptHead, runOutcome } from '@handline/app-core/shared';
 import { focusIn } from '#src/layout/focus.ts';
 import { chatOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { useLost } from '#src/connection/lost.ts';
+import { Button } from '#src/ui/Button.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { goToTurnOf } from '#src/tools/TaskTurn.ts';
 import { alertWords, slowNote, WARN_WORD } from '#src/requests/warnings.ts';
@@ -86,7 +87,7 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
   // A notice asks nothing: opening it is reading it, so it goes, as a note does once read.
   const dismiss = useWrite('warning.dismiss');
   const notice = p.warning?.kind === 'notice' && p.id ? p.id : null;
-  // In the bell, a warning's button goes under its words, apart from its dismiss.
+  // In the bell, a warning's button sits at the row's end, before its dismiss.
   const actionOf = useWarningAction();
   const warned = peek && p.source === 'machine' && p.id && p.warning ? actionOf(p.warning) : null;
   // A run on a task is that task's ask: the row is the task's, the run a line under its title, beside another ask it holds.
@@ -106,6 +107,11 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
     if (p.ask) return preview(p.ask);
     // the icon and its word already say what it is
     return p.warning ? '' : ASK[p.kind];
+  };
+  // The list closes on the press: what it opens shows under it.
+  const act = () => {
+    warned?.run();
+    onOpened?.();
   };
   const openLine = () => {
     if (notice && !lost) dismiss.mutate({ id: notice });
@@ -176,7 +182,13 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
                     : { section: 'account' },
               )
       }
-      action={warned && <WarningButton action={warned} />}
+      action={
+        warned && (
+          <Button size="sm" busy={warned.busy} onClick={act}>
+            {warned.label}
+          </Button>
+        )
+      }
       trailing={full && answersShown(p) ? undefined : warned ? <DismissWarning id={p.id!} /> : <TurnQuick p={p} />}
       hint={p.task !== null && (p.kind === 'ask' || p.kind === 'decide') ? `Opens the question in T${p.task}` : undefined}
       focus={login ? () => focusIn('usage', '', login) : undefined}

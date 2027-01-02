@@ -5,8 +5,8 @@ import { InCluster } from '#src/connection/clusters.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { useState, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useInstalls } from '#src/install/InstallModal.tsx';
-import { InstallAlertRow } from '#src/requests/InstallAlertRow.tsx';
+import { dismissInstall, dismissNoCopy } from '#src/requests/dismissed.ts';
+import { InstallAlertRow, useInstallAlerts } from '#src/requests/InstallAlertRow.tsx';
 import { MacAlertRow } from '#src/requests/MacAlertRow.tsx';
 import { NoCopyRow, useNoCopy } from '#src/requests/NoCopyRow.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
@@ -24,8 +24,9 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
   const down = !!stopped;
   const rows = all.flatMap((a) => a.data.alerts.map((p) => ({ cluster: a.cluster, p, key: `${a.cluster}/${p.source}:${p.id ?? p.task}` })));
   const byCluster = new Map(all.map((a) => [a.cluster, a.data.alerts.flatMap((p) => clearable(p) ?? [])]));
-  const failedInstalls = useInstalls().failed;
+  const failedInstalls = useInstallAlerts();
   const noCopy = useNoCopy();
+  const own = [...failedInstalls.map((i) => () => dismissInstall(i.tool)), ...(noCopy ? [dismissNoCopy] : [])];
   const count = rows.length + failedInstalls.length + (down ? 1 : 0) + (noCopy ? 1 : 0);
   const running = useRunningActions();
   return (
@@ -50,14 +51,14 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
         </button>
       }
     >
-      <div className="flex w-80 flex-col text-sm">
+      <div className="flex w-96 flex-col text-sm">
         <RunningSection rows={running} onOpened={() => setShown(false)} />
         <div className="flex items-center justify-between pr-1 pl-2">
           <p className="py-1 text-xs font-medium text-muted">Alerts</p>
-          <ClearAlerts byCluster={byCluster} />
+          <ClearAlerts byCluster={byCluster} own={own} />
         </div>
         {count === 0 && <p className="px-2 py-1.5 text-muted">No alerts</p>}
-        <Appearing>{stopped && <ServiceRow service={stopped} />}</Appearing>
+        <Appearing>{stopped && <ServiceRow service={stopped} rowsBelow={count > 1} />}</Appearing>
         <Appearing>{noCopy && <NoCopyRow onOpened={() => setShown(false)} />}</Appearing>
         <GrowList>
           {failedInstalls.map((i) => (

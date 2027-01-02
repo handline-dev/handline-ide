@@ -13,14 +13,16 @@ export function clearable(p: PendingRequest): string | null {
   return p.source === 'machine' && p.id ? p.id : null;
 }
 
-/** The Alerts header's Clear all: dismisses every alert its X would, in each cluster through that cluster's own write. */
-export function ClearAlerts({ byCluster }: { byCluster: Map<string, string[]> }) {
+/** The Alerts header's Clear all: dismisses every alert its X would, in each cluster through that cluster's own write, and the app's
+ * `own` rows. */
+export function ClearAlerts({ byCluster, own }: { byCluster: Map<string, string[]>; own: (() => void)[] }) {
   const clearers = useRef<Clearers>(new Map());
   const lost = useLost();
-  if (![...byCluster.values()].some((ids) => ids.length > 0)) return null;
+  if (!own.length && ![...byCluster.values()].some((ids) => ids.length > 0)) return null;
   // A refusal is said by the write.
   const clear = () => {
     for (const c of clearers.current.values()) c();
+    for (const dismiss of own) dismiss();
   };
   return (
     <>

@@ -9,7 +9,7 @@ import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { confirm } from '#src/ui/modal.tsx';
 import { GitHubMark, GoogleMark } from '#src/settings/SignInButtons.tsx';
-import { useMasterSignIn } from '#src/settings/data/signIn.ts';
+import { useSharedSignIn } from '#src/settings/data/sharedSignIn.tsx';
 import { useClusterName } from '#src/connection/clusters.tsx';
 import type { PersonRow } from '#src/settings/data/people.ts';
 import { uuid } from '#src/ui/uuid.ts';
@@ -61,7 +61,8 @@ export function useLeave() {
 
 /** `again` signs an ended account in with its own provider, beside what else its card offers. */
 export function SignIn({ again }: { again?: { provider: Provider | null; more: ReactNode } }) {
-  const signin = useMasterSignIn();
+  const signin = useSharedSignIn();
+  if (!signin) return null;
   if (signin.waiting || signin.code)
     return (
       <span className="flex items-center gap-1" role="status">

@@ -13,7 +13,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { useRefs } from '#src/ui/refs.tsx';
 
 // The alerts that ask something of the person; the others go to the bell's list only.
-const ACTED = new Set(['disk', 'slow', 'login', 'github', 'delivery']);
+const ACTED = new Set(['disk', 'slow', 'login', 'github', 'delivery', 'signin']);
 
 /** The newest alert still waiting, until it is acted on, dismissed or over. */
 export function BarAlert() {
@@ -23,7 +23,8 @@ export function BarAlert() {
   const p = [...ids]
     .reverse()
     .map((id) => own?.data.alerts.find((a) => a.id === id))
-    .find((a) => a?.warning && ACTED.has(a.warning.kind));
+    // A suspended account has nothing to press.
+    .find((a) => a?.warning && ACTED.has(a.warning.kind) && !(a.warning.kind === 'signin' && a.warning.reason !== 'ended'));
   if (!own || !p) return null;
   return (
     <InCluster id={own.cluster}>
