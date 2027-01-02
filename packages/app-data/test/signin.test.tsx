@@ -81,6 +81,35 @@ it("with no browser sign-in of the app's own, the code's page opens outside the 
   expect(v.get().state).toBe('in');
 });
 
+it('a device code that ends with the old sign-in still refused says it did not finish', async () => {
+  const refused = { ...status(true), state: 'refused', reason: 'ended' };
+  const c = stubClient((m) => {
+    if (m === 'signin.start')
+      return {
+        ...refused,
+        pending: { user_code: 'AB-12', verify_url: 'https://example.com/device', expires_at: new Date(Date.now() + 60_000).toISOString() },
+      };
+    return m === 'signin.status' ? refused : {};
+  });
+  const v = probe(() => useSignIn());
+  await mount(openStore(c), v.node);
+  await until(() => v.get().state === 'in', 'the refused sign-in');
+  await act(() => v.get().signIn());
+  await until(() => v.get().error === 'Sign-in did not finish', 'the failure');
+});
+
+it('a browser code that leaves the sign-in refused is not a sign-in', async () => {
+  const refused = { ...status(true), state: 'refused', reason: 'ended' };
+  const c = stubClient((m) => (m === 'signin.start' || m === 'signin.status' ? refused : {}));
+  const finished: boolean[] = [];
+  const v = probe(() => useSignIn({ browserCode: async () => ({ code: 'c', verifier: 'v', finish: (ok) => finished.push(ok) }) }));
+  await mount(openStore(c), v.node);
+  await until(() => v.get().state === 'in', 'the refused sign-in');
+  await act(() => v.get().signIn('google'));
+  await until(() => v.get().error === 'Not signed in', 'the failure');
+  expect(finished).toEqual([false]);
+});
+
 it('Cancel on a browser sign-in ends the shell wait and leaves no error behind', async () => {
   const c = stubClient((m) => (m === 'signin.status' ? status(false) : {}));
   let release: (() => void) | undefined;

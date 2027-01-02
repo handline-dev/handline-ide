@@ -31,6 +31,9 @@ const SIGNED_IN: Status = {
   error: null,
 };
 
+/** Whether the sign-in asked for did not happen: a refused one still reads signed_in, and its reason tells. */
+const failed = (s: Status) => !s.signed_in || !!s.reason;
+
 const stateOf = (s: Status | null): SignInState => (!s ? 'checking' : s.signed_in ? 'in' : s.pending ? 'waiting' : 'out');
 
 export type Provider = 'google' | 'github';
@@ -67,7 +70,7 @@ export function useSignIn(o: { browserCode?: (p: Provider) => Promise<BrowserCod
       if (!alive.current) return;
       setStatus(s);
       if (!s.pending) {
-        if (!s.signed_in && !cancelled.current) setError(s.error ?? 'Sign-in did not finish');
+        if (failed(s) && !cancelled.current) setError(s.error ?? 'Sign-in did not finish');
         return;
       }
     }
@@ -81,10 +84,10 @@ export function useSignIn(o: { browserCode?: (p: Provider) => Promise<BrowserCod
     let signedIn = false;
     try {
       const s = statusOf(await start.mutateAsync({ code: got.code, code_verifier: got.verifier }));
-      signedIn = s.signed_in;
+      signedIn = !failed(s);
       if (!alive.current) return;
       setStatus(s);
-      if (!s.signed_in) setError(s.error ?? 'Not signed in');
+      if (!signedIn) setError(s.error ?? 'Not signed in');
     } finally {
       got.finish?.(signedIn);
     }
