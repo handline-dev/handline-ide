@@ -301,3 +301,29 @@ test('opening with no team named prefers a team the account was invited to, else
   assert.deepEqual(opened, [TEAM, 'own']);
   assert.deepEqual(await withTeams([]).open(undefined), { ok: false, code: 'no_team' });
 });
+
+test('a sign-out the server has not taken is sent again at launch and after each retry_in_s, until nothing is owed', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const out = { ok: true as const, account: null };
+  const answers = [null, { ...out, retry_in_s: 600 }, null, { ...out, retry_in_s: null }];
+  let asked = 0;
+  const { account } = app({
+    session: async () => {
+      const answer = answers[asked++];
+      if (!answer) throw new Error('hl failed');
+      return answer;
+    },
+  });
+  const after = async (ms: number) => {
+    t.mock.timers.tick(ms);
+    await new Promise((done) => setImmediate(done));
+    return asked;
+  };
+  account.start();
+  assert.equal(await after(0), 1);
+  assert.equal(await after(60_000), 2);
+  assert.equal(await after(599_999), 2);
+  assert.equal(await after(1), 3);
+  assert.equal(await after(60_000), 4);
+  assert.equal(await after(24 * 3_600_000), 4);
+});

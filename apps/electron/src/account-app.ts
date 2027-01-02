@@ -68,7 +68,7 @@ export function serveAccount(o: {
   });
   app.on('before-quit', () => void commands.cancelApproval());
   return () => {
-    if (!o.fake) account.resume();
+    if (!o.fake) account.start();
   };
 }
 

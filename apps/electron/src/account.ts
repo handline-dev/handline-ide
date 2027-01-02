@@ -43,6 +43,8 @@ interface AccountOptions {
 
 const unavailable = (): AccountFailure => ({ ok: false, code: 'unavailable' });
 const RETRY_MS = 5_000;
+/** When to read the session again after a read or a sign-out got no answer at all: a sign-out may be owed. */
+const UNANSWERED_RETRY_S = 60;
 const cancelled = (): AccountFailure => ({ ok: false, code: 'cancelled' });
 
 interface PendingApproval {
@@ -62,6 +64,7 @@ export class AppAccount implements AccountCommands {
   private openGeneration = 0;
   private approval?: PendingApproval;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private signOutTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly opts: AccountOptions;
 
   constructor(opts: AccountOptions) {
@@ -73,7 +76,7 @@ export class AppAccount implements AccountCommands {
   }
 
   private async readSession(): Promise<AccountSession> {
-    const result = await this.opts.session();
+    const result = await this.followSignOut(this.opts.session());
     if (result.ok && !result.account) this.clearPending();
     return result;
   }
@@ -249,10 +252,16 @@ export class AppAccount implements AccountCommands {
     await this.cancelApproval();
     return this.serial(async () => {
       await this.cancelApproval();
-      const result = await this.opts.signOut();
+      const result = await this.followSignOut(this.opts.signOut());
       if (result.ok) this.clearPending();
       return result;
     });
+  }
+
+  /** On launch, without needing an open window: a sign-out the server has yet to take is sent again, and joins resume. */
+  start(): void {
+    void this.session();
+    this.resume();
   }
 
   /** Resumes joins on launch or after the last offline reply, without needing an open window. */
@@ -272,6 +281,26 @@ export class AppAccount implements AccountCommands {
       this.timer = undefined;
       this.resume();
     }
+  }
+
+  /** An answer's `retry_in_s` is when the server is next due to be asked to take a sign-out; reading the session asks it. */
+  private async followSignOut<T extends object>(call: Promise<T>): Promise<T> {
+    let answer: T;
+    try {
+      answer = await call;
+    } catch (error) {
+      this.askAgainIn(UNANSWERED_RETRY_S);
+      throw error;
+    }
+    const due = (answer as { retry_in_s?: unknown }).retry_in_s;
+    if (typeof due === 'number') this.askAgainIn(due);
+    else if (due === null) clearTimeout(this.signOutTimer);
+    return answer;
+  }
+
+  private askAgainIn(seconds: number): void {
+    clearTimeout(this.signOutTimer);
+    this.signOutTimer = setTimeout(() => void this.session(), Math.max(1, seconds) * 1000).unref();
   }
 
   private clearPending(): void {
