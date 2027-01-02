@@ -864,8 +864,8 @@ func (o tickObserve) IngestTokens(q db.Q, acct string) error {
 	_, err := o.u.IngestTokens(q, acct, usage.BytesPerTick)
 	return err
 }
-func (o tickObserve) PruneTokens(q db.Q) error {
-	_, err := o.u.PruneTokens(q)
+func (o tickObserve) PruneTokens(db.Q) error {
+	_, err := o.u.PruneTokens(o.board)
 	return err
 }
 func (o tickObserve) RefreshDollarPace(q db.Q) error {

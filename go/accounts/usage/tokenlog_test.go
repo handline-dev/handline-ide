@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -135,11 +136,11 @@ func TestPruneTokensDropsWhatIsOlderThanSixtyDays(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Now = func() float64 { return float64(1791460800 + (TokenRetentionDays-1)*86400) } // just inside the window
-	if n, err := e.PruneTokens(q); err != nil || n != 0 {
+	if n, err := e.PruneTokens(q.(*sql.DB)); err != nil || n != 0 {
 		t.Fatalf("%d %v", n, err)
 	}
 	e.Now = func() float64 { return float64(1791460800 + (TokenRetentionDays+1)*86400) }
-	if n, err := e.PruneTokens(q); err != nil || n != 1 {
+	if n, err := e.PruneTokens(q.(*sql.DB)); err != nil || n != 1 {
 		t.Fatalf("%d %v", n, err)
 	}
 }

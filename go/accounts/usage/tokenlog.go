@@ -349,7 +349,7 @@ func readWhole(path string, off int64, budget int) (chunk []byte, end, skip int)
 	return chunk, len(chunk), 0
 }
 
-// PruneTokens deletes calls older than the retention window and report how many.
-func (e *Env) PruneTokens(q db.Q) (int64, error) {
-	return store.PruneTokenCalls(q, int64(e.now())-TokenRetentionDays*86400)
+// PruneTokens deletes calls older than the retention window, their daily sums kept, and report how many.
+func (e *Env) PruneTokens(board *sql.DB) (int64, error) {
+	return store.PruneTokenCalls(board, int64(e.now())-TokenRetentionDays*86400)
 }

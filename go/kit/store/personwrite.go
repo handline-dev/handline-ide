@@ -150,7 +150,7 @@ type TokenCall struct {
 // WriteTokenCall files c in the store of c.Account's owner, which must be attached. One request is written as several lines while it
 // streams, the later ones with more output: a row filed already keeps the largest of each. A response read again from another account's
 // folder (an account move copies the conversation) keeps the account, agent and task it was first filed with. The reported dollars of the
-// row are what c reports less what the session's other responses reported.
+// row are what c reports less what the session's other responses reported. A call already summed into token_days is not filed again.
 func WriteTokenCall(q queryExecer, c TokenCall) error {
 	sampleWrites.Lock()
 	defer sampleWrites.Unlock()
@@ -163,23 +163,21 @@ func WriteTokenCall(q queryExecer, c TokenCall) error {
 		return err
 	}
 	_, err = q.Exec(string(sqltext.ReplaceAll("INSERT INTO @store.token_calls(id, account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, cc1h, agent, task_id, node, reported_usd) "+
-		"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? - COALESCE((SELECT SUM(reported_usd) FROM @store.token_calls WHERE session = ? AND req <> ?), 0)) ON CONFLICT(session, req) DO UPDATE SET "+
+		"SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? - COALESCE((SELECT SUM(reported_usd) FROM @store.token_calls WHERE session = ? AND req <> ?), 0) "+
+		"- COALESCE((SELECT reported_usd FROM @store.token_summed_usd WHERE session = ?), 0) "+
+		"WHERE NOT EXISTS (SELECT 1 FROM @store.token_summed WHERE key = ?) ON CONFLICT(session, req) DO UPDATE SET "+
 		"out=MAX(out, excluded.out), thinking=MAX(thinking, excluded.thinking), "+
 		"inp=MAX(inp, excluded.inp), cc=MAX(cc, excluded.cc), cr=MAX(cr, excluded.cr), cc1h=MAX(cc1h, excluded.cc1h), "+
 		"task_id=CASE WHEN agent = '' THEN excluded.task_id ELSE task_id END, agent=CASE WHEN agent = '' THEN excluded.agent ELSE agent END, "+
 		"node=CASE WHEN node = '' THEN excluded.node ELSE node END", "@store", schema)),
-		id, c.Account, c.Session, c.Req, c.TS, c.Model, c.Cwd, c.Side, c.Inp, c.CC, c.CR, c.Out, c.Think, c.CC1h, c.Agent, c.Task, c.Node, c.ReportedUSD, c.Session, c.Req)
+		id, c.Account, c.Session, c.Req, c.TS, c.Model, c.Cwd, c.Side, c.Inp, c.CC, c.CR, c.Out, c.Think, c.CC1h, c.Agent, c.Task, c.Node, c.ReportedUSD, c.Session, c.Req,
+		c.Session, summedKey(c.Session, c.Req))
 	return err
 }
 
 // PruneUsageSamples deletes the usage samples older than before from every store attached, and reports how many.
 func PruneUsageSamples(q queryExecer, before int64) (int64, error) {
 	return prune(q, "usage_samples", before)
-}
-
-// PruneTokenCalls deletes the token calls older than before from every store attached, and reports how many.
-func PruneTokenCalls(q queryExecer, before int64) (int64, error) {
-	return prune(q, "token_calls", before)
 }
 
 func prune(q queryExecer, table sqltext.SQL, before int64) (int64, error) {
