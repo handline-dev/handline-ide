@@ -175,7 +175,9 @@ func KeepRelay(home, token string, r map[string]any) error {
 			return err
 		}
 		owner, _ := r["owner"].(bool)
-		if err := accountsrv.Save(home, accountsrv.Kept{Server: server, Device: device, Key: key, Owner: owner}); err != nil {
+		// A sign-out still owed keeps its record: the join goes on, and the runner asks for the place again once that is done.
+		err := accountsrv.Save(home, accountsrv.Kept{Server: server, Device: device, Key: key, Owner: owner})
+		if err != nil && !accountsrv.Is(err, accountsrv.ErrSigningOut.Code) {
 			return err
 		}
 	}

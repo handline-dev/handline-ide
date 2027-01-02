@@ -3,6 +3,8 @@ package runner
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
@@ -111,6 +113,52 @@ func TestARunnerThatKeepsAnotherMastersRelayKeyAsksForItsOwn(t *testing.T) {
 				t.Fatalf("asked with renew %v, kept %s %s", m.renews, k.Device, k.Key)
 			}
 		})
+	}
+}
+
+// A machine whose sign-out the server has yet to take asks for no place, which it could not keep; once that is done it does.
+func TestARunnerFinishesASignOutBeforeItAsksForAPlace(t *testing.T) {
+	t.Setenv("HANDLINE_AGENT", "") // the daemon writes the protected store; an agent running this test may not
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	home := t.TempDir()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	defer srv.Close()
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
+	defer down.Close()
+	for _, c := range []struct {
+		server string
+		renews []bool
+		device string
+	}{{down.URL, nil, ""}, {srv.URL, []bool{true}, "d2"}} {
+		if err := accountsrv.Forget(home); err != nil {
+			t.Fatal(err)
+		}
+		if err := accountsrv.Save(home, accountsrv.Kept{Server: c.server, Device: "d1", Key: "k1"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := accountsrv.SignOut(home); err != nil {
+			t.Fatal(err)
+		}
+		m := &relayMaster{answers: make(chan []byte, 4), place: func(bool) map[string]any {
+			return map[string]any{"server": c.server, "device": "d2", "key": "k2"}
+		}}
+		l := rpc.NewLink(m, nil)
+		ended := make(chan struct{})
+		go func() {
+			defer close(ended)
+			_ = l.Run(time.Minute) // ends when the master hangs up
+		}()
+		over := make(chan struct{})
+		if c.renews == nil {
+			close(over) // it would ask again until then
+		}
+		(&Runner{cfg: Config{Home: home, Log: t.Logf, Waits: Waits{AskPlace: time.Hour}}}).placeOnRelay(l, over)
+		close(m.answers)
+		<-ended
+		k, _ := accountsrv.Load(home)
+		if !slices.Equal(m.renews, c.renews) || k.Device != c.device {
+			t.Fatalf("asked with renew %v, kept %q", m.renews, k.Device)
+		}
 	}
 }
 

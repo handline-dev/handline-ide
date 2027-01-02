@@ -26,7 +26,7 @@ var (
 // OpenAppTeam opens one of the signed-in account's teams, using its existing grant on retries.
 // The returned id names the engine (empty when this Mac already runs the team in its own home).
 func OpenAppTeam(ctx context.Context, home string, key accountsrv.AppKey, id string, device Joining, useOwnHome bool, show func(AppApproval) error) (string, error) {
-	client := accountsrv.New(key.Server)
+	client := accountsrv.Stored(home, key.Server, nil)
 	account, err := client.AppAccount(key.Key)
 	if err != nil {
 		return "", err
@@ -127,6 +127,9 @@ func registerAndJoinAppTeam(ctx context.Context, client *accountsrv.Client, key 
 		return err
 	}
 	if err := os.MkdirAll(home, 0o700); err != nil {
+		return err
+	}
+	if err := accountsrv.MaySignIn(home); err != nil { // a registration the home could not keep is not made
 		return err
 	}
 	static, err := accountsrv.StaticKey(home)

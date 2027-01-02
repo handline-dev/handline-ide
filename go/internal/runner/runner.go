@@ -659,10 +659,8 @@ func Leave(home, next string) error {
 			errs = append(errs, err)
 		}
 	}
-	if k, ok := accountsrv.Load(home); !ok || !k.Own {
-		if err := accountsrv.Forget(home); err != nil {
-			errs = append(errs, err)
-		}
+	if err := accountsrv.Leave(home); err != nil {
+		errs = append(errs, err)
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err
@@ -718,6 +716,12 @@ func (r *Runner) askPlace(l *rpc.Link, pub string) (map[string]any, error) {
 			"request_id": "relay-" + strconv.FormatInt(time.Now().UnixNano(), 10)}, hlclient.Quick)
 		place, _ := got["relay"].(map[string]any)
 		return place, err
+	}
+	// A sign-out still owed keeps the record a new place would go in, and no removals loop runs on a runner: it is finished here
+	// first, and until it is nothing is asked, since the master would register this machine again each time.
+	_, err := accountsrv.SettleSignOut(r.cfg.Home)
+	if accountsrv.GrantStanding(r.cfg.Home).State == accountsrv.StateSigningOut {
+		return nil, errors.Join(accountsrv.ErrSigningOut, err)
 	}
 	kept, has := accountsrv.Load(r.cfg.Home)
 	place, err := ask(!has)

@@ -70,3 +70,24 @@ func TestKeepWaitsLongerForARelayThatCallsEveryTokenExpired(t *testing.T) {
 		t.Fatalf("token(expired): %v, then %v", asked, again)
 	}
 }
+
+// A relay may say a device was removed while the token held is still good: a new token is asked, which tells the account server's reason.
+func TestKeepAsksANewTokenOfARelayThatRemovedIt(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"error":"removed"}`, http.StatusForbidden)
+	}))
+	t.Cleanup(srv.Close)
+	renewals := make(chan bool, 8)
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		Keep(srv.URL, func(renew bool) (string, error) { renewals <- renew; return "m1:owner", nil }, keypair(t), NewListener(), stop,
+			func(string, ...any) {}, nil)
+	}()
+	first, second := <-renewals, <-renewals
+	close(stop)
+	<-done
+	if first || !second {
+		t.Fatalf("token(renew): %v, then %v", first, second)
+	}
+}

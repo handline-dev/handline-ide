@@ -51,6 +51,8 @@ func Refused(err error) bool {
 type Client struct {
 	Base string // https://host
 	HTTP *http.Client
+	// heard, on a Stored client, takes what the server answered of a key; it answers why that could not be kept.
+	heard func(key string, answer error) error
 }
 
 // New is a client of the account server at base. Its wait is short: a master that moves waits for a machine's registration, three calls.
@@ -126,6 +128,15 @@ func (c *Client) call(method, path, key string, body, out any) error {
 		return fmt.Errorf("cannot reach the account server: %w", err)
 	}
 	defer resp.Body.Close()
+	answer := answerOf(resp, out)
+	if key != "" && c.heard != nil {
+		return errors.Join(answer, c.heard(key, answer))
+	}
+	return answer
+}
+
+// answerOf is the server's answer: its refusal, or its body read into out.
+func answerOf(resp *http.Response, out any) error {
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode >= 400 {
 		var e struct {

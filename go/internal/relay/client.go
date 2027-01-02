@@ -157,7 +157,7 @@ func (l *Listener) Addr() net.Addr { return Addr{Device: "relay"} }
 
 // Keep holds this owner machine on the relay for ln until stop closes: it connects with a token from token, answers the devices that
 // dial it, and connects again when the link ends, after a wait that grows while it keeps failing. token(true) is asked once the relay
-// said the last token expired, so one kept by a skewed clock is not given again. connected, when set, sees the accepted token before
+// said the last token expired or this device removed, so one kept by a skewed clock, or of a refused device, is not given again. connected, when set, sees the accepted token before
 // serving and returns the cleanup for that link. log says why a link ended or could not be made.
 func Keep(base string, token func(expired bool) (string, error), key Keypair, ln *Listener, stop <-chan struct{}, log func(string, ...any), connected func(string) func()) {
 	var retry backoff
@@ -168,8 +168,8 @@ func Keep(base string, token func(expired bool) (string, error), key Keypair, ln
 		if err == nil {
 			l, err = Dial(base, tok)
 		}
-		renew = false
 		var lasted time.Duration
+		ranOut := false
 		if err == nil {
 			disconnect := func() {}
 			if connected != nil {
@@ -188,9 +188,11 @@ func Keep(base string, token func(expired bool) (string, error), key Keypair, ln
 			disconnect()
 			err = l.Err()
 			lasted = time.Since(up)
-			renew = expired(err)
+			ranOut = expired(err)
 		}
-		wait := retry.after(lasted, renew)
+		// A relay that removed this device may say so while the token held is still good: asking for a new one tells the server's reason.
+		renew = ranOut || DeviceBlocked(err)
+		wait := retry.after(lasted, ranOut)
 		log("relay: %v; connecting again in %s", err, wait)
 		select {
 		case <-stop:

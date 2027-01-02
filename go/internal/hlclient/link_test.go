@@ -171,3 +171,23 @@ func TestAnInviteBringsNoAccountServerIn(t *testing.T) {
 		t.Errorf("a test's on loopback, asked %d times: %s", asked, said)
 	}
 }
+
+// A join goes on while the home's sign-out is still owed: its record stays, for the runner to ask for the place once that is done.
+func TestKeepRelayLeavesASignOutStillOwed(t *testing.T) {
+	t.Setenv("HANDLINE_AGENT", "")
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	home := t.TempDir()
+	if err := accountsrv.Save(home, accountsrv.Kept{Server: "https://account.test", Device: "d1", Key: "k1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := accountsrv.SignOut(home); err != nil {
+		t.Fatal(err)
+	}
+	place := map[string]any{"server": "https://account.test", "device": "d2", "key": "k2"}
+	if err := KeepRelay(home, "", place); err != nil {
+		t.Fatal(err)
+	}
+	if got := accountsrv.GrantStanding(home).State; got != accountsrv.StateSigningOut {
+		t.Fatalf("the sign-out still owed was dropped: %s", got)
+	}
+}

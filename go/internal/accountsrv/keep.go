@@ -33,33 +33,29 @@ type Kept struct {
 	AppDeviceID  string `json:"app_device_id,omitempty"`  // the team's paired device, which this Mac leads as after promotion
 }
 
-// Load is home's grant; false when it has none.
+// Load is home's grant; false when it has none, or is signing out of it. A refused grant still loads: the server may take its key again.
 func Load(home string) (Kept, bool) {
-	raw, ok := protected.New(home).Get(NS, grantName)
-	if !ok {
+	r := read(home, grantName)
+	if !r.usable() {
 		return Kept{}, false
 	}
-	var k Kept
-	if json.Unmarshal([]byte(raw), &k) != nil || k.Key == "" || k.Server == "" {
-		return Kept{}, false
-	}
-	return k, true
+	return r.Kept, true
 }
 
-// Save keeps k as home's grant.
+// Save keeps k, the place a cluster gave home, as its grant; refused while a sign-out is owed (ErrSigningOut).
 func Save(home string, k Kept) error {
-	b, err := json.Marshal(k)
-	if err != nil {
-		return err
-	}
-	s := protected.New(home)
-	if err := s.Ensure(NS); err != nil {
-		return err
-	}
-	return s.Put(NS, grantName, string(b))
+	_, err := step(home, grantName, placed, nil, func(r *record) { r.Kept = k })
+	return err
 }
 
-// Forget drops home's grant; its static key stays, so the devices that know it still reach this machine.
+// Redeem is Save for a person's own sign-in, which a suspended account refuses too (ErrSuspended).
+func Redeem(home string, k Kept) error {
+	_, err := step(home, grantName, redeemed, nil, func(r *record) { r.Kept = k })
+	return err
+}
+
+// Forget drops home's grant without a word to the server, for a home or a place that is not used again; its static key stays, so the
+// devices that know it still reach this machine.
 func Forget(home string) error {
 	return errors.Join(protected.New(home).Delete(NS, grantName), KeepLoginOwner(home, ""))
 }
@@ -144,6 +140,9 @@ func (t *Tokens) Fresh(expired bool) (string, error) {
 	defer t.mu.Unlock()
 	if t.tok != "" && !expired && time.Now().Add(time.Hour).Unix() < t.exp {
 		return t.tok, nil
+	}
+	if expired {
+		t.tok = "" // the next call asks too, whether or not this one is answered
 	}
 	tok, exp, err := t.C.RelayToken(t.Key)
 	if err != nil {

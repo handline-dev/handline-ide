@@ -101,6 +101,9 @@ func signInOnce(home string, in Invite, s SignIn, kind string, known []string) (
 	if err != nil {
 		return accountsrv.Kept{}, err
 	}
+	if err := accountsrv.MaySignIn(home); err != nil { // before the invite is spent
+		return accountsrv.Kept{}, err
+	}
 	key, err := accountsrv.StaticKey(home)
 	if err != nil {
 		return accountsrv.Kept{}, err
@@ -113,7 +116,7 @@ func signInOnce(home string, in Invite, s SignIn, kind string, known []string) (
 		return accountsrv.Kept{}, errors.New("the account server joined this device to no invited person")
 	}
 	k := accountsrv.Kept{Server: server, Cluster: g.Cluster, Device: g.Device.ID, Key: g.Device.Key, Email: g.Account.Email}
-	if err := accountsrv.Save(home, k); err != nil {
+	if err := accountsrv.Redeem(home, k); err != nil {
 		return accountsrv.Kept{}, err
 	}
 	return k, nil

@@ -1,13 +1,10 @@
 package accountsrv
 
 import (
-	"encoding/json"
 	"errors"
 	"net/url"
 	"sort"
 	"strings"
-
-	"github.com/handline/handline/go/kit/protected"
 )
 
 type AppCluster struct {
@@ -54,30 +51,37 @@ func ProfileName(name string) string {
 
 const appKeyName = "app-account"
 
+// AppKey is the Mac app's account key, and whose account it is.
 type AppKey struct {
-	Server string `json:"server"`
-	Key    string `json:"key"`
+	Server   string
+	Key      string
+	Email    string
+	Provider string
 }
 
+// LoadAppKey is home's app key; false when it has none, or is signing out of it.
 func LoadAppKey(home string) (AppKey, bool) {
-	raw, ok := protected.New(home).Get(NS, appKeyName)
-	var kept AppKey
-	if !ok || json.Unmarshal([]byte(raw), &kept) != nil || kept.Key == "" || Check(kept.Server) != nil {
+	r := read(home, appKeyName)
+	if !r.usable() || Check(r.Server) != nil {
 		return AppKey{}, false
 	}
-	return kept, true
+	return AppKey{Server: r.Server, Key: r.Key, Email: r.Email, Provider: r.Provider}, true
 }
 
+// SaveAppKey keeps the key of a finished app sign-in; refused while a sign-out is owed, or the account is suspended.
 func SaveAppKey(home string, key AppKey) error {
-	raw, err := json.Marshal(key)
-	if err != nil {
-		return err
-	}
-	return protected.New(home).Put(NS, appKeyName, string(raw))
+	_, err := step(home, appKeyName, redeemed, nil, func(r *record) {
+		r.Kept = Kept{Server: key.Server, Key: key.Key, Email: key.Email, Provider: key.Provider}
+	})
+	return err
 }
 
-func ForgetAppKey(home string) error {
-	return protected.New(home).Delete(NS, appKeyName)
+// KeepAppAccount keeps whose account key is, as a good answer of the server names it.
+func KeepAppAccount(home, key string, account Account) error {
+	_, err := step(home, appKeyName, accepted, func(r record) bool { return r.Key == key }, func(r *record) {
+		r.Email, r.Provider = account.Email, KnownProvider(account.Provider)
+	})
+	return err
 }
 
 func (c *Client) finishApp(body map[string]any) (AppAccount, AppKey, error) {
@@ -92,7 +96,7 @@ func (c *Client) finishApp(body map[string]any) (AppAccount, AppKey, error) {
 		return AppAccount{}, AppKey{}, errors.New("account server: incomplete app sign-in")
 	}
 	out.preferMemberships()
-	return out.AppAccount, AppKey{Server: c.Base, Key: out.Key}, nil
+	return out.AppAccount, AppKey{Server: c.Base, Key: out.Key, Email: out.Account.Email, Provider: KnownProvider(out.Account.Provider)}, nil
 }
 
 // Handoff is what an invite page's one-time code stands for, read without spending it.

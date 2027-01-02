@@ -208,24 +208,30 @@ func (s *Store) put(namespace, name, p, value string) error {
 
 // Delete removes the entry; none is no error.
 func (s *Store) Delete(namespace, name string) error {
-	return s.withEntryLock(namespace, name, func(p string) error {
-		if s.kept != nil {
-			return s.kept.Delete(s.Root, namespace, name)
-		}
-		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		return nil
-	})
+	return s.withEntryLock(namespace, name, func(p string) error { return s.remove(namespace, name, p) })
 }
 
-// Update changes one entry atomically with respect to Put, Delete and other Updates. change must do no store I/O.
+func (s *Store) remove(namespace, name, p string) error {
+	if s.kept != nil {
+		return s.kept.Delete(s.Root, namespace, name)
+	}
+	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// Update changes one entry atomically with respect to Put, Delete and other Updates; writing "" removes it. change must do no store
+// I/O.
 func (s *Store) Update(namespace, name string, change func(old string, ok bool) (value string, write bool, err error)) error {
 	return s.withEntryLock(namespace, name, func(p string) error {
 		old, ok := s.Get(namespace, name)
 		value, write, err := change(old, ok)
 		if err != nil || !write {
 			return err
+		}
+		if value == "" {
+			return s.remove(namespace, name, p)
 		}
 		return s.put(namespace, name, p, value)
 	})

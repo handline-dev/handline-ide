@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/hlclient"
@@ -42,6 +44,7 @@ func appAccount(home string, in io.Reader, out io.Writer) int {
 		} else {
 			answer = runAppAccount(home, req)
 		}
+		maps.Copy(answer, appStanding(home))
 	}
 	if encoder.Encode(answer) != nil {
 		return 1
@@ -49,24 +52,41 @@ func appAccount(home string, in io.Reader, out io.Writer) int {
 	return 0
 }
 
-func runAppAccount(home string, req appAccountRequest) map[string]any {
+// appStanding is where the app's sign-in stands, as every answer to the shell says.
+func appStanding(home string) map[string]any {
+	standing := accountsrv.AppStanding(home)
+	answer := map[string]any{"state": standing.State, "reason": nil, "email": nil, "provider": nil, "retry_in_s": nil}
+	if standing.Reason != "" {
+		answer["reason"] = standing.Reason
+	}
+	if standing.Email != "" {
+		answer["email"] = standing.Email
+	}
+	if standing.Provider != "" {
+		answer["provider"] = standing.Provider
+	}
+	if standing.State == accountsrv.StateSigningOut {
+		answer["retry_in_s"] = max(0, standing.RetryAt-time.Now().Unix())
+	}
+	return answer
+}
+
+// appKey is the key the app's account calls are made with: none once the server ended it.
+func appKey(home string) (accountsrv.AppKey, bool) {
 	key, signedIn := accountsrv.LoadAppKey(home)
+	return key, signedIn && accountsrv.AppStanding(home).Reason != accountsrv.Ended
+}
+
+func runAppAccount(home string, req appAccountRequest) map[string]any {
 	switch req.Action {
 	case "session":
-		if !signedIn {
-			return appSessionAnswer(accountsrv.AppAccount{}, nil)
-		}
-		account, err := accountsrv.New(key.Server).AppAccount(key.Key)
-		if accountsrv.Is(err, "unauthorized") {
-			err = accountsrv.ForgetAppKey(home)
-			return appSessionAnswer(accountsrv.AppAccount{}, err)
-		}
-		return appSessionAnswer(account, err)
+		return appSession(home)
 	case "setAuthor", "clearAuthor":
+		key, signedIn := appKey(home)
 		if !signedIn {
 			return appSessionAnswer(accountsrv.AppAccount{}, nil)
 		}
-		client := accountsrv.New(key.Server)
+		client := accountsrv.Stored(home, key.Server, nil)
 		if req.Action == "clearAuthor" {
 			account, err := client.ClearAuthor(key.Key)
 			return appSessionAnswer(account, err)
@@ -78,14 +98,11 @@ func runAppAccount(home string, req appAccountRequest) map[string]any {
 	case "signIn":
 		return appAccountSignIn(home, req)
 	case "signOut":
-		if signedIn {
-			if err := accountsrv.New(key.Server).RevokeAppKey(key.Key); err != nil {
-				return appAccountFailure(err)
-			}
-			if err := accountsrv.ForgetAppKey(home); err != nil {
-				return appAccountFailure(err)
-			}
+		if err := accountsrv.SignOutApp(home); err != nil {
+			return appAccountFailure(err)
 		}
+		// A server that does not take it now is asked again by the next session.
+		_, _ = accountsrv.SettleAppSignOut(home)
 		return map[string]any{"ok": true}
 	case "open":
 		return openAppAccount(context.Background(), home, req, nil)
@@ -94,8 +111,26 @@ func runAppAccount(home string, req appAccountRequest) map[string]any {
 	}
 }
 
+// appSession reads whose account the app is signed in to, once a sign-out that is due has been asked again.
+func appSession(home string) map[string]any {
+	// A sign-out the server still does not take shows in the standing.
+	_, _ = accountsrv.SettleAppSignOut(home)
+	key, signedIn := appKey(home)
+	if !signedIn {
+		return appSessionAnswer(accountsrv.AppAccount{}, nil)
+	}
+	account, err := accountsrv.Stored(home, key.Server, nil).AppAccount(key.Key)
+	switch {
+	case accountsrv.Is(err, "unauthorized"):
+		return appSessionAnswer(accountsrv.AppAccount{}, nil)
+	case err == nil:
+		err = accountsrv.KeepAppAccount(home, key.Key, account.Account.Account)
+	}
+	return appSessionAnswer(account, err)
+}
+
 func openAppAccount(ctx context.Context, home string, req appAccountRequest, show func(hlclient.AppApproval) error) map[string]any {
-	key, signedIn := accountsrv.LoadAppKey(home)
+	key, signedIn := appKey(home)
 	if !signedIn {
 		return map[string]any{"ok": false, "code": "signed_out"}
 	}
@@ -121,6 +156,9 @@ func openAppAccount(ctx context.Context, home string, req appAccountRequest, sho
 func appAccountSignIn(home string, req appAccountRequest) map[string]any {
 	if accountsrv.Check(req.Server) != nil {
 		return map[string]any{"ok": false, "code": "bad_request"}
+	}
+	if err := accountsrv.MaySignInApp(home); err != nil { // before the code is spent
+		return appAccountFailure(err)
 	}
 	var account accountsrv.AppAccount
 	var key accountsrv.AppKey
@@ -179,6 +217,8 @@ func appAccountFailure(err error) map[string]any {
 	switch {
 	case accountsrv.Is(err, "suspended"):
 		code = "suspended"
+	case accountsrv.Is(err, "signing_out"):
+		code = "signing_out"
 	case accountsrv.Is(err, "unauthorized"):
 		code = "signed_out"
 	case accountsrv.Is(err, "not_found") || errors.Is(err, hlclient.ErrNoAppTeam):
