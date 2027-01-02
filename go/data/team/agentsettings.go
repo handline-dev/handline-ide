@@ -102,13 +102,14 @@ func (r *Roster) SetField(agent, key string, value any) (why string, err error) 
 		if e := EffortFor(r.Home, vendor, model, effort); e != effort {
 			o.Effort = strp(e)
 		}
-		temp, err := r.isTemp(agent)
-		if err != nil {
-			return "", err
-		}
-		// a helper's pin is its agent's: it is placed among its own tool's accounts when the pin is of another (dropOtherToolPin)
-		if pin, _ := cfg["account"].(string); !temp && vendor != own && (pin == "" || AccountVendor(r.Home, pin) != vendor) {
-			o.Account = strp(PinFor(r.Home, vendor)) // as a new agent of the tool is pinned; a pin to the old tool's account goes
+		if vendor != own {
+			pin, write, err := r.PinOnTool(agent, vendor)
+			if err != nil {
+				return "", err
+			}
+			if write {
+				o.Account = strp(pin)
+			}
 		}
 	case "effort":
 		if why := r.effortProblem(agent, text); why != "" {
@@ -150,6 +151,25 @@ func (r *Roster) SetField(agent, key string, value any) (why string, err error) 
 	}
 	_, err = r.Register(agent, o)
 	return "", err
+}
+
+// PinOnTool is the account agent is pinned to once it runs a model of vendor, another tool than its own, and whether its row takes that pin:
+// its pin when that is an account of vendor, else as a new agent of the tool is pinned, so a pin to the old tool's account goes. A helper's
+// pin is its agent's and is never written for it: one to another tool's account is left out when read (dropOtherToolPin).
+func (r *Roster) PinOnTool(agent, vendor string) (pin string, write bool, err error) {
+	cfg, err := r.Read(agent)
+	if err != nil {
+		return "", false, err
+	}
+	pin, _ = cfg["account"].(string)
+	if pin = strings.TrimSpace(pin); pin != "" && AccountVendor(r.Home, pin) == vendor {
+		return pin, false, nil
+	}
+	temp, err := r.isTemp(agent)
+	if err != nil || temp {
+		return "", false, err
+	}
+	return PinFor(r.Home, vendor), true, nil
 }
 
 // effortProblem is why agent's model does not take effort, "" when it does or its efforts are not known.

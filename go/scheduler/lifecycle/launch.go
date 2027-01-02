@@ -597,10 +597,17 @@ func (l *Launcher) canTake(m machine, agent, acct string, adm admission, by Aske
 	return l.canTakeAs(m, agent, "", acct, adm, by)
 }
 
-// canTakeAs is canTake of agent running model, "" for its own. The account it is held to is judged as it runs now: a person's ask
-// (the one that names a model) is held to its pin, so a pinned agent is moved to no other account, whatever the model.
+// canTakeAs is canTake of agent running model, "" for its own. A person's ask (the one that names a model) is held to its pin, so a
+// pinned agent is moved to no other account; with a model of another tool, to the pin it has once it runs that model (PinOnTool).
 func (l *Launcher) canTakeAs(m machine, agent, model, acct string, adm admission, by Asker) Verdict {
 	held := l.heldTo(m, agent, by)
+	if tool := l.vendorAs(agent, model); tool != l.Ports.Vendors.AgentVendor(agent) {
+		if pin, _, err := l.Roster.PinOnTool(agent, tool); err != nil {
+			l.warn(agent, "its pin on %s was not read: %v", tool, err)
+		} else {
+			held = pin
+		}
+	}
 	no := func(why string) Verdict { return Verdict{Why: why, HeldTo: held} }
 	if held != "" && acct != held {
 		return no("is not " + l.Ports.Usage.Label(held) + ", the account it is " + l.heldWord(agent))
