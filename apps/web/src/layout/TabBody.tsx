@@ -34,6 +34,7 @@ export function TabBody({
   who,
   onOpen,
   onChoose,
+  onClearRunning,
   onLeave,
 }: {
   tab: Tab | undefined;
@@ -41,6 +42,7 @@ export function TabBody({
   who: string | null;
   onOpen: Open;
   onChoose: (opens: string, title: string, how?: { replace?: boolean }) => void;
+  onClearRunning?: () => void;
   onLeave: () => void;
 }) {
   const own = ownedBy(current?.opens ?? '');
@@ -62,7 +64,15 @@ export function TabBody({
             {shown === 'markdown' && who && <MarkdownTab key={current!.id} agent={who} tab={current!.id} />}
             {current?.opens === 'web' && <WebTab key={current.id} tab={current.id} agent={who} />}
             {current?.opens?.startsWith('web:') && (
-              <WebTab key={current.id} tab={current.id} agent={who} start={current.opens.slice(4)} opened={current.from} />
+              <WebTab
+                key={current.id}
+                tab={current.id}
+                agent={who}
+                start={current.opens.slice(4)}
+                opened={current.from}
+                running={current.running}
+                onClearRunning={onClearRunning}
+              />
             )}
             {current?.opens?.startsWith('task:') && <TaskTab key={current.opens} id={Number(current.opens.slice(5))} />}
             {current?.opens?.startsWith('msg:') && <LocatedTab key={current.opens} request={Number(current.opens.slice(4))} />}

@@ -20,6 +20,7 @@ import {
   type Pane,
 } from '#src/layout/tree.ts';
 import { zoneAt } from '#src/ui/dnd.tsx';
+import { isTab, runningForUrl } from '#src/layout/webFrom.ts';
 
 /** A layout on a Chat tab, as a sidebar pick leaves it. */
 const initialChat = () => initial('chat', 'Chat');
@@ -34,6 +35,28 @@ const open = (pane: string, title: string, index?: number): Action => ({
 });
 
 describe('layout tree', () => {
+  it('keeps recorded listener identity across tabs and history', () => {
+    const p = only(initialChat());
+    const first = { node: 'n1', id: 'n1/123.456', address: '0.0.0.0', port: 8080 };
+    const second = { ...first, node: 'n2', id: 'n2/123.456' };
+    const opens = 'web:http://localhost:8080/';
+    expect(runningForUrl(first, 'http://localhost:8080/path')).toEqual(first);
+    expect(runningForUrl(first, 'http://localhost:8081/')).toBeUndefined();
+    expect(runningForUrl(first, 'https://example.com/')).toBeUndefined();
+    expect(runningForUrl({ ...first, port: 80 }, 'http://localhost/path')).toEqual({ ...first, port: 80 });
+    const one = only(run(p, { type: 'open', opens, title: 'Web', running: first, to: { pane: p.id } }));
+    const tab = one.tabs.find((t) => t.running)!;
+    expect(isTab(tab, { opens, running: first })).toBe(true);
+    expect(isTab(tab, { opens, running: second })).toBe(false);
+    expect(isTab(tab, { opens, from: null })).toBe(false);
+    const ordinary = only(run(one, { type: 'show', opens, title: 'Web', id: tab.id }));
+    expect(ordinary.tabs.find((t) => t.id === tab.id)?.running).toBeUndefined();
+    const cleared = only(run(one, { type: 'clearRunning', pane: p.id, tab: tab.id }));
+    expect(cleared.tabs.find((t) => t.id === tab.id)?.running).toBeUndefined();
+    const next = only(run(one, { type: 'navigate', pane: p.id, opens: 'tasks', title: 'Tasks' }));
+    const back = only(run(next, { type: 'step', pane: p.id, tab: next.active, by: -1 }));
+    expect(back.tabs.find((t) => t.id === back.active)?.running).toEqual(first);
+  });
   it('starts on an Empty tab; every tab closes, the last one leaving an Empty tab', () => {
     expect(titles(only(initial()))).toEqual(['New tab']);
     const root = only(initialChat());

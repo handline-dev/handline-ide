@@ -62,6 +62,6 @@ export function useIdeCarry({ layout, focus, town }: { layout: Node; focus: stri
   });
   useEffect(() => {
     if (town) return;
-    for (const c of takeCarried()) openOnScreen(c.opens, 'tab', { from: c.from, id: c.tab });
+    for (const c of takeCarried()) openOnScreen(c.opens, 'tab', { from: c.from, running: c.running, id: c.tab });
   }, [town]);
 }

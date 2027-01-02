@@ -25,6 +25,7 @@ import { WebFailed } from '#src/tools/WebFailed.tsx';
 import { WebFind } from '#src/tools/WebFind.tsx';
 import { barKeys, linkOpens } from '#src/tools/webLinks.ts';
 import { primaryMod } from '#src/ui/keys.ts';
+import { runningForUrl, type RecordedServer } from '#src/layout/webFrom.ts';
 
 /** The bar's keys, by letter or, where the key types no Latin letter (Cyrillic, say), by its place. */
 const barKey = (e: KeyboardEvent) => {
@@ -39,10 +40,12 @@ type Props = {
   start?: string;
   /** The agent it was opened from, null for none; undefined when the one that opened it did not say. */
   opened?: string | null;
+  running?: RecordedServer;
+  onClearRunning?: () => void;
 };
 
 /** A web page beside the chat, its address kept per tab: the shell's page in the desktop app (every site shows), an iframe in a browser. */
-export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
+export function WebTab({ tab, agent: shown, start = '', opened, running, onClearRunning }: Props) {
   // A Web tab names no agent: it sends to the one the focused tab shows, else the one it had last, else the last chat opened.
   const [last, setLast] = useState(shown);
   if (shown && shown !== last) setLast(shown);
@@ -58,8 +61,16 @@ export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
   useEffect(() => {
     if (opener !== from) setFrom(opener);
   }, [opener, from, setFrom]);
-  const machine = useMachine(opener);
-  const on = machine ? { cluster: machine.cluster, node: machine.node } : opener ? undefined : null; // undefined: not known yet
+  const agentMachine = useMachine(opener);
+  const cluster = useCluster();
+  const machine = running ? null : agentMachine;
+  const on = running
+    ? { cluster, node: running.node, running }
+    : machine
+      ? { cluster: machine.cluster, node: machine.node }
+      : opener
+        ? undefined
+        : null;
   const remote = useWebRemote(tab);
   // The address bar follows the page where it moves (a click in it, an agent's open), as a browser's does.
   const live = useWebTitles()[tab];
@@ -89,19 +100,30 @@ export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
   const { shot, picking, capture, pick, close: closeShot } = usePageShot(page);
   // The page may have moved on from `url` (a click in it): the same address typed again loads it, not the page it moved to.
   const open = (a: string) => {
+    if (running && !runningForUrl(running, a)) {
+      if (!onClearRunning) return;
+      onClearRunning();
+      setUrl(a);
+      return;
+    }
     if (a !== url) setUrl(a);
     else if (a === page.at() || !page.load(a)) page.reload();
   };
   const pickServer = (u: string) => {
     setFrom(agent);
+    if (running) {
+      if (!onClearRunning) return;
+      onClearRunning();
+      setUrl(u);
+      return;
+    }
     open(u);
   };
   const nav = (go: BarGo) => (go === 'reload' ? page.reload() : go === 'stop' ? page.stop() : page.go(go));
   // A new-tab link pressed in the page, or Open Link in New Tab in its menu, which the shell hands on: its localhost is this page's.
-  const cluster = useCluster();
   const openLink = useEffectEvent((u: string) => {
     const opens = webOf(u);
-    openTab(opensIn(cluster, opens), 'here', { from: opener });
+    openTab(opensIn(cluster, opens), 'here', { from: opener, running: runningForUrl(running, u) });
   });
   useEffect(() => linkOpens.on(tab, openLink), [tab]);
   // Cmd-F and Cmd-L the page left alone, which the shell hands on.

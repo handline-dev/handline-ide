@@ -4,9 +4,10 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { listeners } from '#src/persist/store.ts';
 import { shell } from '#src/shell.ts';
 import { webTitles } from '#src/tools/webTitles.ts';
+import type { RecordedServer } from '#src/layout/webFrom.ts';
 
 /** The machine a tab's localhost is on: its cluster's real id and its node id. */
-export type On = { cluster: string; node: string };
+export type On = { cluster: string; node: string; running?: RecordedServer };
 /** How long a localhost page waits for its machine before its tab says it did not load. */
 const KNOWN_MS = 5000;
 const OWN_SESSION = 'persist:preview';
@@ -26,7 +27,7 @@ export const useWebRemote = (tab: string) => useSyncExternalStore(remoteSubs.sub
  * shell readies it, or while its machine is not known (`on` undefined). */
 export function usePartition(tab: string, on: On | null | undefined, url: string): string | null {
   const want = shell()?.webPaint && on && isLoopbackUrl(url) ? on : null;
-  const key = want ? `${want.cluster}/${want.node}` : '';
+  const key = want ? JSON.stringify(want) : '';
   const [got, setGot] = useState<{ key: string; partition: string } | null>(null);
   useEffect(() => {
     if (!want) return;

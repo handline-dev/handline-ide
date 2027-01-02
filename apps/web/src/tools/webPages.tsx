@@ -149,12 +149,12 @@ export function webPage(tab: string) {
 /** Where the tab's page shows: its canvas, or its iframe in a plain browser. `children` show in its place where its load failed. */
 export function WebSlot({ tab, url, on, children }: { tab: string; url: string; on: On | null | undefined; children?: ReactNode }) {
   const node = on?.node ?? '';
-  const cluster = on?.cluster ?? '';
   const unknown = on === undefined;
+  const onKey = JSON.stringify(on);
   useEffect(() => {
     const p = pages.get(tab);
-    const at = unknown ? p?.on : node ? { cluster, node } : null;
-    if (p?.asked !== url || (p.on === undefined) !== (at === undefined) || p.on?.node !== at?.node || p.on?.cluster !== at?.cluster) {
+    const at = unknown ? p?.on : node ? (JSON.parse(onKey) as On) : null;
+    if (p?.asked !== url || JSON.stringify(p.on) !== JSON.stringify(at)) {
       // A page not open yet (after a restart) goes back to where it was; a new address asked for goes there.
       const start = !p ? webTitles.start(tab, url) : p.asked !== url ? url : p.url;
       closedByPerson.delete(tab);
@@ -165,7 +165,7 @@ export function WebSlot({ tab, url, on, children }: { tab: string; url: string; 
       changed();
       if (moved) webPage(tab).load(url); // its src names the address already
     }
-  }, [tab, url, cluster, node, unknown]);
+  }, [tab, url, node, unknown, onKey]);
   const size = useWebSize(tab);
   const failed = !!useWebTitles()[tab]?.failed;
   const page = useSyncExternalStore(subscribe, () => pages.get(tab));

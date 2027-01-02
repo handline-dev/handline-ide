@@ -30,6 +30,7 @@ export type Target = { pane: string; index?: number; edge?: never } | { pane: st
 
 export type Action =
   | { type: 'select'; pane: string; tab: string }
+  | { type: 'clearRunning'; pane: string; tab: string }
   /** `id`: the tab's id when it is made already (a Web tab an agent asked for, its page laid before). `past`: the pages behind it. */
   | ({ type: 'open'; title: string; to: Target; id?: string; past?: Tab[] } & Asked)
   /** Brings up the tab that opens this, wherever it is; else opens it in the first pane. `id`: the tab as the other layout (the IDE,
@@ -60,9 +61,9 @@ const page = ({ past: _p, ahead: _a, ...t }: Tab): Tab => t;
 /** The pages behind the one `t` goes to next: its own, then `t`; an Empty tab is no page. */
 const pastFrom = (t: Tab | undefined) => (t?.opens ? [...(t.past ?? []), page(t)].slice(-MAX_PAST) : t?.past);
 /** The same tab gone to `opens`, where it was behind it. */
-const turned = (t: Tab, { opens, title, from }: Asked & { title: string }): Tab => {
+const turned = (t: Tab, { opens, title, from, running }: Asked & { title: string }): Tab => {
   const past = pastFrom(t);
-  return { ...page(t), opens, title, ...(from === undefined ? {} : { from }), ...(past?.length ? { past } : {}) };
+  return { ...page(t), opens, title, running, ...(from === undefined ? {} : { from }), ...(past?.length ? { past } : {}) };
 };
 /** Whether the tab has a page to go `by` one to. */
 export const canStep = (t: Tab | undefined, by: -1 | 1) => !!(by < 0 ? t?.past?.length : t?.ahead?.length);
@@ -91,10 +92,11 @@ export const newId = uuid;
 
 export const pane = (tabs: Tab[], active = tabs[0].id): Pane => ({ kind: 'pane', id: newId(), tabs, active });
 /** A new tab on what is asked. */
-const newTab = ({ opens, from }: Asked, title: string, id = newId()): Tab => ({
+const newTab = ({ opens, from, running }: Asked, title: string, id = newId()): Tab => ({
   id,
   title,
   opens,
+  ...(running ? { running } : {}),
   ...(from === undefined ? {} : { from }),
 });
 export const emptyTab = (): Tab => ({ id: newId(), title: 'New tab' });
@@ -280,6 +282,11 @@ function change(root: Node, action: Action): Node {
   switch (action.type) {
     case 'select':
       return onPane(root, action.pane, (p) => ({ ...p, active: action.tab }));
+    case 'clearRunning':
+      return onPane(root, action.pane, (p) => ({
+        ...p,
+        tabs: p.tabs.map((t) => (t.id === action.tab ? { ...t, running: undefined } : t)),
+      }));
     case 'open': {
       const tab = { ...newTab(action, action.title, action.id), ...(action.past ? { past: action.past } : {}) };
       const to = action.to;
@@ -290,7 +297,8 @@ function change(root: Node, action: Action): Node {
     case 'show': {
       const same = action.id && panes(root).find((p) => p.tabs.some((t) => t.id === action.id));
       if (same) {
-        const now = (t: Tab): Tab => (t.opens === action.opens ? { ...t, ...newTab(action, action.title, t.id) } : turned(t, action));
+        const now = (t: Tab): Tab =>
+          t.opens === action.opens ? { ...t, ...newTab(action, action.title, t.id), running: action.running } : turned(t, action);
         return onPane(root, same.id, (p) => ({ ...p, tabs: p.tabs.map((t) => (t.id === action.id ? now(t) : t)), active: action.id! }));
       }
       const at = panes(root).find((p) => p.tabs.some((t) => isTab(t, action)));
@@ -402,7 +410,7 @@ export function closedBy(root: Node, after: Node, action: Action): Closed | null
 export function reopen(root: Node, c: Closed, fallback: string): Node {
   const there = !!findPane(root, c.pane);
   return c.tabs.reduce((n, { tab, index }) => {
-    const asked = { opens: tab.opens!, from: tab.from };
+    const asked = { opens: tab.opens!, from: tab.from, running: tab.running };
     if (isOpen(n, asked)) return reduce(n, { type: 'show', ...asked, title: tab.title });
     const to = there ? { pane: c.pane, index } : { pane: findPane(n, fallback) ? fallback : panes(n)[0].id };
     const opened = reduce(n, { type: 'open', ...asked, title: tab.title, to });

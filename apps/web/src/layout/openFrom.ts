@@ -22,8 +22,14 @@ export function openFrom(
 ) {
   const opens = carryIn(bare, agent);
   const title = labelOf(opens, nameOf);
-  const { id, from: by } = made;
-  const asked = id ? askedOf({ id, opens, from: by }) : by === undefined ? askedIn(opens, agent) : { opens, from: by };
+  const { id, from: by, running } = made;
+  const asked = running
+    ? { opens, from: by, running }
+    : id
+      ? askedOf({ id, opens, from: by })
+      : by === undefined
+        ? askedIn(opens, agent)
+        : { opens, from: by };
   // Open already (and asked for here, or an agent's one screen): its pane takes the focus. Else beside or below opens a new pane there.
   const at =
     how === 'here' || how === 'tab' || ownedBy(opens)?.kind === 'screen'

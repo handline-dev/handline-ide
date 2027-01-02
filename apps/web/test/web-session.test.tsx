@@ -12,6 +12,7 @@ const shell = vi.hoisted(() => {
     on: [] as unknown[],
     open: new Map<string, Open>(),
     loads: [] as string[],
+    routes: [] as unknown[],
   };
   let id = 0;
   const handline = {
@@ -23,10 +24,16 @@ const shell = vi.hoisted(() => {
       return a.act === 'open' ? { ok: true, id: ++id } : { ok: true };
     },
     onWebPaint: () => () => undefined,
-    webRoute: async (a: { node: string }) =>
-      a.node === 'off'
+    webRoute: async (a: { node: string; running?: { id: string } }) => {
+      s.routes.push(a);
+      return a.node === 'off'
         ? { ok: false }
-        : { ok: true, partition: a.node === 'here' ? 'persist:preview' : `persist:preview-own-${a.node}`, sameNetworkOnly: false },
+        : {
+            ok: true,
+            partition: a.running ? `running-${a.running.id}` : a.node === 'here' ? 'persist:preview' : `persist:preview-own-${a.node}`,
+            sameNetworkOnly: false,
+          };
+    },
     webTabsReady: async () => ({ ok: true }),
     onWebTabNotice: (cb: typeof s.tell) => {
       s.tell = cb;
@@ -183,5 +190,24 @@ it('loads each new address typed in the tab, also one it was on before a localho
   await show('http://localhost:8731/', 'here');
   expect(shell.loads.slice(3)).toEqual(['http://localhost:8731/']);
   expect(shell.open.get(tab)).toBe(page);
+  await act(async () => root.unmount());
+});
+
+it('routes a recorded listener through its own partition even when it is on this Mac', async () => {
+  const box = document.createElement('div');
+  document.body.append(box);
+  const root = createRoot(box);
+  const running = { node: 'here', id: 'here/123.456', address: '0.0.0.0', port: 8080 };
+  const on = { cluster: '', node: 'here', running };
+  await act(async () =>
+    root.render(
+      <>
+        <WebPages />
+        <WebSlot tab="recorded" url="http://localhost:8080/" on={on} />
+      </>,
+    ),
+  );
+  expect(shell.routes).toContainEqual(on);
+  expect(shell.open.get('recorded')?.partition).toBe(`running-${running.id}`);
   await act(async () => root.unmount());
 });

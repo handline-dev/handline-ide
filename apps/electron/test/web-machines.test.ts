@@ -4,7 +4,7 @@ import http from 'node:http';
 import net from 'node:net';
 import { createWebSocketStream, WebSocketServer } from 'ws';
 import { connectPort, listenSocks } from '#src/port-socks.ts';
-import { openPort } from '#src/port-tunnel.ts';
+import { openPort, openRunning } from '#src/port-tunnel.ts';
 import { doorOf, machineDeps } from '#src/web-doors.ts';
 import { OWN, PARTITION, partitionOf, proxyOf, WebMachines, type MachineDeps } from '#src/web-machines.ts';
 import type { Joined } from '#src/joined.ts';
@@ -69,6 +69,23 @@ test('recorded listeners use their own tunnel even on this Mac and cannot dial a
   socket.destroy();
   assert.deepEqual(calls, [{ cluster: '', running: target }]);
   assert.notEqual(await m.route('', 'mini', { ...target, id: 'mini/999.456' }), partition);
+});
+
+test('the recorded listener door receives the exact row, address and owner token', async () => {
+  const server = http.createServer();
+  const sockets = new WebSocketServer({ noServer: true });
+  let received = '';
+  server.on('upgrade', (req, socket, head) => {
+    received = `${req.headers.authorization} ${req.url}`;
+    sockets.handleUpgrade(req, socket, head, (ws) => ws.close());
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const host = `127.0.0.1:${(server.address() as net.AddressInfo).port}`;
+  const stream = await openRunning({ host, fp: '', token: 'owner' }, { id: 'node/123.456', address: '::', port: 8080 });
+  assert.equal(received, 'Bearer owner /running?id=node%2F123.456&address=%3A%3A&port=8080');
+  stream.destroy();
+  sockets.close();
+  server.close();
 });
 
 test('a machine whose pages are refused as same network only says so until a connection opens', async () => {

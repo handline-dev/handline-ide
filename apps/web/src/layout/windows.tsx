@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import type { ShellApi } from '@handline/app-core/shared';
 import { Button } from '#src/ui/Button.tsx';
 import { shell } from '#src/shell.ts';
-import { askedOf } from '#src/layout/webFrom.ts';
+import { askedOf, type Asked } from '#src/layout/webFrom.ts';
 import { panes, type Action, type Node } from '#src/layout/tree.ts';
 import { laysTabs } from '#src/persist/laid.ts';
 import { names, read, write } from '#src/persist/kv.ts';
@@ -15,7 +15,7 @@ export { isExtraWindow };
 
 type Windows = NonNullable<ShellApi['windows']>;
 type View = Parameters<Parameters<Windows['onView']>[0]>[0];
-type Carried = { opens: string; title: string; from?: string | null };
+type Carried = Asked & { title: string };
 
 /** True under the IDE's own workspace: its tabs can move to another window (the town's windows hold theirs). */
 export const WindowMoves = createContext(false);
@@ -51,7 +51,7 @@ function carry(root: Node, ids: string[]): string[] {
     .filter((t) => want.has(t.id) && t.opens)
     .map((t) => {
       const asked = askedOf({ ...t, opens: t.opens! });
-      write<Carried>(carriedName(t.id), { opens: asked.opens, title: t.title, from: asked.from });
+      write<Carried>(carriedName(t.id), { ...asked, title: t.title });
       return t.id;
     });
 }
@@ -83,7 +83,7 @@ export function useWindowTabs(root: Node, dispatch: (a: Action) => void) {
     const gone: string[] = [];
     for (const id of arrivedKey ? arrivedKey.split(' ') : []) {
       const c = read<Carried | null>(carriedName(id), null);
-      if (c) dispatch({ type: 'open', opens: c.opens, from: c.from, title: c.title, id, to: { pane: panes(root)[0].id } });
+      if (c) dispatch({ type: 'open', ...c, id, to: { pane: panes(root)[0].id } });
       else gone.push(id);
     }
     // A tab this window holds that nothing describes no longer exists.

@@ -248,6 +248,7 @@ function PaneView({
                 onChoose={(opens, title, how) =>
                   current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens: opensIn(there, opens), title, ...how })
                 }
+                onClearRunning={() => current && dispatch({ type: 'clearRunning', pane: pane.id, tab: current.id })}
                 onLeave={() =>
                   current &&
                   (canStep(current, -1) ? dispatch({ type: 'step', pane: pane.id, tab: current.id, by: -1 }) : close([current.id]))

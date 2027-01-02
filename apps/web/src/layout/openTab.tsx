@@ -1,6 +1,7 @@
 import { closeSettings } from '#src/settings/open.ts';
 import { MAC } from '#src/ui/keys.ts';
 import { leaving } from '#src/ui/leave.ts';
+import type { RecordedServer } from '#src/layout/webFrom.ts';
 // Where the app opens a tab: here, beside (a split to the right, or the pane next to it when there is a split already) or below (a
 // split down). What an element does to ask for one is openable.tsx.
 import { createContext, useContext, useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
@@ -8,7 +9,7 @@ import { createContext, useContext, useEffect, useRef, type KeyboardEvent, type 
 export type How = 'here' | 'tab' | 'side' | 'below';
 /** `id`: a tab made already (a Web tab an agent asked for, a tab carried from the town), opened under its own id. `from`: the agent a page is opened from, when that is not the one shown where
  * it was asked; null for no agent. */
-export type Made = { id?: string; from?: string | null };
+export type Made = { id?: string; from?: string | null; running?: RecordedServer };
 export type Open = (opens: string, how?: How, made?: Made) => void;
 
 /** How a click or key asks to open; 'here' is what a plain click does where it is: the shown tab goes there, as a browser's does. */
