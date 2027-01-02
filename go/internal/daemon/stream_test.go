@@ -50,8 +50,15 @@ func pipeTo(t *testing.T, d *Daemon, key string) *pipeConn {
 	if key == "" {
 		pid = 1
 	}
-	go d.local.Serve(rpc.NewLineTransport(srvEnd), pid)
-	t.Cleanup(func() { cli.Close() })
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		d.local.Serve(rpc.NewLineTransport(srvEnd), pid)
+	}()
+	t.Cleanup(func() { // the hang-up writes the board, so it ends before the daemon closes
+		cli.Close()
+		<-served
+	})
 	p := &pipeConn{t, cli, bufio.NewReader(cli)}
 	if r := p.ask(`{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"t","protocol":1,"key":"` + key + `"}}`); r["result"] == nil {
 		t.Fatalf("hello: %v", r)

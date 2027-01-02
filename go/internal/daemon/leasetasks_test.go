@@ -106,6 +106,8 @@ func TestDeferredGrantAfterStrayGateCheck(t *testing.T) {
 	if !reserved {
 		t.Fatal("reservation was lost")
 	}
+	// The daemon's own lease check may close the gate first, and then tells on its own goroutine.
+	waitTrue(t, "the task holder got no notice", hangWait, func() bool { return told() > before })
 	if notices := told() - before; notices != 1 {
 		t.Fatalf("task holder got %d notices", notices)
 	}
