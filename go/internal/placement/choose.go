@@ -238,7 +238,7 @@ func (p *Placer) ownTasksFor(n need, node string) string {
 		return n.policyValue
 	}
 	choice := p.ownTasks(node)
-	if n.policyNode != "" && n.policyValue == config.OwnTasksSolo && choice == config.OwnTasksSolo {
+	if n.policyNode != "" && choice == config.OwnTasksSolo { // the pick would end the Solo on another device
 		return config.OwnTasksTogether
 	}
 	return choice

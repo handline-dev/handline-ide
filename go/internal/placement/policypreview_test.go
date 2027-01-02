@@ -37,6 +37,7 @@ func TestOwnTasksPreviewUsesProspectiveListWithoutWriting(t *testing.T) {
 	check("m0", config.OwnTasksSolo, "m0")
 	storetest.Exec(t, p.DB, "UPDATE nodes SET own_tasks = 'solo' WHERE id = 'r1'")
 	check("m0", config.OwnTasksSolo, "m0")
+	check("m0", config.OwnTasksTogether, "m0") // the pick ends r1's Solo
 	storetest.Exec(t, p.DB, "UPDATE nodes SET own_tasks = 'standby' WHERE id = 'm0'")
 	moves, err := p.PreviewOwnTasks("p1", "r1", config.OwnTasksStandby)
 	if err != nil || len(moves) != 1 || moves[0].To != nil {

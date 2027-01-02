@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -621,6 +622,25 @@ func TestSettingSetSetsAMachinesLimits(t *testing.T) {
 	_, err := r.e.settingSetMethod(member, map[string]any{"key": "icon", "workspace": "alice", "value": "rocket"})
 	if re := (*rpc.Error)(nil); !errors.As(err, &re) || re.Data["gate"] != "role" {
 		t.Fatalf("a member set a workspace's icon: %v", err)
+	}
+}
+
+// A pick of own_tasks is written even when the machine has that value already, since it also ends a Solo on another one.
+func TestAPickOfOwnTasksIsWrittenThoughItStays(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	if _, err := r.db.Exec("INSERT INTO nodes(id, person, joined_at) VALUES('n2', NULL, 1)"); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	r.e.SetNode = func(_ string, _ *rpc.Conn, set devices.NodeSet) error {
+		got = append(got, *set.OwnTasks)
+		return nil
+	}
+	accepted(t, r.settingSet("", `"key":"own_tasks","device":"n2","value":"together"`, "s1"))
+	accepted(t, r.settingSet("", `"key":"own_tasks","device":"n2","reset":true`, "s2"))
+	if !slices.Equal(got, []string{"together", ""}) {
+		t.Fatalf("written: %q", got)
 	}
 }
 

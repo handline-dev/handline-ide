@@ -71,7 +71,7 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	if reset {
 		value = nil
-		if !cur.Differs {
+		if !cur.Differs && d.Key != settingsreg.OwnTasksKey {
 			return c.Effect(func(*sql.Tx) (map[string]any, error) {
 				return map[string]any{"accepted": true, "said": key + " is at its default already"}, nil
 			})
@@ -116,7 +116,8 @@ func (e *Env) askSetting(c *rpc.Conn, p map[string]any, d settingsreg.Def, value
 func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, name, target string, cur settingsreg.Item, value any) (any, error) {
 	switch {
 	case d.Store() == "node":
-		if settingsreg.Same(orDefault(value, cur.Default), cur.Value) {
+		// A pick of own_tasks is written though the value stays: it also ends the person's Solo on another device.
+		if d.Key != settingsreg.OwnTasksKey && settingsreg.Same(orDefault(value, cur.Default), cur.Value) {
 			return c.Effect(func(*sql.Tx) (map[string]any, error) {
 				return map[string]any{"accepted": true, "said": d.Key + " is so already"}, nil
 			})

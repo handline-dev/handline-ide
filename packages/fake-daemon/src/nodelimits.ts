@@ -33,11 +33,9 @@ export class FakeNodeLimits {
       const choices: readonly unknown[] = SETTINGS.own_tasks.choices;
       if (value !== null && !choices.includes(value))
         throw badRequest(`own_tasks is one of ${choices.join(', ')}; reset it for the default, ${SETTINGS.own_tasks.default}`, 'value');
+      this.clearSolo(device);
       if (value === null) this.own.delete(device);
-      else {
-        if (value === 'solo') this.clearSolo(device);
-        this.own.set(device, value as OwnTasks);
-      }
+      else this.own.set(device, value as OwnTasks);
       return;
     }
     const cpus: readonly number[] = SETTINGS.cpu_limit_pct.choices;
@@ -47,6 +45,7 @@ export class FakeNodeLimits {
     else this.cpu.set(device, value as number);
   }
 
+  /** A pick on device ends the Solo on its person's other devices. */
   private clearSolo(device: string): void {
     const person = this.person(device);
     for (const [other, choice] of this.own) {

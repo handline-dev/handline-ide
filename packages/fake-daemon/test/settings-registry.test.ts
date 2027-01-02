@@ -19,6 +19,25 @@ test('solo moves between devices of the same person', () => {
   assert.equal(limits.ownOf('one'), 'together');
   assert.equal(limits.ownOf('two'), 'solo');
   assert.equal(limits.ownOf('three'), 'solo');
+  for (const pick of ['standby', 'together', null]) {
+    limits.set('two', 'own_tasks', 'solo');
+    limits.set('one', 'own_tasks', pick);
+    assert.equal(limits.ownOf('two'), 'together', `${pick} left the other on solo`);
+    assert.equal(limits.ownOf('three'), 'solo');
+  }
+});
+
+test('own tasks preview ends the solo on another device of the person', async () => {
+  const { client, daemon } = setup();
+  for (const session of daemon.sessions.values()) session.open = false;
+  const agent = daemon.sessions.get('handline.architect')!; // local-ref-ok
+  agent.open = true;
+  agent.node = 'm-fake';
+  daemon.admin.lend({ id: 'other', name: 'Other', kind: 'mac' });
+  daemon.admin.limits.set('other', 'own_tasks', 'solo');
+  await client.start();
+  assert.deepEqual((await client.call('node.own_tasks_preview', { node: 'm-fake', value: 'together' })).moves, []);
+  client.close();
 });
 
 test('own tasks preview is a read and refuses old choices', async () => {

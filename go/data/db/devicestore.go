@@ -264,7 +264,7 @@ func (s DeviceStore) SetNode(id, person string, n devices.NodeSet) (bool, error)
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if own == "solo" {
+	if n.OwnTasks != nil { // a pick of any mode, a reset included, ends the person's Solo on another device
 		_, err = tx.ExecContext(ctx, `UPDATE nodes SET own_tasks = NULL WHERE own_tasks = 'solo' AND device != ?
 			AND device IN (SELECT id FROM devices WHERE person = ?)
 			AND EXISTS (SELECT 1 FROM nodes WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?))`, id, person, id, person)

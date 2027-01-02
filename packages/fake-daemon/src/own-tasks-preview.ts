@@ -30,7 +30,7 @@ export function ownTasksPreview(call: MoveCall & { admin: FakeAdmin }, role: str
   const choice = (machine: string) => {
     if (machine === node) return value;
     const old = call.admin.limits.ownOf(deviceOf(machine) ?? '');
-    return value === 'solo' && call.admin.personOfNode(machine) === person && old === 'solo' ? 'together' : old;
+    return call.admin.personOfNode(machine) === person && old === 'solo' ? 'together' : old;
   };
   const all = placeNodes({ ...call, caller: { ...call.caller, key: person } }, undefined);
   const solo = all.find((machine) => call.admin.personOfNode(machine) === person && choice(machine) === 'solo');
